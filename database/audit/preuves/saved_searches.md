@@ -197,6 +197,20 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
   (supposé), et enregistrer « test » quand « Test » existe écrase la requête de « Test » sans le
   dire (Q3). Latent : 2 lignes en prod. (Corrigé après relecture (1) : « Energie » quand « Énergie »
   existe, le menu prévenant d'un nom égal à la casse près.) Rattachement : nouveau.
+- (3) **Défaut de sécurité (faible) : recherches d'un compte visibles par un autre compte du même
+  navigateur.** Même cause que `favorites.md`, Q8 (3) : les recherches sont rangées sous le cookie
+  `ma_visitor_id`, lié à aucun compte, que la déconnexion n'efface pas, et leur propriété n'est
+  vérifiée que sur lui (Q3). Deux comptes du même navigateur voient, appliquent, renomment et
+  suppriment donc les recherches l'un de l'autre. Latent : 2 recherches en prod (M15), rien d'exposé
+  aujourd'hui. Décision de l'utilisateur du 2026-10-25 : réparation de la section D1e, sans issue,
+  rattachée à ADR-002 (`DECISIONS.md`). Rattachement : réparation R59
+  (`database/audit/reparations.md`), avec R57.
+  `git grep -n -e 'peekVisitorId' -e 'getVisitorId' -e 'session_id' -- app/Http/Controllers/SavedSearchController.php app/Http/Controllers/CarteController.php` (2026-10-25, 09:55 UTC ; extrait)
+  ```
+  CarteController.php:264: $visitorId = $this->peekVisitorId();   :270: return SavedSearch::where('session_id', $visitorId)
+  SavedSearchController.php:38: $visitorId = $this->getVisitorId();   :54: ['session_id' => $visitorId, 'name' => $name],
+  SavedSearchController.php:82: abort_unless($savedSearch->session_id === $this->getVisitorId(), 404);
+  ```
 
 ## Q9 — Conséquences
 
@@ -207,6 +221,9 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
 - Renommage qui échoue en erreur, ou recherche existante remplacée sans avertissement (Q8 (2)).
   (Corrigé après relecture (1) : sans avertissement seulement pour deux noms qui ne diffèrent que par
   les accents.)
+- Un autre compte connecté sur le même navigateur voit, applique, renomme ou supprime les recherches
+  du premier, la déconnexion ne changeant pas de visiteur (Q8 (3)) ; en prod, rien d'exposé (2
+  recherches, M15).
 
 ## Mesures de production du 2026-10-24
 

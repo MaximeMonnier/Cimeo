@@ -215,6 +215,28 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
   (Q3) : la durée de 90 jours court dès cette visite, si bien qu'un favori créé ensuite expire plus
   tôt que sa date de création ne le laisse croire ; contraire à la règle du trait. Rattachement :
   nouveau (interne).
+- (3) **Défaut de sécurité (faible) : favoris et notes d'un compte visibles par un autre compte du
+  même navigateur.** Toutes les pages exigent une connexion (groupe `auth` de `routes/web.php`),
+  mais favoris et notes libres (1000 caractères au plus, Q3) sont rangés sous le cookie
+  `ma_visitor_id` du navigateur, lié à aucun compte, que la déconnexion n'efface pas : aucun code de
+  l'application ne l'oublie, et la déconnexion de Fortify (paquet d'authentification de Laravel),
+  que l'application ne remplace pas, ne vide que la session. Deux comptes qui se servent du même
+  navigateur voient donc la liste et les notes l'un de l'autre, et peuvent les modifier ou les
+  retirer (Q3). Latent : 3 favoris sans note en prod (M15), rien d'exposé aujourd'hui. Relevé par la
+  relecture neutre du 2026-10-24 (gardée hors dépôt) ; décision de l'utilisateur du 2026-10-25 :
+  réparation de la section D1e, sans issue, rattachée à ADR-002 (`DECISIONS.md`). Rattachement :
+  réparation R59 (`database/audit/reparations.md`), avec R57.
+  `sed -n 14p routes/web.php` ; `git grep -n ma_visitor_id -- app` ;
+  `git grep -n -i -e 'Cookie::forget' -e 'withoutCookie' -e 'forget(' -e 'expire' -- app/Http/Controllers/Concerns/HandlesVisitorCookie.php app/Http/Controllers/Auth app/Http/Middleware` ;
+  `grep -n -A10 'public function destroy' vendor/laravel/fortify/src/Http/Controllers/AuthenticatedSessionController.php` ;
+  `git grep -n -e 'LogoutResponse' -e 'Fortify::' -- app` (2026-10-25, 09:53 UTC)
+  ```
+  Route::middleware('auth')->group(function () {
+  AnalyticsController.php:43 · Company/CompanyController.php:109 · Concerns/HandlesVisitorCookie.php:10 · DashboardController.php:23
+  (vide)
+  destroy() : $this->guard->logout(); $request->session()->invalidate(); $request->session()->regenerateToken();
+  FortifyServiceProvider.php:46 Fortify::loginView(…) · :59 Fortify::username()   (aucune LogoutResponse)
+  ```
 
 ## Q9 — Conséquences
 
@@ -226,6 +248,9 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
 - Un favori ne suit ni l'utilisateur ni un autre navigateur ou poste ; deux personnes du même
   navigateur partagent la même liste ; le filtre « favoris uniquement », l'étoile et Mes données
   suivent le cookie, pas le compte (ADR-002).
+- Un autre compte connecté sur le même navigateur voit, modifie ou retire les favoris et les notes du
+  premier, la déconnexion ne changeant pas de visiteur (Q8 (3)) ; en prod, rien d'exposé (3 favoris
+  sans note, M15).
 
 ## Mesures de production du 2026-10-24
 

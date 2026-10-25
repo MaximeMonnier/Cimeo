@@ -715,7 +715,7 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    $cutoff    = now()->subMonths(24)->format('Y-m-d');   ->where('m.date_publication', '>=', $cutoff)
    0	1
    ```
-   Corrigée : fiche (Rôle et nouveau défaut (11), interne, à lister en D1e) et preuves Q5. Vérifié
+   Corrigée : fiche (Rôle et nouveau défaut (11), interne, réparation R56 (`database/audit/reparations.md`)) et preuves Q5. Vérifié
    le 2026-10-25 par `grep -n "DATE_SUB(NOW(), INTERVAL 24 MONTH)" app/Console/Commands/RebuildVendeurPotentielsCommand.php app/Console/Commands/SyncVendeursToCompaniesCommand.php`
    (l. 186 et 257) et `sed -n '34p;86p' app/Console/Commands/CalculateVendeurScoresCommand.php`.
 7. **Forme** — Fiabilité (7) : « prod non mesuré » : contraire à la décision du 2026-10-22 ; mesure
