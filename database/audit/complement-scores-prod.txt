@@ -1,0 +1,96 @@
+TABLE_NAME	COLUMN_NAME	DATA_TYPE	nullable	COLUMN_DEFAULT	reecrit_a_chaque_update
+company_valuations	calculated_at	timestamp	0	CURRENT_TIMESTAMP	1
+company_valuations	created_at	timestamp	1	NULL	0
+company_valuations	updated_at	timestamp	1	NULL	0
+favorites	created_at	timestamp	1	NULL	0
+favorites	updated_at	timestamp	1	NULL	0
+opportunity_scores	calculated_at	timestamp	0	CURRENT_TIMESTAMP	1
+opportunity_scores	created_at	timestamp	1	NULL	0
+opportunity_scores	updated_at	timestamp	1	NULL	0
+saved_searches	created_at	timestamp	1	NULL	0
+saved_searches	updated_at	timestamp	1	NULL	0
+vendeur_potentiels	dernier_signal	date	1	NULL	0
+vendeur_potentiels	rebuilt_at	timestamp	1	NULL	0
+vendeur_scores	calculated_at	timestamp	0	NULL	0
+vendeur_scores	created_at	timestamp	1	NULL	0
+vendeur_scores	updated_at	timestamp	1	NULL	0
+version	explicit_defaults_for_timestamp	fuseau_serveur	fuseau_systeme
+8.4.13	1	SYSTEM	UTC
+t	lignes	calc_egal_maj	calc_apres_maj	calc_avant_maj	maj_nulle	creation_egale_calc	ecart_max_creation_calc_j	ecart_moyen_creation_calc_j	avance_max_calc_sur_maj_s
+opportunity_scores	48135	48078	0	57	0	5200	252	124.7	0
+company_valuations	31800	31773	0	27	0	4688	315	142.4	0
+vendeur_scores	339028	339026	0	2	0	339023	0	0.0	0
+t	date_lue	mois	lignes	calc_apres_maj
+company_valuations	calcul	2025-12	554	0
+company_valuations	calcul	2026-04	4032	0
+company_valuations	calcul	2026-05	76	0
+company_valuations	calcul	2026-06	4	0
+company_valuations	calcul	2026-09	27	0
+company_valuations	calcul	2026-10	27107	0
+company_valuations	creation	2025-12	2347	0
+company_valuations	creation	2026-04	21022	0
+company_valuations	creation	2026-05	1380	0
+company_valuations	creation	2026-06	1366	0
+company_valuations	creation	2026-07	1419	0
+company_valuations	creation	2026-08	1368	0
+company_valuations	creation	2026-09	1575	0
+company_valuations	creation	2026-10	1323	0
+opportunity_scores	calcul	2026-08	43256	0
+opportunity_scores	calcul	2026-09	3113	0
+opportunity_scores	calcul	2026-10	1766	0
+opportunity_scores	creation	2025-12	4588	0
+opportunity_scores	creation	2026-03	23403	0
+opportunity_scores	creation	2026-04	6358	0
+opportunity_scores	creation	2026-05	2153	0
+opportunity_scores	creation	2026-06	2228	0
+opportunity_scores	creation	2026-07	2674	0
+opportunity_scores	creation	2026-08	1852	0
+opportunity_scores	creation	2026-09	3113	0
+opportunity_scores	creation	2026-10	1766	0
+vendeur_scores	calcul	2026-05	23927	0
+vendeur_scores	calcul	2026-08	8266	0
+vendeur_scores	calcul	2026-09	7980	0
+vendeur_scores	calcul	2026-10	298855	0
+vendeur_scores	creation	2026-05	23927	0
+vendeur_scores	creation	2026-08	8266	0
+vendeur_scores	creation	2026-09	7980	0
+vendeur_scores	creation	2026-10	298855	0
+t	jour	lignes
+company_valuations	2026-10-11	83
+company_valuations	2026-10-12	2
+company_valuations	2026-10-15	1
+company_valuations	2026-10-17	210
+company_valuations	2026-10-18	15
+company_valuations	2026-10-19	21
+company_valuations	2026-10-20	8
+company_valuations	2026-10-21	3
+company_valuations	2026-10-23	26740
+opportunity_scores	2026-10-10	200
+opportunity_scores	2026-10-11	333
+opportunity_scores	2026-10-12	200
+opportunity_scores	2026-10-13	200
+opportunity_scores	2026-10-14	200
+opportunity_scores	2026-10-15	140
+opportunity_scores	2026-10-16	117
+opportunity_scores	2026-10-17	22
+opportunity_scores	2026-10-18	28
+opportunity_scores	2026-10-19	7
+opportunity_scores	2026-10-20	31
+opportunity_scores	2026-10-21	12
+opportunity_scores	2026-10-22	13
+opportunity_scores	2026-10-23	35
+vendeur_scores	2026-10-18	208500
+vendeur_scores	2026-10-19	82658
+vendeur_scores	2026-10-20	2365
+vendeur_scores	2026-10-21	1500
+vendeur_scores	2026-10-22	1832
+vendeur_scores	2026-10-23	2000
+t	lignes	entreprise_absente	entreprise_supprimee	lignes_en_double
+opportunity_scores	48135	0	0	0
+company_valuations	31800	0	0	0
+favorites	3	0	0	0
+vendeur_scores	339028	154140	0	0
+vendeur_potentiels	236758	87423	0	0
+t	lignes	visiteurs	premiere_creation	derniere_creation	modifiees
+favorites	3	2	2026-04-08 18:40:29	2026-10-16 12:55:34	0
+saved_searches	2	2	2026-08-20 08:29:39	2026-08-21 15:50:42	0

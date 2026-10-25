@@ -104,3 +104,87 @@ scores relevant de D1e — `database/audit/preuves/companies.md`, Q8 (13) et mes
 Trouvaille pour D1f (#291) : `/admin` et `/api/admin/status` ne sont protégés que par la connexion
 (groupe `auth`), sans contrôle de rôle, et la réponse rend les messages d'erreur des derniers
 journaux d'enrichissement — `sed -n 57,59p routes/web.php` ; `grep -n -i -e role -e can: app/Http/Controllers/AdminController.php` (vide).
+
+## D1e — Scores et utilisateurs (#290)
+
+Chiffres de prod du 2026-10-24 et du 2026-10-25 sauf mention ; preuves dans
+`database/audit/preuves/<table>.md`, mesures dans `database/audit/complement-scores-prod.txt`,
+`database/audit/complement-scores-fusion-prod.txt` et
+`database/audit/complement-scores-relecture-prod.txt`. Constat d'ensemble, pour la synthèse D1h :
+les passes de nuit des scores sautent un lot sur deux (R41) ; aucune tâche planifiée ne recalcule un
+score reprise existant, et un score vendeur ne l'est qu'une fois par semaine (#196) ; le module
+Vendeur est figé depuis sa dernière reconstruction réussie, le 2026-09-04 à 00:45 Paris (#296), ce
+qui fausse aussi les écrans qui joignent sa table et fait passer la purge des scores vendeur après
+#296 ; favoris et recherches enregistrées suivent le cookie du navigateur, non le compte (R57, R59,
+ADR-002 de `DECISIONS.md`).
+
+| R | Réparation | Défauts (fiche) | Gravité | Ordre |
+|---|---|---|---|---|
+| R41 | Ne plus sauter un lot sur deux dans les passes de nuit des scores reprise et vendeur, qui paginent par décalage une sélection que l'écriture rétrécit : 200 cibles laissées sans score par la passe du 2026-10-11 à 22:00 UTC, 1680 vendeurs par celle du 2026-10-23 à 22:30 UTC | opportunity_scores (1), vendeur_scores (1) | faux | avec R8 (même mécanisme) et la passe `--force` de #196 |
+| R42 | Retirer l'`ON UPDATE CURRENT_TIMESTAMP` de `calculated_at` des scores reprise et des valorisations, hérité de MySQL 5.7 (cause supposée) : latent en prod (0 date réécrite dans les deux tables), 15633 dates de scores réécrites en dev ; ligne versée depuis `AMELIORATIONS.md` le 2026-10-25 | opportunity_scores (3), company_valuations (3) | interne | avant tout `scoring:recompute-levels`, avec R43 |
+| R43 | Retirer `scores:recalculate-with-financials`, ou lui faire refaire tout le score et poser la date : il change le score sans le détail des critères et cumule ses bonus (aucune entreprise à comptes Pappers en prod ; dev : 107 scores) | opportunity_scores (5) | interne | avec R42 |
+| R44 | Arrondir les mois du libellé de fraîcheur du score reprise (« il y a 0.029570765165771 mois » sur les 48335 scores) | opportunity_scores (6) | faux | corrigé dans le calcul, ne change les scores existants qu'à la passe `--force` de #196 |
+| R45 | Départager le top 10 du tableau de bord Reprise, trié par score seul (9 scores à 100, puis 2 à 99 pour la dixième place) | opportunity_scores (7) | faux | — |
+| R46 | Lire la borne des « reprises qualifiées » d'Analytics dans `NiveauOpportunite`, et non le « score 60+ » écrit en dur (7791 des 27626 scores d'au moins 60 sont `medium`) | opportunity_scores (8) | faux | — |
+| R47 | Aligner `OpportunityScoreFactory` sur les bornes de niveau et les clés de critères du code | opportunity_scores (11) | interne | — |
+| R48 | Décider du sort des 4465 valorisations de non-cibles jamais refaites (les retirer, les refaire chaque nuit ou les dater à l'écran), et changer les trois consignes du code qui en recréent | company_valuations (1), vendeur_potentiels (9) pour les 715 recopiées | faux | les dater après R42 ; les refaire chaque nuit après R51 |
+| R49 | Retirer ou signaler la valorisation d'une cible que plus aucune méthode ne peut valoriser (595 cibles, toutes sans effectif connu) | company_valuations (2) | faux | — |
+| R50 | Sommer le top 5 des secteurs par valeur de la Synthèse Cessions une fois par entreprise, et non par annonce de cession (1881 lignes pour 1611 cibles, somme multipliée par 1.86), et compter des entreprises dans son infobulle | company_valuations (5) | faux | avec R30 (même requête) |
+| R51 | Rendre unique `company_id` des valorisations, que le modèle lit comme une seule valorisation par entreprise (0 doublon), l'index unique étant créé avant le retrait de l'index simple, que lisent les pages (30223056 lectures de ligne en 2 j 6 h 37 min de service) | company_valuations (7) | interne | avec R42 (même migration possible) |
+| R52 | Ramener la passe complète du dimanche des scores vendeur dans son créneau (5 h 37 le 2026-10-18, pour 1 h 07 et un verrou de 3 h écrits dans `bootstrap/app.php`, commentaire à corriger) ; cause supposée : chaque page de 500 relance toute l'agrégation des annonces | vendeur_scores (3) | interne | avec R41 |
+| R53 | Faire calculer au bouton « Recalculer » de la fiche vendeur le même score que la passe de nuit (signaux lus dans `modificationsgenerales`, non dans tout le JSON : +22.3 % de « direction » en dev), et encoder son détail sans échouer sur un caractère coupé (erreur 500 supposée) | vendeur_scores (7) | faux | — |
+| R54 | Garder la date de création d'un score vendeur à sa mise à jour (339023 lignes sur 339028 l'ont réécrite), et corriger le commentaire du cron qui en tire un ancien gel des scores | vendeur_scores (8) | interne | — |
+| R55 | Trancher la note des critères sans donnée du score vendeur : retard de dépôt et âge du dirigeant à 0, ancienneté inconnue à 5 sur 15, tous comptés au total (314720 des 340028 scores à 0 au retard de dépôt) | vendeur_scores (9) | faux | choix de barème, à décider avant de le coder |
+| R56 | Garder le jour seuil de la fenêtre de 24 mois dans la reconstruction des vendeurs et dans `bodacc:sync-vendeurs`, comme la passe des scores | vendeur_potentiels (11) | interne | avec #296 (même commande) |
+| R57 | Rattacher favoris, notes et recherches enregistrées au compte, et non au cookie du navigateur, posé pour 90 jours sans prolongation : ils disparaissent de l'écran quand il expire, que le navigateur l'efface ou que la clé de l'application change (aucun encore perdu, mais la perte est certaine à l'expiration : une recherche au plus tard vers le 2026-11-19 si son cookie est de 90 jours) | favorites (1), saved_searches (1) | cassé | après la décision ADR-002 (`DECISIONS.md`) |
+| R58 | Ne plus poser le cookie visiteur à la simple lecture de la liste Opportunités, de son export et de Mes données (`peekVisitorId()` au lieu de `getVisitorId()`), ce qui avance sans le dire la fin de vie des favoris | favorites (2) | interne | avant R57, sans objet après |
+| R59 | Sécurité (faible) : ne plus partager favoris, notes et recherches entre deux comptes d'un même navigateur, le cookie `ma_visitor_id` n'étant lié à aucun compte ni effacé à la déconnexion ; latent, rien d'exposé en prod (3 favoris sans note, 2 recherches), d'où « interne », comme R30, quand R28, exposé, est « cassé » ; sans issue, choix de l'utilisateur du 2026-10-25 | favorites (3), saved_searches (3) | interne | avec R57 (ADR-002) |
+| R60 | Vérifier au renommage qu'un nom de recherche est libre, et faire comparer au menu les noms comme la base, accents compris (« Energie » remplace « Énergie » sans avertissement) | saved_searches (2) | interne | — |
+
+Rattachés à une réparation déjà listée, sans numéro nouveau :
+- opportunity_scores (10), entrées fausses reprises par le score : R1 (entreprise au SIREN vide notée 70 `good` ; son score est déjà compté parmi les lignes filles de l'entreprise 7 par le brouillon `brouillons/D13.md`, en dev, à recompter en prod), R4, R6, R7, R8, R19, R20.
+- company_valuations (4) et vendeur_scores (2), comptes de l'Admin ; vendeur_potentiels (10), liste des tâches de l'Admin, sans état ni reconstruction : R16.
+- company_valuations (5), entreprises retirées non filtrées par la même requête : R30.
+- company_valuations (6), montants faux à la source : R4, R7, R19, R20, R38, R39.
+- vendeur_scores (6) et vendeur_potentiels (8), acquéreurs retirés comme « déjà cédés » : R11 ; prod : 7861 des 8052 SIREN retirés sont des acquéreurs.
+- vendeur_scores (10) et vendeur_potentiels (3), champs SIRENE vidés par le scan : R3 (brouillon `brouillons/D14.md`) ; la passe du dimanche et la reconstruction suivante, une fois #296 corrigé, reprennent les valeurs rétablies, sans reprise propre à ces tables (déduit du code ; le brouillon le dit des vendeurs). vendeur_scores (10), créations au 1900-01-01 notées 15 sur 15 : R18 (763 SIREN de la population). vendeur_scores (10) et vendeur_potentiels (5), liquidateur pris pour le dirigeant : R31 (12749 vendeurs de la table figée).
+- vendeur_potentiels (1), cause de l'échec absente de `cron_runs` : R17 ; l'échec, lui, y est inscrit, et l'utilisateur reçoit chaque soir sur son téléphone le récapitulatif quotidien des tâches qui le compte (sa réponse du 2026-10-25). Cause amont des noms trop longs : R3 (le brouillon `brouillons/D14.md` dit #296 toujours nécessaire).
+- vendeur_potentiels (6), âges hors de 18 à 110 ans (119 sous 18 ans, 2 au-dessus de 110) : R35, à étendre à cette table.
+- vendeur_potentiels (7), département `[N` affiché : R24.
+
+Rattachés à une issue ouverte :
+- opportunity_scores (2), score figé : #196, à étendre à la santé, la taille, la gravité et le secteur ; opportunity_scores (4), effectif 0 noté « Aucun employé » : #195.
+- opportunity_scores (9) et vendeur_potentiels (7), outre-mer regroupé et départements inconnus des cartes : #192.
+- company_valuations (6), « chiffre d'affaires » INPI, et vendeur_potentiels (4), drapeau patrimonial : #193 ; company_valuations (6), effectif 0 : #195.
+- vendeur_scores (4), (5) et (6), score en retard d'une semaine, écrivains sans types de signaux, cessions 2026 non exclues, et vendeur_potentiels (8), même exclusion : #196.
+- vendeur_scores (10) et vendeur_potentiels (5), dirigeant et son âge : #194.
+- vendeur_potentiels (1), (2) et (9), table figée depuis le 2026-09-04 à 00:45 Paris, caches jamais réchauffés, 111 valorisations d'un autre jour : #296.
+- vendeur_scores (2), scores hors population : chantier B1 (#199), purge après #296.
+
+Trouvaille pour D1d (#289, fermé) : (a) `database/audit/preuves/companies.md`, Q5 et Q8 (13), compte
+16007 scores de dev antérieurs à la dernière synchronisation de leur entreprise sur `calculated_at`,
+que l'`ON UPDATE` a avancé au 2026-08-18 sur 15633 lignes (R42) : sur la vraie date de calcul,
+23040 sur 44622 (52 %) ; (b) l'écart de 9 % en prod contre 36 % en dev, que ces preuves (Q8, mesure
+CO5) et la trouvaille pour D1e de la section D1d disent « non expliqué », vient du recalcul complet
+de prod du 2026-08-20, de 13:16:19 à 13:20:50 UTC (42927 scores), que la dev n'a pas eu : 15882 des
+16007 scores de dev lui sont antérieurs ; (c) les 462 cibles de dev sans score de Q8 (3) (2026-10-22)
+sont la file de `scoring:calculate` avant sa passe de 22:00 UTC, qui en a noté 262 et sauté 200
+(R41), et les 371 de prod (mesure CO3), 344 cibles créées le 2026-10-24 après la passe de la nuit
+et 27 plus anciennes (fiche `opportunity_scores`, Couverture) ; (d) le critère d'âge du score
+vendeur ne vaut pas « 30 points sur 100 », comme le disent la fiche `company_officers`
+(Fiabilité), ses preuves (Q9) et la trouvaille pour D1c de la section D1d, mais 30 des 115 points
+de base, ramenés à 100, soit environ 26 points (commentaire du code : `AMELIORATIONS.md`) —
+`database/audit/preuves/opportunity_scores.md`, Q5 et Q7 ;
+`database/audit/complement-scores-relecture-prod.txt` (M22a) ;
+`sed -n 74,75p app/Services/Scoring/VendeurScorer.php` et le maximum de chaque critère de base
+(`database/audit/preuves/vendeur_potentiels.md`, relecture (4)).
+
+Trouvaille pour D1c (#288, fermé) : le critère « Gravité » du score reprise, « calculé une fois »
+(`database/audit/preuves/difficulty_reasons.md`, Q9), l'est souvent avant que les raisons arrivent,
+leur tâche passant à 14:00 Paris, après la passe des scores de 00:00 Paris : 1372 scores de prod
+(2026-10-24) porteraient une autre note de gravité, toutes par des raisons arrivées après le calcul
+(barème rejoué sur la donnée du jour) ; en dev, 14503 scores notés sans raison ont aujourd'hui des
+raisons, toutes arrivées après le calcul (6.7 jours après en moyenne). Le défaut est celui du score
+figé (#196, fiche `opportunity_scores`, défaut (2)) —
+`database/audit/preuves/opportunity_scores.md`, Q8 (2) et § Mesures de production du 2026-10-24
+(M9).
