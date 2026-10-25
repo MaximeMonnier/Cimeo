@@ -645,6 +645,9 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    35 jours (M22c), envoi non prouvé, la commande réussissant même sans `NTFY_TOPIC`
    (`CronDigestCommand.php:80-83`, `NtfyService.php:29-33`). Vérifié le 2026-10-25 par
    `sed -n '46,50p' app/Listeners/RecordCronRun.php`.
+   Envoi confirmé hors base par l'utilisateur le 2026-10-25, en réponse à la question posée à la
+   validation des verdicts : il reçoit chaque soir le récapitulatif sur son téléphone. L'échec de
+   la reconstruction lui a donc été signalé chaque soir, sans sa cause (fiche (1) et (10)).
 2. **Imprécise** — Fiabilité (10) : « L'administrateur ne voit pas les échecs de chaque nuit depuis le
    2026-09-04 ». La liste de l'Admin n'affiche aucun état, pour aucune tâche (nom, horaire,
    commande, description) : y nommer la reconstruction n'en montrerait pas les échecs. Les échecs
