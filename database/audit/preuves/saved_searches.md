@@ -100,7 +100,11 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
   unique (exception, supposé : non rejoué, il faudrait écrire). Enregistrer « test » quand « Test »
   existe met à jour la requête de « Test » sans changer son nom, la comparaison ignorant la casse
   (Q1 ; `updateOrCreate` ne remplit les attributs de recherche qu'à la création) (A seul ; code et
-  collation vérifiés, écriture non rejouée).
+  collation vérifiés, écriture non rejouée). (Corrigé après relecture (1) : le menu prévient avant
+  l'envoi, « Une recherche porte déjà ce nom — elle sera remplacée. », et son bouton devient
+  « Remplacer », sa comparaison ignorant la casse ; le remplacement n'est silencieux que pour deux
+  noms qui ne diffèrent que par les accents, « Énergie » et « Energie », que la collation confond et
+  le menu non.)
   `sed -n '62,67p' app/Http/Requests/SavedSearchRequest.php`
   ```
   public function rules(): array { return [ 'name' => ['required', 'string', 'max:60'], 'query' => ['nullable', 'string', 'max:'.self::MAX_QUERY_LENGTH], ];
@@ -185,18 +189,24 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
   des deux favoris d'avril, dont le cookie est d'un an (`favorites.md`, Q8 (1)) : visible jusqu'au
   2027-04-08 au plus tard ; seule celle du 2026-08-21, unique écrit de son visiteur, dépend d'un
   cookie de 90 jours au plus : invisible au plus tard vers le 2026-11-19 ; M15, `$Q` l. 185-186 ;
-  supposé : cookies gardés par le navigateur.) Cause : identité par cookie sans prolongation ni
-  compte (ADR-002 en attente). Rattachement : nouveau, à joindre à `favorites` (1).
+  supposé : cookies gardés par le navigateur.) (Corrigé après relecture (2) : borne vraie si son
+  cookie est de 90 jours, non prouvée.) Cause : identité par cookie sans prolongation ni compte
+  (ADR-002 en attente). (Corrigé après relecture (3) : ou changement de la clé de l'application, qui
+  chiffre le cookie.) Rattachement : nouveau, à joindre à `favorites` (1).
 - (2) **Nom en double à la casse près** : renommer vers un nom déjà pris lève une exception
   (supposé), et enregistrer « test » quand « Test » existe écrase la requête de « Test » sans le
-  dire (Q3). Latent : 2 lignes en prod. Rattachement : nouveau.
+  dire (Q3). Latent : 2 lignes en prod. (Corrigé après relecture (1) : « Energie » quand « Énergie »
+  existe, le menu prévenant d'un nom égal à la casse près.) Rattachement : nouveau.
 
 ## Q9 — Conséquences
 
 - Recherches enregistrées qui disparaissent du menu de la carte sans avertissement, propres au
   navigateur, partagées entre les personnes d'un même navigateur (Q8 (1)) ; en prod, la première à
-  disparaître sera celle du 2026-08-21, au plus tard vers le 2026-11-19 (M15).
+  disparaître sera celle du 2026-08-21, au plus tard vers le 2026-11-19 (M15). (Corrigé après
+  relecture (2) : si son cookie est de 90 jours.)
 - Renommage qui échoue en erreur, ou recherche existante remplacée sans avertissement (Q8 (2)).
+  (Corrigé après relecture (1) : sans avertissement seulement pour deux noms qui ne diffèrent que par
+  les accents.)
 
 ## Mesures de production du 2026-10-24
 
@@ -277,10 +287,14 @@ du créneau de son en-tête ; aucun cron n'écrit cette table, et les crons qui 
    : overwrites ? 'Remplacer' : 'Enregistrer'
    false true
    ```
+   Corrigée : fiche (2) et preuves Q3, Q8 (2), Q9. Vérifié le 2026-10-25 par
+   `sed -n '76,77p;102,104p;196,199p;210,211p' resources/js/components/carte/SavedSearches.tsx`.
 2. **Imprécise** — Fiabilité (1) : « celle du 2026-08-21, seul écrit de son visiteur, dépend d'un cookie
    de 90 jours au plus et disparaîtra au plus tard vers le 2026-11-19 ». Même raison que la
    relecture (2) de `favorites` : borne vraie pour un cookie de 90 jours, non prouvée. Correction :
    « … invisible au plus tard vers le 2026-11-19 si son cookie est de 90 jours ».
+   Corrigée : fiche (1) et preuves Q8 (1), Q9.
 3. **Imprécise** — Fiabilité (1) : cause incomplète, le changement d'`APP_KEY` (relecture (3) de
    `favorites`). Correction : ajouter « ou que la clé de l'application change ».
+   Corrigée : fiche (1) et preuves Q8 (1) ; même vérification que la relecture (3) de `favorites`.
 

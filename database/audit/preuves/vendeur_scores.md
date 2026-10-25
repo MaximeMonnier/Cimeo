@@ -216,7 +216,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
 - L3 — Tableau de bord vendeur (`getStats`) et Analyse (`getAnalyseAggregates`) : jointure sur
   `vendeur_potentiels` non patrimoniale, caches `vendeur.stats.v7` et `vendeur.analyse.v9.*` (93600 s,
   réchauffés par la reconstruction, purgés par W1). Le code dit pourquoi : la table « déborde de la
-  fenêtre 24 mois ».
+  fenêtre 24 mois ». (Corrigé après relecture (5) : W1 ne vide que `vendeur.stats.v7` et la vue par
+  défaut de l'Analyse, `vendeurAnalyse('')`, non les vues par famille.)
   `sed -n '48,58p' app/Repository/VendeurRepository.php`
   ```
   // ⚠️ Jointure obligatoire : `vendeur_scores` ignore le drapeau patrimonial ET déborde de la fenêtre 24 mois (177 738 scores pour 152 555 potentiels). …
@@ -224,7 +225,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   ```
 - L4 — Carte du module (`getVendeurCompaniesMap`, `:1498`, cache 3600 s) ; annonces et listings
   (`:1679`, `:1773`, cache `vendeur.annonces_base.v2` 1800 s) ; tableau des annonces de la carte
-  d'accueil (`CarteController.php:987-988`).
+  d'accueil (`CarteController.php:987-988`). (Corrigé après relecture (5) : ce cache ne porte que les
+  annonces « plan de cession », `:1670` ; les listings, `:1730-1776`, sont lus sans cache.)
 - L5 — Admin : « Scores vendeur calculés » = toute la table, « Très probables (cession) » et
   couvertures du module Vendeur sur toute la table, sans filtre de population ; cache
   `admin.status.aggregates` (600 s).
@@ -331,7 +333,9 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   ```
 - Caches : `vendeur.stats.v7` et `vendeur.analyse.v9.*` (93600 s, purgés par W1 à 00:30, réchauffés par
   la reconstruction de 00:45 si elle réussit) ; `vendeur.annonces_base.v2` (1800 s) ;
-  `vendeur.companies_map.v3.*` (3600 s) ; `admin.status.aggregates` (600 s).
+  `vendeur.companies_map.v3.*` (3600 s) ; `admin.status.aggregates` (600 s). (Corrigé après
+  relecture (5) : W1 ne purge que `vendeur.stats.v7` et `vendeurAnalyse('')`, la vue par défaut de
+  l'Analyse.)
 
 ## Q6 — Historique
 
@@ -463,7 +467,11 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
 - (4) **Score en retard d'au plus une semaine.** Seule la passe du dimanche recalcule un SIREN déjà
   noté (Q5) : âge, ancienneté, retard de dépôt, dissolution ou annonce arrivés dans la semaine
   attendent. Dev : 625 vendeurs « en dissolution » ont une annonce postérieure à leur score (Q5 ; le
-  reste des 3584 de B tient à la dev). Rattachement : #196.
+  reste des 3584 de B tient à la dev). (Corrigé après relecture (4) : la requête compte une annonce
+  de dissolution insérée ou réécrite après le score, le scan du soir réécrivant chaque nuit les
+  annonces du mois courant et du précédent ; 152 seulement des 625 ont été notés après le correctif
+  du bonus, `a733bbf`, cause plus probable pour les 473 autres ; prod non mesuré, la table vendeur de
+  prod étant figée, relecture (6).) Rattachement : #196.
 - (5) **Écrivains sans types de signaux ni exclusion des cédants** (W3, W4) : 0 sur 20 au critère
   « Types de signaux » jusqu'au dimanche ; dev : 46 lignes, toutes hors population (Q6), 0 dans la
   population (M11a) ; prod : M11a. (Corrigé par la prod : 0 SIREN de la population à « Types de
@@ -476,7 +484,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   (97,6 %) acquéreurs d'au moins une de ces cessions ; M23, `$T` l. 49.) Rattachement : R11, #196.
 - (7) **Bouton « Recalculer » de la fiche** (W5) : signaux classés sur tout le JSON (+22,3 % de
   « direction » en dev, `bodacc_scan.md` Q9-12), donc un autre score que la passe de nuit, qui le
-  contredit ensuite ; `json_encode` sans option rend `false` sur un motif coupé au milieu d'un
+  contredit ensuite (Corrigé après relecture (3) : seule la passe complète du dimanche le remplace,
+  celle de 00:30 Paris ne refaisant pas un score existant) ; `json_encode` sans option rend `false` sur un motif coupé au milieu d'un
   caractère (vérifié), d'où, supposé, une écriture en échec et une erreur 500 (dev : 41 SIREN, 26
   vendeurs affichés, supposé). Rattachement : nouveau.
 - (8) **`created_at` réécrit à chaque calcul** par W1 et W4 : prod, 339023 lignes sur 339028 à
@@ -704,14 +713,20 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
    ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')   ->join('vendeur_potentiels AS vp', function ($j) { $j->on('vp.siren', '=', 'c.siren')->where('vp.is_patrimonial', 0);
    M11a	300645	71839	7952	1680
    ```
+   Corrigée : chantier B1 de la fiche, réécrit d'après Q10 et M16 : tant que #296 n'est pas corrigé,
+   la purge retirerait 6070 scores non patrimoniaux, dont 127 « très probables », et jusqu'à 46
+   points de la carte du module ; aucun ensuite ; purge placée après #296.
 2. **Imprécise** — Fiabilité (1) : « seule la passe du dimanche les rattrape (déduit du code) ». Les
    passes suivantes de 00:30 Paris en notent une partie (une page sur deux de leur propre file) ;
    seule la passe du dimanche est sûre de les noter tous, comme le disent les preuves (Q8 (1)).
    Correction : « les passes suivantes en notent une partie, la passe du dimanche les rattrape
    tous ». `sed -n 91,94p app/Console/Commands/CalculateVendeurScoresCommand.php`
+   Corrigée : fiche (1), avec la passe du 2026-10-24, qui a noté 1000 SIREN et en a laissé au moins
+   680 (M21a, section du 2026-10-25) ; les preuves Q8 (1) le disaient déjà.
 3. **Imprécise** — Fiabilité (7) : « donc un autre score, que la passe suivante contredit ». La passe
    de 00:30 Paris ne refait pas un score existant ; seule la passe du dimanche le remplace.
    Correction : « que la passe complète du dimanche contredit ». Même preuve.
+   Corrigée : fiche (7) et preuves Q8 (7).
 4. **Imprécise** — Fiabilité (4) : « Dev : 625 vendeurs « en dissolution » ont une annonce postérieure à
    leur score, sans le bonus de 12 points ». La requête compte une annonce insérée ou réécrite
    après le score (`MAX(m.updated_at) > calculated_at`) ; or le scan du soir réécrit chaque nuit les
@@ -720,6 +735,7 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
    « Dev : 625 vendeurs « en dissolution » sans le bonus ont une annonce de dissolution insérée ou
    réécrite après leur score ; 152 seulement ont été notés après le correctif du bonus ».
    Preuves Q5, sortie de la requête du 15:32 UTC : `0 1 152 · 1 0 2959 · 1 1 473`.
+   Corrigée : fiche (4) et preuves Q8 (4).
 5. **Forme** — Lue par : « annonces et listings du module (cache `vendeur.annonces_base.v2`, 1800 s) »
    et « caches `vendeur.stats.v7` et `vendeur.analyse.v9.*` … vidés par la passe de 00:30 Paris ». Le
    cache ne porte que les annonces « plan de cession » ; les listings sont lus sans cache. La passe
@@ -730,12 +746,18 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
    0
    Cache::forget(CacheKeys::VENDEUR_STATS);   Cache::forget(CacheKeys::vendeurAnalyse(''));
    ```
+   Corrigée : fiche (Lue par) et preuves Q4 L3, L4 et Q5. Vérifié le 2026-10-25 par
+   `sed -n 1670p app/Repository/VendeurRepository.php`, `sed -n 1730,1776p app/Repository/VendeurRepository.php | grep -c 'Cache::'`
+   (0) et `sed -n 174,175p app/Console/Commands/CalculateVendeurScoresCommand.php`.
 6. **Forme** — « prod non mesuré » ((4), (6) et (9)) : contraire à la décision du 2026-10-22. Mesures
    proposées : M21 pour (9), M23 pour (6) ; (4) demande une requête sur `insertion` et non sur
    `updated_at` (relecture (4)), non proposée faute d'expression fiable du « en dissolution »
    d'aujourd'hui (la table vendeur de prod est figée). Dev, M21 (19:30:45 UTC) :
    `P6	288798	288142	287695	137838	106332` ; M23 (19:43:49 → 19:44:11 UTC) : `R11	261629	7314	7140`. (Corrigé par la prod :
    M21a, 340028, 314720, 299853, 187476 et 97987 ; M23, 308697, 8052 et 7861 ; `$T` l. 39 et 49.)
+   Corrigée : (6) et (9) chiffrés en prod par M23 et M21a, dans la fiche et les preuves Q7, Q8 (6)
+   et Q8 (9) ; (4) reste non mesuré en prod, avec sa raison écrite dans la fiche : aucune liste « en
+   dissolution » à jour, la table vendeur de prod étant figée (#296).
 
 ## Mesures de production du 2026-10-25
 

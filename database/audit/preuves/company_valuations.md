@@ -168,11 +168,16 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   (`CompanyRepository.php:61`) ; Admin : « Valorisations calculées » = `COUNT(*)`, et couverture
   « Valorisation calculée » = lignes de la table rapportées au nombre de scores
   (`AdminStatusService.php:150, 194, 221`) ; `GET /api/module-cessions/stats` (`StatsController.php:191`).
+  (Corrigé après relecture (1) : cette lecture est dans `buildVueEnsembleData()`, donnée
+  `vue_ensemble` du tableau de bord Cessions et `GET /api/module-cessions/vue-ensemble`, cache de
+  600 s, compte non affiché.)
 - L6 — Module Cessions, Synthèse (`CessionsRepository.php:852-930`) : intersection cessions ×
   cibles valorisées, et top 5 des secteurs par valeur, qui somme une ligne par annonce de cession,
   sans filtre `companies.deleted_at` ; cache `module_cessions_synthese.v4.*` (93600 s,
   `cessions:warm-marche` à 11:50 Paris). Écart A/B tranché : B notait « cibles seulement », A « une
-  ligne par annonce, sans filtre `deleted_at` » ; les deux sont vrais du même code.
+  ligne par annonce, sans filtre `deleted_at` » ; les deux sont vrais du même code. (Corrigé après
+  relecture (2) : le tableau de bord Cessions lit le même `getSyntheseStats()`, même cache, et
+  affiche « Valeur marché estimée », somme des médianes de l'intersection, et sa couverture.)
   `sed -n '914,927p' app/Repository/CessionsRepository.php`
   ```
   $valeurQuery = DB::table('bodacc_scan') ->join('companies', 'bodacc_scan.siren', '=', 'companies.siren')
@@ -259,7 +264,12 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   le 2026-04-27), puis du 2025-12-12 (553). Supposé : la commande lancée à la main sans
   `--only-targets` (consignes de Q3) ; l'historique des `is_target` n'est pas tracé. Toutes sont
   antérieures au correctif du bonus marchés publics (`35cc91d`) et au passage des barèmes dans
-  `config/naf.php` (`518b363`, 2026-08-18, sans changement de valeur, `DEPLOY.md`).
+  `config/naf.php` (`518b363`, 2026-08-18, sans changement de valeur, `DEPLOY.md`). (Corrigé après
+  relecture (4) : `35cc91d` ne change que `bootstrap/app.php`, où il ajoute `--force` à la passe des
+  cibles ; ces valorisations gardent les règles et les données d'alors, marchés publics importés
+  depuis exclus. Les heures de dev, 553 le 2025-12-12 à 18:12 UTC, 2895 le 2026-04-27 à 08:37 UTC
+  et 899 le 2026-04-29 à 20:38 UTC, aucune à l'heure de la passe de nuit, sont celles de passes à la
+  main, antérieures aux trois consignes de Q3, datées des 2026-05-04, 2026-05-21 et 2026-06-01.)
   `echo "SELECT DATE(cv.calculated_at), COUNT(*) FROM company_valuations cv JOIN companies c ON c.id = cv.company_id WHERE c.is_target = 0 GROUP BY 1 ORDER BY 2 DESC LIMIT 4;" | $DB` (15:37) ; `sed -n 113p $E`
   ```
   2026-04-27 2895 · 2026-04-29 899 · 2025-12-12 553 · 2026-05-01 64
@@ -319,7 +329,10 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   main sans `--only-targets` (Q3). Lues par la fiche, Mes données, la recherche, le tableau de bord,
   l'Admin et le module Vendeur (dev : 715 des 1693 valorisations de `vendeur_potentiels`, M10c sur
   dev ; prod : 715 des 1650 de la table figée, les mêmes bornes de dates, M10c, `$Q` l. 101).
-  Rattachement : nouveau.
+  Rattachement : nouveau. (Corrigé après relecture (4) : origine, des passes à la main antérieures
+  aux consignes du code (Q6) ; règles et données d'alors, marchés publics importés depuis exclus.
+  Corrigé par la prod : 717 sont de vendeurs de la population du jour, M19, section du
+  2026-10-25.)
   `sed -n '/^M10c/p' $F`
   ```
   M10c	0	136803	715	0	2025-12-12 18:12:33	2026-06-01 10:56:49	0	0
@@ -339,7 +352,9 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   ```
 - (3) **Date de calcul réécrite par MySQL** (`ON UPDATE`, Q1) : latent, 0 ligne en dev et en prod,
   aucun écrivain ne la déclenche aujourd'hui (Q3). Même cause qu'`opportunity_scores` (3).
-  Rattachement : nouveau (même ligne d'`AMELIORATIONS.md`, à verser).
+  Rattachement : nouveau (même ligne d'`AMELIORATIONS.md`, à verser). (Corrigé après relecture (5) :
+  M2 ne verrait pas une mise à jour Eloquent sans date ; la conclusion tient parce que tout
+  écrivain pose la date, Q3.)
 - (4) **Couverture de l'Admin surestimée.** « Valorisation calculée » rapporte toutes les lignes de
   la table au nombre de scores : prod 31800 / 48135 = 66,1 %, pour 27335 cibles valorisées sur 48506
   cibles, 56,4 % (VA1, CO3, Q4 L5). Rattachement : R16.
@@ -359,14 +374,19 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   ```
   M10d	1643	1420	0	179	1.82
   ```
-  Rattachement : R30 pour le filtre `deleted_at` ; double compte : nouveau.
+  Rattachement : R30 pour le filtre `deleted_at` ; double compte : nouveau. (Corrigé après
+  relecture (3) : l'infobulle du top 5 affiche « (N entreprises) », où N compte les annonces
+  sommées, non les entreprises : 1881 pour 1611 cibles, toutes années, M10d.)
 - (6) **Montants faux à la source** : « CA » INPI qui est le total du passif (5676 cibles en prod,
   FD3, #193) ; malus de liquidité sur un ratio jamais écrit (8304 cibles et 1267 non-cibles, R39) ;
   effectif 0 qui rend la méthode par effectifs inapplicable (#195) ; −5 % par raison de difficulté,
   25 % au plus, si bien que la raison « insolvabilité » tirée de la seule procédure retire 5 % à la
   plupart des cibles (R7 ; dev : 37923 cibles sur 44822 l'ont, 34075 comme seule raison, 16:04) et
   que les raisons non écrites ne retirent rien (R4) ; coefficient d'état de santé de 20 %
-  à 100 % (R19, R20) ; exercices en double (R38, effet sur la valorisation non mesuré).
+  à 100 % (R19, R20) ; exercices en double (R38, effet sur la valorisation non mesuré). (Corrigé
+  après relecture (6) : effet supposé, sa mesure demandant de rejouer les méthodes de valorisation ;
+  de même, l'ordre du top 5 par secteur reste supposé, sa mesure demandant de recopier en SQL
+  l'expression des familles de `NafService::buildFamilleSQL()`.)
   `sed -n 143,144p app/Services/Valuation/Strategies/EmployeeMultipleMethod.php` ; `git grep -n 'HealthCoefficients::for' -- app/Services/Valuation/Strategies` ;
   `echo "SELECT COUNT(*), SUM(EXISTS (SELECT 1 FROM difficulty_reasons r WHERE r.company_id = c.id)), SUM(EXISTS (SELECT 1 FROM difficulty_reasons r WHERE r.company_id = c.id AND r.reason = 'insolvency')), SUM((SELECT COUNT(*) FROM difficulty_reasons r WHERE r.company_id = c.id) = 1 AND EXISTS (SELECT 1 FROM difficulty_reasons r WHERE r.company_id = c.id AND r.reason = 'insolvency')) FROM companies c WHERE c.is_target = 1 AND c.deleted_at IS NULL;" | $DB` (16:04 ; même sortie que le relevé B, 15:15)
   ```
@@ -582,6 +602,8 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
    du tableau de bord Cessions et `GET /api/module-cessions/vue-ensemble`, cache de 600 s, compte
    non affiché. Correction et preuve : relecture (1) d'`opportunity_scores` ; preuves Q4 L5 à
    corriger de même.
+   Corrigée : fiche (Lue par) et preuves Q4 L5 ; même vérification que la relecture (1)
+   d'`opportunity_scores` (`StatsController.php:191`, dans `buildVueEnsembleData()`).
 2. **Imprécise** — Lue par : « Synthèse Cessions (cessions des cibles valorisées et top 5 des
    secteurs par valeur, cache de 93600 s réchauffé à 11:50 Paris par `cessions:warm-marche`) ». Le
    tableau de bord Cessions (`/module-cessions`) lit le même `getSyntheseStats()`, même cache, et
@@ -593,6 +615,9 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
    * Lu par `SyntheseController` ET `StatsController::page()` — une seule clé pour les deux.
    Valeur marché estimée · {formatValeur(synthese.valeur_marche_median)} · Basé sur {synthese.nb_valorisees} entreprises valorisées …
    ```
+   Corrigée : fiche (Lue par) et preuves Q4 L6. Vérifié le 2026-10-25 par
+   `grep -n -E "Valeur marché estimée|synthese\.valeur_marche_median|synthese\.nb_valorisees" resources/js/pages/ModuleCessions/Dashboard.tsx`
+   (l. 261, 264, 281) et `sed -n 141,145p app/Http/Controllers/ModuleCessions/StatsController.php`.
 3. **Imprécise** — Fiabilité (5) : « Le top 5 des secteurs par valeur est trop haut, et son ordre
    peut en changer ». L'infobulle affiche aussi « (N entreprises) », où N compte les annonces, non
    les entreprises : 1881 pour 1611 cibles, toutes années (M10d). Correction : ajouter « et son
@@ -602,6 +627,9 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
                        COUNT(*)                                 AS nb_entreprises'
                                            `${formatValeur(value)} (${entry.payload.nb_entreprises} entreprises)`,
    ```
+   Corrigée : fiche (5) et preuves Q8 (5). Vérifié le 2026-10-25 par
+   `sed -n 926p app/Repository/CessionsRepository.php` (`COUNT(*) AS nb_entreprises`) et
+   `sed -n 377p resources/js/pages/ModuleCessions/Synthese.tsx`.
 4. **Imprécise** — Fiabilité (1) : « Origine supposée : la commande lancée à la main sans
    `--only-targets`, comme le demandent les consignes du code » et « avant le correctif du bonus
    marchés publics (`35cc91d`, 2026-08-20) ». Les heures confirment des passes à la main (aucune à
@@ -623,14 +651,21 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
    93134e9 2026-05-04 · 73883c2 2026-05-21   (et 452c458 2026-06-01, preuves Q3)
    35cc91d fix(valorisation): le bonus marches publics n'atteignait aucune valorisation existante
    ```
+   Corrigée : fiche (1) et preuves Q6, Q8 (1). Vérifié le 2026-10-25 par
+   `git show --stat --format='%h %ad %s' --date=short 35cc91d` : seul `bootstrap/app.php` change. Les
+   trois passes à la main citées comptent 553 + 2895 + 899 = 4347 valorisations ; toutes les heures à
+   au moins 20 valorisations ci-dessus précèdent le 2026-05-04.
 5. **Imprécise** — Fiabilité (3) : « 0 ligne touchée, aucune n'ayant `calculated_at` après
    `updated_at` ». Même limite de M2 qu'`opportunity_scores` (relecture (4)) ; la conclusion tient
    parce que tout écrivain pose la date (preuves Q3). Correction : ajouter « et aucun écrivain ne
    met la table à jour sans poser la date ».
+   Corrigée : fiche (3) et preuves Q8 (3).
 6. **Forme** — « (supposé : gonflement non mesuré par secteur) » ((5)) et « effet non mesuré »
    ((6), R38) : contraire à la décision du 2026-10-22. La mesure par secteur demande l'expression des
    familles de `NafService::buildFamilleSQL()`, trop longue pour être recopiée ici : à écrire depuis
    ce code si l'ordre du top 5 doit être tranché ; sinon garder « supposé » en citant cette raison.
+   Corrigée : « supposé » gardé avec sa raison, dans la fiche ((5) et (6)) et dans les preuves
+   Q8 (6) ; aucune mesure de prod de plus.
 
 ## Mesures de production du 2026-10-25
 

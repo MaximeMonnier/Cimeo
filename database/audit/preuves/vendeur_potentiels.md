@@ -185,6 +185,9 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   listes `familles` et `departements` (3600 s), `patrimonial_count` (1800 s), recherche
   `GET /api/module-vendeur/search`, Analyse (`getAnalyseAggregates`, `getVendeurGeographicData`,
   `getSignauxMensuel` joint à `bodacc_scan`, 93600 s), carte `GET /api/module-vendeur/companies-map`.
+  (Corrigé après relecture (5) : la carte du module est en cache de 3600 s par jeu de départements,
+  sans cache quand elle suit le cadre visible, et la reconstruction ne la réchauffe pas,
+  `VendeurRepository.php:1550-1558`.)
   La fiche vendeur ne lit pas la table (`bodacc_scan`, `vendeur_scores`, `company_valuations` en direct).
   `grep -n -E "Inertia::render|repository->[a-zA-Z]+\(" app/Http/Controllers/ModuleVendeur/VendeurController.php | cut -c1-110` (relevé B)
 - Carte d'accueil : couche Vendeurs (`getVendeursByDeptFamille`, `carte.vendeurs_dept_famille.v4`,
@@ -228,6 +231,10 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   (01:00) : elle copie la valorisation de la veille (`company_valuations.md`, Q5). Dev : dernière
   réussite le 2026-10-22 à 22:45:36 (`cron_runs`), 252084 lignes, toutes à `rebuilt_at` 2026-10-22
   22:45:00, population identique à celle de `vendeur_scores` (M11a sur dev : 0 absent, 0 en trop).
+  (Corrigé après relecture (6) : la reconstruction compare la date de publication à
+  `DATE_SUB(NOW(), INTERVAL 24 MONTH)`, une date et heure, et perd le jour seuil, que la passe des
+  scores garde, son seuil étant une date ; l'égalité mesurée en dev tient à ce que les
+  modifications de 2024 ne sont gardées que pour les derniers jours de chaque mois.)
   `sed -n '/^M11a/p' $F` ; `echo "SELECT MIN(rebuilt_at), MAX(rebuilt_at), COUNT(*) FROM vendeur_potentiels;" | $DB` (15:37)
   ```
   M11a	252084	0	0	4000	40714	1228	568	622	…
@@ -381,7 +388,10 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   sur 35 jours, le dernier le 2026-10-23 à 22:45:55 ; M11a et M12b, `$Q` l. 106 et 136.) Cause : un
   nom de plus de 255 caractères copié sans coupe dans `raison_sociale`, mode strict (Q1, Q5) ; aucune
   exception attrapée, échec visible du seul journal (Q3). Rattachement : #296 ; cause amont R3 ;
-  échec invisible R17.
+  échec invisible R17. (Corrigé après relecture (1) : l'échec est inscrit dans `cron_runs`, statut
+  `failed`, et compté par le récapitulatif quotidien des tâches, passé 35 fois en 35 jours en prod
+  (M22c), qui n'est envoyé que si `NTFY_TOPIC` est renseigné ; seule la cause n'est que dans le
+  journal, R17.)
 - (2) **Caches du module Vendeur jamais réchauffés depuis le 2026-09-04** : recalculés dans la
   requête du premier visiteur après chaque purge de 00:30 ou expiration (Q5 ; coût supposé de 0,4 à
   2,7 s selon les commentaires). Rattachement : #296.
@@ -446,10 +456,14 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   calculées du 2025-12-12 au 2026-06-01 ; 111 des 935 valorisations de cibles diffèrent de celle du
   jour ; les 1509 scores reprise copiés égalent ceux du jour, le score étant lui-même figé ; M10c,
   `$Q` l. 101-102.) Rattachement : `company_valuations` (1), `opportunity_scores` (2) ; ordre des
-  crons : nouveau (mineur).
+  crons : nouveau (mineur). (Corrigé après relecture (3) : les 111 tiennent au gel de la table depuis
+  le 2026-09-03, #296 ; l'ordre de 00:45 et 01:00 Paris n'a pas d'effet mesuré, aucune des 978
+  valorisations de cibles de dev ne différant, M10c sur dev.)
 - (10) **Admin aveugle à la reconstruction** : la liste des crons de la page Admin, écrite en dur,
   ne nomme ni `vendeur:rebuild-potentiels` ni la passe `--force` vendeur, et montre la valorisation
-  sans `--force`. Rattachement : R16.
+  sans `--force`. Rattachement : R16. (Corrigé après relecture (2) : la liste n'affiche l'état
+  d'aucune tâche ; l'échec n'est visible que dans `cron_runs` et le récapitulatif quotidien, s'il
+  est envoyé.)
   `grep -c -E "rebuild-potentiels|calculate-scores --force" app/Services/AdminStatusService.php` ; `grep -n "'command' => 'valuation:calculate" app/Services/AdminStatusService.php | cut -c1-140`
   ```
   0
@@ -627,6 +641,10 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    45:      NTFY_TOPIC: ${NTFY_TOPIC:-} · 87:      NTFY_TOPIC: ${NTFY_TOPIC:-}
    $schedule->command('monitor:cron-digest') ->dailyAt('20:00') ->timezone('Europe/Paris')
    ```
+   Corrigée : fiche (1) et preuves Q8 (1), avec la prod : 35 passages réussis du récapitulatif en
+   35 jours (M22c), envoi non prouvé, la commande réussissant même sans `NTFY_TOPIC`
+   (`CronDigestCommand.php:80-83`, `NtfyService.php:29-33`). Vérifié le 2026-10-25 par
+   `sed -n '46,50p' app/Listeners/RecordCronRun.php`.
 2. **Imprécise** — Fiabilité (10) : « L'administrateur ne voit pas les échecs de chaque nuit depuis le
    2026-09-04 ». La liste de l'Admin n'affiche aucun état, pour aucune tâche (nom, horaire,
    commande, description) : y nommer la reconstruction n'en montrerait pas les échecs. Les échecs
@@ -639,6 +657,9 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    private function buildCrons(): array { return [ ['name' => 'Scoring Vendeur', 'schedule' => 'Quotidien à 00h30', 'command' => 'vendeur:calculate-scores', 'description' => …
    CronDigestCommand.php:37 · AppServiceProvider.php:24   (seul lecteur : le récapitulatif)
    ```
+   Corrigée : fiche (10) et preuves Q8 (10). Vérifié le 2026-10-25 par
+   `sed -n 428,432p app/Services/AdminStatusService.php` : nom, horaire, commande et description,
+   sans état.
 3. **Imprécise** — Fiabilité (9) : « Prod, table figée : … 111 des 935 valorisations de cibles diffèrent
    de celle du jour … Pour ces 111, la liste et la carte montrent une autre valeur que la fiche — … ordre
    des deux tâches : nouveau, à lister en D1e (mineur) ». En prod, les 111 viennent de la table figée
@@ -647,6 +668,8 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    978 valorisations de cibles. Correction : rattacher les 111 à #296, et écrire pour l'ordre des
    tâches « effet nul mesuré en dev (0 sur 978) ».
    Preuves de `company_valuations`, Q8 (1), M10c sur dev : `M10c	1	1645	978	0	…`.
+   Corrigée : fiche (9), les 111 rattachés à #296 et l'ordre des tâches donné sans effet mesuré ;
+   preuves Q8 (9).
 4. **Imprécise** — Fiabilité (5) : « nourrit aussi le critère d'âge du score vendeur (30 points sur
    100) ». Le critère vaut 30 des 115 points de base, ramenés à 100, soit environ 26 points du
    score ; les bonus (20 et 12) s'ajoutent hors de ce total. Le commentaire du critère dit aussi
@@ -657,6 +680,11 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    $baseNormalized = $baseMax > 0 ? (int) round(($baseScore / $baseMax) * 100) : 0;   $score = min(100, $baseNormalized + $bonusRaw);
    'max' => 10 · 'max' => 15 · 'max' => 20 · 'max' => 25 · 'max' => 30   (âge 30, intensité 25, types 20, ancienneté 15, retard 15, secteur 10 : 115)
    ```
+   Corrigée : fiche (5). Vérifié le 2026-10-25, critère par critère, par
+   `grep -h -o -E "'max' => [0-9]+" app/Services/Scoring/Criteria/Vendeur/<critère>Criterion.php | sort -u` :
+   30, 25, 20, 15, 15 et 10, soit 115 ; et `sed -n 74,75p app/Services/Scoring/VendeurScorer.php`. Le
+   même « 30 pts sur 100 » de la trouvaille pour D1c de `reparations.md` et du commentaire du
+   critère est hors des fichiers de cette étape : signalé, non corrigé.
 5. **Imprécise** — Lue par : « carte `GET /api/module-vendeur/companies-map`, avec des caches de 93600 s
    que seule la reconstruction réchauffe ». La carte du module est en cache 3600 s par jeu de
    départements, sans cache quand elle suit le cadre visible, et la reconstruction ne la réchauffe
@@ -667,6 +695,8 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    if ($bounds !== null) { return $build(); }   return Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, $build);
    247:    const TTL_MEDIUM = 3600;       // 1h
    ```
+   Corrigée : fiche (Lue par) et preuves Q4. Vérifié le 2026-10-25 par
+   `sed -n '1550,1558p' app/Repository/VendeurRepository.php | grep -n -E 'bounds|remember'`.
 6. **Imprécise** — Rôle : « une ligne par SIREN … de la population vendeur (SIREN à modification
    BODACC publiée depuis 24 mois, …) », et preuves Q5 (« population identique à celle de
    `vendeur_scores` »). La reconstruction compare la date de publication à `DATE_SUB(NOW(), INTERVAL
@@ -682,11 +712,16 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    $cutoff    = now()->subMonths(24)->format('Y-m-d');   ->where('m.date_publication', '>=', $cutoff)
    0	1
    ```
+   Corrigée : fiche (Rôle et nouveau défaut (11), interne, à lister en D1e) et preuves Q5. Vérifié
+   le 2026-10-25 par `grep -n "DATE_SUB(NOW(), INTERVAL 24 MONTH)" app/Console/Commands/RebuildVendeurPotentielsCommand.php app/Console/Commands/SyncVendeursToCompaniesCommand.php`
+   (l. 186 et 257) et `sed -n '34p;86p' app/Console/Commands/CalculateVendeurScoresCommand.php`.
 7. **Forme** — Fiabilité (7) : « prod non mesuré » : contraire à la décision du 2026-10-22 ; mesure
    M21 (P7) proposée, testée sur dev (19:30:45 UTC) :
    `P7	252084	20445	769	743	6705` (lignes, sans département, département inconnu des cartes,
    `[N`, outre-mer sous `97` dans `code_postal` ; dev). Le dernier compte, 6705, manque à la fiche. (Corrigé par la prod :
    236758, 16395, 806, 780 et 6826 ; M21b, `$T` l. 41.)
+   Corrigée : fiche (7) chiffrée en prod par M21b, outre-mer sous `97` compris ; preuves Q7 et
+   Q8 (7).
 
 ## Mesures de production du 2026-10-25
 

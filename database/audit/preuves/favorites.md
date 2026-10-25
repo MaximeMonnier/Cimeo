@@ -112,7 +112,9 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
 
 - Liste Opportunités et son export (`GET /api/opportunites`, `…/export`) : filtre « favoris
   uniquement » (`whereHas('favorites')` du visiteur) et colonnes `is_favorite`, `favorite_note`
-  injectées par ligne, hors cache (`CompanyRepository.php:401-404, 516-524`).
+  injectées par ligne, hors cache (`CompanyRepository.php:401-404, 516-524`). (Corrigé après
+  relecture (1) : l'export n'a aucune colonne de favori et ne lit les favoris que par ce filtre ;
+  l'étoile et la note ne sont ajoutées qu'à la liste paginée.)
 - Tableau de bord : `is_favorite` injecté hors cache dans le top 10 (`DashboardController.php:23-34`).
   Analytics : même injection (`AnalyticsController.php:43-54`) dans un top 10 que la page n'affiche
   pas (interne ; B seul pour les favoris, vérifié pour tout le top 10, `opportunity_scores.md`, Q4 L4).
@@ -201,8 +203,14 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
   favori (2026-10-16) est le seul écrit de son visiteur (l. 187) : cookie de 90 jours au plus,
   favori invisible au plus tard vers le 2027-01-14. Supposé dans les deux cas : cookie gardé par le
   navigateur, date de pose inconnue. Aucun favori de prod n'est donc encore perdu par
-  l'expiration ; le défaut reste pour tout cookie de 90 jours.) Rattachement : nouveau (ADR-002,
-  décision en attente, sans issue).
+  l'expiration ; le défaut reste pour tout cookie de 90 jours.) (Corrigé après relecture (2) : être
+  le seul écrit de son visiteur ne borne pas l'âge du cookie du troisième favori, qu'une visite de la
+  liste ou de Mes données a pu poser plus tôt, pour un an avant le passage à 90 jours : invisible au
+  plus tard vers le 2027-01-14 s'il est de 90 jours, plus tard sinon, non mesurable en base. Corrigé
+  après relecture (3) : autre cause, un changement de la clé de l'application, qui chiffre le cookie
+  et rendrait illisibles tous les identifiants d'un coup ; le même identifiant écrit le 2026-04-08
+  puis le 2026-08-20 montre qu'elle n'a pas changé entre ces deux dates.) Rattachement : nouveau
+  (ADR-002, décision en attente, sans issue).
 - (2) **Cookie posé à la simple lecture** de la liste Opportunités, de son export et de Mes données
   (Q3) : la durée de 90 jours court dès cette visite, si bien qu'un favori créé ensuite expire plus
   tôt que sa date de création ne le laisse croire ; contraire à la règle du trait. Rattachement :
@@ -213,7 +221,8 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
 - L'utilisateur perd ses favoris et leurs notes sans avertissement, 90 jours au plus après sa
   première visite de la liste Opportunités, de Mes données ou son premier favori (Q8 (1), (2)) ;
   en prod, aucun favori n'est encore perdu (supposé) : un cookie d'un an jusqu'en avril 2027, un de
-  90 jours jusqu'en janvier 2027 (M15).
+  90 jours jusqu'en janvier 2027 (M15). (Corrigé après relecture (2) : le second, s'il est de 90
+  jours.)
 - Un favori ne suit ni l'utilisateur ni un autre navigateur ou poste ; deux personnes du même
   navigateur partagent la même liste ; le filtre « favoris uniquement », l'étoile et Mes données
   suivent le cookie, pas le compte (ADR-002).
@@ -312,6 +321,8 @@ M7, M15.
    $header=['SIREN','Nom','Ville','CodePostal','Secteur(NAF)','Activité','Effectifs','StatutSanté','DateProcédure','Score','Niveau','ConfianceScore','DonnéesPappers','ValorisationMin(€)','ValorisationMédiane(€)','ValorisationMax(€)','ConfianceValorisation','DateCréation',];
    11: $company->is_favorite = !is_null($fav);   12: $company->favorite_note = $fav?->notes;
    ```
+   Corrigée : fiche (Lue par) et preuves Q4. Vérifié le 2026-10-25 par
+   `sed -n 137,156p app/Http/Controllers/OpportunitiesController.php | grep -c -i -E "favori|is_favorite|favorite_note"` (0).
 2. **Imprécise** — Fiabilité (1) : « le troisième (2026-10-16), seul écrit de son visiteur, dépend d'un
    cookie de 90 jours au plus et disparaîtra au plus tard vers le 2027-01-14 ». Être le seul écrit ne
    borne pas l'âge du cookie : une simple visite de la liste Opportunités ou de Mes données pose le
@@ -320,6 +331,7 @@ M7, M15.
    an. Correction : « dépend d'un cookie posé au plus tard le 2026-10-16 : invisible au plus tard
    vers le 2027-01-14 s'il est de 90 jours, plus tard s'il a été posé pour un an par une visite
    d'avant le passage à 90 jours (non mesurable en base) ». Preuves Q6 (`a61da44`, `b4be543`).
+   Corrigée : fiche (1) et preuves Q8 (1), Q9.
 3. **Imprécise** — Fiabilité (1) : « Quand le cookie expire, ou que le navigateur l'efface, favoris et
    notes disparaissent de l'écran ». Une autre cause manque : le cookie est chiffré par la clé de
    l'application (seuls `appearance` et `sidebar_state` en sont exclus) ; un changement d'`APP_KEY`
@@ -332,6 +344,7 @@ M7, M15.
            $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
    cookie()->queue($cookieName,$visitorId,CacheKeys::VISITOR_COOKIE_TTL_MINUTES,'/',null,config('session.secure',false),true,false,'lax'
    ```
+   Corrigée : fiche (1) et preuves Q8 (1). Vérifié le 2026-10-25 par `sed -n 25p bootstrap/app.php`.
 
 ## Mesures de production du 2026-10-25
 

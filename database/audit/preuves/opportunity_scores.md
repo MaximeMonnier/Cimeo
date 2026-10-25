@@ -289,7 +289,10 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   liste et export Entreprises (`EntreprisesController.php:66, 156`), analyse sectorielle
   (`CessionsRepository.php:182-185`, reprises et score moyen par famille, cache
   `analyse_sectorielle.v12.*`, 93600 s, `cessions:warm-analyse`), `GET /api/module-cessions/stats`
-  (`StatsController.php:188`, sans appelant front, `rcs_changes_2025.md`, Q4 R4).
+  (`StatsController.php:188`, sans appelant front, `rcs_changes_2025.md`, Q4 R4). (Corrigé après
+  relecture (1) : cette lecture est dans `buildVueEnsembleData()`, qui sert la donnée `vue_ensemble`
+  du tableau de bord Cessions et `GET /api/module-cessions/vue-ensemble`, en cache
+  `module_cessions_vue_ensemble_{year}` de 600 s ; ses comptes de scores ne sont pas affichés.)
 - L7 — Module Vendeur : `vendeur_potentiels.opportunity_score` et `opportunity_level`, copiés à la
   reconstruction (`RebuildVendeurPotentielsCommand.php:154-155, 165`) ; fiche vendeur en direct
   (`VendeurRepository.php:392, 540`).
@@ -322,7 +325,11 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
 
 - Un seul cron, W1 à 00:00 Paris, sans `--force` : un score existant n'est jamais recalculé, alors
   que quatre critères lisent des données qui changent : la fraîcheur (`now()`), la taille
-  (`effectifs`), l'état (`health_status`) et la gravité (nombre de raisons).
+  (`effectifs`), l'état (`health_status`) et la gravité (nombre de raisons). (Corrigé après
+  relecture (2) : cinq, le secteur lisant `companies.naf_code` (`SectorCriterion.php:21-37`), que
+  réécrivent la synchronisation (`CompanyRepository.php:615`), l'Annuaire
+  (`AnnuaireEntreprisesService.php:166`) et l'import DataInfogreffe
+  (`ImportDatainfogreffeChiffresClesCommand.php:223`) ; prod : M17, section du 2026-10-25.)
   `grep -n "command('scoring:calculate" bootstrap/app.php` ; `grep -n 'now()' app/Services/Scoring/Criteria/TimelineCriterion.php` ;
   `grep -n -E 'effectifs|health_status|difficultyReasons\(\)->count' app/Services/Scoring/Criteria/SizeCriterion.php app/Services/Scoring/Criteria/HealthCriterion.php app/Services/Scoring/Criteria/DifficultyCriterion.php | cut -c1-120`
   ```
@@ -401,7 +408,10 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   `opportunities.stats` (1800 s, sans réchauffage), `analytics.top_naf_codes.v4` (3600 s),
   `admin.status.aggregates` (600 s, toutes les 4 min), caches Cessions (93600 s, 11:45 et 11:50
   Paris), `module_cessions_stats_{year}` (3600 s), et la copie de `vendeur_potentiels` (00:45
-  Paris). W1, W2 et `valuation:calculate` purgent les 5 clés de `ALL_SCORE_DEPENDENT`.
+  Paris). W1, W2 et `valuation:calculate` purgent les 5 clés de `ALL_SCORE_DEPENDENT`. (Corrigé
+  après relecture (1) : le cache de la vue d'ensemble Cessions est
+  `module_cessions_vue_ensemble_{year}`, 600 s, non `module_cessions_stats_{year}`. Corrigé après
+  relecture (6) : W3 les vide aussi, et W2 vide en plus `vendeur.stats.v7` et `vendeurTop(10)`.)
   `grep -n -A6 'const ALL_SCORE_DEPENDENT' app/Support/CacheKeys.php` ; `grep -n -E 'DASHBOARD_TTL|ANALYTICS_TTL|TTL_SHORT =' app/Support/CacheKeys.php`
   ```
   self::DASHBOARD_STATS, self::DASHBOARD_TOP_OPPORTUNITIES, self::ANALYTICS_INDEX, self::ANALYTICS_TOP_OPPORTUNITIES, self::OPPORTUNITIES_STATS,
@@ -619,7 +629,9 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   `enrich:annuaire` tournait (supposé, non vérifié).) (Corrigé par la prod : le secteur, cinquième
   critère, que M9 ne rejoue pas, lit le NAF de l'entreprise : 47 scores sur 48335 porteraient
   d'autres points de secteur, 168 points perdus, 108 gagnés, et 20 niveaux changeraient par lui
-  seul ; M17, `$T` l. 4 ; relecture (2).)
+  seul ; M17, `$T` l. 4 ; relecture (2).) (Corrigé après relecture (3) : la méthode n'est validée
+  que sur la fraîcheur, dont elle redonne les points stockés de 48134 scores sur 48135 ; santé,
+  taille et gravité sont rejouées sur la donnée du jour sans contrôle à la date du calcul.)
   `sed -n '/^M9/p' $F` ; `{ sed -n '1,/^)$/p' S/verif-fraicheur.sql; echo "SELECT COUNT(*), SUM(FIELD(lvl_now,'low','medium','good','excellent') < FIELD(level,'low','medium','good','excellent')), SUM(FIELD(lvl_now,'low','medium','good','excellent') > FIELD(level,'low','medium','good','excellent')), SUM(level IN ('good','excellent') AND lvl_now NOT IN ('good','excellent')) FROM n;"; } | $DB` (15:28 ; `S/verif-fraicheur.sql` : requête de la fusion, hors dépôt, reprise ci-dessous) ;
   `echo "WITH d AS (SELECT company_id, MIN(created_at) AS premiere, COUNT(*) AS n FROM difficulty_reasons WHERE deleted_at IS NULL GROUP BY company_id) SELECT CAST(SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(o.criteria_details, '\$.\"Gravité des difficultés\".details')), ' ', 1) AS SIGNED) AS raisons_au_calcul, COUNT(*), SUM(d.n IS NOT NULL), SUM(d.premiere > LEAST(o.calculated_at, o.updated_at)), ROUND(AVG(IF(d.premiere > LEAST(o.calculated_at, o.updated_at), TIMESTAMPDIFF(HOUR, LEAST(o.calculated_at, o.updated_at), d.premiere) / 24, NULL)), 1), SUM(d.premiere > o.calculated_at) FROM opportunity_scores o JOIN companies c ON c.id = o.company_id AND c.deleted_at IS NULL LEFT JOIN d ON d.company_id = o.company_id GROUP BY 1 ORDER BY 1;" | $DB` (15:35)
   ```
@@ -683,7 +695,8 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   Cause : aucune passe `--force` planifiée, aucun recalcul à la requalification, à l'arrivée d'une
   raison ou d'un événement ; les raisons de difficulté arrivent après le premier calcul (Legifrance,
   14:00 Paris, après W1 de 00:00). Rattachement : #196 (D6 ; son « Avant » ne cite que la fraîcheur :
-  à étendre à la santé, la taille et la gravité) ; même défaut que `companies.md` (13).
+  à étendre à la santé, la taille et la gravité) ; même défaut que `companies.md` (13). (Corrigé
+  après relecture (2) : et au secteur.)
 - (3) **Date du calcul réécrite par MySQL.** Dev : 15633 scores (35 %) portent la date du
   reclassement du 2026-08-18 20:27:46 au lieu de celle de leur calcul, jusqu'à 251 jours d'écart
   (Q6, Q7) ; 107 portent celle de W3 (2025-12-11). Prod : 0 ligne aujourd'hui (M2 :
@@ -691,6 +704,9 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   toute mise à jour qui ne pose pas `calculated_at` la réécrit, dont W2, que `CLAUDE.md` impose après
   tout déplacement de borne. Cause : `ON UPDATE CURRENT_TIMESTAMP` hérité de MySQL 5.7 (Q1).
   Rattachement : nouveau ; la ligne d'`AMELIORATIONS.md` qui l'annonçait est à verser.
+  (Corrigé après relecture (4) : M2 ne voit pas une mise à jour Eloquent qui omet `calculated_at`,
+  car elle réécrit les deux dates à la même seconde, comme les 107 lignes de dev de W3 ; la
+  conclusion tient, W3 n'ayant aucune entreprise à traiter en prod, EN4.)
   `grep -n -F 'à mesurer par D1e (#290)' AMELIORATIONS.md | cut -c1-90` ; `sed -n 20p $P`
   ```
   40:- `company_valuations.calculated_at` et `opportunity_scores.calculated_at` portent un `ON UPDATE
@@ -1040,6 +1056,11 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    … FROM opportunity_scores ") ;   $valorisees = DB::table('company_valuations')->count();
    168:vue_ensemble.signaux_recents · 246:vue_ensemble.intersection.pct_cessions · 249:vue_ensemble.intersection.pct_cessions
    ```
+   Corrigée : fiche (Lue par) ; preuves Q4 L6 et Q5. Vérifié le 2026-10-25 par
+   `sed -n '30,35p;141,145p;165p;180,191p' app/Http/Controllers/ModuleCessions/StatsController.php`
+   (`index()` lit `CacheKeys::cessionsStats`, la page passe `vue_ensemble`, dont le cache de 600 s
+   compte `opportunity_scores`) et `grep -n -E 'vue_ensemble\.' resources/js/pages/ModuleCessions/Dashboard.tsx`
+   (seuls `signaux_recents` et `intersection` sont affichés).
 2. **Imprécise** — Fiabilité (2) : « Or quatre critères lisent des données qui changent : la
    fraîcheur (date du jour), la taille (effectif), l'état de santé et la gravité ». Le cinquième, le
    secteur (30 points), lit `companies.naf_code` (`SectorCriterion.php:21-37`), réécrit à chaque
@@ -1055,6 +1076,12 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    44622	569      (dev : division NAF du détail différente de celle d'aujourd'hui)
    S1	44622	710	2033	2299	321   (dev : scores à d'autres points de secteur, points perdus, gagnés, niveaux changés ; mêlé des barèmes d'avant le 2026-08-20)
    ```
+   Corrigée : fiche (2), cinq critères et chiffre de prod de M17 (47 scores, 20 niveaux) ; preuves
+   Q5 et Q8 (2), rattachement #196 étendu au secteur. Vérifié le 2026-10-25 par
+   `grep -n naf_code app/Services/Scoring/Criteria/SectorCriterion.php` (l. 21, 29, 30),
+   `sed -n 615p app/Repository/CompanyRepository.php` et
+   `sed -n 223p app/Console/Commands/ImportDatainfogreffeChiffresClesCommand.php` ; l'Annuaire
+   l'écrit aussi (`AnnuaireEntreprisesService.php:166`).
 3. **Imprécise** — Fiabilité (2) : « (méthode qui redonne les points stockés de 48134 scores sur
    48135) ». La validation ne porte que sur la fraîcheur ; santé, taille et gravité sont rejouées
    sur la donnée du jour sans contrôle à la date du calcul. Correction : « (méthode validée sur la
@@ -1063,6 +1090,7 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    ```
           SUM(f_calc = f_pts) AS methode_reproduit_au_calcul,
    ```
+   Corrigée : fiche (2) et preuves Q8 (2).
 4. **Imprécise** — Fiabilité (3) : « l'attribut est là, mais aucune ligne n'est touchée (0 à
    `calculated_at` après `updated_at`) ». M2 ne voit que les mises à jour qui laissent `updated_at`
    en place (`DB::table`, W2). Une mise à jour Eloquent qui omet `calculated_at` réécrit les deux
@@ -1077,6 +1105,7 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    -- scoring:recompute-levels) laisse updated_at en place : seul un ON UPDATE y avance
    $company->opportunityScore->update([ 'score' => $newScore, 'level' => $this->getLevel($newScore), ]);
    ```
+   Corrigée : fiche (3) et preuves Q8 (3).
 5. **Imprécise** — Fiabilité (1) : « la passe du 2026-10-24 à 22:00 UTC (00:00 Paris le 25) en notera
    200 et laissera les 171 autres à la nuit suivante (déduit du code) ». Au plus 200, et au moins 171
    attendront : une cible créée avant 22:00 UTC (visite `/entreprise/{siren}`, `SyncCompanyJob`)
@@ -1086,6 +1115,10 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    exactement 200, et aucune des 27 plus anciennes n'a échoué, sauf file d'exactement 400 cibles
    (déduit) ; M17, M20a, Q5.)
    `sed -n '92,93p;99,104p;121,124p' app/Console/Commands/CalculateOpportunityScoresCommand.php`
+   Corrigée par la prod, qui prime sur la correction proposée : la passe en a noté exactement 200
+   (48335 scores le 2026-10-25, M17, M20a), au moins 171 attendent encore, et les 27 plus anciennes
+   n'ont pas échoué, sauf file d'exactement 400 cibles (déduit) ; fiche (1) et preuves Q5, Q8 (1),
+   Q9.
 6. **Forme** — Lue par : « `scoring:calculate`, `scoring:recompute-levels` et `valuation:calculate`
    vident les 5 caches qui dépendent des scores ». `scores:recalculate-with-financials` les vide
    aussi, et `scoring:recompute-levels` vide en plus `vendeur.stats.v7` et `vendeurTop(10)`.
@@ -1094,6 +1127,9 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    CalculateOpportunityScoresCommand.php:133 · CalculateValuationsCommand.php:79 · RecalculateScoresWithFinancials.php:113 · RecomputeOpportunityLevelsCommand.php:67
    Cache::deleteMultiple(array_merge( CacheKeys::ALL_SCORE_DEPENDENT, [CacheKeys::VENDEUR_STATS, CacheKeys::vendeurTop(10)] ));
    ```
+   Corrigée : fiche (Lue par) et preuves Q5. Vérifié le 2026-10-25 par
+   `git grep -n ALL_SCORE_DEPENDENT -- app` (quatre commandes, dont
+   `RecalculateScoresWithFinancials.php:113`) et `sed -n 66,69p app/Console/Commands/RecomputeOpportunityLevelsCommand.php`.
 7. **Forme** — « prod non mesuré » ((6) et (9)), « dont le nombre n'est pas mesuré » ((7)),
    « (utilité non mesurée) » (hors défaut) : contraire à la décision du 2026-10-22 de #290 (« une
    mesure qui manque se fait par une requête complémentaire, non plus par « non mesuré » »).
@@ -1106,6 +1142,9 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
    P4	100	0	18           (dev : dixième place à 100, aucun score au-dessus, 18 ex aequo à cette valeur)
    P5	97	833	5            (dev : scores ≥ 60 sous 97, départements regroupés)
    ```
+   Corrigée : chiffres de prod de M18, M20a, M20b et M20c dans la fiche ((6), (7), (9), hors
+   défaut) et dans les preuves (Q7, Q8, Q10, section du 2026-10-25) ; il ne reste aucun « non
+   mesuré » dans la fiche.
 
 ## Mesures de production du 2026-10-25
 
