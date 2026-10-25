@@ -10,10 +10,14 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 14:22 UTC le 2026-10-24) ; `$C` = `database/audit/complement-bodacc-scan-prod.txt` (D1c, mesures
 P4 et P7) ; `$V` = `database/audit/verification-urgents-prod.txt` (D1c, mesures V4) ; `$Q` =
 `database/audit/complement-scores-fusion-prod.txt` (M7 à M15, 2026-10-24 de 16:38:31 à 16:42:45
-UTC ; lecture : dernière section). Dev : `$D` =
+UTC ; lecture : section « Mesures de production du 2026-10-24 », que désignent les renvois
+« dernière section ») ; `$T` = `database/audit/complement-scores-relecture-prod.txt` (M16 à M23,
+2026-10-25 de 03:52:33 à 03:54:50 UTC ; lecture : section « Mesures de production du 2026-10-25 »).
+Dev : `$D` =
 sortie de dev de `complement-scores.sql` (2026-10-24, 14:17 UTC) et `$F` = sortie de dev de
 `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24 de 15:49:19 à 15:49:44 UTC),
-gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application tourne en UTC (`config/app.php`) ;
+et `$G` = sortie de dev de `database/audit/complement-scores-relecture.sql` (M16 à M23, 2026-10-24 à
+20:01 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application tourne en UTC (`config/app.php`) ;
 00:45 Paris = 22:45 UTC en octobre 2026 avant le 25. Un chiffre de dev est marqué « dev ». La table
 de dev a été reconstruite le 2026-10-22 à 22:45 (dernière nuit où les crons de dev ont tourné) ;
 celle de prod date du 2026-09-03 (Q5). Commandes lancées depuis la racine du dépôt.
@@ -337,7 +341,8 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
 - Dev : départements inconnus des cartes (les clés de `departmentCoordinates.ts` sont 01 à 95 et 971
   à 976) : 769 lignes, `[N` 743, `99` 18, `00`, `978`, `D0`, `EC` (2), `N1`, `W1`, `WC` ; 20445 sans
   département. Écart A/B tranché : B comptait 743 `[N`, 1 `978` et 6 codes non numériques ; A en
-  ajoutait 18 `99` et 1 `00`, qui ne sont pas des clés : A a raison, 769.
+  ajoutait 18 `99` et 1 `00`, qui ne sont pas des clés : A a raison, 769. (Corrigé par la prod :
+  table figée, 806 lignes, dont 780 `[N`, et 16395 sans département ; M21b, `$T` l. 41.)
   `grep -o -E "^\s*'?[0-9AB]{2,3}'?\s*:" resources/js/lib/departmentCoordinates.ts | tr -d " :'" | sort | tr '\n' ' '` ;
   `echo "SELECT departement_carte, COUNT(*), SUM(is_patrimonial = 0) FROM vendeur_potentiels WHERE departement_carte IS NOT NULL AND NOT (departement_carte REGEXP '^[0-9]{2}\$' AND departement_carte NOT IN ('00', '96', '97', '98', '99')) AND departement_carte NOT IN ('971', '972', '973', '974', '975', '976') GROUP BY departement_carte WITH ROLLUP; SELECT COUNT(*), SUM(departement_carte IS NULL) FROM vendeur_potentiels;" | $DB` (15:29)
   ```
@@ -426,9 +431,14 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   étendre à cette table (source `bodacc_scan`).
 - (7) **Départements inconnus des cartes** : dev, 769 lignes (`[N` 743), ignorées sans erreur par
   les cartes ; l'outre-mer est regroupé sous `97` dans `code_postal`, donc dans la liste et le filtre
-  par département (Q1, Q7). Rattachement : #192 ; R24 pour l'affichage de `[N`.
+  par département (Q1, Q7). (Corrigé par la prod : table figée de 236758 lignes, 806 à un
+  département inconnu des cartes, dont 780 `[N` ; 16395 sans département (6,9 %) ; 6826 lignes
+  d'outre-mer sous `97` dans `code_postal` (2,9 %) ; M21b, `$T` l. 41.) Rattachement : #192 ; R24
+  pour l'affichage de `[N`.
 - (8) **Population fausse à la source** : acquéreurs retirés au lieu des cédants (R11), cessions de
-  2026 non exclues (#196, test l. 106). Rattachement : R11, #196.
+  2026 non exclues (#196, test l. 106). (Corrigé par la prod : 8052 SIREN à modification sur 24
+  mois retirés comme « déjà cédés », dont 7861 acquéreurs ; M23, `$T` l. 49.) Rattachement : R11,
+  #196.
 - (9) **Valeurs copiées figées** : valorisation de non-cible (dev : 715 des 1693 valorisations de la
   table, `company_valuations.md` (1)), score reprise figé (`opportunity_scores.md` (2)), valorisation
   de la veille, la reconstruction de 00:45 précédant la valorisation de 01:00 (Q5). Prod : M10c.
@@ -450,7 +460,8 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
 
 - Prod, depuis le 2026-09-04 : liste, recherche, tableau de bord, Analyse, couche Vendeurs de la
   carte et son export ignorent les vendeurs apparus depuis (au moins 54400 ; corrigé par la prod :
-  71839, M11a) et gardent 7952 vendeurs sortis de la population ; leurs chiffres, âges et
+  71839, M11a) et gardent 7952 vendeurs sortis de la population (Précisé par la prod : dont 6070
+  non patrimoniaux, donc listés par défaut ; M16, `$T` l. 2) ; leurs chiffres, âges et
   tris datent du 2026-09-03 ; la date affichée sous le filtre « Fraîcheur » de la carte est le
   2026-09-03 ; la courbe mensuelle de l'Analyse ne compte, pour septembre et octobre, que les signaux
   des SIREN connus au 2026-09-03 (jointure, Q4) ; un vendeur récent n'est ni listé, ni trouvé, ni
@@ -578,7 +589,9 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
     de 15 min, à la valorisation de 01:00 Paris : leurs écritures attendront jusqu'à
     `innodb_lock_wait_timeout` (50 s en dev) puis échoueront ligne par ligne (supposé, non rejoué).
     Le `RENAME` (l. 219) attend la fin des lectures ouvertes de la table et bloque les suivantes ;
-    `lock_wait_timeout` vaut 31536000 s en dev (M22).
+    `lock_wait_timeout` vaut 31536000 s en dev (M22). (Corrigé par la prod : `REPEATABLE-READ`,
+    `innodb_lock_wait_timeout` de 50 s et `lock_wait_timeout` de 31536000 s, soit 365 jours, en prod
+    aussi ; M22b, `$T` l. 45.)
   - Place disque : `vendeur_potentiels_new` coexiste avec la table jusqu'au `RENAME`, environ
     133 Mo de plus (taille de la table au relevé du 2026-10-20), rendus au `DROP` de l'ancienne.
   - `deploy.sh` ne lance pas la reconstruction (ce n'est pas une commande `*:warm`, l. 180) : la
@@ -602,7 +615,10 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
    `app` et l'ancre `&worker-env` ; valeur non lue). Seule la cause n'est que dans le journal
    (`cron_runs` n'a pas de message : R17). Correction : « l'échec est inscrit dans `cron_runs` et
    listé par le récapitulatif quotidien des tâches (si ntfy est configuré en prod), mais sa cause
-   n'est que dans le journal ».
+   n'est que dans le journal ». (Corrigé par la prod : le récapitulatif a réussi ses 35 passages
+   des 35 derniers jours, à 18:00 UTC, 20:00 Paris ; mais `success` ne prouve pas l'envoi, la
+   commande rendant un succès même sans `NTFY_TOPIC` ; l'envoi reste à confirmer, hors base ;
+   M22c, `$T` l. 47, section du 2026-10-25.)
    `sed -n '46,50p' app/Listeners/RecordCronRun.php` ; `sed -n '37,47p;80p;103p' app/Console/Commands/CronDigestCommand.php` ; `grep -n 'NTFY_TOPIC' docker-compose.prod.yml` ; `sed -n 428,431p bootstrap/app.php`
    ```
    if ($event instanceof ScheduledTaskFailed) { $status = 'failed'; … } else { $status = (($task->exitCode ?? 0) === 0) ? 'success' : 'failed';
@@ -669,5 +685,55 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
 7. **Forme** — Fiabilité (7) : « prod non mesuré » : contraire à la décision du 2026-10-22 ; mesure
    M21 (P7) proposée, testée sur dev (19:30:45 UTC) :
    `P7	252084	20445	769	743	6705` (lignes, sans département, département inconnu des cartes,
-   `[N`, outre-mer sous `97` dans `code_postal` ; dev). Le dernier compte, 6705, manque à la fiche.
+   `[N`, outre-mer sous `97` dans `code_postal` ; dev). Le dernier compte, 6705, manque à la fiche. (Corrigé par la prod :
+   236758, 16395, 806, 780 et 6826 ; M21b, `$T` l. 41.)
+
+## Mesures de production du 2026-10-25
+
+`database/audit/complement-scores-relecture.sql` (M16 à M23), demandée par la relecture neutre,
+lancée en prod en lecture seule, avec l'accord de l'utilisateur, le 2026-10-25 (dimanche) de
+03:52:33 à 03:54:50 UTC (04:52 à 04:54 Paris, heure d'hiver) ; sortie `$T` (49 lignes, numéros
+cités), sortie de dev `$G` ; le sens de chaque colonne citée est vérifié contre la requête. Lancée
+hors du créneau de son en-tête (09:15 à 10:45 Paris) ; aucune des tâches qui pouvaient tourner
+(`opportunity_scores.md`, même section) n'écrit ce que lisent M21b (la table, figée par l'échec de
+sa reconstruction), M23 (type, année, date, SIREN et acheteur des annonces) ni M22c
+(`cron_runs`) : sans effet. Mesures de cette table : M21b, M22b, M22c, M23 ; M16 et M19, mesures de
+`vendeur_scores` et de `company_valuations`, la touchent aussi.
+
+- **M21b, départements inconnus des cartes** (relecture (7) ; défaut (7)). Table figée, 236758
+  lignes : 16395 sans département (6,9 %) ; 806 à un département que les cartes ignorent (0,3 %),
+  dont 780 `[N`, début de `[NON-DIFFUSIBLE]` ; 6826 lignes d'outre-mer sous `97` dans `code_postal`
+  (2,9 %), regroupées dans la liste et le filtre par département. `departement_inconnu_des_cartes`
+  compte tout département non nul hors des clés des cartes (01 à 95, 971 à 976), `[N` compris.
+  Dev : 252084, 20445, 769, 743 et 6705.
+  `sed -n '40,41p' $T`
+  ```
+  mesure	lignes	sans_departement	departement_inconnu_des_cartes	non_diffusible	outre_mer_sous_97_dans_code_postal
+  M21b	236758	16395	806	780	6826
+  ```
+- **M23, SIREN retirés comme « déjà cédés »** (défaut (8), R11). 8052 des 308697 SIREN à
+  modification sur 24 mois sont retirés de la population, dont 7861 acquéreurs
+  (`vendeur_scores.md`, même section ; `$T` l. 49).
+- **M22c, récapitulatif des tâches** (relecture (1)). `monitor:cron-digest` a réussi ses 35
+  passages des 35 derniers jours, du 2026-09-20 au 2026-10-24, chaque jour vers 18:00 UTC (20:00
+  Paris, heure d'été) : il a tourné chaque soir depuis l'échec de la reconstruction (dev : 9
+  passages). Mais `success` ne prouve pas l'envoi : la commande rend un succès même sans
+  `NTFY_TOPIC`, le service n'écrivant alors qu'un avertissement au journal. Qu'un destinataire ait
+  reçu la liste des échecs reste à confirmer par l'utilisateur, hors base.
+  `sed -n '46,47p' $T` ; `sed -n '80,83p' app/Console/Commands/CronDigestCommand.php` ; `sed -n '29,33p' app/Services/NtfyService.php`
+  ```
+  mesure	command	status	passages	premier	dernier
+  M22c	monitor:cron-digest	success	35	2026-09-20 18:00:01	2026-10-24 18:00:01
+  $sent = $ntfy->send($message, 'Cimeo - Recap crons', $tags);   $this->info($sent ? '✅ Récap envoyé via ntfy.' : '⚠️ Échec envoi ntfy (voir logs).');   return self::SUCCESS;
+  $topic = config('services.ntfy.topic');   if (empty($topic)) { Log::warning('NtfyService: NTFY_TOPIC non configuré — notification ignorée.'); return false;
+  ```
+- **M22b, réglages des verrous** (Q10, correctif de #296, « Verrous »). `REPEATABLE-READ`, 50 s et
+  31536000 s, les valeurs de dev (`$T` l. 45, extrait dans `opportunity_scores.md`, même section) :
+  l'`INSERT … SELECT` rétabli posera ses verrous partagés comme Q10 le décrit, et le `RENAME` peut
+  attendre une lecture ouverte jusqu'à 365 jours, en bloquant les lectures suivantes.
+- **M16 et M19, mesures d'autres tables.** Des 7952 lignes de la table figée sorties de la
+  population (M11a), 6070 ne sont pas patrimoniales, donc listées par défaut (M16,
+  `vendeur_scores.md`, même section) ; 715 de ses valorisations viennent de non-cibles (M19, comme
+  M10c ; `company_valuations.md`, même section).
+- Précisé dans le corps : Q7, Q8 (7) et (8), Q9, Q10, relecture (1) et (7).
 

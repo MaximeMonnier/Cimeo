@@ -9,10 +9,14 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
 14:22 UTC le 2026-10-24) ; `$V` = `database/audit/verification-urgents-prod.txt` ; `$Q` =
 `database/audit/complement-scores-fusion-prod.txt` (M7 à M15, 2026-10-24 de 16:38:31 à 16:42:45
-UTC ; lecture : dernière section). Dev : `$D` = sortie
+UTC ; lecture : section « Mesures de production du 2026-10-24 », que désignent les renvois
+« dernière section ») ; `$T` = `database/audit/complement-scores-relecture-prod.txt` (M16 à M23,
+2026-10-25 de 03:52:33 à 03:54:50 UTC ; lecture : section « Mesures de production du 2026-10-25 »).
+Dev : `$D` = sortie
 de dev de `complement-scores.sql` (2026-10-24, 14:17 UTC) et `$F` = sortie de dev de
 `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24 de 15:49:19 à 15:49:44 UTC),
-gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application tourne en UTC (`config/app.php`) ;
+et `$G` = sortie de dev de `database/audit/complement-scores-relecture.sql` (M16 à M23, 2026-10-24 à
+20:01 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application tourne en UTC (`config/app.php`) ;
 en octobre 2026 avant le 25, 22:00 Paris = 20:00 UTC et 00:30 Paris = 22:30 UTC. Un chiffre de dev
 est marqué « dev ». Les crons de dev ont passé pour la dernière fois la nuit du 2026-10-22 au 23 ;
 aucun scan BODACC n'a tourné en dev depuis le 2026-10-22 19:12 : la population de dev mesurée ici
@@ -405,6 +409,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   entière : 644 anciennetés de 120 ans et plus, 0 « types de signaux inconnus » (M11a). Retard de
   dépôt à 0 sur 15 pour 288142 scores, dont 287695 sans donnée ; âge à 0 sur 30 pour 137838,
   inconnu ou invalide ; ancienneté inconnue, notée 5 sur 15, pour 106332 (dev, 15:34).
+  (Corrigé par la prod : 314720, 299853, 187476 et 97987 sur 340028 scores ; M21a, `$T` l. 39,
+  Q8 (9).)
   `echo "SELECT COUNT(*), SUM(JSON_EXTRACT(details, '\$.retard_depot.score') = 0), SUM(JSON_UNQUOTE(JSON_EXTRACT(details, '\$.retard_depot.details')) IN ('Aucune donnée comptable disponible', 'Données comptables indisponibles (entreprise non identifiée)')), SUM(JSON_EXTRACT(details, '\$.age_dirigeant.score') = 0), SUM(JSON_UNQUOTE(JSON_EXTRACT(details, '\$.age_dirigeant.details')) IN ('Âge dirigeant inconnu', 'Âge dirigeant invalide')), SUM(JSON_UNQUOTE(JSON_EXTRACT(details, '\$.anciennete.details')) LIKE 'Ancienneté inconnue%') FROM vendeur_scores;" | $DB`
   ```
   288798	288142	287695	137838	137838	106332
@@ -433,7 +439,9 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   une partie et en sautera d'autres, la passe du dimanche les rattrape tous (déduit du code). Prod :
   1500 vendeurs sans score dans la table figée du 2026-09-03 et passes de 1500 et 2000, des multiples
   de 500 (supposé : même cause, M11b). (Corrigé par la prod : prouvé, 1680 SIREN de la population
-  sans score, toutes les pages paires de la passe du 2026-10-23 ; M11b, `$Q` l. 108-109.) Cause :
+  sans score, toutes les pages paires de la passe du 2026-10-23 ; M11b, `$Q` l. 108-109.) (Précisé
+  par la prod : la passe suivante, du 2026-10-24 à 22:30 UTC, a noté 1000 SIREN, multiple de 500,
+  et au moins 680 attendent encore (déduit) ; M21a, section du 2026-10-25.) Cause :
   `chunk(500)` par `OFFSET` sur une sélection
   `whereNull('vs.siren')` que l'écriture rétrécit, depuis `7e79f70` (Q3, Q6). Rattachement :
   nouveau, à joindre à `opportunity_scores` (1).
@@ -463,7 +471,9 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   #196.
 - (6) **Population fausse à la source.** L'exclusion des « déjà cédés » retire des acquéreurs (le
   SIREN d'une annonce de cession est celui de l'acquéreur, R11 ; dev : 7240 SIREN, `bodacc_scan.md`)
-  et ignore les cessions de 2026 (années écrites en dur, #196). Rattachement : R11, #196.
+  et ignore les cessions de 2026 (années écrites en dur, #196). (Corrigé par la prod : 8052 des
+  308697 SIREN à modification sur 24 mois (2,6 %) sont retirés comme « déjà cédés », dont 7861
+  (97,6 %) acquéreurs d'au moins une de ces cessions ; M23, `$T` l. 49.) Rattachement : R11, #196.
 - (7) **Bouton « Recalculer » de la fiche** (W5) : signaux classés sur tout le JSON (+22,3 % de
   « direction » en dev, `bodacc_scan.md` Q9-12), donc un autre score que la passe de nuit, qui le
   contredit ensuite ; `json_encode` sans option rend `false` sur un motif coupé au milieu d'un
@@ -476,7 +486,10 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   sur 15 au retard de dépôt, dont 287695 faute de comptes ou d'entreprise ; 137838 à 0 sur 30 à l'âge
   (inconnu ou invalide), alors qu'une ancienneté inconnue vaut 5 sur 15, « score neutre » (Q2, Q7) :
   le manque de donnée abaisse tous les scores, inégalement selon le critère. Choix de barème, sans
-  défaut de code (A seul ; vérifié). Rattachement : nouveau (à trancher).
+  défaut de code (A seul ; vérifié). (Corrigé par la prod : sur 340028 scores, 314720 (92,6 %) à 0
+  au retard de dépôt, dont 299853 (88,2 %) faute de comptes ou d'entreprise ; 187476 (55,1 %) à
+  l'âge inconnu ou invalide, noté 0 sur 30 ; 97987 (28,8 %) à l'ancienneté inconnue, notée 5 sur
+  15 ; M21a, `$T` l. 39.) Rattachement : nouveau (à trancher).
 - (10) **Données d'entrée** : date de création au 1900-01-01 notée 15 sur 15 en ancienneté (R18 ;
   dev : 555 scores de la population non patrimoniale, 644 de la population entière ; prod : 763 de
   la population entière, M11a, `$Q` l. 106) ; dirigeant au
@@ -495,7 +508,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   contre 2640 (M11a) (Q8 (2)).
 - Fiche vendeur ouverte par un lien direct, annonces et plans de cession : score périmé, sous
   d'anciennes règles, d'un SIREN sorti de la population (dev : 3 des 436 SIREN d'annonces actives,
-  relevé A, 14:52) ; bouton « Recalculer » qui donne un autre score que la nuit, ou une erreur (Q8
+  relevé A, 14:52) (Corrigé par la prod : 3 SIREN hors population ont une annonce active et 6 un
+  plan de cession ; M16, `$T` l. 2) ; bouton « Recalculer » qui donne un autre score que la nuit, ou une erreur (Q8
   (2), (7)).
 - Probabilité de cession en retard d'une semaine au plus (Q8 (4)), abaissée par les critères sans
   donnée (Q8 (9)), faussée pour les vendeurs touchés par R3, R11, R18 et #196 (Q8 (6), (10)).
@@ -603,7 +617,11 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
     figée (#296), elle garde 7952 SIREN sortis de la population (M11a) : la purge retirerait leurs
     scores du compte « scores » et des « très probables » du tableau de bord (2640 aujourd'hui), de
     la distribution de l'Analyse et des points de la carte du module. Sans effet après #296, la
-    table reconstruite ne contenant que la population. Ampleur en prod : M16.
+    table reconstruite ne contenant que la population. Ampleur en prod : M16. (Corrigé par la prod :
+    7952 des 40063 scores hors population sont de SIREN de la table figée, dont 6070 non
+    patrimoniaux, ceux que joignent ces écrans : la purge retirerait 6070 scores du tableau de bord
+    et de l'Analyse, 127 des 2640 « très probables » et jusqu'à 46 points de la carte du module ;
+    M16, `$T` l. 2.)
   - Admin : « Scores vendeur calculés » et « Très probables (cession) »
     (`AdminStatusService.php:162-164, 206-207`) baissent ; les couvertures du module Vendeur
     (`:239-249`) changent de dénominateur ; cache de 600 s.
@@ -613,7 +631,8 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
   - Annonces « plan de cession » (`VendeurRepository.php:1668-1700`, cache de 1800 s), listings
     actifs du module et tableau des annonces de la carte d'accueil (`:1730-1776`, sans cache ;
     `CarteController.php:987-999`) : colonne et tri par score vendeur vides pour ces SIREN (dev :
-    3 SIREN à annonce active, 5 à plan de cession, M16 sur dev).
+    3 SIREN à annonce active, 5 à plan de cession, M16 sur dev). (Corrigé par la prod : 3 et 6 ;
+    M16.)
   - Sans effet : la reconstruction (`RebuildVendeurPotentielsCommand.php:166`, population seule) ;
     la passe de 00:30 Paris (`CalculateVendeurScoresCommand.php:91-94`) renote un SIREN purgé qui
     revient, une page sur deux par nuit (défaut (1)).
@@ -633,10 +652,12 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
   M16	40685	32	0	0	0	0	3	5   (hors population, dont sortis par la seule exclusion des cessions, dans la liste, non patrimoniaux, très probables, points de carte, annonce active, plan de cession ; dev)
   ```
 - Préalables :
-  - #296 d'abord, ou compter l'effet sur la table figée (M16 en prod) ;
+  - #296 d'abord, ou compter l'effet sur la table figée (M16 en prod) (Corrigé par la prod : 6070
+    scores, 127 « très probables » et jusqu'à 46 points, ci-dessus) ;
   - R11 de préférence avant : l'exclusion des « déjà cédés » retire des acquéreurs (dev : 7140 des
     7314 SIREN retirés, M23 sur dev), dont la purge supprimerait les scores que R11 ferait revenir
-    (dev : 32 des 40685 scores hors population ne sortent que par cette exclusion) ;
+    (dev : 32 des 40685 scores hors population ne sortent que par cette exclusion) (Corrigé par la
+    prod : 7861 acquéreurs des 8052 SIREN retirés, M23 ; 33 des 40063 scores hors population, M16) ;
   - sans sauvegarde (#125 abandonnée) : suppression définitive, mais un score se recalcule depuis
     `bodacc_scan` quand son SIREN revient dans la population ;
   - décider du sort des SIREN à annonce active ou à plan de cession hors population ;
@@ -651,7 +672,8 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
     (`WHERE siren IN (…)`, index unique `siren`) en transactions courtes ; jamais un seul `DELETE`
     à sous-requête sur `bodacc_scan` : en `REPEATABLE READ` (dev ; prod M22), les lignes lues par
     la sous-requête prennent un verrou partagé et bloqueraient les écrivains de `bodacc_scan`
-    (scan de 21:00 Paris, enrichissements SIRENE de 23:30, 02:00 et 03:00 Paris) ;
+    (scan de 21:00 Paris, enrichissements SIRENE de 23:30, 02:00 et 03:00 Paris) (Corrigé par la
+    prod : `REPEATABLE-READ` aussi en prod ; M22b, `$T` l. 45) ;
   - hors de 00:30 à 00:50 Paris (passe et reconstruction, dont l'`INSERT … SELECT` verrouille les
     lignes lues de la table), de 08:00 à 08:15 Paris, de 21:00 à 21:20 Paris (le scan change la
     population) et du dimanche 22:00 Paris à la fin de la passe complète (03:37 Paris le
@@ -674,7 +696,8 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
    la carte se lit dans le code (même jointure), il n'est plus « non vérifié ». Correction :
    « … le tableau de bord, l'Analyse et la carte du module, qui joignent `vendeur_potentiels` :
    sans effet une fois la reconstruction rétablie (#296) ; d'ici là, ils perdent les scores des
-   7952 SIREN de la table figée sortis de la population (ampleur : M16) ». Q10 ci-dessus.
+   7952 SIREN de la table figée sortis de la population (ampleur : M16) ». Q10 ci-dessus. (Corrigé
+   par la prod : 6070 non patrimoniaux, 127 « très probables », jusqu'à 46 points ; M16, `$T` l. 2.)
    `sed -n '56,57p;943,944p;1498p;1508,1509p' app/Repository/VendeurRepository.php` ; `sed -n 106p database/audit/complement-scores-fusion-prod.txt | cut -f1-5`
    ```
    FROM vendeur_scores vs   JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0   (getStats, puis getAnalyseAggregates)
@@ -711,5 +734,87 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
    proposées : M21 pour (9), M23 pour (6) ; (4) demande une requête sur `insertion` et non sur
    `updated_at` (relecture (4)), non proposée faute d'expression fiable du « en dissolution »
    d'aujourd'hui (la table vendeur de prod est figée). Dev, M21 (19:30:45 UTC) :
-   `P6	288798	288142	287695	137838	106332` ; M23 (19:43:49 → 19:44:11 UTC) : `R11	261629	7314	7140`.
+   `P6	288798	288142	287695	137838	106332` ; M23 (19:43:49 → 19:44:11 UTC) : `R11	261629	7314	7140`. (Corrigé par la prod :
+   M21a, 340028, 314720, 299853, 187476 et 97987 ; M23, 308697, 8052 et 7861 ; `$T` l. 39 et 49.)
+
+## Mesures de production du 2026-10-25
+
+`database/audit/complement-scores-relecture.sql` (M16 à M23), demandée par la relecture neutre,
+lancée en prod en lecture seule, avec l'accord de l'utilisateur, le 2026-10-25 (dimanche) de
+03:52:33 à 03:54:50 UTC (04:52 à 04:54 Paris, heure d'hiver) ; sortie `$T` (49 lignes, numéros
+cités), sortie de dev `$G` ; le sens de chaque colonne citée est vérifié contre la requête. Lancée
+hors du créneau de son en-tête (09:15 à 10:45 Paris). Des tâches qui pouvaient tourner
+(`opportunity_scores.md`, même section), seule `enrich:geocode` (04:00 Paris) écrit une colonne lue
+ici : les coordonnées de `companies`, que compte `points_de_la_carte_du_module` (M16), pour au
+plus 500 entreprises sans coordonnées, effet supposé négligeable. La population (type, année, date
+et SIREN des annonces), la table, `vendeur_potentiels`, `listings` et `bodacc_announcements` ne
+sont écrits par aucune d'elles. Les écrivains de la table (00:30 Paris, 08:00 Paris, dimanche 22:00
+Paris) n'ont pas tourné pendant la mesure : la passe du 2026-10-24 à 22:30 UTC l'a précédée.
+Compteurs de M18 sur 196621 s de service (2 j 6 h 37 min depuis le démarrage du serveur, le
+2026-10-22 vers 21:16 UTC, déduit). Mesures de cette table : M16, M18, M21a, M22b, M23.
+
+- **Passe du 2026-10-24 à 22:30 UTC (00:30 Paris le 25).** M21a compte 340028 scores, 1000 de plus
+  que les 339028 du 2026-10-24 (M2, M7d). Seule cette passe a tourné, parmi les écrivains
+  planifiés, entre les deux mesures (supposé : aucun recalcul à la demande par le bouton
+  « Recalculer ») : elle a noté 1000 SIREN, multiple de 500, le compte que donne le saut pour une
+  file de 1500 à 2000 SIREN (Q3, W1). 1680 attendaient à 16:38 UTC (M11b) : au moins 680 attendent
+  encore (déduit). Sert la relecture (2) : une passe de 00:30 Paris en note une partie.
+- **M16, ce que la purge retirerait** (Q10 « Purge des scores hors population » ; relecture (1)).
+  40063 scores hors population, comme M11a. 33 n'en sortent que par l'exclusion des cessions de
+  2024-2025 (leur SIREN a une modification dans la fenêtre), les 40030 autres par la fenêtre de 24
+  mois. 7952 sont de SIREN encore dans la table vendeur figée, dont 6070 non patrimoniaux : ceux que
+  joignent le tableau de bord, l'Analyse et la carte du module. Parmi ces 6070, 127 « très
+  probables », des 2640 du tableau de bord (M11a), et 46 entreprises géocodées, soit au plus 46
+  points de la carte du module. 3 SIREN hors population ont une annonce active (`listings`), 6 une
+  annonce BODACC qui cite un « plan de cession » (`bodacc_announcements`). Chaque colonne compte
+  des scores hors population ; `dans_la_liste_non_patrimoniale` et les deux suivantes ne portent que
+  sur les SIREN non patrimoniaux de la table figée ; `avec_plan_de_cession` cherche « plan de
+  cession » dans le texte des annonces de l'entreprise. Dev : 40685, 32, 0, 0, 0, 0, 3 et 5, table
+  de dev reconstruite la veille. Tranche le préalable « #296 d'abord, ou compter l'effet sur la
+  table figée » : tant que #296 n'est pas corrigé, la purge retirerait 6070 scores du tableau de
+  bord et de l'Analyse, 127 « très probables » et jusqu'à 46 points de la carte du module ; après
+  #296, aucun, la table reconstruite ne portant que la population.
+  `sed -n '1,2p' $T`
+  ```
+  mesure	scores_hors_population	sortis_par_la_seule_exclusion_des_cessions	dans_la_liste	dans_la_liste_non_patrimoniale	tres_probables_du_module	points_de_la_carte_du_module	avec_annonce_active	avec_plan_de_cession
+  M16	40063	33	7952	6070	127	46	3	6
+  ```
+- **M21a, critères sans donnée** (relecture (6) ; défaut (9)). Sur 340028 scores : retard de dépôt
+  à 0 sur 15 pour 314720 (92,6 %), dont 299853 (88,2 %) faute de comptes ou d'entreprise ; âge du
+  dirigeant inconnu ou invalide, noté 0 sur 30, pour 187476 (55,1 %) ; ancienneté inconnue, notée 5
+  sur 15, pour 97987 (28,8 %). `retard_depot_a_0` lit le score du critère, les trois autres colonnes
+  ses libellés « sans donnée » (Q2). Dev : 288142, 287695, 137838 et 106332 sur 288798. Le défaut
+  (9) est chiffré en prod : le manque de donnée abaisse presque tous les scores.
+  `sed -n '38,39p' $T`
+  ```
+  mesure	scores	retard_depot_a_0	retard_depot_sans_donnee	age_inconnu_ou_invalide	anciennete_inconnue
+  M21a	340028	314720	299853	187476	97987
+  ```
+- **M23, SIREN retirés comme « déjà cédés »** (relecture (6) ; défaut (6), R11). 308697 SIREN à
+  modification sur 24 mois ; 8052 (2,6 %) en sont retirés pour une cession de fonds de 2024-2025,
+  dont 7861 (97,6 %) parce qu'ils sont l'acquéreur d'au moins une de ces cessions (`siren_acheteur`
+  égal au SIREN de l'annonce). 308697 − 8052 = 300645, la population de M11a. `dont_acquereurs`
+  vaut 1 si l'une des cessions du SIREN le donne pour acheteur. Dev : 261629, 7314 et 7140.
+  `sed -n '48,49p' $T`
+  ```
+  mesure	sirens_modifies	retires_comme_cedes	dont_acquereurs
+  M23	308697	8052	7861
+  ```
+- **M18, usage des index** (Q10 « Purge », façon de le mener). Lignes lues depuis le démarrage du
+  serveur : l'index unique `siren`, par lequel passeraient les lots de la purge, 7091832 ; `score`
+  277290320, `level` 34937802, clé primaire 1 ; parcours sans index 3728309 lignes. Aucun index
+  n'est sans usage ; la façon de mener ne change pas.
+  `sed -n '23,27p' $T`
+  ```
+  M18	vendeur_scores	NULL	3728309	3728309
+  M18	vendeur_scores	PRIMARY	1	1
+  M18	vendeur_scores	vendeur_scores_level_index	34937802	34937802
+  M18	vendeur_scores	vendeur_scores_score_index	277290320	277290320
+  M18	vendeur_scores	vendeur_scores_siren_unique	7091832	7091832
+  ```
+- **M22b, réglages des verrous** (Q10 « Purge », façon de le mener). `REPEATABLE-READ`, 50 s et
+  31536000 s, les valeurs de dev (`$T` l. 45, extrait dans `opportunity_scores.md`, même section) :
+  un `DELETE` à sous-requête sur `bodacc_scan` y bloquerait bien ses écrivains ; les lots courts par
+  `siren` restent la façon de mener.
+- Précisé dans le corps : Q7, Q8 (1), (6) et (9), Q9, Q10, relecture (1) et (6).
 

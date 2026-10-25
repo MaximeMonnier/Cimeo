@@ -8,10 +8,10 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 `echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
 14:22 UTC le 2026-10-24) ; `$Q` = `database/audit/complement-scores-fusion-prod.txt` (M7 à M15,
-2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : dernière section). Dev : `$D` = sortie de dev de
+2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : section « Mesures de production du 2026-10-24 », que désignent les renvois « dernière section ») ; `$T` = `database/audit/complement-scores-relecture-prod.txt` (M16 à M23, 2026-10-25 de 03:52:33 à 03:54:50 UTC ; lecture : section « Mesures de production du 2026-10-25 »). Dev : `$D` = sortie de dev de
 `complement-scores.sql` (2026-10-24, 14:17
 UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
-de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
+de 15:49:19 à 15:49:44 UTC) et `$G` = sortie de dev de `database/audit/complement-scores-relecture.sql` (M16 à M23, 2026-10-24 à 20:01 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
 tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». La table de dev vient de la
 restauration du 2026-08-17 (Q1), supposée copie de la prod (`bodacc_scan_jobs.md`, Q7). Aucune
 valeur de `session_id` ni de `notes` ne sort ici. Commandes lancées depuis la racine du dépôt.
@@ -265,7 +265,8 @@ M7, M15.
 - « Aucun » tient : 3 lignes, défauts tenant à l'identité par cookie (ADR-002) et au code. Le
   retrait de l'index `company_id`, redondant, est possible (la clé étrangère resterait servie par
   l'index unique `(company_id, session_id)`, M7a) mais sans gain (0.06 Mo ; dev : lu 2 fois en
-  10 h, M18 sur dev) : à ne pas faire.
+  10 h, M18 sur dev) : à ne pas faire. (Corrigé par la prod : aucune lecture par cet index en
+  2 j 6 h 37 min de service ; M18, `$T` l. 12.)
 
 ## Q10 — Remplacement de `session_id` par l'utilisateur (ADR-002 ; commun avec `saved_searches`)
 
@@ -331,4 +332,30 @@ M7, M15.
            $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
    cookie()->queue($cookieName,$visitorId,CacheKeys::VISITOR_COOKIE_TTL_MINUTES,'/',null,config('session.secure',false),true,false,'lax'
    ```
+
+## Mesures de production du 2026-10-25
+
+`database/audit/complement-scores-relecture.sql` (M16 à M23), demandée par la relecture neutre,
+lancée en prod en lecture seule, avec l'accord de l'utilisateur, le 2026-10-25 (dimanche) de
+03:52:33 à 03:54:50 UTC (04:52 à 04:54 Paris, heure d'hiver) ; sortie `$T` (49 lignes, numéros
+cités), sortie de dev `$G`. M18 lit les compteurs d'usage des index du serveur
+(`performance_schema`), qui courent depuis son démarrage, 196621 s plus tôt (2 j 6 h 37 min, le
+2026-10-22 vers 21:16 UTC, déduit) ; aucune tâche n'écrit la table. Aucune valeur de `session_id`
+ni de note ne sort. Mesure de cette table : M18.
+
+- **M18, usage des index** (Q10 « Aucun chantier B1 », index `company_id` redondant). En 2 j 6 h
+  37 min de service : l'index `company_id` n'a servi aucune lecture, l'index unique
+  `(company_id, session_id)` 5, l'index `session_id` aucune, la clé primaire 1 ; parcours de la
+  table sans index : 12 lignes lues. Sur 3 lignes, MySQL préfère parcourir la table (supposé).
+  L'index redondant ne sert pas, mais son retrait reste sans gain (0.06 Mo) : la conclusion de Q10
+  tient. Dev : 2, 3, 2, 9 et 17 (`$G`).
+  `sed -n '11,15p' $T`
+  ```
+  M18	favorites	NULL	12	12
+  M18	favorites	favorites_company_id_index	0	0
+  M18	favorites	favorites_company_id_session_id_unique	5	5
+  M18	favorites	favorites_session_id_index	0	0
+  M18	favorites	PRIMARY	1	1
+  ```
+- Précisé dans le corps : Q10 (« Aucun chantier B1 »).
 

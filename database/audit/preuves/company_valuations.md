@@ -10,9 +10,9 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 14:22 UTC le 2026-10-24) ; `$E` = `database/audit/complement-entreprises-prod.txt` (2026-10-24, de
 09:52:55 à 09:54:47 UTC) ; `$ER` = `database/audit/complement-entreprises-relecture-prod.txt`
 (2026-10-24, mesure VA1) ; `$Q` = `database/audit/complement-scores-fusion-prod.txt` (M7 à M15,
-2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : dernière section). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : section « Mesures de production du 2026-10-24 », que désignent les renvois « dernière section ») ; `$T` = `database/audit/complement-scores-relecture-prod.txt` (M16 à M23, 2026-10-25 de 03:52:33 à 03:54:50 UTC ; lecture : section « Mesures de production du 2026-10-25 »). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
 UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
-de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
+de 15:49:19 à 15:49:44 UTC) et `$G` = sortie de dev de `database/audit/complement-scores-relecture.sql` (M16 à M23, 2026-10-24 à 20:01 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
 tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». La table de dev vient de la
 restauration du 2026-08-17 (Q1), supposée copie de la prod (`bodacc_scan_jobs.md`, Q7) ; dernière
 passe de valorisation en dev le 2026-10-22 à 23:00 (Q5). Commandes lancées depuis la racine du
@@ -499,7 +499,8 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
 
 - Touche : `company_valuations_company_id_index`, simple, remplacé par un index unique ; la clé
   étrangère `company_valuations_company_id_foreign` (M7b) doit garder un index : créer l'unique
-  avant de retirer l'ancien.
+  avant de retirer l'ancien. (Précisé par la prod : l'index simple sert aussi les lectures, 30223056
+  lignes lues en 2 j 6 h 37 min de service ; M18, `$T` l. 7.)
 - Casse :
   - `CalculateValuationsCommand.php:187-190` : `updateOrCreate` lit puis écrit, sans verrou. Deux
     passes simultanées (verrou du cron borné à 10 min, `bootstrap/app.php:119` ; passe à la main
@@ -534,7 +535,10 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
       plus de valorisation ;
     - module Vendeur : 715 vendeurs de la table figée portent une valorisation de non-cible
       (M10c) ; sur dev, les 715 valorisations de non-cibles de vendeurs de la population sont
-      toutes dans `vendeur_potentiels` (M19 sur dev). La fiche vendeur la perd tout de suite
+      toutes dans `vendeur_potentiels` (M19 sur dev) (Corrigé par la prod : 717 valorisations de
+      non-cibles sont de vendeurs de la population du jour, 715 de SIREN de la table figée,
+      comptes non croisés ; aucune d'entreprise retirée ; M19, `$T` l. 31). La fiche vendeur la
+      perd tout de suite
       (`VendeurRepository.php:395, 543`), la liste, son tri par valorisation (`:329`), la carte
       d'accueil et son export (`CarteController.php:942`) à la reconstruction suivante
       (`RebuildVendeurPotentielsCommand.php:159, 167-170`), les annonces de la carte d'accueil
@@ -627,4 +631,56 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
    ((6), R38) : contraire à la décision du 2026-10-22. La mesure par secteur demande l'expression des
    familles de `NafService::buildFamilleSQL()`, trop longue pour être recopiée ici : à écrire depuis
    ce code si l'ordre du top 5 doit être tranché ; sinon garder « supposé » en citant cette raison.
+
+## Mesures de production du 2026-10-25
+
+`database/audit/complement-scores-relecture.sql` (M16 à M23), demandée par la relecture neutre,
+lancée en prod en lecture seule, avec l'accord de l'utilisateur, le 2026-10-25 (dimanche) de
+03:52:33 à 03:54:50 UTC (04:52 à 04:54 Paris, heure d'hiver) ; sortie `$T` (49 lignes, numéros
+cités), sortie de dev `$G` ; le sens de chaque colonne citée est vérifié contre la requête. Lancée
+hors du créneau de son en-tête (09:15 à 10:45 Paris) ; les tâches qui pouvaient tourner
+(enrichissements SIRENE de `bodacc_scan`, `enrich:geocode`, `enrich:annuaire` ;
+`opportunity_scores.md`, même section) n'écrivent ni cette table, ni `is_target` (l'Annuaire ne
+fait que le lire, `EnrichFromAnnuaireCommand.php:82`), ni la population des vendeurs que lit M19
+(type, année, date et SIREN des annonces) : sans effet. La passe de valorisation (01:00 Paris) l'a
+précédée ; compteurs de M18 sur 196621 s de service (2 j 6 h 37 min depuis le démarrage du serveur,
+le 2026-10-22 vers 21:16 UTC, déduit). Mesures de cette table : M18, M19, M22b.
+
+- **M19, valorisations de non-cibles lues par le module Vendeur** (Q10 « Sort des 4465
+  valorisations de non-cibles », option A ; défaut (1)). 4465 valorisations de non-cibles, aucune
+  d'entreprise retirée ; 717 sont de vendeurs de la population du jour, 715 de SIREN de la table
+  vendeur figée (715 aussi en M10c). `de_vendeurs_de_la_population` compte celles dont le SIREN est
+  dans la population, `dans_la_liste_vendeur` celles dont le SIREN est dans `vendeur_potentiels`,
+  figée au 2026-09-03 ; la requête ne croise pas les deux. Dev : 715 et 715, table de dev
+  reconstruite la veille. L'option A retirerait donc tout de suite la valorisation de la fiche
+  vendeur de 717 vendeurs du jour, et celle de la liste, de la carte d'accueil et de son export
+  pour les 715 de la table, à sa prochaine reconstruction réussie (#296).
+  `sed -n '30,31p' $T`
+  ```
+  mesure	valorisations_de_non_cibles	de_vendeurs_de_la_population	dans_la_liste_vendeur	entreprise_retiree
+  M19	4465	717	715	0
+  ```
+- **M18, usage des index** (Q10 « Index unique sur `company_id` »). Lignes lues depuis le
+  démarrage du serveur : index simple `company_id` 30223056, clé primaire 80160, parcours de la
+  table sans index 1017421 ; index `confidence` et `valuation_median` : aucune (dev : 88527 et 2,
+  `$G`). L'index `company_id` porte donc les lectures des pages qui joignent la table, et pas
+  seulement la clé étrangère : l'ordre de Q10, l'unique créé avant le retrait de l'ancien, les garde
+  aussi. Hors question : les deux index sans lecture n'ont servi à rien un vendredi et un samedi,
+  durée trop courte pour les dire inutiles (supposé : leur usage suit les filtres et les tris
+  choisis dans Opportunités).
+  `sed -n '6,10p' $T`
+  ```
+  M18	company_valuations	NULL	1017421	1017421
+  M18	company_valuations	company_valuations_company_id_index	30223056	30223056
+  M18	company_valuations	company_valuations_confidence_index	0	0
+  M18	company_valuations	company_valuations_valuation_median_index	0	0
+  M18	company_valuations	PRIMARY	80160	80160
+  ```
+- **M22b, réglages des verrous** (Q10 « Retrait de l'`ON UPDATE` », « Index unique sur
+  `company_id` » et option A). `REPEATABLE-READ`, 50 s et 31536000 s, les valeurs de dev (`$T`
+  l. 45, extrait dans `opportunity_scores.md`, même section). Les trois façons de mener tiennent :
+  migrations site fermé, à l'étape 5 de `deploy.sh` ; suppression par lots d'`id` hors de 00:45 à
+  01:05 Paris, où une attente de verrou de ligne échouerait après 50 s.
+- Précisé dans le corps : Q10 (« Index unique sur `company_id` », « Sort des 4465 valorisations de
+  non-cibles »).
 
