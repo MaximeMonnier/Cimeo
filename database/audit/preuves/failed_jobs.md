@@ -1,0 +1,150 @@
+# failed_jobs
+
+Preuves du relevé unique (méthode allégée choisie le 2026-10-25, #291), revérifiées par la fusion,
+2026-10-25. Relevé : un seul agent, mesures de dev de 10:40 à 11:15 UTC, gardé hors dépôt ; fusion :
+chaque commande du relevé qui porte un chiffre, un numéro de ligne ou une cause rejouée de 15:19 à
+16:10 UTC, heure donnée avec chaque extrait de base ; ce qui a été vérifié ou précisé est listé dans
+la dernière section. `$DB` = `docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' 2>/dev/null`
+(base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; une requête s'écrit
+`echo "$S …" | $DB`, avec `$S` = `SET SESSION max_execution_time = 300000; SET SESSION TRANSACTION READ ONLY; SET time_zone = '+00:00';`,
+puis `$I` = `SET SESSION information_schema_stats_expiry = 0;` quand elle lit `information_schema`.
+Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le mardi 2026-10-20 à
+08:16:43 UTC ; photo commune de toutes les tables prise entre 08:08:11 et 08:16:43 UTC,
+`sessions.md` Q7). `$FW` = `vendor/laravel/framework/src/Illuminate` (Laravel 12.70.1 en dev ; la
+prod tournait en 12.39.0 quand `$R` a été pris, comportement cité supposé identique). Heures en
+UTC, sauf « Paris ». Chiffre de dev marqué « dev » ; serveur MySQL de dev démarré le 2026-10-24 à
+09:17:58 UTC ; table de dev recréée par la restauration du 2026-08-17 (`bodacc_scan_jobs.md`, Q7),
+supposée copie de la prod. Aucun `payload` ni message d'erreur ne sort : comptes et dates. Commandes
+lancées depuis la racine du dépôt.
+
+## Q1 — Schéma
+
+- 7 colonnes (dev, 15:20) : `id bigint unsigned` auto-incrémenté, `uuid varchar(255)` unique,
+  `connection text`, `queue text`, `payload longtext`, `exception longtext`, `failed_at timestamp`
+  par défaut `CURRENT_TIMESTAMP`, toutes obligatoires ; même migration que `jobs`
+  (`0001_01_01_000002_create_jobs_table`, l. 37), du premier commit, jamais modifiée ; recréée en dev
+  le 2026-08-17 à 15:07:58 ; compteur de dev 1, aucune ligne depuis. Prod : mêmes noms ($R l. 17) ;
+  types non mesurés (`complement-divers-laravel` L1c).
+  Requêtes de `sessions.md` Q1 (15:20) ; `git log --follow --format='%h %ad %s' --date=iso -- database/migrations/0001_01_01_000002_create_jobs_table.php` ;
+  `grep -n '^failed_jobs' $R`
+  ```
+  failed_jobs	id bigint unsigned NN auto_increment | uuid varchar(255) NN | connection text NN | queue text NN | payload longtext NN | exception longtext NN | failed_at timestamp NN def=CURRENT_TIMESTAMP DEFAULT_GENERATED
+  failed_jobs	failed_jobs_uuid_unique	unique	uuid
+  failed_jobs	PRIMARY	unique	id
+  failed_jobs	InnoDB	utf8mb4_unicode_ci	1	2026-08-17 15:07:58	NULL
+  7de3b2a 2025-11-25 10:11:16 +0100 first
+  17:failed_jobs	{"lignes":0,"taille_mo":0.03,"colonnes":{"id":0,"uuid":0,"connection":0,"queue":0,"payload":0,"exception":0,"failed_at":0},"dates":{"failed_at":[null,null]}}
+  ```
+
+## Q2 — Modèle
+
+- Aucun modèle. `config/queue.php` : pilote `database-uuids`, connexion `env('DB_CONNECTION', 'sqlite')`,
+  table `failed_jobs` ; `mysql` en prod pour `app` et le worker (`job_batches.md` Q2) ; dev résolu
+  dans le worker : `mysql`. Écrivain : `DatabaseUuidFailedJobProvider::log()`, qui écrit `uuid`
+  (tiré du `payload`), `connection`, `queue`, `payload`, `exception` et `failed_at` (heure courante) :
+  les six colonnes autres que `id`, aucun écart.
+  `grep -n -E "'default' =>|'table' =>|'queue' =>|'retry_after' =>|'driver' =>|'database' =>|'batching'|'failed'" config/queue.php` (lignes utiles) ;
+  `docker compose exec -T queue php artisan config:show queue.failed` ;
+  `sed -n '50,66p' $FW/Queue/Failed/DatabaseUuidFailedJobProvider.php` (lu)
+  ```
+  123:    'failed' => [
+  124:        'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'),
+  125:        'database' => env('DB_CONNECTION', 'sqlite'),
+  126:        'table' => 'failed_jobs',
+  driver database-uuids · database mysql · table failed_jobs
+  55:    public function log($connection, $queue, $payload, $exception)
+  57:        $this->getTable()->insert([   'uuid' => $uuid = json_decode($payload, true)['uuid'],   'connection' => …   'queue' => …   'payload' => …   'exception' => …
+  63:            'failed_at' => Date::now(),
+  ```
+
+## Q3 — Écrivains
+
+- W1 — Le worker, au troisième échec d'un job (`--tries=3`, `jobs.md` Q3, W3).
+- W2 — Suppressions à la main seulement : `queue:retry` (remet le job en file puis l'oublie),
+  `queue:forget`, `queue:flush`, `queue:prune-failed` ; aucune tâche ne les planifie.
+  `grep -n -E 'getTable\(\)->insert|function (log|forget|flush|prune)\(|->delete\(\)|limit\(1000\)|failed_at' $FW/Queue/Failed/DatabaseUuidFailedJobProvider.php` ;
+  `docker compose exec -T app php artisan list --raw | grep -E '^(queue:prune-failed|queue:prune-batches|queue:flush|queue:forget|queue:retry|queue:failed|auth:clear-resets|schedule:clear-cache) '` ;
+  `grep -c -E 'queue:|auth:clear' bootstrap/app.php`
+  ```
+  121:    public function forget($id)
+  123:        return $this->getTable()->where('uuid', $id)->delete() > 0;
+  132:    public function flush($hours = null)
+  136:        })->delete();
+  145:    public function prune(DateTimeInterface $before)
+  152:            $deleted = $query->limit(1000)->delete();
+  auth:clear-resets · queue:failed · queue:flush · queue:forget · queue:prune-batches · queue:prune-failed · queue:retry · schedule:clear-cache   (toutes présentes)
+  0
+  ```
+
+## Q4 — Lecteurs
+
+- `queue:failed` et `queue:retry`, à la main. Aucune page, aucune tuile Admin, aucun cache, aucun
+  test.
+  `git grep -n -E 'cache_locks|failed_jobs|job_batches|password_reset_tokens' -- app resources/js tests` (vide)
+
+## Q5 — Fraîcheur
+
+- Écrite au troisième échec ; jamais purgée (aucune purge planifiée, Q3).
+
+## Q6 — Historique
+
+- Avant l'arrivée du worker en prod (`jobs.md` Q6 : absent de la prod jusqu'au premier déploiement
+  après le 2026-10-04), aucun job ne tournait en prod : aucun échec possible.
+
+## Q7 — Mesures de prod
+
+- Prod, 2026-10-20 : 0 ligne, `failed_at` sans date ($R l. 17). Dev : 0 ligne, compteur 1 : aucun
+  échec gardé en dev depuis le 2026-08-17, ni dans la copie de la prod si le compteur vient d'elle
+  (supposé ; `complement-divers-laravel` L1b donnera celui de la prod). Un compteur se lit seulement
+  après la première ouverture de la table depuis le démarrage du serveur, sinon `NULL`
+  (`rcs_changes_2025.md`, dernière section, reproduit sur cette table).
+  `echo "$S SELECT 'failed_jobs', COUNT(*), MIN(id), MAX(id) FROM failed_jobs;" | $DB` (15:26) ; Q1 pour le compteur
+  ```
+  failed_jobs	0	NULL	NULL
+  ```
+
+## Q8 — Fiabilité
+
+- (1) Table vide : aucun job n'a échoué trois fois depuis que le worker existe, ou aucun job n'a
+  tourné (`jobs.md` Q8 (1)). Purge à la main non exclue (question 6 du fichier de travail de la
+  fusion, gardé hors dépôt). Supposé ; L1b tranche (compteur à 1 : aucune ligne jamais écrite, sauf
+  `TRUNCATE` à la main).
+- (2) La table ne peut pas recevoir l'échec le plus probable de `SyncCompanyJob`, qui ne lève rien
+  quand l'INSEE refuse (`jobs.md` Q8 (3)). Rattachement : companies (1), R1.
+- (3) Latent : sans purge planifiée, la table grossirait sans fin (`payload`, avec le SIREN, et trace
+  d'erreur complète). Rattachement : nouveau (interne), à 0 ligne aujourd'hui.
+
+## Q9 — Conséquences
+
+- Aucun échec n'est montré à l'utilisateur : pas de tuile Admin. `SyncCompanyJob` écrit dans
+  `laravel.log` avant de relancer son erreur, qui fait réessayer le job puis, au troisième échec,
+  l'écrit ici, sans rien afficher.
+  `sed -n '22,31p' app/Jobs/SyncCompanyJob.php`
+  ```
+          try {
+              $syncer->sync($this->siren);
+          } catch (\Throwable $e) {
+              Log::error("SyncCompanyJob: erreur sync SIREN {$this->siren}", [
+              …
+              throw $e;
+  ```
+
+## Mesures de prod manquantes
+
+- `complement-divers-laravel` L1b — compteur `AUTO_INCREMENT` : 1, aucun échec jamais écrit en prod
+  (sauf `TRUNCATE`) ; n, n − 1 échecs écrits puis effacés à la main (Q8 (1)).
+- `complement-divers-laravel` L5, L5b — lignes, dates et files des échecs présents (attendu : 0).
+- `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
+
+## Vérifications de la fusion (2026-10-25)
+
+1. Q1 — colonnes, index unique `uuid`, défaut de `failed_at`, date de recréation (2026-08-17
+   15:07:58) et compteur 1 : identiques à 15:20.
+2. Q2 — `config/queue.php` l. 123-126, réglage résolu dans le worker de dev, colonnes écrites par
+   `log()` (l. 55-63) : identiques.
+3. Q3 — lignes des suppressions (121, 123, 132, 136, 145, 152), commandes présentes, aucune tâche
+   planifiée qui purge (`grep -c` à 0) : identiques ; précisé : `queue:forget` et `queue:retry`
+   aussi présents.
+4. Q4 — aucun lecteur dans `app`, `resources/js`, `tests` : identique.
+5. Q7 — `$R` l. 17 et 0 ligne en dev : identiques.
+6. Q9 — `SyncCompanyJob.php` l. 22-31 (journal puis relance) : identique.

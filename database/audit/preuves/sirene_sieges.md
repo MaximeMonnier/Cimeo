@@ -1,0 +1,218 @@
+# sirene_sieges
+
+Preuves fusionnées des relevés A et B (#291, étape 3 de `database/audit/METHODE.md`), 2026-10-25.
+Sources : relevé A (mesures de dev de 10:38:49 à 14:01:14 UTC) et relevé B (de 10:41 à 13:58 UTC),
+gardés hors dépôt ; fusion : chaque fait d'un seul relevé et chaque écart reprouvés par une commande
+lancée de 15:27 à 18:48 UTC. `$DB` = `docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'`
+(base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; chaque requête est passée par
+`echo "SET SESSION TRANSACTION READ ONLY; SET SESSION max_execution_time = 300000; <requête>" | $DB 2>&1 | grep -v Warning`,
+plus `SET SESSION information_schema_stats_expiry = 0;` devant une lecture du dictionnaire, et seule
+`<requête>` est recopiée. `$S` = sortie de dev de la mesure regroupée SM1 à SM12 du groupe (fichier de
+travail de la fusion, hors dépôt), lancée le 2026-10-25 de 15:53:15 à 15:54:10 UTC. Prod : `$R` =
+`database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, 2026-10-20 à 08:16 UTC ; colonnes =
+valeurs renseignées). Heures en UTC, sauf « Paris » ; le serveur de dev est en UTC. Un chiffre de dev
+est marqué « dev » ; la dev vient de la restauration de la prod du 2026-08-17 vers 15:00 UTC
+(`bodacc_scan_jobs.md`, Q7). Table de transit de l'import SIRENE, vide en dev comme en prod : les
+faits portent sur le schéma, le code et les dates. Règle 8 : aucune tâche planifiée n'écrit cette
+table (Q3).
+
+## Q1 — Schéma
+
+- 8 colonnes, clé primaire `siren` seule, aucun index secondaire, pas de compteur ; créée par la
+  migration `2026_08_14_000001`, sous garde d'existence, avec `sirene_entreprises` (lot 29 en dev).
+  `echo "SELECT table_name, COUNT(*), GROUP_CONCAT(CONCAT(column_name, ' ', column_type, IF(is_nullable = 'NO', ' NN', ''), IF(column_default IS NOT NULL, CONCAT(' =', column_default), '')) ORDER BY ordinal_position SEPARATOR ' | ') FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name IN ('sirene_entreprises', 'sirene_sieges', 'sirene_unites_stage', 'public_contracts') GROUP BY table_name ORDER BY table_name;" | $DB` (ligne de la table) ;
+  `sed -n '/^SM3b.sirene_sieges/p' $S` ; `sed -n '88,92p;109p' database/migrations/2026_08_14_000001_create_sirene_entreprises_table.php` ;
+  `echo "SELECT id, migration, batch FROM migrations WHERE migration LIKE '2026\_08\_1%' ORDER BY id;" | $DB`
+  ```
+  sirene_sieges	8	siren char(9) NN | siret char(14) | adresse varchar(200) | code_postal varchar(10) | ville varchar(120) | code_commune char(5) | departement varchar(3) | enseigne varchar(150)
+  SM3b	sirene_sieges	PRIMARY!(siren)
+  if (! $this->tableExists('sirene_sieges')) {   Schema::create('sirene_sieges', function (Blueprint $table) {   // Staging : alimentée par sirene:import-etablissements, lue par lookup
+  Schema::dropIfExists('sirene_sieges');
+  68	2026_08_14_000001_create_sirene_entreprises_table	29
+  ```
+- Migration jamais modifiée depuis `d52e0a0` (2026-08-14) pour cette table : `5d996dc` ne change que
+  des commentaires (`sirene_entreprises.md`, Q1).
+- Dev : table recréée le 2026-08-17 à 15:12:00 par la restauration, dans la même seconde que
+  `sirene_unites_stage` et `users` ; 0 ligne ; statistiques InnoDB à 0 ligne, datées du même instant ;
+  rien ne l'a écrite en dev depuis (supposé : un vidage par `TRUNCATE` l'aurait redatée, comme une
+  opération de structure, non rejoué : il faudrait écrire).
+  `sed -n '/^SM1.sirene_sieges/p;/^SM2.sirene_sieges/p' $S`
+  ```
+  SM1	sirene_sieges	NULL	NULL	0
+  SM2	sirene_sieges	2026-08-17 15:12:00	NULL	0.02	2026-08-17 15:12:00	0
+  ```
+- Prod : 0 ligne, 0.02 Mo (une page vide), mêmes colonnes ; date de création et statistiques non
+  mesurées (SM2).
+  `grep -n '^sirene_sieges' $R`
+  ```
+  34:sirene_sieges	{"lignes":0,"taille_mo":0.02,"colonnes":{"siren":0,"siret":0,"adresse":0,"code_postal":0,"ville":0,"code_commune":0,"departement":0,"enseigne":0},"dates":{}}
+  ```
+
+## Q2 — Modèle
+
+- Aucun modèle Eloquent.
+  `ls app/Models | grep -i -E 'sirene|contract|siege|unite'`
+  ```
+  PublicContract.php
+  ```
+
+## Q3 — Écrivains
+
+Inventaire des écrivains et des lecteurs :
+`git grep -n -e 'sirene_sieges' -- app routes resources/js bootstrap config database tests ':!database/audit' | cut -c1-150`
+```
+app/Console/Commands/ImportSireneEtablissementsCommand.php:14: * staging `sirene_sieges`.
+app/Console/Commands/ImportSireneEtablissementsCommand.php:74:            $this->warn('Vidage de la table de staging sirene_sieges…');
+app/Console/Commands/ImportSireneEtablissementsCommand.php:75:            DB::table('sirene_sieges')->truncate();
+app/Console/Commands/ImportSireneEtablissementsCommand.php:157:                    DB::table('sirene_sieges')->insertOrIgnore($batch);
+app/Console/Commands/ImportSireneEtablissementsCommand.php:169:            DB::table('sirene_sieges')->insertOrIgnore($batch);
+app/Console/Commands/ImportSireneEtablissementsCommand.php:190:            // La passe 2 y fait une jointure (`LEFT JOIN sirene_sieges`) dont le plan
+app/Console/Commands/ImportSireneEtablissementsCommand.php:195:            DB::statement('ANALYZE TABLE sirene_sieges');
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:96:        $sieges = DB::table('sirene_sieges')->count();
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:98:            $this->warn('⚠️  La table sirene_sieges est vide : les entreprises seront
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:271:            $staging = DB::table('sirene_sieges')->count() + DB::table('sirene_unites_st
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:275:            $this->line('Pour récupérer l\'espace : TRUNCATE TABLE sirene_sieges, sire
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:285:     * C'était la première version : sur `sirene_sieges` (15 M de lignes, 1,4 Go, pour
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:298:        DB::statement('ANALYZE TABLE sirene_sieges');
+app/Console/Commands/ImportSireneUnitesLegalesCommand.php:321:            LEFT JOIN sirene_sieges s ON s.siren = u.siren
+database/migrations/2026_08_14_000001_create_sirene_entreprises_table.php:22: * Deux tables : `sirene_entreprises` (lue par les pages) et `sirene_sieg
+database/migrations/2026_08_14_000001_create_sirene_entreprises_table.php:90:        if (! $this->tableExists('sirene_sieges')) {
+database/migrations/2026_08_14_000001_create_sirene_entreprises_table.php:91:            Schema::create('sirene_sieges', function (Blueprint $table) {
+database/migrations/2026_08_14_000001_create_sirene_entreprises_table.php:109:        Schema::dropIfExists('sirene_sieges');
+database/migrations/2026_08_14_000003_create_sirene_unites_stage_table.php:13: * requêtes dépassait 50 s sur `sirene_sieges` (15 M de lignes, 1,4 Go
+```
+Écrivains : `ImportSireneEtablissementsCommand.php:75` (vidage), `:157` et `:169` (insertion), `:195`
+(statistiques) ; migration `2026_08_14_000001:91` (création) et `:109` (retrait au `down()`). Lecteurs :
+`ImportSireneUnitesLegalesCommand.php:96`, `:271`, `:298`, `:321` (Q4). Les autres lignes sont des
+commentaires ou des messages ; aucune route, aucun front, aucune tâche planifiée, aucun test.
+
+- W1 — `sirene:import-etablissements` (passe 1 de l'import SIRENE), lancée à la main : aucune tâche
+  de `bootstrap/app.php` ne lance un import SIRENE. Sauf `--dry-run` et `--resume`, elle vide la table,
+  lit `StockEtablissement*.zip` en flux, ne garde que la ligne `etablissementSiege = true` de chaque
+  SIREN, quel que soit l'état du siège, et l'écrit par `insertOrIgnore` en lots de 2000 (un SIREN
+  déjà présent garde son premier siège, clé primaire) ; `ANALYZE` en fin. Le code département est
+  tiré du code commune (3 caractères pour 97 et 98, `sirene_entreprises.md`, Q8 (5)).
+  `grep -c -E 'sirene:import|naf:recompute' bootstrap/app.php` ;
+  `sed -n '12,13p;16,19p;43p;73,76p;123p;155,158p;168,170p;195p' app/Console/Commands/ImportSireneEtablissementsCommand.php`
+  ```
+  0
+   * Lit le fichier stock SIRENE `StockEtablissement` (INSEE, ~2,9 Go zippé, ~40 M de lignes) et n'en retient que les SIÈGES (un seul par SIREN), dans la table de
+   * ⚠️ Le siège est retenu QUEL QUE SOIT son état administratif. … Filtrer ici sur l'état de l'ÉTABLISSEMENT privait 943 876 entreprises actives (21,9 %) de leur adresse
+      private const BATCH_SIZE    = 2000;
+          if (! $dryRun && ! $resume) { $this->warn('Vidage de la table de staging sirene_sieges…'); DB::table('sirene_sieges')->truncate();
+              if (($row[$idx['etablissementSiege']] ?? '') !== 'true') {
+                      DB::table('sirene_sieges')->insertOrIgnore($batch);   (lot de 2000, puis le reste en fin de fichier)
+              DB::statement('ANALYZE TABLE sirene_sieges');
+  ```
+- Aucun code ne la vide après usage : la passe 2 la garde exprès, « pour reconstruire
+  `sirene_entreprises` sur un autre périmètre en quelques minutes, sans refaire la passe des 44 M de
+  lignes d'établissements », et n'affiche la commande de vidage qu'en message.
+  `sed -n '267,275p' app/Console/Commands/ImportSireneUnitesLegalesCommand.php`
+  ```
+  // Les deux tables de staging sont CONSERVÉES volontairement. Les garder coûte
+  // ~2 Go, mais permet de reconstruire `sirene_entreprises` sur un autre périmètre
+  // (`--perimetre=morales`) en quelques minutes, sans refaire la passe des 44 M de
+  // lignes d'établissements. Les purger n'est intéressant qu'entre deux millésimes.
+  $this->line('Pour récupérer l\'espace : TRUNCATE TABLE sirene_sieges, sirene_unites_stage.');
+  ```
+
+## Q4 — Lecteurs
+
+- Un seul : `sirene:import-unites-legales` (passe 2), qui compte la table au départ (garde : vide,
+  l'import continue sans adresse en mode non interactif, `sirene_entreprises.md`, Q3), calcule ses
+  statistiques, la joint par `LEFT JOIN` pour l'adresse, le code commune et le département de chaque
+  entreprise, et la recompte à la fin. Aucune page, aucune prop, aucun cache, aucune tuile Admin,
+  aucun test (inventaire de Q3).
+  `sed -n '96,98p;271p;298p;318,321p' app/Console/Commands/ImportSireneUnitesLegalesCommand.php`
+  ```
+  $sieges = DB::table('sirene_sieges')->count();   if ($sieges === 0) {   $this->warn('⚠️  La table sirene_sieges est vide : les entreprises seront importées SANS adresse');
+  $staging = DB::table('sirene_sieges')->count() + DB::table('sirene_unites_stage')->count();
+  DB::statement('ANALYZE TABLE sirene_sieges');
+  s.siret, s.adresse, s.code_postal, s.ville, s.code_commune, s.departement, s.enseigne, … FROM sirene_unites_stage u LEFT JOIN sirene_sieges s ON s.siren = u.siren
+  ```
+
+## Q5 — Fraîcheur
+
+- Aucune tâche planifiée. Remplie par la passe 1, conservée ensuite par conception, vidée seulement
+  au début de la passe 1 suivante ou à la main (Q3). Aucun cache.
+
+## Q6 — Historique
+
+- Écrivain et migration n'ont qu'une version (`d52e0a0`, 2026-08-14). Le filtre sur l'état de
+  l'établissement, qui privait 943876 sociétés de leur adresse, n'est dans aucune version commitée :
+  le message de `d52e0a0` le dit retiré avant le commit, et seules les données locales d'alors en
+  portaient la trace.
+  `git log --format='%h %ad %s' --date=iso --follow -- app/Console/Commands/ImportSireneEtablissementsCommand.php | cut -c1-90` ;
+  `git show -s --format=%B d52e0a0 | grep -E 'privait|943|réimport|données locales'`
+  ```
+  d52e0a0 2026-08-14 17:23:12 +0200 feat(entreprises-actives): nouveau module — le marché
+  ⚠️ Le filtre sur l'état de l'établissement siège a été retiré après coup : il privait
+  943 876 entreprises actives (21,9 %) de leur adresse, donc du filtre géographique.
+  Le correctif est dans le code ; les données locales viennent de l'import fautif, le
+  réimport en production sera complet.
+  ```
+
+## Q7 — Mesures de prod
+
+- Prod (2026-10-20) : 0 ligne, 0.02 Mo, toutes les colonnes à 0 (Q1). Dev : 0 ligne (Q1).
+- Non mesurés en prod : date de création, compteur et statistiques InnoDB (SM2), schéma (SM3).
+
+## Q8 — Fiabilité
+
+- **Vide en prod comme en dev, alors que le code la garde pleine entre deux imports.** L'import qui
+  a construit `sirene_entreprises` a bien eu ses sièges : 4317437 de ses 4318205 lignes ont un
+  département, qui ne vient que de cette table (`LEFT JOIN`, Q4), dans la base où l'import a tourné.
+  Rien dans le code ne la vide ensuite (Q3). Deux causes possibles, non départagées : (a) la table
+  finale a été construite ailleurs (poste local) puis copiée en prod, et cette table n'y a jamais
+  rien reçu ; (b) l'import a tourné en prod le 2026-08-17 (supposé le plus probable,
+  `sirene_entreprises.md`, Q6), puis la table a été vidée à la main, comme le propose le message de
+  l'import. La copie de prod restaurée en dev vers 15:00 UTC le même jour la portait déjà vide
+  (supposé : copie complète, la restauration a pu ne pas charger ses lignes). SM2 tranche en partie :
+  une date de création en prod du déploiement du 2026-08-17 vers 12:50 UTC (avant l'import) pointe
+  vers (a) ; une date postérieure à 14:08 UTC, vers un vidage après coup, donc (b) (supposé : un
+  `TRUNCATE` redate la table). Le reste est à demander à l'utilisateur (règle 9).
+  `grep -n '^sirene_entreprises' $R | grep -o -E '"departement":[0-9]+'` ; `sed -n 318p app/Console/Commands/ImportSireneUnitesLegalesCommand.php`
+  ```
+  "departement":4317437
+  s.siret, s.adresse, s.code_postal, s.ville, s.code_commune, s.departement, s.enseigne,
+  ```
+
+## Q9 — Conséquences
+
+- Rien de visible : aucune page ne la lit.
+- Latent : la raison d'être de la table, reconstruire `sirene_entreprises` sur un autre périmètre
+  sans relire les établissements (44 M de lignes selon le commentaire de la passe 2, « ~40 M » selon
+  celui de la passe 1), n'est pas disponible en prod ; et une passe 2 lancée seule en mode non
+  interactif reconstruirait `sirene_entreprises` sans aucune adresse, donc sans département ni filtre
+  géographique (Q4 ; `sirene_entreprises.md`, Q3).
+
+## Mesures de prod manquantes
+
+Mesures regroupées pour le groupe dans une seule requête (SM1 à SM12, fichier de travail de la
+fusion, sortie de dev `$S`) ; celles qui portent sur cette table :
+
+- **SM1** — compte de la table (et ouverture de la table avant la lecture du dictionnaire).
+- **SM2** — date de création et statistiques InnoDB en prod : jamais remplie en prod (date du
+  déploiement du 2026-08-17, avant l'import) ou vidée après l'import (date postérieure à 14:08 UTC) ?
+- **SM3** — schéma de prod (empreinte des colonnes, index) identique à la dev ?
+
+## Écarts A/B tranchés par la fusion (2026-10-25)
+
+Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un
+seul relevé n'est gardé que reprouvé par la commande citée à la question indiquée.
+
+1. Écart A/B tranché : A, Q6, l'écrivain « a retiré dans le même commit le filtre sur l'état du
+   siège » / B, Q6, le filtre « n'a jamais été commité » → retenu B : une seule version du fichier,
+   sans filtre, dont le message dit le filtre retiré avant le commit. Q6 : `git log --format='%h %ad %s' --date=iso --follow -- app/Console/Commands/ImportSireneEtablissementsCommand.php | cut -c1-90` → une ligne, `d52e0a0`.
+2. Écart A/B tranché : A, Q4, lignes `ImportSireneEtablissementsCommand.php:14, 74, 75, 157, 169,
+   190, 195` et `ImportSireneUnitesLegalesCommand.php:96, 98, 271, 275, 285, 298, 321` / B, Q3, lignes
+   `:75, :157, :169, :195` et `:96, :271, :298, :321`, plus la migration `:91`, `:109` → les deux
+   justes, A comptait aussi commentaires et messages, B ne gardait que le code ; retenu l'inventaire
+   complet de Q3, code et commentaires séparés. Q3 : `git grep -n -e 'sirene_sieges' -- app routes resources/js bootstrap config database tests ':!database/audit' | cut -c1-150` (sortie complète en Q3).
+3. Fait d'un seul relevé, reprouvé : A, Q9, « il faut relire les 44 M de lignes d'établissements » →
+   gardé comme chiffre du commentaire de la passe 2 (l. 269), que la passe 1 dit « ~40 M » (l. 12).
+   Q3 : `sed -n '267,275p' …ImportSireneUnitesLegalesCommand.php` → `sans refaire la passe des 44 M de` ; `sed -n '12,13p;…' …ImportSireneEtablissementsCommand.php` → `~2,9 Go zippé, ~40 M de`.
+4. Fait d'un seul relevé, reprouvé : A, Q1, statistiques à 0 ligne depuis la restauration, rien
+   écrit en dev depuis → gardé, avec son supposé (un `TRUNCATE` redate la table). Q1 : `sed -n '/^SM2.sirene_sieges/p' $S` → `SM2 sirene_sieges 2026-08-17 15:12:00 NULL 0.02 2026-08-17 15:12:00 0`.
+5. Fait d'un seul relevé, reprouvé : B, Q3, un SIREN déjà présent garde son premier siège
+   (`insertOrIgnore` sur la clé primaire `siren`). Q1 : `sed -n '/^SM3b.sirene_sieges/p' $S` → `PRIMARY!(siren)` ; Q3 : ligne `:157`.
