@@ -188,6 +188,13 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
    - Juste : les autres fiches rangent la même mesure, une purge confiée à une nouvelle tâche planifiée, en chantier B1 « purge » : `bodacc_sync_queue`, `cron_runs` et `cache`. Ici, elle va aux réparations. Les deux se défendent (table vide, purge préventive), mais le classement doit être le même partout, ou la différence dite. `grep -n -E "^- Chantier B1 : (purge|aucun — table standard vide\. Touche : rien\. Préalables : aucun\. N'en fait pas partie : la purge)" audit-base.md | cut -c1-80` → `78:- Chantier B1 : purge — retirer les lignes processed plus vieilles…` · `372:- Chantier B1 : purge — rétention bornée des lignes (568 par jour…` · `408:- Chantier B1 : purge — suppression planifiée des lignes expirées…` · `456:- Chantier B1 : aucun — table standard vide. Touche : rien. Préa…`.
    - Correction proposée : soit « Chantier B1 : purge — tâche planifiée `queue:prune-failed` », soit garder R82 en écrivant « purge préventive d'une table vide, laissée aux réparations ». À trancher par l'utilisateur.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### failed_jobs$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (1) : vide parce qu'aucun job n'a été envoyé).
+2. Corrigée dans la fiche (Fiabilité (2) et Chantier B1 : purge préventive laissée aux réparations, R82, à confirmer par l'utilisateur).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, index unique `uuid`, défaut de `failed_at`, date de recréation (2026-08-17

@@ -529,6 +529,15 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 2. **Qui est l'automate des 280 lignes : à demander, pas à mesurer.** Le motif de L2 range parmi les automates tout agent qui contient `uptime` ou `monitor` (`complement-divers-laravel.sql` l. 64). Si les 280 lignes viennent de la sonde `uptime-kuma` du serveur (environ 2 lignes par minute : `/`, puis `/login` après la redirection), la sonde surveillait déjà le site le 2026-10-22, a vu les 502, et seule l'alerte manque. Sinon, elle ne surveille pas le site. La réponse change ce que l'utilisateur doit régler (#304, « Hors périmètre ») : question à lui poser (règle 9), en regardant les moniteurs d'`uptime-kuma`.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### sessions$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité : la cause « automate » ne vaut que pour les 282 lignes du 2026-10-26).
+2. Corrigée dans la fiche (Fiabilité : la ligne reste jusqu'à la purge par loterie).
+3. Corrigée dans la fiche (Fiabilité : panne et loterie, supposé).
+4. Corrigée dans la fiche (Fiabilité : question 2 tranchée, cookie `Secure` vérifié le 2026-10-26, section des réponses).
+
 ## Vérifications de la fusion (2026-10-25)
 
 Chaque commande du relevé qui porte un chiffre, un numéro de ligne ou une cause a été rejouée, de

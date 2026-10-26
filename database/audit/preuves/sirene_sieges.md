@@ -256,6 +256,16 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 5. **(forme) Citation inexacte : « pour reconstruire en quelques minutes ».** Le code dit « permet de reconstruire `sirene_entreprises` sur un autre périmètre (`--perimetre=morales`) en quelques minutes ». `sed -n 267,269p app/Console/Commands/ImportSireneUnitesLegalesCommand.php` → `// Les deux tables de staging sont CONSERVÉES volontairement. Les garder coûte` · `// ~2 Go, mais permet de reconstruire `sirene_entreprises` sur un autre périmètre` · `// (`--perimetre=morales`) en quelques minutes, sans refaire la passe des 44 M de`. Correction : citer « reconstruire `sirene_entreprises` sur un autre périmètre […] en quelques minutes », ou retirer les guillemets.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### sirene_sieges$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Écrite par : la passe 1 vide la table par `TRUNCATE` à son départ, le `down()` la supprime).
+2. Corrigée dans la fiche (Fiabilité (1) : vidée par `TRUNCATE` après la construction, mesure SM13 du 2026-10-26).
+3. Corrigée dans la fiche (Fiabilité (1) : « au plus 30 min après le début de la lecture du fichier », heure en UTC).
+4. Corrigée dans la fiche (Fiabilité (1) : « en mode non interactif »).
+5. Corrigée dans la fiche (Fiabilité (1) : citation exacte du code).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

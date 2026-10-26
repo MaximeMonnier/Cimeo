@@ -545,6 +545,15 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
    - La fiche n'en dit rien : `sed -n 322p audit-base.md | grep -o -E "modification[a-z]*|143|0 actif"` → vide ; prod : `grep -n '^SM12a' database/audit/complement-divers-sirene-prod.txt` → `SM12a 19662 5215 17158 143` (dernière colonne `sirens_que_des_modifications`).
    - Correction proposée : ajouter « (7) 143 SIREN n'ont que des lignes de modification : leur carte affiche un total, « 0 actif », une valeur notifiée de 0 et aucune ligne ; supposé : la ligne gardée d'un `uid` est la dernière du fichier, une modification (défaut (2)) — avec R66 ».
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### public_contracts$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (5) : échec signalé chaque lundi, cause inconnue ; encore en échec le 2026-10-26, PC1 ; R87).
+2. Corrigée dans la fiche (Fiabilité (2) : chiffres de prod de SM11 et fusion du 2026-10-19).
+3. Corrigée dans la fiche (Fiabilité (1) : changement de format de la source supposé).
+4. Corrigée dans la fiche (Fiabilité (6) : 143 SIREN à modifications seules, R66).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

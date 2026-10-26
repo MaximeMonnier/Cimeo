@@ -385,6 +385,16 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 2. **La trouvaille Admin passée à D1f n'est pas soldée par son nom.** La fiche range la connexion par mot de passe seul en « choix, pas défaut », sans dire qu'elle répond à la trouvaille versée pour D1f dans `reparations.md` (`/admin` et `/api/admin/status` protégés par la seule connexion, sans rôle). Avec un compte unique, un contrôle de rôle n'aurait rien à distinguer. À écrire, pour que la trouvaille ait son sort ; sa seconde moitié (messages d'erreur des journaux d'enrichissement rendus par `/api/admin/status`) ne relève pas de `users`. Commande : `sed -n 104,106p database/audit/reparations.md` → « Trouvaille pour D1f (#291) : `/admin` et `/api/admin/status` ne sont protégés que par la connexion (groupe `auth`), sans contrôle de rôle […] ».
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### users$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Écrite par : commande qui montre les routes du profil).
+2. Corrigée dans la fiche (Écrite par : création du compte de prod, chemin inconnu, réponse de l'utilisateur).
+3. Corrigée dans la fiche (Lue par : `Route::middleware('auth')`, prop `auth.user`, règle d'unicité).
+4. Corrigée dans la fiche (Fiabilité : `db:seed` s'arrête sans `--force` en prod ; R83 latent).
+5. Écartée : la ligne d'`AMELIORATIONS.md` sur le code mort est versée avec les réparations de la famille — `grep -n -i "CreateNewUser" AMELIORATIONS.md`.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun

@@ -195,6 +195,12 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 1. **Lots 1 à 17 de prod importés, pas joués en prod (supposé).** La table de prod est datée du 2026-03-12 22:40:38 UTC (L1b), mais elle porte les 36 lignes des lots 1 à 17 (ids 1 à 36, fichiers datés jusqu'au 2026-03-07). Un `migrate` sur une base vide les aurait inscrites en un seul lot. `grep -n -E "^L4b	(36|37)	" database/audit/complement-divers-laravel-prod.txt` → `L4b 36 17 2026_03_07_100001_add_composite_indexes_to_bodacc_scan` · `L4b 37 18 2026_03_10_130821_add_source_to_companies_table`. Les 9 tables mesurées par L1b sont datées de 22:38:59 à 22:40:39 UTC (`sed -n 3,11p database/audit/complement-divers-laravel-prod.txt`), `csv_imports` de 22:40:35 UTC (AN1b), une heure après le commit qui prépare le déploiement en production (`git log -1 --format='%h %ad %s' --date=iso cc71b16` → `cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en production`), et la prod garde des lignes plus anciennes (`grep '^companies' database/audit/mesures-prod-2026-10-20.txt | grep -o -E '"created_at":\["[^"]+"'` → `"created_at":["2025-11-30 20:44:41"`). Supposé : ce soir-là, la base de prod a été chargée depuis une copie de la base locale, registre compris. Sans effet sur les verdicts ; à garder en tête quand une fiche date du 2026-03-12 « la création » d'une table de prod.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### migrations$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Écrite par : commande qui montre `migrate --force`).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, date de recréation (2026-08-17 15:08:00), compteur 79, `config/database.php`

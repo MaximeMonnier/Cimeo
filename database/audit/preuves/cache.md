@@ -754,6 +754,23 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 1. Fiabilité (1) est rattachée à R78, que le chantier range dans « N'en fait pas partie : la durée des réponses Saloon … (R78, R79) » : l'accumulation des lignes expirées, que corrige la purge B1, et la durée des réponses ne sont pas le même défaut. À trancher en versant R78 : (1) renvoie au chantier B1, comme `csv_imports` (« aucune réparation : chantier B1 »), ou R78 ne porte que la durée. `sed -n 406p audit-base.md | grep -o -E "R7[89]|R80"` → `R78` · `R79` · `R80` · `R78` ; `sed -n 408p audit-base.md | grep -o "(R78, R79)"` → `(R78, R79)`.
 2. « et trouvaille pour D1c » (Fiabilité (2)) : D1c (#288) est fusionné depuis le 2026-10-22 (`git log --format="%h %ad %s" --date=short --grep="288" -2` → `d1cd501 2026-10-22 Merge pull request #299 from MaximeMonnier/288-auditer-tables-bodacc`). La carte « Top acquéreurs par volume déclaré », jamais montrée dans la vue par défaut, est une fonction cassée pour l'utilisateur : `CLAUDE.md` (« Avant de rendre la main », point 3) demande d'en proposer une issue, pas de la renvoyer à un ticket clos.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### cache$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (1) : environ 3530 réponses par jour en moyenne, 4750 au plus).
+2. Corrigée dans la fiche (Fiabilité (1) : au moins 1554 des 1819 expirées).
+3. Corrigée dans la fiche (Fiabilité (1) : heure de chaque mesure dite).
+4. Corrigée dans la fiche (Chantier B1 : la purge n'efface que des lignes que personne ne sert).
+5. Corrigée dans la fiche (Chantier B1 : créneau complet et verrous en `REPEATABLE-READ`).
+6. Corrigée dans la fiche (Chantier B1 : préalable de sauvegarde écrit).
+7. Corrigée dans la fiche (Chantier B1 : commande artisan, nom sans `:warm`, liste Admin, requêtes d'audit).
+8. Corrigée dans la fiche (Couverture et Fiabilité (4) : mesures prises pendant la panne du site).
+9. Corrigée dans la fiche (Lue par : tableau de bord, Opportunités, fiche entreprise).
+10. Corrigée dans la fiche (Fiabilité (1) coupée en phrases courtes).
+11. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : MySQL de prod a démarré le 2026-10-22 à 21:17:24 UTC (L1), pas à 21:15:32.
+12. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : un `forever` écrirait une expiration au-delà de l'`int` dès le 2028-01-22 03:14:07 UTC ; aucun `forever` dans le code.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun

@@ -136,6 +136,12 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 1. **Date de création.** `job_batches` (22:39:02) a une date antérieure de 96 s à celle de `jobs` (22:40:38), que la même migration crée avant elle : la date n'est pas celle de la migration (détail et commandes : `jobs`, doute 1). Sans effet sur la fiche.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### job_batches$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Couverture : date du démarrage du serveur MySQL).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire, date de recréation (2026-08-17 15:07:59) et compteur `NULL` :

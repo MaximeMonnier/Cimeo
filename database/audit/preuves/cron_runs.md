@@ -774,6 +774,24 @@ Relevés par le relecteur après les 18 sections ; chaque commande a été relan
 
 9. **Commande refusée pendant la relecture.** Une commande de la branche `ma_news` a été refusée par la garde du dépôt, son motif `grep` citant le nom du script de déploiement ; elle n'a pas été relancée telle quelle, une autre lecture du même fichier de workflow, qui ne cherche pas ce nom, a été faite à la place (en tête de la section `ma_news`). À juger par l'utilisateur au regard de la règle « jamais déguiser une commande ».
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### cron_runs$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (1) : 145 passages en échec depuis le 2026-06-03).
+2. Corrigée dans la fiche (Fiabilité (1) : la cause n'est, selon la tâche, que dans `laravel.log` ou perdue).
+3. Corrigée dans la fiche (Fiabilité (4) : `enrich:annuaire`, 18 fins pour 78 départs, cause inconnue, R40).
+4. Corrigée dans la fiche (Fiabilités (3) ici et (1) de `cache_locks` : un seul rattachement, R77).
+5. Corrigée dans la fiche (Fiabilité (1) : dates UTC de la reconstruction dites).
+6. Corrigée dans la fiche (Chantier B1 : écrivain, liste Admin, requêtes d'audit, après D1h).
+7. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : l'écart A/B 14 porte sur la ligne 15 du fichier, comme le disait le relevé B.
+8. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : 208 fins pour les 208 passes de `bodacc:enrich-sirene` de la fenêtre ; la seconde ronde n'est prouvée que pour les bornes de TR3.
+9. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : la passe du dimanche de `vendeur:calculate-scores` a fini les 9 dimanches de la fenêtre, pas « 8 fois sur 10 ».
+10. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : TR5 rejoue ce que le récapitulatif a affiché, tel que l'erreur le décrit.
+11. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : l'absence de reconstruction en dev le 2026-10-24 tient au planificateur de dev arrêté.
+12. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : le rythme de 568 lignes par jour est celui de juin, pas d'aujourd'hui.
+13. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : le changement d'heure ne fausse pas le récapitulatif de 20:00.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun

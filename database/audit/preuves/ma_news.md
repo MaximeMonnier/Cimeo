@@ -695,6 +695,16 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 1. **Les 627 échecs du résolveur du journal de prod viennent peut-être aussi de la presse.** Les preuves de `listings` comptent 627 lignes « SirenResolverService: échec résolution » dans le journal de prod, depuis le 2026-10-21 (`sed -n 851p database/audit/preuves/listings.md` → ``grep -c "SirenResolverService: échec résolution"` → `627` ``). Ce message est celui du résolveur partagé, qui ne journalise que ses exceptions, dont le délai de 8 s (`SirenResolverService.php:46`, `:67-72`) ; la fiche `ma_news` dit seulement qu'une réponse refusée n'est pas journalisée. Leur répartition par heure (04:30 et 05:30 UTC pour la presse, 05:00 et 06:00 UTC pour les annonces) dirait si la presse tombe en délai les jours sans SIREN (2026-10-22, 10-25) et pas les 2026-10-23 et 10-24. Fait hors base (règle 9) : lecture du journal à demander à l'utilisateur, comptes par heure seulement, sans les noms cherchés.
 2. **SIREN de presse au seuil.** 30 des 32 SIREN de prod sont à la confiance de 70, le seuil d'acceptation, et 3 seulement ont une ville : nom identique trouvé par une recherche nationale, sans commune concordante ; des homonymes sont possibles (supposé, preuves Q8 (8), noms non comparés). La fiche n'en dit rien. `grep -P '^AN16a' database/audit/complement-divers-annonces-prod.txt` → `AN16a 70 30 3 21` · `AN16a 83 1 1 1` · `AN16a 97 1 1 1`.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### ma_news$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (1) : les 5 jours sont des passes coupées par un déploiement ; cause prouvée en partie par AN8b).
+2. Corrigée dans la fiche (Fiabilité (1) : arrêt depuis le 2026-07-04, chiffres de dev sur la même fenêtre).
+3. Corrigée dans la fiche (Fiabilité (3) : le journal couvre les passages du 2026-10-22 au 2026-10-25).
+4. Corrigée dans la fiche (Fiabilité (4) : passage en échec du 2026-10-20, R17).
+5. Corrigée dans la fiche (Lue par : tableau de bord du module et page Admin).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A, 25 colonnes / B, 24 → 24, en dev comme en prod (Q1),

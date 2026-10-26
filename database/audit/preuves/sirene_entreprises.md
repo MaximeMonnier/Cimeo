@@ -741,6 +741,21 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 1. « Lue par » ne cite que le cache `carte.actives_count.*` ; les trois caches du module (`entreprises_actives.total.v1`, `.familles.v2`, `.departements.v1`, 86400 s), purgés par l'import avant et après et vidés par chaque déploiement, manquent. Omission plutôt qu'erreur. `grep -n -E "ENTREPRISES_ACTIVES_(TOTAL|FAMILLES|DEPARTEMENTS) =|ENTREPRISES_ACTIVES_TTL =" app/Support/CacheKeys.php` → lignes `73`, `75`, `77` et `259: const ENTREPRISES_ACTIVES_TTL = 86400;`.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### sirene_entreprises$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Rôle : heure prise par la passe 2, aucun réimport depuis).
+2. Corrigée dans la fiche (Fiabilité (1) et (3) : « en dev »).
+3. Corrigée dans la fiche (Fiabilité (1) : « n'y lit jamais cette valeur »).
+4. Corrigée dans la fiche (Fiabilité (2) : « NAF 1993 ou rév. 1 »).
+5. Corrigée dans la fiche (Fiabilité (4) : rattachée à R84, tri par défaut de la liste, au lieu de R25).
+6. Corrigée dans la fiche (Fiabilité (5) : « en dev », SIREN de la radiation supposé).
+7. Corrigée dans la fiche (Fiabilité (7) : clés de la carte, R85, au lieu de #192).
+8. Corrigée dans la fiche (Verdict : import, migration, collation et affichage).
+9. Corrigée dans la fiche (Lue par : commande qui montre les appelants de `SireneRepository`).
+10. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : le cache du 2026-10-25 a été lu pendant la panne du site (#304), son absence de clé ne dit rien de l'usage.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

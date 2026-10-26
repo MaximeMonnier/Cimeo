@@ -933,6 +933,24 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 1. Partage des 627 exceptions du résolveur entre annonces et presse (erreur 4) : seul le journal de prod le dit, par l'heure (`ma:watch-rss` à 06:30 Paris, scrape à 07:00, résolution différée à 08:00). Question à l'utilisateur (règle 9), lecture seule : `grep "SirenResolverService: échec résolution" storage/logs/laravel.log | cut -c2-14 | sort | uniq -c`.
 2. Cause de la panne du résolveur (erreur 5) : la corrélation avec la passe D de `bodacc:fix-naf` vaut 3 jours sur 3, mais les refus HTTP ne laissent aucune trace, et les 5 jours sans fin de `bodacc:fix-naf` (2026-09-21, 10-04, 10-06, 10-09, 10-16) n'ont aucun SIREN sous 100 non plus, sans qu'on sache si une passe tournait encore (verrou de 360 min, `bootstrap/app.php:210`). Autre lecture possible : une API lente ou refusée ces jours-là pour tous les appelants, la durée de `bodacc:fix-naf` (fin entre 05:41 et 16:24 UTC, pour une passe D prévue de 25 min, `bootstrap/app.php:200`) en étant le symptôme. Dans les deux cas, la cause passe par l'API de l'Annuaire, partagée.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### listings$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Couverture : 1954).
+2. Corrigée dans la fiche (Fiabilité (3) : requête sans `ORDER BY`, en prod par l'index `(is_active, date_publication)`).
+3. Corrigée dans la fiche (Fiabilité (3) : « jamais retentées par elle », re-résolution au scrape).
+4. Corrigée dans la fiche (Fiabilité (3) : les 627 échecs du résolveur retirés, le message venant aussi de la presse).
+5. Corrigée dans la fiche (Fiabilité (4) : arrêt des SIREN en prod, même panne que la presse, R86 ; mesure AN8b).
+6. Corrigée dans la fiche (Lue par : reconstruction des vendeurs, fiche Entreprises actives).
+7. Corrigée dans la fiche (Fiabilité (1) : les 6 cherchées sur le secteur, 5 au nom égal au secteur).
+8. Corrigée dans la fiche (Fiabilité (7) : ventes faites et dissolutions écrites « supposé »).
+9. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : 2026-06-08 07:30:07 UTC est la date de la dernière reconstruction de la table, pas de sa création.
+10. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : 45 des 51 SIREN d'acquéreurs actifs sont dans `companies` (repris dans la fiche, Fiabilité (1)).
+11. Corrigée dans la fiche (Fiabilité (6) : 18 annonces de Corse brute en prod, latent pour l'Analyse ; mesure AN17).
+12. Corrigée dans la fiche (Écrite par : fuseau de chaque heure).
+13. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : la table `vendeur_potentiels` en service date du 2026-09-03 à 22:45:00 UTC, soit le 2026-09-04 à 00:45 Paris.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A, 25 colonnes / B, 24 → 24, en dev comme en prod (Q1),

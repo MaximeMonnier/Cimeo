@@ -222,6 +222,14 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 1. **« désactivée depuis le 2026-03-13 » : la date de déploiement, « non lue » dans les preuves (Q6), se lit dans git.** Depuis `c3d8d23` (2026-03-12 à 23:00:11 UTC), chaque push sur `main` lance le script de déploiement de la racine par GitHub Actions. `ed7b8e0` est entré dans `main` avec la fusion de la PR #21, le 2026-03-13 à 10:38:08 UTC, suivie d'`e073383` (11:33:40 UTC) et d'`e127921`, « maj du fichier deploy » (11:48:00 UTC) ; le seul compte date de 11:59:43 UTC. La coupure a donc été lancée en prod le 2026-03-13, avant le premier compte (succès des passages supposé : journal d'Actions non lu). La table actuelle, née le 2026-03-12 à 22:39:02 UTC, n'a donc jamais eu de compte à qui envoyer un jeton tant que la fonction était servie. La date de la fiche est juste ; c'est sa preuve qui manque. Commandes : `git show c3d8d23:.github/workflows/deploy.yml` → `on: push: branches: - main - staging` (la dernière ligne lance le script de déploiement) ; `git log origin/main --first-parent --format="%h %ad %s" --date=iso --since=2026-03-12 --until=2026-03-14` → `7525759 2026-03-13 11:38:08 +0100 Merge pull request #21 from MaximeMonnier/Auth` · `e073383 2026-03-13 12:33:40 +0100 Merge pull request #23 from MaximeMonnier/Auth` · `e127921 2026-03-13 12:48:00 +0100 maj du fichier deploy` ; `git log --format="%h %ad %s" --date=iso "7525759^1..7525759^2"` → `… ed7b8e0 2026-03-13 11:24:31 +0100 ajoute du login`.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### password_reset_tokens$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Couverture : date du démarrage du serveur MySQL).
+2. Corrigée dans la fiche (Lue par : commande qui montre le test sauté).
+3. Écartée : la ligne d'`AMELIORATIONS.md` sur le code mort est versée avec les réparations de la famille — `grep -n -i "ResetUserPassword" AMELIORATIONS.md`.
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire `email`, date de recréation (2026-08-17 15:08:02), migration l. 24-27,

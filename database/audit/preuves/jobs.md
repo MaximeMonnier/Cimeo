@@ -370,6 +370,14 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 1. **« Table créée le » n'est pas la date de la migration.** La même migration crée `jobs` (l. 14), puis `job_batches` (l. 24), puis `failed_jobs` (l. 37) ; en prod, `job_batches` date de 22:39:02 et `jobs` et `failed_jobs` de 22:40:38, 96 s plus tard ; `cache_locks` (22:38:59) précède `password_reset_tokens` (22:39:02), et `migrations` (22:40:38) et `users` (22:40:39) viennent en dernier, à l'inverse d'un `migrate`. `CREATE_TIME` donne la création ou la dernière reconstruction par MySQL, ici dans un ordre qu'aucune migration ne produit (supposé : restauration d'une copie le 2026-03-12). `grep -P '^L1b\t' database/audit/complement-divers-laravel-prod.txt | cut -f2,3` → `cache_locks 2026-03-12 22:38:59` · `failed_jobs 2026-03-12 22:40:38` · `job_batches 2026-03-12 22:39:02` · `jobs 2026-03-12 22:40:38` · `migrations 2026-03-12 22:40:38` · `password_reset_tokens 2026-03-12 22:39:02` · `sessions 2026-03-12 22:39:03` · `users 2026-03-12 22:40:39` ; `grep -n -E "Schema::create" database/migrations/0001_01_01_000002_create_jobs_table.php` → `14: … 'jobs'` · `24: … 'job_batches'` · `37: … 'failed_jobs'`. Sans effet sur la conclusion : aucun job inséré depuis le 2026-03-12 à 22:40:38 UTC, `TRUNCATE` à la main exclu par l'utilisateur (preuves, § Réponses du 2026-10-26).
 2. **(preuves Q7) Le compteur de dev à 2 ne vient pas de la copie de la prod.** Preuves : « compteur 2, soit une insertion depuis la recréation de la table (2026-08-17 15:07:59), soit un compteur porté par la copie de la prod : cause inconnue ». La prod était à 1 le 2026-10-26, sur une table de 2026-03-12 ; un compteur InnoDB ne recule pas sans `TRUNCATE` ni reconstruction (supposé : comportement documenté de MySQL 8) : il valait 1 le 2026-08-17, et la copie ne pouvait pas porter 2. Reste une insertion en dev après la restauration. `grep -P '^L1b\tjobs\t' database/audit/complement-divers-laravel-prod.txt` → `L1b jobs 2026-03-12 22:40:38 NULL 1` ; dev : `SELECT auto_increment FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'jobs'` (avec `information_schema_stats_expiry = 0`) → `2`.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### jobs$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Couverture : pilote `database`, `QUEUE_CONNECTION` non transmis aux conteneurs).
+2. Corrigée dans la fiche (Fiabilité (1) : latent, aucun job jamais envoyé ; R1, #192, #202).
+3. Corrigée dans la fiche (Fiabilité (2) : worker en prod depuis le 2026-10-04 à 09:24 UTC).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, index `queue`, date de recréation (2026-08-17 15:07:59), compteur de dev 2,

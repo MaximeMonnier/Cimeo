@@ -360,6 +360,18 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
    - Juste (détail en Q10) : le chantier touche aussi le test de la reconstruction, qui ne vérifie que la réussite, la phrase de `DEPLOY.md` sur le nettoyage, et trois requêtes d'audit versionnées qui mesurent la table. Le nettoyage ne dépend pas du correctif de #296 : il se livre avec lui, dans le même fichier, sans en être un préalable.
    - Preuve : `grep -n -E "assertSuccessful|DatabaseTruncation" tests/Feature/RebuildVendeurPotentielsTest.php` → `7: use Illuminate\Foundation\Testing\DatabaseTruncation;` · `21: use DatabaseTruncation;` · `50: $this->artisan('vendeur:rebuild-potentiels')->assertSuccessful();` ; `sed -n 232,233p DEPLOY.md` → « … **il n'y a rien à nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handle()` … » ; `git grep -c vendeur_potentiels_new -- 'database/audit/*.sql'` → `complement-bodacc-scan.sql:1` · `complement-divers-annonces.sql:8` · `complement-scores-fusion.sql:1`.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### vendeur_potentiels_new$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (1) : dates UTC et heure de Paris).
+2. Corrigée dans la fiche (Fiabilité (1) : trois observations seulement, cause lue pour une nuit, supposée les autres).
+3. Corrigée dans la fiche (Écrite par : lancements à la main).
+4. Corrigée dans la fiche (Chantier B1 : rien à supprimer après une réussite).
+5. Corrigée dans la fiche (Verdict : garder, nettoyage après échec avec #296).
+6. Corrigée dans la fiche (Couverture : 0 ligne par AN2).
+7. Corrigée dans la fiche (Chantier B1 : test, `DEPLOY.md`, requêtes d'audit ; le nettoyage n'attend pas le correctif).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A, le `NULL` de `plus_grand_id` (M7d) n'est pas un compte, la requête n'a

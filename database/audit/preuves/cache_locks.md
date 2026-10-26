@@ -441,6 +441,18 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
 
 1. « — `AMELIORATIONS.md` » pour (3) : la ligne n'existe pas encore (`grep -n -i -E "schedule:list|cache_locks" AMELIORATIONS.md` → aucune ligne sur `schedule:list`). Si elle doit être versée après la relecture, comme R61 à R83, ce n'est pas une erreur ; sinon la fiche renvoie à un fichier qui ne la porte pas.
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### cache_locks$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Fiabilité (1) : rattachée à R77, comme dans `cron_runs`).
+2. Corrigée dans la fiche (Fiabilité (2) : le cas prouvé des scores, R52).
+3. Corrigée dans la fiche (Fiabilité (3) : « supposé, lu dans le code, non rejoué »).
+4. Corrigée dans la fiche (Couverture : `update_time` de L1b).
+5. Corrigée dans la fiche (Rôle et Lue par : le scheduler et ses commandes, à l'échéance d'une tâche à verrou).
+6. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : les lignes de `bootstrap/app.php` des deux passes de scores sont 69-72 et 78-81.
+7. Corrigée dans la fiche (Fiabilité (4) : l'audit a lancé `schedule:list` deux fois sur la dev, la seconde vers 15:15 UTC le 2026-10-25, sans effet).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire, date de recréation (2026-08-17 15:07:25), compteur `NULL` (aucune

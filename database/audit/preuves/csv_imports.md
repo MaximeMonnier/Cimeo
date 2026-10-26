@@ -362,6 +362,12 @@ Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, m
    - Juste : le chantier de `rcs_changes_2025` supprime déjà le modèle `RcsChange2025`, donc `csvImport()` (`app/Models/RcsChange2025.php:30-33`), et la relation `CsvImport::rcsChanges()` (`app/Models/CsvImport.php:30-33`) : `sed -n 126p audit-base.md | grep -o -E "du modèle .RcsChange2025. et de la relation .CsvImport::rcsChanges\(\)."` → `du modèle \`RcsChange2025\` et de la relation \`CsvImport::rcsChanges()\``. La clé étrangère impose de supprimer `csv_imports` avec `rcs_changes_2025` ou après elle : quand ce chantier passe, les deux méthodes ont déjà disparu. Il ne lui reste que le fichier `CsvImport.php`, sans relation, les lignes 154 et 198 d'`AdminStatusService.php` et une migration.
    - Correction proposée : « Touche : le modèle `CsvImport` (sa relation `rcsChanges()` part avec le chantier de `rcs_changes_2025`), la ligne 154 du `UNION` et la tuile l. 198 d'`AdminStatusService`, dans la même livraison que la migration ; une migration nouvelle, après celle qui supprime `rcs_changes_2025` ; les trois migrations d'origine restent ».
 
+### Sort des erreurs (2026-10-26)
+
+Vérification des corrections de la fiche : `awk '/^### csv_imports$/,/^- Preuves/' audit-base.md` (fiche relue après correction).
+
+1. Corrigée dans la fiche (Chantier B1 : la relation `rcsChanges()` part avec le chantier de `rcs_changes_2025`, suppression conditionnée à sa décision).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A ne disait pas ce que devenait le fichier envoyé / B : le job le supprimait
