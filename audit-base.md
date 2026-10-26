@@ -279,89 +279,215 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 ### sirene_entreprises
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 4318205 lignes, 2246.77 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : stock SIRENE des entreprises actives (une ligne par SIREN, avec siège, NAF, famille, effectif, département), base du module Entreprises actives et de la source « Marché » de la carte d'accueil ; chargé une seule fois, le 2026-08-17 à 14:08:05 UTC, depuis le fichier INSEE arrêté au 2026-07-31.
+- Écrite par : `sirene:import-unites-legales` (passe 2 de l'import SIRENE), à la main, aucune tâche planifiée ; `naf:recompute-familles` (à la main, colonne `famille`) ; la migration `2026_08_17_000002` (familles en slugs) — `git grep -n -e sirene_entreprises -e SireneEntreprise -- app routes bootstrap database ':!database/audit'`
+- Lue par : `/entreprises-actives` (liste, filtres secteur et département) et `/entreprises-actives/{siren}` (fiche), carte d'accueil source « Marché » (prop `tableData`, compteurs de la vue Tableau, cache `carte.actives_count.*` de 24 h) et son export `/export.csv` ; le barème « secteur » du score vendeur en a été tiré une fois, en constantes — `git grep -n -e sirene_entreprises -e SireneEntreprise -- app resources/js`
+- Couverture : 4318205 lignes en prod comme en dev, ids sans trou ; département rempli sur 4317437 lignes (768 sans) ; `est_employeur` à 0 partout ; tranche salariée sur 1154252 lignes (mesure de prod du 2026-10-25, SM5).
+- Fiabilité : (1) `est_employeur` vaut 0 sur les 4318205 lignes, même pour 56 sociétés de 10000 salariés et plus : l'import compare la colonne INSEE à « O » sans jamais la trouver, cause exacte inconnue ; la fiche affiche « Employeur : Non » partout — R61. (2) 502948 lignes (11.6 %) ont un code NAF ancien (473548 NAF rév. 1, 29400 NAP), classé avec les préfixes de 2008 : par exemple 144249 lignes rangées en « transport_logistique » ont un code rév. 1 ; filtres secteur, comptes par famille et barème vendeur faussés (sens des anciens codes supposé) — R61. (3) 20621 formes juridiques vides, 8 codes absents de `config/formes_juridiques.php` — R61. (4) 143 créations dans le futur (jusqu'au 2027-07-24), en tête du tri par défaut, et 8384 au 1900-01-01 — R25 (dates aberrantes). (5) Stock figé au 2026-07-31, aucun import planifié : au moins 16434 sociétés radiées au BODACC depuis restent « actives » (dev) ; compteurs du Marché non purgés par un import (24 h) — R62. (6) 201936 lignes portent la famille `Immobilier` (libellé) au lieu du slug `immobilier` : la boucle de la migration `2026_08_17_000002` s'arrête après 50000 lignes, la collation ignorant la casse ; rien à l'écran aujourd'hui, invariant « la famille est un slug » violé — R63. (7) 12116 lignes d'outre-mer (977 à 988) absentes des clés de la carte — #192 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — seule source du marché des entreprises actives, chiffres de prod égaux à ceux de dev ; ses défauts relèvent de l'import (R61 à R64), pas de la structure
+- Chantier B1 : aucun — la table est lue en entier par le module ; ses défauts se corrigent par l'import et un réimport complet. Touche : rien. Préalables : aucun. N'en fait pas partie : le réimport du stock (R62) et la correction des familles (R63).
+- Preuves : `database/audit/preuves/sirene_entreprises.md`
 
 ### sirene_sieges
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.02 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : table de transit de l'import SIRENE : les sièges (adresse, commune, département) lus par la passe 1, joints par la passe 2 pour construire `sirene_entreprises` ; vide en prod et en dev.
+- Écrite par : `sirene:import-etablissements` (passe 1), à la main, aucune tâche planifiée ; aucun code ne la vide — `git grep -l -e sirene_sieges -- app routes bootstrap resources/js config database ':!database/audit'` (deux commandes d'import et deux migrations)
+- Lue par : `sirene:import-unites-legales` (passe 2) seulement, par une jointure qui donne leur département aux 4317437 lignes de `sirene_entreprises` ; aucune page — `git grep -l -e sirene_sieges -- app routes bootstrap resources/js config database ':!database/audit'`
+- Couverture : 0 ligne en prod et en dev ; créée en prod le 2026-08-17 à 12:52:48 UTC, avant l'import (mesure de prod du 2026-10-25, SM2).
+- Fiabilité : (1) Vide, alors que le code la garde exprès « pour reconstruire en quelques minutes » : en prod, ses statistiques ont été recalculées à 0 ligne le 2026-08-17 à 14:38:34 UTC, 30 min après l'import de 14:08:05, sans `TRUNCATE` (la table n'a pas été redatée) : vidée après l'import (supposé : à la main, aucun code ne le fait ; l'utilisateur ne s'en souvient pas). Une passe 2 lancée seule reconstruirait `sirene_entreprises` sans adresse — R64 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — table de transit indispensable à l'import SIRENE, vide entre deux imports, 0.02 Mo
+- Chantier B1 : aucun — table de transit de 8 colonnes, sans lecteur hors de l'import. Touche : rien. Préalables : aucun. N'en fait pas partie : la garde de la passe 2 et la promesse du code sur la conservation des tables (R64).
+- Preuves : `database/audit/preuves/sirene_sieges.md`
 
 ### sirene_unites_stage
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.02 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : table de transit de l'import SIRENE : les unités légales lues par la passe 2 avant leur jointure aux sièges et l'écriture de `sirene_entreprises` ; vide en prod et en dev.
+- Écrite par : `sirene:import-unites-legales` (passe 2), à la main, qui la vide avant de la remplir — `git grep -l -e sirene_unites_stage -- app routes bootstrap resources/js config database ':!database/audit'` (la commande, sa migration, et la migration des slugs qui l'exclut exprès)
+- Lue par : la même commande seulement (statistiques, puis construction de `sirene_entreprises`) ; aucune page — `git grep -l -e sirene_unites_stage -- app routes bootstrap resources/js config database ':!database/audit'`
+- Couverture : 0 ligne en prod et en dev ; créée en prod le 2026-08-17 à 12:52:49 UTC (mesure de prod du 2026-10-25, SM2).
+- Fiabilité : (1) Vide alors que les 4318205 lignes de `sirene_entreprises` en viennent : statistiques recalculées à 0 ligne le 2026-08-17 à 14:38:34 UTC, à la même seconde que `sirene_sieges`, après l'import : vidée après coup sans `TRUNCATE` (supposé : à la main) ; même promesse non tenue du code — R64 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — table de transit indispensable à la passe 2 de l'import, vide entre deux imports, 0.02 Mo
+- Chantier B1 : aucun — table de transit sans lecteur hors de l'import. Touche : rien. Préalables : aucun. N'en fait pas partie : la fiabilisation de l'import (R64).
+- Preuves : `database/audit/preuves/sirene_unites_stage.md`
 
 ### public_contracts
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 791306 lignes, 382.00 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : marchés publics attribués (DECP de data.gouv), un par `uid`, rattachés au SIREN du titulaire déjà présent dans `companies` ; nourrissent la fiche entreprise, le filtre Opportunités et le bonus de valorisation.
+- Écrite par : `decp:import --force`, chaque lundi à 07:30 Paris, `upsert` par `uid`, sans aucune suppression ; seuls les SIREN déjà dans `companies` sont gardés — `git grep -n -e public_contracts -e PublicContract -- app routes bootstrap database ':!database/audit'`
+- Lue par : fiche `/entreprise/{siren}` (`GET /api/companies/{company}/enrichment` : total, actifs, valeur notifiée, 20 derniers marchés), page Opportunités (case « Marchés publics »), `ValuationCalculator::computePublicContractsBonus()` (bonus stocké de la valorisation), texte de la page Admin — `git grep -n -e public_contracts -e PublicContract -e publicContracts -- app resources/js`
+- Couverture : 791306 lignes en prod, 19662 SIREN, tous présents dans `companies` (1855 cibles) ; deux vagues seulement : 236467 lignes du 2026-06-29, jamais mises à jour, et 554839 du 2026-10-19 ; 8541 sans fin estimée (mesure de prod du 2026-10-25, SM7, SM11, SM12).
+- Fiabilité : (1) Marchés de juin doublés : 232671 des 236467 lignes du 2026-06-29 (98.4 %) ont un jumeau sous le nouvel `uid` (ancien suivi de « _ » et 8 chiffres), dont 223611 du même SIREN, chez 10387 SIREN : la source a changé ses identifiants et l'import ne supprime jamais une ligne absente du dernier fichier ; totaux, actifs et valeur notifiée doublés sur la fiche — R65. (2) Lignes d'un même `uid` fondues par l'`upsert` (SIREN et notification de la première, le reste de la dernière) : 28193 fins avant la notification en dev ; valeurs sans borne : notification au 0001-01-01, fin au 4639-09-24, durée de 31410 mois, 502 montants d'un milliard ou plus, 1406 de moins d'un euro — R66. (3) Bonus de valorisation faussé : 170 des 788 cibles à bonus ont un palier plus haut à cause des doublons, dont 64 au ×1.30, et 53 ne doivent leur bonus qu'à des marchés sans fin, comptés actifs pour toujours ; l'explication de la valorisation ne dit rien du bonus — R67. (4) « + N autres marchés » plafonné à 10 alors que 5215 SIREN en ont plus de 20 (jusqu'à 17158) — R68. (5) 18 passages sur 20 en échec du 2026-06-08 au 2026-10-19, compteurs de l'import jetés : la table est restée figée du 2026-06-29 au 2026-10-19 sans alerte lisible — R17. (6) Note de l'Admin « ~15-40k lignes » fausse — R16 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — seule source des marchés publics de la fiche et du bonus, sans équivalent ; ses défauts relèvent de l'import et du calcul (R65 à R68)
+- Chantier B1 : suppression de l'index `public_contracts_siren_index`, préfixe redondant de `pc_siren_fin_modif_idx`. Touche : la migration de la table seulement, aucune requête ne nommant l'index. Préalables : aucune sauvegarde de la prod (#125 abandonnée), sans perte de donnée ; hors du lundi 07:30-11:30 Paris (`decp:import`). N'en fait pas partie : le dédoublonnage des marchés de juin (R65).
+- Preuves : `database/audit/preuves/public_contracts.md`
 
 ### listings
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 2553 lignes, 2.05 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : annonces de cession d'entreprises scrapées (Transentreprise, annonces légales JAL, Greffe), une par `(source, external_id)`, rattachées si possible à un SIREN ; nourrissent le module Vendeur (page Annonces, carte, critère « annonce » du score vendeur) et les colonnes `listing_*` de `companies`.
+- Écrite par : `listings:scrape` (07:00 Paris), `listings:resolve-sirens` (08:00, 200 lignes), `listings:geocode` (08:30, 300 lignes), `listings:cleanup` (dimanche 09:00, 500 lignes) — `git grep -n -e listings -e ListingRepository -- app/Console app/Services app/Repository bootstrap`
+- Lue par : `VendeurRepository` (page Annonces, carte des annonces avec caches `vendeur.listings_map*` de 3600 s, analyse), critère « annonce » de `VendeurScorer`, tuile « En vente officiellement », page Admin, export CSV de la carte — `git grep -n -e "from('listings')" -e "table('listings')" -e listings -- app/Repository app/Services app/Http resources/js`
+- Couverture : 2653 annonces en prod le 2026-10-25 (2135 Transentreprise, 293 JAL, 225 Greffe), 2372 actives ; SIREN sur 217 Greffe, 196 JAL et 6 Transentreprise ; 1949 actives sans SIREN (mesure de prod du 2026-10-25, AN5).
+- Fiabilité : (1) SIREN de l'acquéreur pris pour celui du cédant : 52 annonces JAL et Greffe ne portent que le SIREN de l'acquéreur d'une cession BODACC proche, 51 SIREN d'acquéreurs actifs, dont 4 avec +20 au score vendeur ; 5 SIREN Transentreprise cherchés sur le libellé du secteur — R69. (2) Motif « dissolution » sur les 225 annonces Greffe, le mot étant cherché dans tout le texte de la page — R70. (3) Le nettoyage ne lit que les 500 actives de plus petit id : 1872 des 2372 actives ne sont jamais contrôlées ; la résolution différée relit chaque jour les mêmes 200 lignes : 1754 des 1954 actives sans SIREN jamais retentées ; 627 échecs du résolveur dans le journal du 2026-10-21 au 2026-10-26 — R71. (4) 15 annonces géocodées à plus de 250 km de leur département (jusqu'à 9184 km) — R72. (5) Comptes contradictoires : tuile « En vente officiellement » 418, case et Admin 400, filtre vendeurs 25 ; Corse affichée `2a`/`2b` — R73. (6) Ventes déjà faites lues comme des mises en vente, sans limite de date : 136 annonces Greffe de plus de 180 jours, dissolutions amiables JAL mêlées aux cessions (5 lectures de leur liste en échec dans le journal) — R74 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — seule source des annonces de cession ; son maintien dans le produit se tranche en phase I (#200)
+- Chantier B1 : aucun — ses défauts relèvent des scrapers, du résolveur et des fenêtres des crons (R69 à R74). Touche : rien. Préalables : aucun. N'en fait pas partie : le maintien du module dans le produit (#200).
+- Preuves : `database/audit/preuves/listings.md`
 
 ### ma_news
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 1535 lignes, 1.88 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : articles de presse M&A collectés par flux RSS (dont Google News), analysés par Claude (pertinence, PME, acheteur, cible) puis rattachés si possible au SIREN de la cible ; nourrissent la page Presse M&A, l'analyse et la fiche vendeur.
+- Écrite par : `ma:watch-rss` (06:30 Paris) : collecte, analyse par lots de Claude, recherche du SIREN par l'Annuaire des entreprises ; `ma:reprocess-enrichment` à la main — `git grep -n -e ma_news -e MaNewsRepository -- app bootstrap`
+- Lue par : page Presse M&A (`/module-vendeur/presse-ma`), page Analyse (`ma_news_stats`, sans cache), fiche vendeur (5 articles du SIREN) — `git grep -n -e ma_news -e MaNewsRepository -e ma_news_mentions -- app resources/js`
+- Couverture : 1590 articles en prod le 2026-10-25, 593 pertinents, 32 à SIREN, 0 en attente ; 356 publiés plus d'un an avant leur collecte (mesure de prod du 2026-10-25, AN14).
+- Fiabilité : (1) Recherche des SIREN quasi arrêtée en prod : 0 SIREN chaque jour du 2026-08-17 au 2026-10-18, y compris les jours sans `bodacc:fix-naf`, puis 6 du 2026-10-19 au 2026-10-24 (dev : 64) ; cause inconnue, aucune reprise des articles manqués — R76. (2) Articles anciens comptés comme veille : 356 des 1590 publiés plus d'un an avant leur collecte, 422 avant 2026, jusqu'en 1996 ; 15 titres en double — R76. (3) Un lot en échec chez Claude reçoit des résultats neutres, est marqué traité et n'est jamais repris : 60 articles au plus (`is_pme` nul), aucun échec dans le journal du 2026-10-21 au 2026-10-26 ; le passage reste `success` ; `ma:reprocess-enrichment` efface `is_pme` et le pays de l'acheteur sur un lot en échec — R75. Ligne 5 d'`AMELIORATIONS.md` versée ici — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — seule source de la presse M&A ; son maintien dans le produit se tranche en phase I (#200)
+- Chantier B1 : aucun — ses défauts relèvent de la collecte et de l'analyse (R75, R76). Touche : rien. Préalables : aucun. N'en fait pas partie : le maintien du module dans le produit (#200), le modèle `MaNews` mort.
+- Preuves : `database/audit/preuves/ma_news.md`
 
 ### csv_imports
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.05 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : suivi des imports manuels de fichiers CSV (DataInfogreffe) de l'ancienne page `/module-cessions/import`, parent de `rcs_changes_2025` ; jamais remplie.
+- Écrite par : rien depuis le retrait de la page d'import (`64e8bef`, 2026-10-08) ; avant, l'import manuel, jamais lancé en prod — `git grep -l -e csv_imports -e CsvImport -- app routes bootstrap resources/js config database ':!database/audit'` (modèles `CsvImport` et `RcsChange2025`, `AdminStatusService`, trois migrations)
+- Lue par : la tuile « Imports CSV » de la page Admin (`AdminStatusService.php:154`, `:198`, recomptée par `admin:warm-status` toutes les 4 min) ; relation `CsvImport::rcsChanges()` jamais appelée — `git grep -n -e csv_imports -e CsvImport -- app resources/js`
+- Couverture : 0 ligne en prod et en dev ; créée en prod le 2026-03-12 22:40:35 UTC, compteur à 1 : aucune ligne n'y a jamais été écrite ; dossier `storage/app/private/csv_imports` absent du serveur (mesure de prod du 2026-10-25, AN1b ; vérification du 2026-10-26).
+- Fiabilité : (1) Table vide, sans écrivain depuis le 2026-10-08 et jamais écrite en prod ; seule lecture, une tuile Admin qui affiche toujours 0 ; clé étrangère `NO ACTION` depuis `rcs_changes_2025` — aucune réparation : chantier B1 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : supprimer — vide en prod depuis sa création, sans écrivain, seule parente de `rcs_changes_2025` dont la suppression est proposée
+- Chantier B1 : suppression — de la table, du modèle `CsvImport` et de sa relation, dans la même livraison que celle de `rcs_changes_2025`, ou après elle (clé étrangère `NO ACTION`). Touche : `RcsChange2025::csvImport()`, la ligne du `UNION` et la tuile d'`AdminStatusService` (à retirer avant la table, sinon `admin:warm-status` et la page Admin échouent), trois migrations à garder. Préalables : aucune sauvegarde de la prod (#125 abandonnée), sans perte puisque la table est vide ; aucun fichier sur le disque. N'en fait pas partie : `rcs_changes_2025`, qui a sa propre fiche (D1c).
+- Preuves : `database/audit/preuves/csv_imports.md`
 
 ### cron_runs
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 79599 lignes, 10.55 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : trace de la fin de chaque tâche planifiée (nom, statut, durée, heure), lue chaque soir par le récapitulatif envoyé sur le téléphone de l'utilisateur.
+- Écrite par : `App\Listeners\RecordCronRun`, à la fin de chacune des 33 tâches de `bootstrap/app.php` (30 en arrière-plan) — `git grep -n -e cron_runs -e CronRun -e RecordCronRun -- app bootstrap database ':!database/audit'`
+- Lue par : `monitor:cron-digest` (20:00 Paris), seul lecteur : succès, échecs et tâches « non exécutées » des dernières 24 h ; la page Admin ne lit pas la table — `git grep -n -e cron_runs -e CronRun -- app resources/js routes`
+- Couverture : 82489 lignes en prod le 2026-10-25, ids sans trou, aucune purge ; durée remplie seulement pour les 3 tâches au premier plan (`companies:purge`, `logs:purge`, `monitor:cron-digest`) ; aucune cause d'échec (mesure de prod du 2026-10-25, TR1, TR2).
+- Fiabilité : (1) Aucune cause d'échec gardée (sortie envoyée à `/dev/null`) et aucune ligne pour une tâche sautée, tuée ou dont la fin est perdue : `bodacc:enrich-inpi` échoue à ses 69 passages depuis le 2026-08-17, `vendeur:rebuild-potentiels` à ses 51 depuis le 2026-09-04, `decp:import` à 18 lundis sur 20, sans dire pourquoi — R17. (2) Durée vide sur 99.8 % des lignes (79435 sur 79599 le 2026-10-20) : l'événement de fin des tâches de fond ne porte pas de durée — R77. (3) 7 tâches sous 3 noms (`bodacc:enrich-sirene` ×3, `vendeur:calculate-scores` ×2, `enrich:annuaire` ×2), l'écouteur ne gardant que le premier mot : une passe absente est masquée par son homonyme ; `enrich:annuaire` « non exécutée » 25 soirs sur 35 — R77. (4) Le récapitulatif affiche l'heure en UTC sans le dire, lue par l'utilisateur comme une heure de Paris (réponse du 2026-10-26) — R77 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — seule trace des tâches planifiées et seule source du récapitulatif du soir
+- Chantier B1 : purge — rétention bornée des lignes (568 par jour, jamais purgées), le récapitulatif ne lisant que 24 h. Touche : une commande de purge planifiée, aucune lecture. Préalables : décider la durée de rétention ; aucune sauvegarde de la prod (#125 abandonnée), perte voulue de l'historique ancien. N'en fait pas partie : les causes d'échec et les noms complets (R17, R77).
+- Preuves : `database/audit/preuves/cron_runs.md`
 
 ### users
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 1 lignes, 0.03 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : le compte unique de connexion à Cimeo (une ligne en prod), voulu par l'utilisateur pour fermer l'application aux visiteurs et aux robots.
+- Écrite par : `PATCH /profile` et `PUT /password` (page profil) ; la connexion (rehachage éventuel) ; `DatabaseSeeder` (dev) ; inscription, réinitialisation et double authentification désactivées depuis le 2026-03-13 (`ed7b8e0`) — `git grep -n -e "User::" -e "users" -- app/Http app/Actions database/seeders routes`
+- Lue par : la garde de session de toutes les routes (`auth`), Fortify à la connexion, `sessions.user_id` — `git grep -n -e "middleware(\['auth" -e "Fortify::" -- routes app/Providers`
+- Couverture : 1 compte en prod, id 1, créé le 2026-03-13 11:59:43 UTC et jamais modifié ; compteur à 2 : aucun autre compte n'a existé ; adresse non vérifiée, pas de double authentification, pas de jeton « se souvenir de moi » (mesure de prod du 2026-10-25, TU1, TS3).
+- Fiabilité : aucun défaut de donnée : chaque colonne vide a sa cause (fonctions coupées, formulaire sans « se souvenir de moi »). Sécurité, à trancher par l'utilisateur : le seeder écrit un mot de passe littéral en clair (`database/seeders/DatabaseSeeder.php:20`), avec une adresse marquée vérifiée ; un `db:seed` lancé en prod créerait un compte connectable — R83. Connexion par mot de passe seul pour un compte qui voit tout, Admin comprise (choix, pas défaut) — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — table de connexion de l'application, un compte voulu
+- Chantier B1 : aucun — une ligne, colonnes de Laravel et de Fortify. Touche : rien. Préalables : aucun. N'en fait pas partie : le code mort de l'inscription et de la réinitialisation (`AMELIORATIONS.md`), le seeder (R83).
+- Preuves : `database/audit/preuves/users.md`
 
 ### sessions
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 292 lignes, 0.20 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : sessions des visiteurs de Cimeo (driver `database`), une ligne par cookie de session, avec l'utilisateur connecté s'il y en a un.
+- Écrite par : toute requête web (`StartSession`), la connexion et la déconnexion (Fortify), la purge par loterie à 2 requêtes sur 100 — `git grep -n -e "'driver'" -e "lottery" -e "lifetime" -- config/session.php`
+- Lue par : chaque requête web (reprise de la session et de la connexion) ; aucune page ni tuile Admin — `git grep -n -e "table('sessions')" -e "sessions" -- app routes resources/js`
+- Couverture : 282 sessions en prod le 2026-10-26 à 08:27 UTC, aucune avec `user_id`, toutes d'un automate (280 d'une même adresse) ; 262 du 2026-10-22, gardées pendant la panne du site (mesure de prod du 2026-10-26, L2).
+- Fiabilité : aucun défaut de donnée : `user_id` vide parce que les sessions de prod sont celles d'un automate qui visite sans cookie, et qu'une session connectée perd sa ligne à la déconnexion ou après 120 minutes ; les 262 sessions du 2026-10-22 n'ont pas été purgées faute de requêtes pendant la panne (supposé). Cookie de session avec `Secure` et `HttpOnly` (vérifié le 2026-10-26). Trouvaille hors table : le site a rendu des 502 du 2026-10-22 21:25:45 UTC au 2026-10-26 08:18 UTC sans alerte — #304 — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — stockage des sessions de Laravel, 0.20 Mo
+- Chantier B1 : aucun — table standard de Laravel, purgée par sa loterie. Touche : rien. Préalables : aucun. N'en fait pas partie : la panne du site et sa surveillance (#304).
+- Preuves : `database/audit/preuves/sessions.md`
 
 ### cache
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 10447 lignes, 149.44 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : cache de l'application (store `database`, seul espace partagé entre `app`, `scheduler` et `queue`) : agrégats réchauffés par les commandes `*:warm`, réponses HTTP de l'INSEE et du BODACC gardées par Saloon, jeton INPI, limiteurs de débit.
+- Écrite par : les réchauffages planifiés (`*:warm`), les pages au premier appel à froid, le plugin de cache de Saloon (24 h), la connexion INPI, les limiteurs ; vidée en entier par `deploy.sh` — `git grep -n -e "Cache::remember" -e "Cache::put" -e "cacheExpiryInSeconds" -- app`
+- Lue par : chaque écrivain relit ses clés (pages de l'accueil, des modules Cessions, Vendeur, Analytics, Admin) ; aucune donnée propre au visiteur dans les valeurs partagées — `git grep -n -e "Cache::get" -e "Cache::remember" -- app`
+- Couverture : 9083 lignes en prod le 2026-10-25 à 10:36 UTC, 64536073 octets de valeurs pour 122159104 octets sur disque ; 8186 lignes expirées (`complement-divers-prod.txt`).
+- Fiabilité : (1) Taille expliquée par forme de clé (`database/audit/complement-divers-prod.txt`) : la forme `#`, 9024 lignes et 63096200 octets (97.8 % des valeurs), est faite des réponses Saloon (8237 INSEE, 788 BODACC), presque jamais relues ; 8186 des 9083 lignes sont expirées, car le store ne supprime une ligne expirée qu'à sa relecture et rien ne purge : environ 4750 réponses par jour s'accumulent jusqu'au déploiement suivant, qui vide tout (le dernier le 2026-10-22) ; 1819 réponses d'entrepreneurs individuels (des personnes physiques) gardées bien au-delà de 24 h — R78. (2) Top acquéreurs de la Synthèse marché gardés 3600 s pour un réchauffage quotidien, contre l'invariant de `CLAUDE.md` ; valeur de l'année 0 vide en prod (6 octets) — R79, et trouvaille pour D1c. (3) Jeton INPI en clair, valable 23 h — R80. (4) Clés du limiteur de connexion avec l'adresse et l'IP gardées après leurs 60 s (dev ; aucune en prod le 2026-10-25) — R78 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : garder — store de cache imposé par l'architecture (seul espace partagé entre conteneurs)
+- Chantier B1 : purge — suppression planifiée des lignes expirées et index sur `expiration`. Touche : une commande planifiée et une migration d'index ; aucune lecture, le store ignorant déjà les lignes expirées. Préalables : la purge efface aussi des réponses Saloon relues dans la journée, sans perte (24 h) ; hors des réchauffages (minutes :00 et :30). N'en fait pas partie : la durée des réponses Saloon et des caches du module Cessions (R78, R79).
+- Preuves : `database/audit/preuves/cache.md`
 
 ### cache_locks
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.02 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : verrous du cache `database`, pris surtout par le scheduler (`withoutOverlapping`) pour qu'une tâche ne tourne pas deux fois en même temps ; vide entre deux prises.
+- Écrite par : le scheduler (prise et rendu de chaque verrou), la loterie de purge des verrous expirés, `schedule:list` (prise et rendu passagers), `schedule:clear-cache` (`deploy.sh` étape 7b) — `git grep -n -e withoutOverlapping -e "Cache::lock" -e cache_locks -- app bootstrap config`
+- Lue par : le scheduler à chaque tick (verrou libre ou pris) — `git grep -n -e withoutOverlapping -- bootstrap/app.php`
+- Couverture : 0 ligne en prod le 2026-10-26 à 08:27 UTC, aucun verrou expiré ; dernière écriture à 08:24:10 UTC, le passage d'`admin:warm-status` (mesure de prod du 2026-10-26, L1, L3n).
+- Fiabilité : (1) Une tâche gelée par un verrou orphelin, ou sautée, n'est signalée nulle part dès qu'une tâche du même nom a tourné dans les 24 h (3 lignes `bodacc:enrich-sirene`, 2 `vendeur:calculate-scores`, 2 `enrich:annuaire`) — R17. (2) Un verrou par ligne de planification, pas par commande : les trois passes `bodacc:enrich-sirene` peuvent tourner ensemble et se partager le débit SIRENE limité par IP (supposé sans effet aujourd'hui) ; une passe du 31 décembre qui finit après 01:00 Paris perd sa fin (nom recalculé avec `date('Y')`, latent) — R81. (3) `schedule:list`, cité sans réserve par `CLAUDE.md` et `DEPLOY.md`, écrit dans la table (lu dans le code) — `AMELIORATIONS.md` — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — table standard des verrous de Laravel, indispensable au scheduler
+- Chantier B1 : aucun — table de 3 colonnes, vide entre deux prises. Touche : rien. Préalables : aucun. N'en fait pas partie : les noms de verrous des tâches homonymes (R81).
+- Preuves : `database/audit/preuves/cache_locks.md`
 
 ### jobs
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.03 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : file d'attente des tâches en arrière-plan (driver `database`), traitée par le conteneur `queue` ; ne sert qu'à la synchronisation d'une entreprise ajoutée.
+- Écrite par : l'ajout d'une entreprise par le widget du tableau de bord (`POST /api/lookup/add`) et `POST /companies/{siren}/sync`, qui envoient `SyncCompanyJob` ; le worker la vide — `git grep -n -e "::dispatch" -e "dispatch(" -- app routes`
+- Lue par : le worker seul (`queue:work --tries=3`) ; la page Admin n'affiche que le pilote — `git grep -n -e "queue:work" -- docker-compose.prod.yml`
+- Couverture : 0 ligne en prod le 2026-10-26 ; table créée le 2026-03-12 22:40:38 UTC, compteur à 1 : aucun job n'y a jamais été inséré (mesure de prod du 2026-10-26, L1b).
+- Fiabilité : (1) Un échec de `SyncCompanyJob` (INSEE en 429, 404 ou 403) passe pour un succès, sans ligne dans `failed_jobs` : `CompanySynchronizer::sync()` ne teste pas la réponse et écrit l'entreprise au SIREN vide — R1, #192, #202. (2) Aucun worker en prod jusqu'au premier déploiement après le 2026-10-04 : réparé. Réglage `QUEUE_CONNECTION` du serveur non confirmé (« c'est possible », réponse du 2026-10-26) — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — table standard de la file de Laravel, utilisée par l'ajout d'entreprise
+- Chantier B1 : aucun — table standard, vide. Touche : rien. Préalables : aucun. N'en fait pas partie : la synchronisation d'une entreprise (R1).
+- Preuves : `database/audit/preuves/jobs.md`
 
 ### job_batches
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.02 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : lots de jobs de Laravel (`Bus::batch`) ; jamais utilisée par Cimeo.
+- Écrite par : aucun écrivain, ni aujourd'hui ni dans l'historique (aucun `Bus::batch`, aucun job `Batchable`) — `git grep -n -e "Bus::batch" -e Batchable -- app`
+- Lue par : aucun lecteur (aucune page, tuile, cache ni test) — `git grep -n -e job_batches -- app resources/js routes`
+- Couverture : 0 ligne en prod ; créée le 2026-03-12 22:39:02 UTC, jamais écrite depuis le démarrage du serveur (mesure de prod du 2026-10-26, L1b).
+- Fiabilité : aucun défaut : table jamais écrite, faute d'usage — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — table standard de Laravel, créée par sa migration de file, 0.02 Mo, sans coût
+- Chantier B1 : aucun — table standard vide. Touche : rien. Préalables : aucun. N'en fait pas partie : la file des jobs (`jobs`).
+- Preuves : `database/audit/preuves/job_batches.md`
 
 ### failed_jobs
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.03 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : jobs en échec après trois essais, gardés pour relance à la main (`queue:retry`).
+- Écrite par : le worker, au troisième échec d'un job ; suppression à la main seulement (`queue:retry`, `queue:forget`, `queue:flush`) — `git grep -n -e failed_jobs -e "queue:prune-failed" -- app bootstrap config`
+- Lue par : `queue:failed` et `queue:retry`, à la main ; aucune page ni tuile — `git grep -n -e failed_jobs -- app resources/js routes`
+- Couverture : 0 ligne en prod ; compteur à 1 : aucun échec n'a jamais été écrit depuis sa création le 2026-03-12 (mesure de prod du 2026-10-26, L1b).
+- Fiabilité : (1) Vide aussi parce qu'un échec réel de `SyncCompanyJob` passe pour un succès (fiche `jobs`) — R1. (2) Aucune purge planifiée (`queue:prune-failed` absent de `bootstrap/app.php`) : la table grossirait sans fin, avec le SIREN et la trace complète de chaque échec (latent) — R82 — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — table standard de la file de Laravel
+- Chantier B1 : aucun — table standard vide. Touche : rien. Préalables : aucun. N'en fait pas partie : la purge planifiée (R82).
+- Preuves : `database/audit/preuves/failed_jobs.md`
 
 ### password_reset_tokens
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.02 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : jetons de réinitialisation du mot de passe de Laravel ; la fonction est désactivée depuis le 2026-03-13.
+- Écrite par : aucun écrivain depuis le 2026-03-13 (`ed7b8e0`, `resetPasswords` de Fortify commentée) — `git grep -n -e resetPasswords -e password_reset_tokens -- config app database/migrations`
+- Lue par : aucun lecteur aujourd'hui ; le test de réinitialisation est sauté faute de routes — `git grep -n -e password_reset_tokens -e PasswordReset -- app tests routes`
+- Couverture : 0 jeton en prod ; créée le 2026-03-12 22:39:02 UTC, jamais écrite depuis le démarrage du serveur (mesure de prod du 2026-10-26, L1b, L6).
+- Fiabilité : aucun défaut de donnée ; code mort de la réinitialisation (`ResetUserPassword`, test sauté) — `AMELIORATIONS.md` — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — table standard de Laravel, créée avec `users`, 0.02 Mo ; utile si la réinitialisation est réactivée
+- Chantier B1 : aucun — table standard vide. Touche : rien. Préalables : aucun. N'en fait pas partie : le retrait du code mort.
+- Preuves : `database/audit/preuves/password_reset_tokens.md`
 
 ### migrations
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 77 lignes, 0.02 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : registre des migrations passées par Laravel (nom, lot), qui décide de ce que `migrate` lance au déploiement.
+- Écrite par : `php artisan migrate --force` (`deploy.sh` étape 5), et les commandes `migrate:*` à la main — `git grep -n -e "migrate --force" -- DEPLOY.md .github`
+- Lue par : le moteur des migrations seul (`migrate`, `migrate:status`) ; aucun code de l'application — `git grep -n -e "table('migrations')" -- app`
+- Couverture : 77 lignes en prod, ids 1 à 77 sans trou, 32 lots ; les 77 noms sont ceux des 77 fichiers du dépôt (empreinte égale à la dev) (mesure de prod du 2026-10-26, L4).
+- Fiabilité : aucun défaut : le trou de l'id 76 et le lot de plus de la dev sont propres à la dev — preuves §Q8, §Mesures de production du 2026-10-26
+- Verdict : garder — registre indispensable au déploiement
+- Chantier B1 : aucun — table du moteur de Laravel. Touche : rien. Préalables : aucun. N'en fait pas partie : les migrations elles-mêmes.
+- Preuves : `database/audit/preuves/migrations.md`
 
 ### vendeur_potentiels_new
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 0 lignes, 0.25 Mo
-- À remplir : rôle, écrivains, lecteurs, couverture, fiabilité, verdict, chantier.
+- Rôle : table de travail de `vendeur:rebuild-potentiels` (`CREATE … LIKE`, `INSERT … SELECT`, `RENAME`), qui ne devrait exister que pendant la reconstruction nocturne de `vendeur_potentiels`.
+- Écrite par : `vendeur:rebuild-potentiels`, chaque nuit à 00:45 Paris — `git grep -n -e vendeur_potentiels_new -- app`
+- Lue par : la même commande seule (`COUNT(*)` avant le `RENAME`) ; aucune page — `git grep -n -e vendeur_potentiels_new -- app resources/js routes`
+- Couverture : 0 ligne en prod, recréée le 2026-10-24 à 22:45:00 UTC, compteur à 16384 ; la table en service date du 2026-09-03 22:45:00 UTC (mesure de prod du 2026-10-25, AN1b).
+- Fiabilité : (1) Reste en prod, vide, chaque jour depuis le 2026-09-04 : l'`INSERT … SELECT` échoue chaque nuit (`1406 Data too long for column 'raison_sociale'`) sans `catch` ni nettoyage ; 51 échecs dans `cron_runs` ; `vendeur_potentiels` est figée au 2026-09-03 — #296 — preuves §Q8, §Mesures de production du 2026-10-25
+- Verdict : supprimer — table de travail qui ne doit pas survivre à la reconstruction ; elle n'existe que parce que celle-ci échoue (#296)
+- Chantier B1 : suppression — par la commande elle-même, en fin de reconstruction réussie ou échouée. Touche : `RebuildVendeurPotentielsCommand` seule ; aucune lecture ailleurs. Préalables : la réparation de la reconstruction (#296) ; aucune sauvegarde de la prod (#125 abandonnée), sans perte (table vide). N'en fait pas partie : la colonne `raison_sociale` trop courte (#296).
+- Preuves : `database/audit/preuves/vendeur_potentiels_new.md`
