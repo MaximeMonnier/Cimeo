@@ -1,0 +1,156 @@
+repere	heure_utc
+debut	2026-10-25 19:45:44.003091
+mesure	TABLE_NAME	colonnes
+TS1	cache	key varchar(255) NN | value mediumtext NN | expiration int NN
+TS1	cron_runs	id bigint unsigned NN | command varchar(255) NN | status varchar(20) NN | runtime_ms int unsigned | ran_at timestamp NN | created_at timestamp | updated_at timestamp
+TS1	users	id bigint unsigned NN | name varchar(255) NN | email varchar(255) NN | email_verified_at timestamp | password varchar(255) NN | two_factor_secret text | two_factor_recovery_codes text | two_factor_confirmed_at timestamp | remember_token varchar(100) | created_at timestamp | updated_at timestamp
+mesure	TABLE_NAME	INDEX_NAME	NON_UNIQUE	colonnes
+TS2	cache	PRIMARY	0	key
+TS2	cron_runs	cron_runs_command_index	1	command
+TS2	cron_runs	cron_runs_ran_at_index	1	ran_at
+TS2	cron_runs	PRIMARY	0	id
+TS2	users	PRIMARY	0	id
+TS2	users	users_email_unique	0	email
+mesure	lignes	id_min	id_max	ids_manquants	lignes_modifiees	lignes_24h	premiere	derniere	lignes_ids_copie	somme_controle_copie
+TR1	82489	1	82489	0	0	529	2026-06-02 07:28:07	2026-10-25 19:44:10	43515	93946442493100
+mesure	id	command	status	runtime_ms	ran_at
+TR1b	43514	admin:warm-status	success	NULL	2026-08-17 14:36:08
+TR1b	43515	admin:warm-status	success	NULL	2026-08-17 14:40:07
+TR1b	43516	admin:warm-status	success	NULL	2026-08-17 14:44:08
+TR1b	43517	admin:warm-status	success	NULL	2026-08-17 14:48:09
+TR1b	43518	admin:warm-status	success	NULL	2026-08-17 14:52:07
+mesure	command	status	passages	avec_duree	jours	premier	dernier
+TR2	admin:warm-status	success	24908	0	70	2026-08-17 14:44:08	2026-10-25 19:44:10
+TR2	analytics:warm	success	3321	0	70	2026-08-17 15:00:02	2026-10-25 19:30:02
+TR2	bodacc:enrich-inpi	failed	69	0	69	2026-08-18 03:12:24	2026-10-25 04:22:55
+TR2	bodacc:enrich-sirene	success	208	0	70	2026-08-17 22:57:04	2026-10-25 02:00:00
+TR2	bodacc:fix-naf	success	64	0	64	2026-08-18 06:58:21	2026-10-25 08:03:54
+TR2	bodacc:reenrich-cession-naf	success	68	0	68	2026-08-19 17:46:26	2026-10-25 15:06:10
+TR2	bodacc:scan	success	69	0	69	2026-08-18 09:14:55	2026-10-25 10:14:36
+TR2	bodacc:scan-year	success	69	0	68	2026-08-18 11:48:18	2026-10-24 19:12:57
+TR2	carte:warm	success	3321	0	70	2026-08-17 15:00:02	2026-10-25 19:30:02
+TR2	cessions:warm-analyse	success	69	0	69	2026-08-18 09:49:02	2026-10-25 10:54:24
+TR2	cessions:warm-marche	success	69	0	69	2026-08-18 09:50:49	2026-10-25 10:52:21
+TR2	companies:purge	success	2	2	2	2026-09-01 01:30:00	2026-10-01 01:30:00
+TR2	dashboard:warm	success	3321	0	70	2026-08-17 15:00:01	2026-10-25 19:30:02
+TR2	decp:import	failed	8	0	8	2026-08-24 05:30:04	2026-10-12 05:30:04
+TR2	decp:import	success	1	0	1	2026-10-19 05:36:59	2026-10-19 05:36:59
+TR2	enrich:annuaire	success	18	0	15	2026-08-19 13:29:07	2026-10-25 13:47:47
+TR2	enrich:boamp	success	69	0	69	2026-08-18 11:00:43	2026-10-25 12:00:53
+TR2	enrich:geocode	success	69	0	69	2026-08-18 02:16:36	2026-10-25 03:16:38
+TR2	enrich:legifrance	success	69	0	69	2026-08-18 12:00:03	2026-10-25 13:00:07
+TR2	listings:cleanup	success	10	0	10	2026-08-23 07:06:31	2026-10-25 08:05:26
+TR2	listings:geocode	success	69	0	69	2026-08-18 06:38:18	2026-10-25 07:33:21
+TR2	listings:resolve-sirens	success	69	0	69	2026-08-18 06:10:52	2026-10-25 07:11:04
+TR2	listings:scrape	failed	1	0	1	2026-10-04 05:03:55	2026-10-04 05:03:55
+TR2	listings:scrape	success	68	0	68	2026-08-18 05:05:41	2026-10-25 06:10:37
+TR2	logs:purge	success	10	10	10	2026-08-23 02:30:19	2026-10-25 03:30:36
+TR2	ma:watch-rss	failed	1	0	1	2026-10-20 04:30:08	2026-10-20 04:30:08
+TR2	ma:watch-rss	success	68	0	68	2026-08-18 04:30:09	2026-10-25 05:30:02
+TR2	monitor:cron-digest	success	70	70	70	2026-08-17 18:00:01	2026-10-25 19:00:01
+TR2	scoring:calculate	success	69	0	69	2026-08-17 22:00:01	2026-10-24 22:00:03
+TR2	valuation:calculate	success	69	0	69	2026-08-17 23:00:12	2026-10-24 23:02:52
+TR2	vendeur:calculate-scores	success	78	0	69	2026-08-17 22:31:49	2026-10-24 22:32:09
+TR2	vendeur:rebuild-potentiels	failed	51	0	51	2026-09-04 22:45:35	2026-10-24 22:46:00
+TR2	vendeur:rebuild-potentiels	success	18	0	18	2026-08-17 22:45:27	2026-09-03 22:46:02
+TR2	vendeur:warm-acquereurs	success	2531	0	54	2026-08-17 15:00:27	2026-10-09 08:30:22
+mesure	command	heure_fin_utc	passages	echecs	premier	dernier
+TR3	bodacc:enrich-sirene	0	74	0	2026-08-18 00:00:00	2026-10-25 00:00:00
+TR3	bodacc:enrich-sirene	1	74	0	2026-08-18 01:00:01	2026-10-25 01:00:01
+TR3	bodacc:enrich-sirene	2	5	0	2026-09-30 02:36:44	2026-10-25 02:00:00
+TR3	bodacc:enrich-sirene	3	18	0	2026-08-21 03:07:18	2026-10-01 03:09:12
+TR3	bodacc:enrich-sirene	5	1	0	2026-09-09 05:21:37	2026-09-09 05:21:37
+TR3	bodacc:enrich-sirene	21	13	0	2026-09-07 21:30:58	2026-10-24 21:31:23
+TR3	bodacc:enrich-sirene	22	7	0	2026-08-17 22:57:04	2026-10-14 22:49:58
+TR3	bodacc:enrich-sirene	23	16	0	2026-09-05 23:09:06	2026-10-22 23:45:27
+TR3	enrich:annuaire	0	1	0	2026-09-15 00:00:20	2026-09-15 00:00:20
+TR3	enrich:annuaire	4	1	0	2026-08-24 04:26:26	2026-08-24 04:26:26
+TR3	enrich:annuaire	7	1	0	2026-10-21 07:46:08	2026-10-21 07:46:08
+TR3	enrich:annuaire	10	2	0	2026-10-23 10:33:15	2026-10-24 10:13:34
+TR3	enrich:annuaire	11	3	0	2026-08-31 11:25:28	2026-10-22 11:03:30
+TR3	enrich:annuaire	13	2	0	2026-08-19 13:29:07	2026-10-25 13:47:47
+TR3	enrich:annuaire	15	2	0	2026-09-07 15:00:12	2026-09-29 15:21:45
+TR3	enrich:annuaire	16	2	0	2026-10-18 16:27:33	2026-10-20 16:26:27
+TR3	enrich:annuaire	17	1	0	2026-10-18 17:14:41	2026-10-18 17:14:41
+TR3	enrich:annuaire	20	1	0	2026-10-05 20:22:29	2026-10-05 20:22:29
+TR3	enrich:annuaire	21	1	0	2026-10-18 21:09:18	2026-10-18 21:09:18
+TR3	enrich:annuaire	22	1	0	2026-10-12 22:36:52	2026-10-12 22:36:52
+TR3	vendeur:calculate-scores	1	1	0	2026-10-19 01:37:47	2026-10-19 01:37:47
+TR3	vendeur:calculate-scores	21	7	0	2026-08-23 21:19:17	2026-10-11 21:56:20
+TR3	vendeur:calculate-scores	22	70	0	2026-08-17 22:31:49	2026-10-24 22:32:09
+mesure	precedent	ran_at	ecart_s	passages_manquants
+TR4	2026-08-18 14:04:08	2026-08-18 14:20:11	963	3
+TR4	2026-09-21 13:32:08	2026-09-21 13:40:10	482	1
+TR4	2026-10-04 09:16:09	2026-10-04 09:28:10	721	2
+TR4	2026-10-06 07:28:09	2026-10-06 07:36:09	480	1
+TR4	2026-10-09 10:52:08	2026-10-09 11:00:10	482	1
+mesure	command	soirs	soirs_sans_ligne	soirs_avec_echec	premier_soir	dernier_soir
+TR5	companies:purge	35	34	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	decp:import	35	30	4	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	listings:cleanup	35	30	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	logs:purge	35	30	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	enrich:annuaire	35	25	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	vendeur:warm-acquereurs	35	15	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	bodacc:fix-naf	35	5	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	bodacc:enrich-inpi	35	0	35	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	vendeur:rebuild-potentiels	35	0	35	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	listings:scrape	35	0	1	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	ma:watch-rss	35	0	1	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	admin:warm-status	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	analytics:warm	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	bodacc:enrich-sirene	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	bodacc:reenrich-cession-naf	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	bodacc:scan	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	bodacc:scan-year	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	carte:warm	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	cessions:warm-analyse	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	cessions:warm-marche	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	dashboard:warm	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	enrich:boamp	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	enrich:geocode	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	enrich:legifrance	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	listings:geocode	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	listings:resolve-sirens	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	scoring:calculate	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	valuation:calculate	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+TR5	vendeur:calculate-scores	35	0	0	2026-09-20 18:00:00.000000	2026-10-24 18:00:00.000000
+mesure	comptes	id_min	id_max	bcrypt_cout_12	adresses_verifiees	secrets_2fa	confirmes_2fa	jetons_souvenir	cree_min	cree_max	modifie_max	comptes_modifies
+TU1	1	1	1	1	0	0	0	0	2026-03-13 11:59:43	2026-03-13 11:59:43	2026-03-13 11:59:43	0
+mesure	sorte	lignes	octets	expirees	entrepreneurs_individuels	expiration_min	expiration_max
+TC1	saloon_insee	8237	44175077	7972	1819	2026-10-23 21:30:00	2026-10-26 15:03:54
+TC1	saloon_bodacc	788	18924199	210	0	2026-10-24 09:00:01	2026-10-26 10:14:35
+TC1	cle_nommee	59	1439965	18	0	2026-10-25 11:20:44	2026-10-26 12:54:24
+mesure	jour_ecriture	reponses	octets	insee	bodacc	expirees	premiere	derniere
+TC2	2026-10-22	1075	5517575	1075	0	1075	2026-10-22 21:30:00	2026-10-22 23:44:51
+TC2	2026-10-23	4750	31777083	4604	146	4750	2026-10-23 09:00:01	2026-10-23 23:59:59
+TC2	2026-10-24	2369	13141248	2305	64	2357	2026-10-24 00:00:01	2026-10-24 21:30:41
+TC2	2026-10-25	831	12663370	253	578	0	2026-10-25 10:00:02	2026-10-25 15:03:54
+mesure	minute_ecriture_utc	reponses	insee	bodacc
+TC2b	10:00	57	18	39
+TC2b	10:01	56	18	38
+TC2b	10:02	57	18	39
+TC2b	10:03	56	17	39
+TC2b	10:04	59	19	40
+TC2b	10:05	57	17	40
+TC2b	10:06	59	18	41
+TC2b	10:07	62	20	42
+TC2b	10:08	61	19	42
+TC2b	10:09	59	18	41
+TC2b	10:10	59	18	41
+TC2b	10:11	63	20	43
+TC2b	10:12	59	18	41
+TC2b	10:13	45	13	32
+TC2b	10:14	21	1	20
+mesure	cle	octets	tableau_vide	expiration	ecrite
+TC3	module_cessions_top_acquereurs_volume.v2.0_10	6	1	2026-10-25 11:51:23	2026-10-25 10:51:23
+TC3	module_cessions_top_acquereurs_volume.v2.2022_10	1811	0	2026-10-25 11:51:50	2026-10-25 10:51:50
+TC3	module_cessions_top_acquereurs_volume.v2.2023_10	1853	0	2026-10-25 11:52:00	2026-10-25 10:52:00
+TC3	module_cessions_top_acquereurs_volume.v2.2024_10	1805	0	2026-10-25 11:52:06	2026-10-25 10:52:06
+TC3	module_cessions_top_acquereurs_volume.v2.2025_10	1865	0	2026-10-25 11:52:12	2026-10-25 10:52:12
+TC3	module_cessions_top_acquereurs_volume.v2.2026_10	1811	0	2026-10-25 11:52:20	2026-10-25 10:52:20
+mesure	TABLE_NAME	TABLE_ROWS	DATA_LENGTH	INDEX_LENGTH	DATA_FREE	AUTO_INCREMENT	CREATE_TIME
+TS3	cache	6571	122159104	0	7340032	NULL	2026-03-12 22:38:32
+TS3	cron_runs	71886	5783552	5275648	3145728	82490	2026-06-02 07:25:40
+TS3	users	0	16384	16384	0	2	2026-03-12 22:40:39
+repere	heure_utc
+fin	2026-10-25 19:46:00.580870

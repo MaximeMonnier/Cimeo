@@ -42,6 +42,13 @@ ticket d'audit de la base (D1c à D1h) et à toute fiche d'`audit-base.md`.
     « Corrigée : » avec ce qui a changé (fiche, preuves) et la commande qui l'a vérifié, ou
     « Écartée : » avec la commande et sa sortie. Ajoutée le 2026-10-25 (#290) : les 32 erreurs de
     la relecture de D1e ont ainsi pu être revues une à une.
+11. **La date d'une table ne date pas ses lignes.** `information_schema.tables.create_time` donne
+    la dernière reconstruction de la table, ou le chargement de la base, pas sa création ; un
+    `TRUNCATE` ne la change pas mais donne un nouvel identifiant InnoDB
+    (`information_schema.INNODB_TABLES.TABLE_ID`). Pour dire si une table a été vidée ou recréée,
+    comparer les identifiants, pas les dates. Ajoutée le 2026-10-26 (#291) : les fiches disaient
+    « créée le 2026-03-12 » pour une date de chargement de la base de prod, et « vidée sans
+    `TRUNCATE` » pour deux tables que la mesure SM13 a montrées recréées par `TRUNCATE`.
 
 ## Questions, pour chaque table
 

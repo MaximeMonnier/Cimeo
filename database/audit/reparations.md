@@ -188,3 +188,86 @@ raisons, toutes arrivées après le calcul (6.7 jours après en moyenne). Le dé
 figé (#196, fiche `opportunity_scores`, défaut (2)) —
 `database/audit/preuves/opportunity_scores.md`, Q8 (2) et § Mesures de production du 2026-10-24
 (M9).
+
+## D1f — Sources externes et technique (#291)
+
+Chiffres de prod du 2026-10-25 et du 2026-10-26 sauf mention ; preuves dans
+`database/audit/preuves/<table>.md`, mesures dans `database/audit/complement-divers-prod.txt`,
+`database/audit/complement-divers-sirene-prod.txt`, `database/audit/complement-divers-annonces-prod.txt`,
+`database/audit/complement-divers-technique-prod.txt`, `database/audit/complement-divers-laravel-prod.txt`
+et `database/audit/complement-divers-relecture-prod.txt`. Constat d'ensemble, pour la synthèse D1h :
+les sources externes ne sont plus rafraîchies, en silence ou presque. Le stock SIRENE est figé au
+2026-07-31 (R62) ; les marchés publics n'ont été écrits que deux lundis sur vingt et un et l'import
+échoue encore (R87) ; la recherche des SIREN de la presse et des annonces est arrêtée en prod depuis
+juillet, l'Annuaire des entreprises n'y répondant presque plus du 2026-09-26 au 2026-10-17 (R86) ;
+l'enrichissement INPI échoue à chacun de ses 145 passages depuis le 2026-06-03. Le récapitulatif du
+soir signale les échecs, mais sans cause (R17) et en masque certains (R77). Le site lui-même a été
+inaccessible du 2026-10-22 21:25:45 UTC au 2026-10-26 08:18 UTC sans alerte (#304).
+
+| R | Réparation | Défauts (fiche) | Gravité | Ordre |
+|---|---|---|---|---|
+| R61 | Fiabiliser l'import SIRENE : lire `caractereEmployeurUniteLegale` (0 employeur sur 4318205 lignes), classer les codes NAF anciens selon leur nomenclature (502948 lignes classées avec les préfixes de 2008), compléter `config/formes_juridiques.php` (20621 formes vides) | sirene_entreprises (1), (2), (3) | faux | avant R62 (un réimport les reprendrait) |
+| R62 | Réimporter le stock SIRENE à intervalle fixe et dater le stock à l'écran (figé au 2026-07-31 ; en dev, au moins 16434 SIREN radiés depuis restent actifs), et purger les compteurs du Marché à l'import | sirene_entreprises (5) | faux | après R61 et R64 ; rend R63 inutile s'il passe avant elle |
+| R63 | Écrire en slug les 201936 familles `Immobilier` laissées par la migration `2026_08_17_000002` (collation insensible à la casse) | sirene_entreprises (6) | interne | avant R62, ou rendue inutile par lui (un réimport réécrit toutes les familles en slugs) |
+| R64 | Fiabiliser l'import SIRENE : garde de la passe 2 en mode non interactif (table construite sans adresse), fichiers et archives dans un volume, et message de fin de la passe 2, qui conseille de vider les tables de transit (`TRUNCATE`, l. 275) contre son commentaire qui promet de les garder (l. 267-270) ; en prod, vidées par `TRUNCATE` après l'import | sirene_sieges (1), sirene_unites_stage (1) | interne | avant R62 |
+| R65 | Supprimer les marchés absents du dernier fichier DECP : 232671 lignes de juin doublées par le nouvel `uid`, dont 223611 du même SIREN | public_contracts (1) | faux | après R87 (un import qui réussit) |
+| R66 | Ne plus fondre les lignes d'un même `uid` à l'`upsert` (environ 379662 lignes du 2026-10-19, 46858 fins avant la notification), borner dates, durées et montants, et compter les SIREN à modifications seules (143) | public_contracts (2), (6) | faux | avec R65 |
+| R67 | Corriger le bonus de valorisation des marchés : doublons (170 cibles à palier trop haut, dont 64 au ×1.30), fins nulles comptées actives pour toujours (53 cibles), et le dire dans l'explication de la valorisation | public_contracts (3) | faux | après R65, R66, puis `valuation:calculate --force` |
+| R68 | Compter juste « + N autres marchés » de la fiche (plafonné à 10 pour 5215 SIREN à plus de 20 marchés) | public_contracts (4) | faux | — |
+| R69 | Ne plus prendre le SIREN de l'acquéreur pour celui du cédant (52 annonces JAL et Greffe, 4 SIREN à +20 au score vendeur), ne plus chercher Transentreprise sur le libellé du secteur (6 annonces), et ne plus réécrire un SIREN trouvé | listings (1) | faux | avant R74 |
+| R70 | Lire le motif de cession dans l'annonce, non dans tout le texte de la page (« dissolution » sur les 225 annonces Greffe) | listings (2) | faux | — |
+| R71 | Faire tourner les fenêtres du nettoyage (500 actives, 1872 jamais contrôlées) et de la résolution différée (200 lignes, 1754 jamais retentées), avec une passe complète planifiée ou une date à l'écran | listings (3) | faux | — |
+| R72 | Rejeter un géocodage hors du département de l'annonce (15 annonces à plus de 250 km, jusqu'à 9184 km) | listings (5) | faux | — |
+| R73 | Accorder les comptes des annonces (tuile 418, case et Admin 400, filtre 25) et afficher la Corse par `listingDeptSql()` (18 annonces en `2a`/`2b`) | listings (6) | faux | — |
+| R74 | Borner dans le temps le critère « annonce » du score vendeur (136 annonces Greffe de plus de 180 jours, ventes faites supposées) et distinguer les dissolutions amiables JAL ; dire qu'une confiance 100 peut venir du résolveur | listings (7) | faux | après R69 |
+| R75 | Reprendre les lots d'articles en échec chez Claude au lieu de leur donner des résultats neutres (60 articles au plus), inscrire l'échec dans le passage, et ne plus effacer `is_pme` et le pays de l'acheteur dans `ma:reprocess-enrichment` ; ligne 5 d'`AMELIORATIONS.md` versée ici le 2026-10-26 | ma_news (3) | faux | — |
+| R76 | Écarter les articles publiés longtemps avant leur collecte (356 de plus d'un an, jusqu'en 1996) et les titres en double (15), et revoir les SIREN de presse au seuil de confiance (30 sur 32) | ma_news (2) | faux | après R86 |
+| R77 | Garder dans `cron_runs` la durée des tâches de fond (vide sur 99.8 % des lignes) et le nom complet de la commande (7 tâches sous 3 noms, qui masquent une absence), et afficher l'heure de Paris dans le récapitulatif | cron_runs (2), (3), (5) ; cache_locks (1) | faux | avec R17 (même écouteur) |
+| R78 | Raccourcir la durée des réponses gardées par Saloon (24 h pour une relecture de quelques secondes ; au moins 1554 réponses d'entrepreneurs individuels expirées gardées) et ne plus garder les clés du limiteur de connexion, qui portent l'adresse et l'IP, au-delà de leurs 60 s | cache (1), (4) | interne | avec le chantier B1 de purge du cache |
+| R79 | Accorder la durée des caches du module Cessions à leur réchauffage (top acquéreurs 3600 s pour un réchauffage quotidien, Analyse et Marché à 1.08 fois leur intervalle) | cache (2) | faux | avec R88 |
+| R80 | Sécurité (faible) : ne plus garder le jeton INPI en clair dans le cache (valable 23 h) | cache (3) | interne | — |
+| R81 | Un verrou par commande pour les passes homonymes (`bodacc:enrich-sirene` ×3) et un nom de tâche stable au passage d'année (`date('Y')`, supposé) | cache_locks (2), (3) | interne | avec R52 pour les scores vendeur |
+| R82 | Planifier `queue:prune-failed` (aucune purge de `failed_jobs`, latent : table vide) | failed_jobs (2) | interne | classement en réparation ou en chantier B1 à confirmer avec la synthèse D1h |
+| R83 | Sécurité (latent) : retirer le mot de passe littéral du seeder (`database/seeders/DatabaseSeeder.php:20`) ; `db:seed` s'arrête en prod sans `--force` | users | interne | — |
+| R84 | Ne plus ouvrir la liste des entreprises actives sur les 143 créations à date d'effet future (tri par défaut) | sirene_entreprises (4) | faux | — |
+| R85 | Ajouter les collectivités 977 à 988 aux clés de la carte (12116 sociétés hors carte) | sirene_entreprises (7) | faux | — |
+| R86 | Rendre à la prod la recherche des SIREN par l'Annuaire des entreprises, arrêtée pour la presse depuis le 2026-07-04 et pour les annonces depuis le 2026-08-17 (6 et 8 SIREN en tout, les 3 jours où `bodacc:fix-naf` finit avant 04:45 UTC) ; l'Annuaire ne répond presque plus à la prod du 2026-09-26 au 2026-10-17 (AN8b) ; journaliser les refus HTTP du résolveur et reprendre les articles et annonces manqués | ma_news (1), listings (4) | cassé | à rapprocher de R40 (mêmes refus de l'Annuaire) |
+| R87 | Faire réussir `decp:import` (19 lundis sur 21 en échec depuis le 2026-06-08, encore le 2026-10-26 à 06:30:02 UTC) et garder ses compteurs | public_contracts (5) | cassé | avant R65 à R67 ; R17 pour la cause |
+
+Rattachés à une réparation déjà listée, sans numéro nouveau :
+- cron_runs (1), ma_news (4), public_contracts (5) pour la cause : les échecs sans cause des tâches planifiées (`bodacc:enrich-inpi` à ses 145 passages, `vendeur:rebuild-potentiels` à ses 51 depuis la nuit du 4 au 5 septembre, `ma:watch-rss` le 2026-10-20) : R17.
+- cron_runs (4), `enrich:annuaire` « non exécutée » 25 soirs sur 35 (18 fins pour 78 départs) : R40.
+- jobs (1), failed_jobs (1), synchronisation d'une entreprise ajoutée qui passerait pour réussie : R1.
+- public_contracts (7), note de l'Admin fausse : R16.
+- cache_locks (2), passes de scores vendeur qui tournent ensemble : R52.
+
+Rattachés à une issue ouverte :
+- vendeur_potentiels_new (1), table de travail laissée après chaque échec de la reconstruction : #296.
+- jobs (1), route `POST /companies/{siren}/sync` sans validation ni limite : #202 ; écriture à l'entreprise au SIREN vide : #192.
+- sessions, site inaccessible sans alerte du 2026-10-22 au 2026-10-26 : #304.
+- listings et ma_news, maintien des modules dans le produit : #200.
+
+Aucune réparation : csv_imports (1), table vide sans écrivain, relève de son chantier B1 de suppression.
+
+Trouvaille pour D1c (#288, fermé) : R88 — cassé. La carte « Top acquéreurs par volume déclaré » de
+la Synthèse marché du module Cessions n'est jamais montrée dans la vue par défaut (année 0, « toutes
+années ») : la requête filtre `scan_year = 0`, qu'aucune ligne de `bodacc_scan` ne porte, et la
+valeur gardée en cache pour l'année 0 est un tableau vide (6 octets en prod le 2026-10-25, 1805 à
+1865 octets pour 2022 à 2026), depuis le passage à l'année 0 par défaut (`5f876b8`, 2026-05-03) —
+`database/audit/preuves/cache.md`, Q9 et § Mesures de production du 2026-10-25 (TC3). Avec R79.
+
+Trouvaille pour D1c (#288, fermé) : `database/audit/preuves/bodacc_scan.md`, l. 858-860, attribue
+les échecs de `bodacc:enrich-inpi` à la dev (« pas d'identifiants INPI en dev ») ; la prod échoue
+aussi, à chacun de ses 145 passages depuis le 2026-06-03 — `database/audit/preuves/cron_runs.md`,
+§ Mesures de production du 2026-10-25 (TR2) et § Relecture neutre. Non corrigé dans D1c.
+
+Trouvaille pour D1e (#290, fermé) : `database/audit/preuves/vendeur_potentiels.md`, Q1, l. 85, dit
+la table de travail « supprimée à chaque réussite » ; elle est renommée en table en service par le
+`RENAME` — `database/audit/preuves/vendeur_potentiels_new.md`, Q3. Le bonus des marchés publics
+n'apparaît pas dans l'explication de la valorisation, et R48 compte trois consignes qui relancent
+`valuation:calculate` quand `AdminStatusService.php:373` en porte une quatrième —
+`database/audit/preuves/public_contracts.md`, Q4 (L3). Non corrigé dans D1e.
+
+Trouvaille pour D1f (#291), versée plus haut dans ce fichier (section D1d) : `/admin` et
+`/api/admin/status` protégés par la seule connexion, sans rôle. Soldée par la fiche `users` : avec
+un compte unique voulu, un contrôle de rôle n'aurait rien à distinguer.

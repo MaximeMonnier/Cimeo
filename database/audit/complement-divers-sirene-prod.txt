@@ -1,0 +1,100 @@
+mesure	heure
+DEBUT	2026-10-25 19:43:44.456691
+mesure	t	id_min	id_max	lignes
+SM1	sirene_entreprises	1	4318205	4318205
+SM1	public_contracts	1	1317700	791306
+SM1	sirene_sieges	NULL	NULL	0
+SM1	sirene_unites_stage	NULL	NULL	0
+mesure	TABLE_NAME	CREATE_TIME	AUTO_INCREMENT	mo	stats_maj	stats_lignes
+SM2	public_contracts	2026-05-26 13:33:11	1318051	382.00	2026-10-19 05:36:49	769771
+SM2	sirene_entreprises	2026-08-18 14:28:12	4318206	2246.77	2026-08-18 14:28:28	4160391
+SM2	sirene_sieges	2026-08-17 12:52:48	NULL	0.02	2026-08-17 14:38:34	0
+SM2	sirene_unites_stage	2026-08-17 12:52:49	NULL	0.02	2026-08-17 14:38:34	0
+mesure	maintenant	serveur_demarre
+SM2b	2026-10-25 19:43:46	2026-10-22 21:17:24.000000
+mesure	TABLE_NAME	colonnes	empreinte
+SM3a	public_contracts	12	2232147049
+SM3a	sirene_entreprises	27	584862346
+SM3a	sirene_sieges	8	238912194
+SM3a	sirene_unites_stage	18	330055403
+mesure	table_name	index_presents
+SM3b	public_contracts	pc_siren_fin_modif_idx(siren,date_fin_estimee,modification_id) PRIMARY!(id) public_contracts_date_fin_estimee_index(date_fin_estimee) public_contracts_date_notification_index(date_notification) public_contracts_siren_index(siren) public_contracts_uid_unique!(uid)
+SM3b	sirene_entreprises	PRIMARY!(id) sirene_ent_categorie_creation_idx(categorie_entreprise,date_creation) sirene_ent_creation_idx(date_creation) sirene_ent_dept_famille_idx(departement,famille) sirene_ent_effectif_idx(effectif_approx) sirene_ent_famille_dept_idx(famille,departement) sirene_ent_famille_idx(famille) sirene_ent_naf_idx(code_naf) sirene_ent_raison_idx(raison_sociale) sirene_entreprises_siren_unique!(siren)
+SM3b	sirene_sieges	PRIMARY!(siren)
+SM3b	sirene_unites_stage	PRIMARY!(siren)
+mesure	id	migration	batch
+SM4	54	2026_05_21_000001_create_public_contracts_table	26
+SM4	68	2026_08_14_000001_create_sirene_entreprises_table	29
+SM4	69	2026_08_14_000002_add_birth_date_index_to_company_officers	29
+SM4	70	2026_08_14_000003_create_sirene_unites_stage_table	29
+SM4	71	2026_08_14_000004_optimize_sirene_entreprises_indexes	29
+SM4	73	2026_08_17_000001_canonicalize_naf_code_format	30
+SM4	74	2026_08_17_000002_migrate_famille_labels_to_slugs	30
+SM4	75	2026_08_17_000003_add_is_patrimonial_to_vendeur_potentiels	30
+mesure	famille_exacte	lignes	id_min	id_max	naf_rev1	naf_nap	employeurs	ess	tranche_salariee	creation_future	creation_1900	creation_nulle	sans_dept	dept_hors_carte	maj_insee_max	import_min	import_max
+SM5	Immobilier	201936	1164384	4318204	0	0	0	1024	25136	3	542	0	20	1154	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	agriculture_sylviculture	42193	34	4318144	3137	98	0	319	14576	2	197	0	9	32	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	artisanat_services	190608	169	4318195	0	385	0	1037	71631	8	118	1	12	622	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	arts_sport_loisirs	68223	87	4318069	20242	5	0	428	14782	6	144	0	11	242	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	automobile	191794	5	4318177	66066	48	0	540	48007	5	412	0	29	211	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	autres_non_classe	48065	85	4318122	6188	3694	0	425	1152	1	174	0	5	114	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	btp_construction	506855	15	4318185	41	15	0	2670	182854	6	345	1	84	1166	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	commerce_alimentaire	101675	159	4318182	0	12	0	661	46245	1	107	0	1	232	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	commerce_distribution	200998	1	4318186	0	29	0	1098	63814	4	509	1	158	714	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	commerce_non_alimentaire	259767	38	4318183	0	1145	0	1015	87569	8	287	0	47	929	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	conseil_services_b2b	639574	2	4318192	100423	1086	0	3048	130729	25	1043	0	87	1539	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	debits_boissons	37982	81	4318151	0	0	0	206	15218	1	40	0	0	16	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	energie_environnement	55216	12	4317552	5715	261	0	435	6116	1	89	0	9	128	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	enseignement_formation	60204	191	4318161	1598	10	0	655	15960	6	67	0	7	157	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	finance_assurance	287211	6	4318205	3394	4168	0	1330	42287	11	543	0	47	502	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	hotellerie	101519	32	4318200	43420	3102	0	330	20047	4	358	1	9	754	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	immobilier	50000	8	1164380	0	0	0	210	8521	13	295	0	36	387	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	industrie_fabrication	244380	3	4318203	56595	1472	0	1540	92565	5	1361	0	61	528	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	logiciel_it	138695	650	4318190	3687	704	0	825	33124	7	63	0	14	245	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	medias_communication	76491	72	4318109	15015	4368	0	338	11939	0	262	0	38	176	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	restauration	11349	1977	4318184	0	53	0	92	3941	0	7	0	0	60	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	restauration_rapide	109190	14	4318173	0	0	0	429	36957	6	6	0	2	163	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	restauration_traditionnelle	129828	206	4318199	0	0	0	593	56822	4	80	0	6	380	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	sante_pharmacie	87358	31	4318158	3	1296	0	753	49832	7	117	0	1	136	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	services_entreprises	202667	4	4318176	3775	6242	0	1073	34420	7	227	0	32	1077	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	transport_logistique	274427	23	4318194	144249	1207	0	808	40008	2	991	0	43	452	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+SM5	TOTAL	4318205	1	4318205	473548	29400	0	21882	1154252	143	8384	4	768	12116	2026-07-31	2026-08-17 14:08:05	2026-08-17 14:08:05
+mesure	entreprises_vivantes	dans_le_stock	cibles	cibles_dans_le_stock
+SM6	411653	259168	48593	28872
+mesure	jour_creation	jour_maj	lignes	id_min	id_max	uid_a_suffixe	uid_longueur_moyenne
+SM7	2026-06-29	2026-06-29	236467	1	383548	28	26.2
+SM7	2026-10-19	2026-10-19	554839	383550	1317700	554627	34.9
+mesure	ran_at	status	runtime_ms
+SM8	2026-06-08 05:30:00	failed	NULL
+SM8	2026-06-15 05:30:04	failed	NULL
+SM8	2026-06-22 05:30:00	failed	NULL
+SM8	2026-06-29 05:34:08	success	NULL
+SM8	2026-07-06 05:30:00	failed	NULL
+SM8	2026-07-13 05:30:00	failed	NULL
+SM8	2026-07-20 05:30:00	failed	NULL
+SM8	2026-07-27 05:30:01	failed	NULL
+SM8	2026-08-03 05:30:07	failed	NULL
+SM8	2026-08-10 05:30:30	failed	NULL
+SM8	2026-08-17 05:30:01	failed	NULL
+SM8	2026-08-24 05:30:04	failed	NULL
+SM8	2026-08-31 05:30:16	failed	NULL
+SM8	2026-09-07 05:30:01	failed	NULL
+SM8	2026-09-14 05:30:02	failed	NULL
+SM8	2026-09-21 05:30:30	failed	NULL
+SM8	2026-09-28 05:30:08	failed	NULL
+SM8	2026-10-05 05:30:01	failed	NULL
+SM8	2026-10-12 05:30:04	failed	NULL
+SM8	2026-10-19 05:36:59	success	NULL
+mesure	paires	anciens_doubles	paires_meme_siren	anciens_doubles_meme_siren	sirens_doubles	meme_montant	meme_notification	meme_modification	ancien_cree_min	ancien_cree_max	ancien_maj_max	nouveau_cree_min
+SM9	243607	232671	224076	223611	10387	231443	227140	233604	2026-06-29 05:30:22	2026-06-29 05:34:08	2026-06-29 05:34:08	2026-10-19 05:30:54
+mesure	cibles_avec_marche	bonus_selon_code	bonus_par_fins_nulles_seules	palier_130	palier_change_sans_double	palier_plus_haut_par_double	palier_130_par_double	bonus_par_double_seul
+SM10	1855	788	53	362	170	170	64	2
+mesure	lignes	uid_nul	fin_nulle	fin_nulle_notif_nulle	fin_nulle_duree_nulle	fin_nulle_notif_et_duree	attributions_sans_fin	notif_min	notif_avant_1990	notif_max	fin_max	fin_des_2046	duree_max	duree_sup_240	montant_max	montant_ge_1e9	montant_inf_1	modifications	fin_incoherente	fin_avant_notif	fin_avant_notif_attribution	acheteur_pas_14
+SM11	791306	0	8541	4069	3246	1433	8521	0001-01-01	98	2026-10-19	4639-09-24	365	31410	424	99999999999.99	502	1406	12490	135001	46858	45543	51
+mesure	sirens	sirens_plus_de_20	max_marches	sirens_que_des_modifications
+SM12a	19662	5215	17158	143
+mesure	etat	sirens	marches
+SM12b	cible	1855	32354
+SM12b	presente_non_cible	17807	758952
+mesure	heure
+FIN	2026-10-25 19:44:42.847578
