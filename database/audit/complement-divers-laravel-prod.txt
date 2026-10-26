@@ -1,0 +1,121 @@
+mesure	sessions	cache_locks	jobs	job_batches	failed_jobs	password_reset_tokens	migrations	users	maintenant	demarrage_serveur
+L1	282	0	0	0	0	0	77	1	2026-10-26 08:27:34.106671	2026-10-22 21:17:24.000000
+mesure	TABLE_NAME	CREATE_TIME	UPDATE_TIME	AUTO_INCREMENT
+L1b	cache_locks	2026-03-12 22:38:59	2026-10-26 08:24:10	NULL
+L1b	failed_jobs	2026-03-12 22:40:38	NULL	1
+L1b	job_batches	2026-03-12 22:39:02	NULL	NULL
+L1b	jobs	2026-03-12 22:40:38	NULL	1
+L1b	migrations	2026-03-12 22:40:38	NULL	78
+L1b	password_reset_tokens	2026-03-12 22:39:02	NULL	NULL
+L1b	sessions	2026-03-12 22:39:03	2026-10-26 08:27:28	NULL
+L1b	users	2026-03-12 22:40:39	NULL	2
+mesure	TABLE_NAME	colonnes	empreinte_colonnes	empreinte_index
+L1c	cache_locks	3	12cc02a8514984576f793cef9e94a27f	82fa741fd601e9992e3cf451603e5007
+L1c	failed_jobs	7	0006ab4b621592ee064bc26437f056cd	703641d1068ce2fc2a97199992483814
+L1c	job_batches	10	20ade6277f82f9289afda9b318fe75f7	905ac3ebf7915b0ecbb5410424bbd51e
+L1c	jobs	7	e2d4df9e7d53dce5cac25511dee7a814	b5d1cb764ee802a2c06586ad2a24d2f8
+L1c	migrations	3	88f57d4d3ce4437753748320adb9d676	905ac3ebf7915b0ecbb5410424bbd51e
+L1c	password_reset_tokens	3	e6bdbe432aa82062e4643960cda975e3	170d3e77671b963c3a649c2c30055cbe
+L1c	sessions	6	84d6afaae0d3e5768c92fa836769be24	68e30846319ce4c025328fb9edaee0ef
+mesure	lignes	avec_user_id	comptes	connectees_moins_de_120_min	premiere_activite	derniere_activite	moins_de_120_min	de_2_a_24_h	plus_de_24_h	adresses_distinctes	agents_distincts	sans_agent	agents_automates
+L2	282	0	0	0	2026-10-22 19:13:35	2026-10-26 08:27:28	20	0	262	2	2	0	282
+mesure	jour	lignes	avec_user_id
+L2b	2026-10-22	262	0
+L2b	2026-10-26	20	0
+mesure	sessions_par_adresse	adresses
+L2c	280	1
+L2c	2	1
+mesure	heure_utc	lignes
+L2d	8	20
+mesure	connectee	automate	lignes
+L2e	0	1	282
+mesure	verrous	expires
+L3n	0	NULL
+mesure	lignes	noms_distincts	id_max	lot_max	lots	empreinte_noms
+L4	77	77	77	32	32	d73d8573c80ef65dee39f441ce9861e8
+mesure	id	batch	migration
+L4b	1	1	0001_01_01_000000_create_users_table
+L4b	2	1	0001_01_01_000001_create_cache_table
+L4b	3	1	0001_01_01_000002_create_jobs_table
+L4b	4	1	2025_08_26_100418_add_two_factor_columns_to_users_table
+L4b	5	1	2025_11_30_164001_companies
+L4b	6	1	2025_11_30_164018_bodacc_announcements
+L4b	7	2	2025_12_04_210554_add_status_fields_to_companies_table
+L4b	8	2	2025_12_04_210625_add_announcement_type_to_bodacc_announcements_table
+L4b	9	3	2025_12_04_214003_create_scan_histories_table
+L4b	10	4	2025_12_07_120000_create_financial_data_table
+L4b	11	4	2025_12_07_120001_create_company_officers_table
+L4b	12	4	2025_12_07_120002_create_difficulty_reasons_table
+L4b	13	4	2025_12_07_120003_create_procedure_timeline_table
+L4b	14	4	2025_12_07_120004_create_company_documents_table
+L4b	15	4	2025_12_07_120005_create_valuation_inputs_table
+L4b	16	4	2025_12_07_120006_create_enrichment_logs_table
+L4b	17	4	2025_12_07_120007_create_data_coverage_stats_table
+L4b	18	5	2025_12_07_142506_add_enrichment_fields_to_companies_table
+L4b	19	6	2025_12_07_192058_update_procedure_timeline_event_types
+L4b	20	7	2025_12_10_150511_create_opportunity_scores_table
+L4b	21	8	2025_12_11_181803_create_favorites_table
+L4b	22	9	2025_12_11_184015_add_pappers_fields_to_officers_and_financial_data
+L4b	23	10	2025_12_11_185640_make_fiscal_year_end_nullable_in_financial_data
+L4b	24	11	2025_12_12_175308_create_company_valuations_table
+L4b	25	12	2026_03_03_100001_create_csv_imports_table
+L4b	26	12	2026_03_03_100002_create_bodacc_scan_2025_table
+L4b	27	12	2026_03_03_100003_create_rcs_changes_2025_table
+L4b	28	12	2026_03_03_100004_create_bodacc_scan_jobs_table
+L4b	29	13	2026_03_03_100005_update_csv_imports_add_error_details
+L4b	30	14	2026_03_04_100001_rename_bodacc_scan_2025_add_scan_year
+L4b	31	15	2026_03_06_100001_add_inpi_columns_to_bodacc_scan
+L4b	32	16	2026_03_06_100002_add_inpi_columns_to_companies
+L4b	33	17	2026_03_06_000001_drop_valuation_inputs_table
+L4b	34	17	2026_03_06_000002_drop_employees_count_from_companies_table
+L4b	35	17	2026_03_06_100003_add_performance_indexes
+L4b	36	17	2026_03_07_100001_add_composite_indexes_to_bodacc_scan
+L4b	37	18	2026_03_10_130821_add_source_to_companies_table
+L4b	38	19	2026_03_10_100001_add_cession_type_to_bodacc_scan
+L4b	39	19	2026_03_16_000000_add_missing_indexes
+L4b	40	19	2026_03_16_000001_add_soft_deletes_to_companies
+L4b	41	19	2026_03_16_162747_add_geocoding_to_companies_table
+L4b	42	20	2026_03_25_000000_fix_utf8mb4_text_columns
+L4b	43	21	2026_04_01_000000_add_index_to_enrichment_logs
+L4b	44	21	2026_04_01_000000_add_soft_deletes_to_difficulty_reasons_and_procedure_timeline
+L4b	45	21	2026_04_07_000001_create_bodacc_sync_queue_table
+L4b	46	21	2026_04_07_000002_add_performance_indexes_to_bodacc_scan
+L4b	47	22	2026_04_10_155042_add_created_at_index_to_bodacc_scan
+L4b	48	22	2026_04_10_155811_add_sort_indexes_to_bodacc_scan
+L4b	49	23	2026_04_19_122833_add_date_naissance_dirigeant_to_bodacc_scan
+L4b	50	23	2026_04_20_100000_add_vendeur_indexes_to_bodacc_scan
+L4b	51	24	2026_04_20_193834_fix_nb_etablissements_column_type
+L4b	52	25	2026_04_24_100000_add_cession_fields_to_bodacc_scan
+L4b	53	25	2026_04_24_120000_add_categorie_vente_to_bodacc_scan
+L4b	54	26	2026_05_21_000001_create_public_contracts_table
+L4b	55	26	2026_05_21_000002_create_vendeur_scores_table
+L4b	56	26	2026_05_24_000001_create_listings_table
+L4b	57	26	2026_05_24_000002_add_listing_columns_to_companies
+L4b	58	26	2026_05_26_000001_create_ma_news_table
+L4b	59	26	2026_05_26_000002_add_enrichment_fields_to_ma_news
+L4b	60	27	2026_05_29_000001_add_covering_siren_indexes_to_bodacc_scan
+L4b	61	27	2026_06_01_000001_add_vue_ensemble_covering_indexes_to_bodacc_scan
+L4b	62	27	2026_06_01_000001_create_cron_runs_table
+L4b	63	27	2026_06_01_000002_create_vendeur_potentiels_table
+L4b	64	27	2026_06_01_000003_add_default_sort_index_to_vendeur_potentiels
+L4b	65	27	2026_06_01_000004_add_date_index_to_bodacc_announcements
+L4b	66	28	2026_06_07_000001_add_geocoding_to_listings_table
+L4b	67	29	2026_08_13_000001_add_ville_to_vendeur_potentiels
+L4b	68	29	2026_08_14_000001_create_sirene_entreprises_table
+L4b	69	29	2026_08_14_000002_add_birth_date_index_to_company_officers
+L4b	70	29	2026_08_14_000003_create_sirene_unites_stage_table
+L4b	71	29	2026_08_14_000004_optimize_sirene_entreprises_indexes
+L4b	72	29	2026_08_14_000101_create_saved_searches_table
+L4b	73	30	2026_08_17_000001_canonicalize_naf_code_format
+L4b	74	30	2026_08_17_000002_migrate_famille_labels_to_slugs
+L4b	75	30	2026_08_17_000003_add_is_patrimonial_to_vendeur_potentiels
+L4b	76	31	2026_08_20_000001_widen_companies_source_enum
+L4b	77	32	2026_10_08_000001_drop_backup_tables
+mesure	table_mesuree	lignes	reserves	essais_max	premier	dernier
+L5	jobs	0	NULL	NULL	NULL	NULL
+L5	failed_jobs	0	NULL	NULL	NULL	NULL
+L5	job_batches	0	NULL	NULL	NULL	NULL
+mesure	lignes	premier	dernier	expires
+L6	0	NULL	NULL	NULL
+mesure	maintenant
+fin	2026-10-26 08:27:34.130787
