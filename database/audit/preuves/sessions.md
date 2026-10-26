@@ -489,6 +489,46 @@ vers 08:18 UTC (panne, #304), puis de nouveau des pages.
   de nginx) sans que l'utilisateur en soit averti : la sonde ne surveille pas le site, ou n'alerte
   pas (supposé). Les 292 sessions anonymes du 2026-10-20 restent sans cause prouvée.
 
+## Q10 — Aucun chantier
+
+Aucun chantier ne s'impose. La table compte 282 lignes pour 0.20 Mo (`sed -n 2p database/audit/complement-divers-laravel-prod.txt` → `L1 282 …` ; `grep -n '^sessions' database/audit/mesures-prod-2026-10-20.txt` → `"lignes":292,"taille_mo":0.20`). Aucun code de l'application ne la lit (`git grep -n -e "table('sessions')" -e "sessions" -- app routes resources/js` → seulement l'option `--session-pause` d'`app/Console/Commands/EnrichBodaccInpiCommand.php:25`). Sa taille se borne d'elle-même par le trafic : à chaque requête web, la loterie tire 2 fois sur 100 (`config/session.php:117` → `'lottery' => [2, 100]` ; `vendor/laravel/framework/src/Illuminate/Session/Middleware/StartSession.php:189`) et efface alors toutes les lignes inactives depuis 120 minutes (`vendor/laravel/framework/src/Illuminate/Session/DatabaseSessionHandler.php:280`). Cette suppression filtre sur `last_activity`, indexée en dev (`information_schema.statistics`, relu le 2026-10-26 → `sessions_last_activity_index 1 last_activity`) comme en prod (empreinte d'index L1c `68e30846319ce4c025328fb9edaee0ef` en prod, la même recalculée en dev). Une purge planifiée ne servirait que pendant une panne, quand aucune ligne ne se crée non plus (#304 : aucune requête n'atteignait l'application). Changer de pilote toucherait `config/session.php:21` et l'environnement de prod, et déconnecterait l'utilisateur, sans gain. Si l'automate des 280 lignes est la sonde du serveur (doute 2), la pointer sur `/up`, qui ne passe pas par le groupe `web` (`database/audit/preuves/sessions.md`, Q3 : `GET|HEAD up … (aucun intergiciel)`), éviterait environ 2 lignes par minute, avec leur adresse et leur agent : réglage du serveur, hors B1.
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **La cause « sessions d'un automate » est étendue aux 292 lignes du 2026-10-20, que les preuves laissent sans cause prouvée.**
+   - Fiche : « `user_id` vide parce que les sessions de prod sont celles d'un automate qui visite sans cookie », au présent, sous un volume du 2026-10-20 (292 lignes).
+   - Juste : prouvé pour les 282 lignes du 2026-10-26 (L2e). Supposé pour les 292 du 2026-10-20 : même débit d'environ 2 lignes par minute (120 × 2 + 49 ≈ 289, calcul de Q8 (2) des preuves). Que `user_id` soit vide se prouve, lui, par le code pour les deux photos : aucune session connectée n'était vivante, ni morte et pas encore purgée. Texte proposé : « le 2026-10-26, les 282 sessions viennent d'automates qui visitent sans cookie (supposé le 2026-10-20 : même débit) ».
+   - Preuve : `sed -n 490p database/audit/preuves/sessions.md` → « Les 292 sessions anonymes du 2026-10-20 restent sans cause prouvée. » ; `sed -n 31p database/audit/complement-divers-laravel-prod.txt` → `L2e 0 1 282`.
+
+2. **« une session connectée perd sa ligne […] après 120 minutes » : la ligne reste jusqu'à une purge.**
+   - Fiche : « et qu'une session connectée perd sa ligne à la déconnexion ou après 120 minutes ».
+   - Juste : à la déconnexion, la ligne est supprimée. Après 120 minutes d'inactivité, elle reste, `user_id` compris, jusqu'au prochain tirage gagnant de la loterie (une requête web sur 50 en moyenne, aucune pendant une panne), ou jusqu'au retour du même navigateur, qui la réécrit anonyme. Une session connectée le 2026-10-22 au soir serait donc restée en base pendant toute la panne, avec son `user_id`. L2 n'en compte aucune, ni aucune ligne de navigateur : personne n'a visité Cimeo depuis un navigateur ce soir-là entre 19:13 et 21:25 UTC (déduit : L2e ne compte que des automates).
+   - Preuve : `sed -n '94,103p;118,124p' vendor/laravel/framework/src/Illuminate/Session/DatabaseSessionHandler.php` → `if ($this->expired($session)) { $this->exists = true; return ''; }` · `$session->last_activity < Carbon::now()->subMinutes($this->minutes)->getTimestamp();`. `sed -n '276,282p'` du même fichier → `return $this->getQuery()->where('last_activity', '<=', $this->currentTime() - $lifetime)->delete();`. `grep -n -E "collectGarbage|configHitsLottery|random_int|->gc\(" vendor/laravel/framework/src/Illuminate/Session/Middleware/StartSession.php` → `176: if ($this->configHitsLottery($config)) {` · `177: $session->getHandler()->gc($this->getSessionLifetimeInSeconds());` · `189: return random_int(1, $config['lottery'][1]) <= $config['lottery'][0];`. `sed -n 21p database/audit/complement-divers-laravel-prod.txt` → `L2 282 0 0 0 2026-10-22 19:13:35 2026-10-26 08:27:28 20 0 262 2 2 0 282`.
+
+3. **Les 262 lignes du 2026-10-22 : « faute de requêtes » se prouve par #304, mais ne suffit pas.**
+   - Fiche : « les 262 sessions du 2026-10-22 n'ont pas été purgées faute de requêtes pendant la panne du site (supposé) ».
+   - Juste : pendant la panne, aucune requête n'atteignait PHP : nginx visait l'ancienne adresse d'`app`, reprise par le conteneur `queue` (#304, cause établie). La purge, qui ne tourne que dans une requête web, ne pouvait pas passer : ce point n'est plus supposé. Mais les 262 lignes ont aussi survécu aux requêtes qui ont suivi la réparation (vers 08:18 UTC) : au moins 20 jusqu'à la mesure de 08:27:34 UTC, chacune avec 2 chances sur 100 d'effacer d'un coup toutes les lignes de plus de 120 minutes. Probabilité qu'aucune ne tire : 0.98^20 ≈ 0.67 au plus. Texte proposé : « […] pas purgées : aucune requête n'atteignait l'application pendant la panne (#304), puis aucune des 20 requêtes suivantes n'a tiré la loterie (deux chances sur trois) ».
+   - Preuve : `gh issue view 304` → « nginx, démarré à 21:17:38, visait toujours l'ancienne (`fastcgi://…:9000`), prise depuis par `laravel-inertia-queue-prod` : 14876 erreurs […] » et « Réparée le 2026-10-26 par `docker restart laravel-inertia-nginx-prod` ». `sed -n 24p database/audit/complement-divers-laravel-prod.txt` → `L2b 2026-10-26 20 0`. Loterie : `StartSession.php:189` (erreur 2). `awk 'BEGIN { printf "%.3f\n", 0.98^20 }'` → `0.668`.
+
+4. **(forme) Le renvoi aux preuves mène à un Q8 resté « à vérifier ».**
+   - Fiche : « Cookie de session avec `Secure` et `HttpOnly` (vérifié le 2026-10-26). […] — preuves §Q8, §Mesures de production du 2026-10-26 ».
+   - Juste : la vérification du cookie et la sonde sont dans la section « Réponses de l'utilisateur et vérifications du 2026-10-26 », absente du renvoi. Et Q8 (4) dit toujours « Cookie `Secure`, à vérifier », comme Q9 : à mettre à jour par un renvoi à la l. 481.
+   - Preuve : `grep -n "^## " database/audit/preuves/sessions.md` → `348:## Q8 — Fiabilité` · `459:## Mesures de production du 2026-10-26` · `479:## Réponses de l'utilisateur et vérifications du 2026-10-26`. `sed -n '410p;439,440p;481,482p' database/audit/preuves/sessions.md` → « (4) **Cookie `Secure`, à vérifier.** » · « Si le cookie de session ne porte pas `Secure` (Q8 (4)), il peut circuler en clair […] (supposé). » · « Cookie de session de prod : `curl -s -o /dev/null -D - https://cimeo.sparken.fr/login` (2026-10-26 08:18:51 UTC) → `set-cookie: laravel-session=…; … secure; httponly; samesite=lax` ».
+
+
+### Doutes
+
+1. **Les 2 lignes de la seconde adresse sont sans doute les vérifications de l'audit.** Juste après la réparation, #304 et les preuves décrivent un `curl` de `/` (rendu `302`) puis de `/login` (`200`, en-tête du cookie lu à 08:18:51 UTC) : deux requêtes sans cookie, donc deux lignes, d'un agent `curl` que le motif de L2 range parmi les automates. L2c compte justement 2 sessions pour une seconde adresse, et L2 deux agents distincts. Supposé (aucune adresse ne sort) ; si c'est juste, l'automate fait 280 lignes, dont 18 en 9 minutes après la réparation, et la mesure compte ses propres requêtes. Commandes : `sed -n '21p;26,27p' database/audit/complement-divers-laravel-prod.txt` → `L2 … 2 2 0 282` (adresses et agents distincts) · `L2c 280 1` · `L2c 2 1` ; `sed -n 481,482p database/audit/preuves/sessions.md` ; `gh issue view 304` → « (même commande → `302`, puis `200` sur `/login`) » ; `sed -n 64p database/audit/complement-divers-laravel.sql` → motif `…|curl|…|monitor|uptime|…`.
+
+2. **Qui est l'automate des 280 lignes : à demander, pas à mesurer.** Le motif de L2 range parmi les automates tout agent qui contient `uptime` ou `monitor` (`complement-divers-laravel.sql` l. 64). Si les 280 lignes viennent de la sonde `uptime-kuma` du serveur (environ 2 lignes par minute : `/`, puis `/login` après la redirection), la sonde surveillait déjà le site le 2026-10-22, a vu les 502, et seule l'alerte manque. Sinon, elle ne surveille pas le site. La réponse change ce que l'utilisateur doit régler (#304, « Hors périmètre ») : question à lui poser (règle 9), en regardant les moniteurs d'`uptime-kuma`.
+
 ## Vérifications de la fusion (2026-10-25)
 
 Chaque commande du relevé qui porte un chiffre, un numéro de ligne ou une cause a été rejouée, de

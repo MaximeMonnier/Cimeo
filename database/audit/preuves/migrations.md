@@ -172,6 +172,29 @@ aucun déploiement pendant la mesure.
 - Écart avec la dev : la dev a 77 lignes, plus grand id 78 et 33 lots (L4 sur dev) : le trou de
   l'id 76 et le lot de plus sont propres à la dev (Q8, corrigé : artefact de dev prouvé).
 
+## Q10 — Aucun chantier
+
+Aucun chantier ne s'impose. La table est le registre du moteur des migrations : 77 lignes, 0.02 Mo en prod (`grep -n '^migrations' database/audit/mesures-prod-2026-10-20.txt`), lue par lui seul (commande ci-dessus), et ses 77 noms sont ceux des 77 fichiers (empreinte égale en prod et en dev). Elle est l'outil de tous les chantiers B1, pas leur objet. Trois règles valent pour chacun d'eux. (1) Une migration B1 est un fichier nouveau, jamais la retouche d'un fichier déjà passé : les 77 sont inscrites en prod (L4b). (2) `deploy.sh` la joue à l'étape 5 (l. 132), site fermé ; une migration en échec arrête le script (`set -e`, l. 3) avant la réouverture (l. 168), et le site reste fermé jusqu'à la reprise (`sed -n 187,189p DEPLOY.md`) : d'où un passage préalable sur la dev et par `composer test`, qui rejoue toutes les migrations (`RefreshDatabase`). (3) Dix migrations portent une garde et s'inscrivent même quand elles sautent leur travail (`git grep -l -E "Schema::hasTable|information_schema" -- database/migrations` → 10 fichiers) : une ligne du registre ne prouve pas un changement de schéma, à contrôler en prod après coup, comme l'ont fait SM3, AN4 et L1c.
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **La commande de preuve de « Écrite par » ne montre pas l'écrivain.**
+   - Fiche : « Écrite par : `php artisan migrate --force` (`deploy.sh` étape 5), et les commandes `migrate:*` à la main — `git grep -n -e "migrate --force" -- DEPLOY.md .github` ».
+   - Sortie : `DEPLOY.md:189:` « `php artisan migrate --force`). Vérifier d'abord les index : », une consigne de reprise après une migration en échec ; rien dans `.github` (`git grep -n -i -e migrate -- .github` → vide) ; rien de l'étape 5.
+   - Juste : le fait est vrai. `deploy.sh` l. 130-133 (« 5. Migrations », puis `docker exec laravel-inertia-app-prod php artisan migrate --force`), lu avec l'outil Read comme le disent les preuves (Q3, W1). Correction : citer cette référence, ou `sed -n 185p DEPLOY.md` → « Build → up → **migrate** → `config:cache` → ouverture de nginx et du scheduler. »
+
+
+### Doutes
+
+1. **Lots 1 à 17 de prod importés, pas joués en prod (supposé).** La table de prod est datée du 2026-03-12 22:40:38 UTC (L1b), mais elle porte les 36 lignes des lots 1 à 17 (ids 1 à 36, fichiers datés jusqu'au 2026-03-07). Un `migrate` sur une base vide les aurait inscrites en un seul lot. `grep -n -E "^L4b	(36|37)	" database/audit/complement-divers-laravel-prod.txt` → `L4b 36 17 2026_03_07_100001_add_composite_indexes_to_bodacc_scan` · `L4b 37 18 2026_03_10_130821_add_source_to_companies_table`. Les 9 tables mesurées par L1b sont datées de 22:38:59 à 22:40:39 UTC (`sed -n 3,11p database/audit/complement-divers-laravel-prod.txt`), `csv_imports` de 22:40:35 UTC (AN1b), une heure après le commit qui prépare le déploiement en production (`git log -1 --format='%h %ad %s' --date=iso cc71b16` → `cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en production`), et la prod garde des lignes plus anciennes (`grep '^companies' database/audit/mesures-prod-2026-10-20.txt | grep -o -E '"created_at":\["[^"]+"'` → `"created_at":["2025-11-30 20:44:41"`). Supposé : ce soir-là, la base de prod a été chargée depuis une copie de la base locale, registre compris. Sans effet sur les verdicts ; à garder en tête quand une fiche date du 2026-03-12 « la création » d'une table de prod.
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, date de recréation (2026-08-17 15:08:00), compteur 79, `config/database.php`

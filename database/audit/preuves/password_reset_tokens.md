@@ -190,6 +190,38 @@ Paris), avec l'accord de l'utilisateur. Règle 8 : aucun écrivain depuis le 202
 - Vidage manuel des jetons (règle 9) : « non, mais la base a déjà été supprimée une fois par
   erreur, je crois » (date non dite).
 
+## Q10 — Aucun chantier
+
+Aucun chantier ne s'impose. La table est vide et pèse 0.02 Mo (`sed -n 119p database/audit/complement-divers-laravel-prod.txt` → `L6 0 NULL NULL NULL` ; `grep -n '^password_reset_tokens' database/audit/mesures-prod-2026-10-20.txt` → `"lignes":0,"taille_mo":0.02`). Elle n'a ni écrivain ni lecteur (`git grep -n -e resetPasswords -e password_reset_tokens -- config app database/migrations` → `config/auth.php:96`, la ligne commentée `config/fortify.php:149` et la migration ; `git grep -n -e password_reset_tokens -e PasswordReset -- app tests routes` → vide). La supprimer demanderait une migration nouvelle, puisqu'elle naît avec `users` et `sessions` dans `database/migrations/0001_01_01_000000_create_users_table.php:24` (retour arrière l. 46). Elle casserait aussi la remise en service de la réinitialisation : décommenter `Features::resetPasswords()` (`config/fortify.php:149`) ferait écrire le courtier, réglé sur cette table (`config/auth.php:96`), dans une table absente, et `PasswordResetTest`, sauté aujourd'hui (`tests/Feature/Auth/PasswordResetTest.php:11`), échouerait dès le retour de ses routes. Le retrait du code mort (`app/Actions/Fortify/ResetUserPassword.php`, `app/Actions/Fortify/CreateNewUser.php`) est du code, hors B1.
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **« jamais écrite depuis le démarrage du serveur » sans la date du démarrage : trois jours et demi.**
+   - Fiche : « créée le 2026-03-12 22:39:02 UTC, jamais écrite depuis le démarrage du serveur ».
+   - Juste : `update_time` ne vaut que depuis le démarrage du serveur MySQL de prod, le 2026-10-22 à 21:17:24 UTC (déploiement du soir), trois jours et demi avant la mesure ; sans la date, la phrase se lit « jamais écrite depuis sa création ». Ce qui couvre les sept mois : la table est vide (L6), rien ne la purge (`auth:clear-resets` non planifié ; aucun vidage à la main, réponse du 2026-10-26), et un jeton ne disparaît qu'à la réinitialisation, qui aurait changé le mot de passe du seul compte, jamais modifié (TU1) : aucun jeton depuis la création de la table (déduit). Texte proposé : « vide depuis sa création, le 2026-03-12 à 22:39:02 UTC (déduit : aucune purge, mot de passe jamais réinitialisé) ; aucune écriture depuis le démarrage du serveur, le 2026-10-22 à 21:17:24 UTC ».
+   - Preuve : `sed -n '2p;9p;119p' database/audit/complement-divers-laravel-prod.txt` → `L1 282 0 0 0 0 0 77 1 2026-10-26 08:27:34.106671 2026-10-22 21:17:24.000000` · `L1b password_reset_tokens 2026-03-12 22:39:02 NULL NULL` · `L6 0 NULL NULL NULL`. `sed -n 118p database/audit/complement-divers-technique-prod.txt` → `TU1 1 1 1 1 0 0 0 0 2026-03-13 11:59:43 2026-03-13 11:59:43 2026-03-13 11:59:43 0`. `git grep -n -e "clear-resets" -e "deleteExpired" -- bootstrap routes app config` → vide. `sed -n 190,191p database/audit/preuves/password_reset_tokens.md` → « Vidage manuel des jetons (règle 9) : « non, mais la base a déjà été supprimée une fois par erreur, je crois » ».
+
+2. **« Lue par » : la commande ne rend rien, pas même le test sauté qu'elle annonce.**
+   - Fiche : « aucun lecteur aujourd'hui ; le test de réinitialisation est sauté faute de routes — `git grep -n -e password_reset_tokens -e PasswordReset -- app tests routes` ».
+   - Juste : la commande ne rend aucune ligne : « PasswordReset » n'est que dans le nom du fichier de test, que `git grep` ne lit pas. « Aucun lecteur » tient ; le saut se montre par une autre commande.
+   - Preuve : `git grep -n -e password_reset_tokens -e PasswordReset -- app tests routes` → vide. `git grep -n -E "skipSiRouteAbsente|password\.request|password\.email|password\.reset" -- tests/Feature/Auth/PasswordResetTest.php` → `11:beforeEach(fn () => FortifyDesactive::skipSiRouteAbsente('password.request', 'password.email'));`.
+
+3. **La Fiabilité renvoie à une ligne d'`AMELIORATIONS.md` qui n'existe pas** (même constat que `users` (5) ; à écarter si la ligne doit être versée avec R61 à R83).
+   - Fiche : « code mort de la réinitialisation (`ResetUserPassword`, test sauté) — `AMELIORATIONS.md` ».
+   - Preuve : `grep -n -i -E "ResetUserPassword|CreateNewUser|réinitialis|inscription|code mort" AMELIORATIONS.md` → seule la l. 37, sur `CessionsRepository`.
+
+
+### Doutes
+
+1. **« désactivée depuis le 2026-03-13 » : la date de déploiement, « non lue » dans les preuves (Q6), se lit dans git.** Depuis `c3d8d23` (2026-03-12 à 23:00:11 UTC), chaque push sur `main` lance le script de déploiement de la racine par GitHub Actions. `ed7b8e0` est entré dans `main` avec la fusion de la PR #21, le 2026-03-13 à 10:38:08 UTC, suivie d'`e073383` (11:33:40 UTC) et d'`e127921`, « maj du fichier deploy » (11:48:00 UTC) ; le seul compte date de 11:59:43 UTC. La coupure a donc été lancée en prod le 2026-03-13, avant le premier compte (succès des passages supposé : journal d'Actions non lu). La table actuelle, née le 2026-03-12 à 22:39:02 UTC, n'a donc jamais eu de compte à qui envoyer un jeton tant que la fonction était servie. La date de la fiche est juste ; c'est sa preuve qui manque. Commandes : `git show c3d8d23:.github/workflows/deploy.yml` → `on: push: branches: - main - staging` (la dernière ligne lance le script de déploiement) ; `git log origin/main --first-parent --format="%h %ad %s" --date=iso --since=2026-03-12 --until=2026-03-14` → `7525759 2026-03-13 11:38:08 +0100 Merge pull request #21 from MaximeMonnier/Auth` · `e073383 2026-03-13 12:33:40 +0100 Merge pull request #23 from MaximeMonnier/Auth` · `e127921 2026-03-13 12:48:00 +0100 maj du fichier deploy` ; `git log --format="%h %ad %s" --date=iso "7525759^1..7525759^2"` → `… ed7b8e0 2026-03-13 11:24:31 +0100 ajoute du login`.
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire `email`, date de recréation (2026-08-17 15:08:02), migration l. 24-27,

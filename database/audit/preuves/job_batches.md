@@ -113,6 +113,29 @@ Paris), avec l'accord de l'utilisateur. Règle 8 : aucun écrivain (Q3).
 - Vide (L1, L5) : 0 ligne ; table créée le 2026-03-12 22:39:02 UTC, sans compteur (clé texte),
   jamais écrite depuis le démarrage du serveur (`update_time` nul) (Q8, prouvé).
 
+## Q10 — Aucun chantier
+
+Aucun chantier ne s'impose : table de la migration standard de Laravel, 0.02 Mo, ni écrite ni lue par Cimeo à aucune date. La supprimer ne rendrait aucune place et toucherait seulement une migration de suppression, contraire à la migration standard qu'il faut garder ; le réglage `batching` de `config/queue.php`, lu par le seul framework ; la commande du framework `queue:prune-batches`, qui échouerait si on la lançait. Aucun lecteur ni écrivain de l'application, aucun cache, aucune tâche planifiée, aucun test : `git grep -n -e job_batches -e Batchable -e "Bus::batch" -e "'batching'" -- app routes resources/js bootstrap config tests database/migrations` → `config/queue.php:105: 'batching' => [` · `config/queue.php:107: 'table' => 'job_batches',` · `database/migrations/0001_01_01_000002_create_jobs_table.php:24` · `:54` ; `grep -c -E 'queue:|auth:clear' bootstrap/app.php` → `0` (preuves Q5). La différence de verdict avec `csv_imports` (« supprimer », table aussi vide et sans écrivain) tient à ce que celle-ci est propre à Cimeo, au code mort, et parente de `rcs_changes_2025`.
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **(forme) « jamais écrite depuis le démarrage du serveur », sans la date, pour une preuve de quatre jours.**
+   - Fiche, Couverture : « créée le 2026-03-12 22:39:02 UTC, jamais écrite depuis le démarrage du serveur (mesure de prod du 2026-10-26, L1b) ».
+   - Juste : `update_time` nul ne dit rien d'avant le démarrage du serveur MySQL de prod, le 2026-10-22 à 21:17:24 UTC (supposé : redémarré par le déploiement fini à 21:23:24 UTC, étiquette `deploy-20261022-212324`). La preuve de « jamais écrite » est l'absence de tout écrivain dans l'historique du code, pas la mesure. `grep -P '^L1\t' database/audit/complement-divers-laravel-prod.txt` → `L1 282 0 0 0 0 0 77 1 2026-10-26 08:27:34.106671 2026-10-22 21:17:24.000000` ; `git log --no-walk --tags="deploy-*" --format="%D | %h"` → `tag: deploy-20261022-212324, … | 7ca7a04` · `tag: deploy-20261016-124839 | 19cd09a`.
+   - Correction proposée : « 0 ligne en prod le 2026-10-26 ; aucune écriture depuis le démarrage du serveur MySQL, le 2026-10-22 à 21:17:24 UTC (L1, L1b), et aucun écrivain dans l'historique du code ».
+
+
+### Doutes
+
+1. **Date de création.** `job_batches` (22:39:02) a une date antérieure de 96 s à celle de `jobs` (22:40:38), que la même migration crée avant elle : la date n'est pas celle de la migration (détail et commandes : `jobs`, doute 1). Sans effet sur la fiche.
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire, date de recréation (2026-08-17 15:07:59) et compteur `NULL` :

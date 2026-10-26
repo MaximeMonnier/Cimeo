@@ -151,6 +151,34 @@ Paris), avec l'accord de l'utilisateur. Règle 8 : seul le worker écrit la tabl
 - Vidage manuel des tâches en échec (règle 9) : « non, mais la base a déjà été supprimée une fois
   par erreur, je crois » (date non dite).
 
+## Q10 — Aucun chantier de structure ; purge planifiée à classer
+
+Aucun chantier de structure ne s'impose : table standard de la file, 0 ligne, jamais écrite (compteur à 1, L1b). Le seul changement envisagé est la purge planifiée (R82), que les fiches `cron_runs`, `cache` et `bodacc_sync_queue` rangeraient en chantier B1 « purge » (erreur 2). Où qu'on la range, voici ce qu'elle touche.
+- `bootstrap/app.php` : une tâche de plus, `queue:prune-failed --hours=<n>`, avec `->timezone('Europe/Paris')`. Le défaut de la commande ne garde que 24 h, trop peu pour relancer à la main, le lundi, un échec du vendredi (supposé : relance à la main seulement, par `queue:retry`). `grep -n -E "signature|--hours" vendor/laravel/framework/src/Illuminate/Queue/Console/PruneFailedJobsCommand.php` → `19: {--hours=24 : The number of hours to retain failed jobs data}';`.
+- La liste des tâches de la page Admin, écrite en dur (`AdminStatusService::buildCrons()`, l. 428 à 451 : `grep -n "function buildCrons" app/Services/AdminStatusService.php` → `428`), ne la montrera pas (R16). Le récapitulatif du soir la verra : il lit `$schedule->events()` et tient compte des tâches non quotidiennes (`CronDigestCommand.php:52`, `wasDueWithin24h()` l. 133). `cron_runs` gardera sa durée si elle tourne au premier plan (fiche `cron_runs` (2)).
+- Aucun lecteur : aucune page, tuile, cache ni test (`git grep -n -e failed_jobs -- app resources/js routes tests` → vide).
+
+Préalables : aucune sauvegarde de la prod (#125 abandonnée), sans perte aujourd'hui (0 ligne) ; choisir la durée de rétention ; trancher le classement (B1 ou R82).
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **(1) La table n'est pas vide « aussi parce qu'un échec réel passe pour un succès » : aucun job n'a jamais tourné en prod.**
+   - Fiche, Fiabilité (1) : « Vide aussi parce qu'un échec réel de `SyncCompanyJob` passe pour un succès (fiche `jobs`) — R1 ».
+   - Juste : en prod, `jobs` n'a jamais reçu de job (compteur à 1 depuis sa création) et le pilote est `database` (`jobs`, erreur 1) : aucun job n'a tourné, donc aucun n'a pu échouer. La table est vide pour cette seule raison ; le défaut de `SyncCompanyJob` y est latent. `grep -P '^L1b\t(jobs|failed_jobs)\t' database/audit/complement-divers-laravel-prod.txt` → `L1b failed_jobs 2026-03-12 22:40:38 NULL 1` · `L1b jobs 2026-03-12 22:40:38 NULL 1`.
+   - Correction proposée : « (1) Vide parce qu'aucun job n'a jamais été envoyé en prod (compteur de `jobs` à 1). Latent : un échec de `SyncCompanyJob` n'y arriverait pas, l'appel INSEE refusé passant pour un succès (fiche `jobs`) — R1. »
+
+2. **Purge planifiée classée en réparation ici, en chantier B1 ailleurs.**
+   - Fiche : « Chantier B1 : aucun — table standard vide. Touche : rien. Préalables : aucun. N'en fait pas partie : la purge planifiée (R82). »
+   - Juste : les autres fiches rangent la même mesure, une purge confiée à une nouvelle tâche planifiée, en chantier B1 « purge » : `bodacc_sync_queue`, `cron_runs` et `cache`. Ici, elle va aux réparations. Les deux se défendent (table vide, purge préventive), mais le classement doit être le même partout, ou la différence dite. `grep -n -E "^- Chantier B1 : (purge|aucun — table standard vide\. Touche : rien\. Préalables : aucun\. N'en fait pas partie : la purge)" audit-base.md | cut -c1-80` → `78:- Chantier B1 : purge — retirer les lignes processed plus vieilles…` · `372:- Chantier B1 : purge — rétention bornée des lignes (568 par jour…` · `408:- Chantier B1 : purge — suppression planifiée des lignes expirées…` · `456:- Chantier B1 : aucun — table standard vide. Touche : rien. Préa…`.
+   - Correction proposée : soit « Chantier B1 : purge — tâche planifiée `queue:prune-failed` », soit garder R82 en écrivant « purge préventive d'une table vide, laissée aux réparations ». À trancher par l'utilisateur.
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, index unique `uuid`, défaut de `failed_at`, date de recréation (2026-08-17

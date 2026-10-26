@@ -205,6 +205,21 @@ Requête `database/audit/complement-divers-sirene.sql`, sortie
   toujours en local puis je mets en production ». Le vidage vers 14:38 UTC (mesure de prod) reste
   sans auteur connu.
 
+## Q10 — Aucun chantier
+
+Aucun chantier ne s'impose, pour les mêmes raisons que `sirene_sieges` : table vide en prod (0 ligne, 0.02 Mo, SM1 et SM2), écrite et lue par la seule passe 2, lancée à la main (`git grep -l -e sirene_unites_stage -- app routes bootstrap resources/js config database ':!database/audit'` → `ImportSireneUnitesLegalesCommand.php`, sa migration `2026_08_14_000003` et la migration des slugs, qui l'exclut exprès ; `grep -c -E 'sirene:import|naf:recompute' bootstrap/app.php` → `0`), sans cache, ni tuile, ni page, ni test (`git grep -l -i -E "sirene_sieges|sirene_unites_stage" -- tests resources/js database/seeders database/factories app/Services app/Http app/Repository config routes` → rien). Sa seule contrainte de déploiement est déjà écrite : ne pas déployer pendant un import, la migration des slugs ne la couvrant pas (`sed -n 181,182p DEPLOY.md` → « ⚠️ **Ne pas déployer pendant un import SIRENE** — `sirene_unites_stage` est hors périmètre des / migrations, un import à cheval laisserait des libellés dans la table finale. »). La garder pleine entre deux imports, si R64 le décide, ajoute sa place à celle de `sirene_sieges` (environ 2 Go pour les deux, `ImportSireneUnitesLegalesCommand.php:267-268`).
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **Fiabilité (1) : « après l'import : vidée après coup sans `TRUNCATE` (supposé : à la main) ».** Même supposé démenti que pour `sirene_sieges` (erreur 2 de cette table : en dev, une table vidée par `TRUNCATE` garde sa date de création). Ici la contradiction est aussi interne au code et aux preuves : la passe 2 vide cette table par `TRUNCATE` quelques instants avant de prendre l'heure d'`imported_at` ; si un `TRUNCATE` redatait la table, l'import du 2026-08-17 l'aurait datée de 14:08 UTC environ, pas de 12:52:49 UTC. Les preuves l'avaient écrit (Q8 : une date vers 12:50 UTC « dirait l'import fait ailleurs »), puis retiennent « import en prod, table vidée sans `TRUNCATE` » sans lever la contradiction. `sed -n '118,121p;164p' app/Console/Commands/ImportSireneUnitesLegalesCommand.php` → `if (! $dryRun && ! $resume) {` · `$this->warn('Vidage de la table de staging sirene_unites_stage…');` · `DB::table('sirene_unites_stage')->truncate();` · `}` · `$now      = now();` ; `grep -n '^SM2.sirene_unites_stage' database/audit/complement-divers-sirene-prod.txt` → `SM2 sirene_unites_stage 2026-08-17 12:52:49 NULL 0.02 2026-08-17 14:38:34 0` ; `sed -n 150,153p database/audit/preuves/sirene_unites_stage.md` → « passe 2 vide cette table juste avant de prendre l'heure d'`imported_at` (l. 120, puis l. 164) ; en / prod, une date de création vers 12:50 UTC le 2026-08-17 (déploiement du module, avant l'import) / dirait l'import fait ailleurs ; vers 14:08 UTC, l'import fait en prod et une table vidée sans / `TRUNCATE` ; … » ; `sed -n 157p database/audit/preuves/sirene_unites_stage.md` → « de 14:08:05. Lecture retenue : import en prod, table vidée sans `TRUNCATE` vers 14:38 UTC, à la ». Juste : « vidée après la construction de `sirene_entreprises`, au plus tard le 2026-08-17 à 14:38:34 UTC, à la même seconde que `sirene_sieges` ; par `TRUNCATE` ou par `DELETE`, non établi ». Le supposé de dev des preuves (Q1, l. 40 : « un `TRUNCATE` l'aurait redatée ») tombe de même ; sa conclusion tient par l'identifiant (2276, à sa place de la restauration). Même mesure SM13 que `sirene_sieges`.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

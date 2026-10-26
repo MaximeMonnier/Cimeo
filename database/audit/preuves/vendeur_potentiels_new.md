@@ -291,6 +291,75 @@ UTC (20:44 Paris), en lecture seule. Règle 8 : seule `vendeur:rebuild-potentiel
   236759) : dernière reconstruction réussie la nuit du 2026-09-03 (#296, prouvé en prod).
 - Schéma (AN4a) : 32 colonnes et même empreinte, 1128914227, pour les deux tables (Q1, corrigé).
 
+## Q10 — Suppression de la table de travail après un échec
+
+Tel que la fiche le décrit, le chantier fait supprimer la table de travail par la commande quand la reconstruction échoue ; après une réussite, il n'y a rien à supprimer, le `RENAME` en ayant fait la table en service. Ce qu'il touche :
+
+- Une seule commande écrit et lit la table, `RebuildVendeurPotentielsCommand` : `DROP` des tables de la veille (l. 74-75), `CREATE … LIKE` (l. 76), `INSERT … SELECT` (l. 79, exécuté l. 201), `COUNT(*)` (l. 203), `DROP` du `--dry-run` (l. 208) et de l'agrégation vide (l. 214), `RENAME` (l. 219), `DROP` de l'ancienne table (l. 220) — `git grep -n -e vendeur_potentiels_new -- app resources/js routes`. Elle n'a ni `try`, ni `catch`, ni `finally` — `grep -n -E "\btry\b|catch|finally" app/Console/Commands/RebuildVendeurPotentielsCommand.php` → vide. La façon la plus simple est un `try … finally` autour des lignes 76 à 219, dont le `finally` fait `DROP TABLE IF EXISTS vendeur_potentiels_new` ; après un `RENAME` réussi, ce `DROP` ne trouve rien.
+- L'exception doit continuer de remonter : un `finally`, ou un `catch` qui relance. C'est elle qui donne le code de sortie non nul, d'où la ligne `failed` de `cron_runs` et le message de `onFailure` (`bootstrap/app.php`, l. 97). Et c'est le noyau de la console qui écrit sa cause dans `storage/logs/laravel.log`, seul endroit où elle est gardée (R17), là où a été lue celle de #296 — `sed -n 59,60p vendor/laravel/framework/src/Illuminate/Console/Scheduling/CommandBuilder.php` → `'('.$event->command.$redirect.$output.' 2>&1 ; '.$finished.' "$?") > '` ; `sed -n 713,717p vendor/laravel/framework/src/Illuminate/Console/Scheduling/Event.php` → `if ($this->exitCode !== 0) {` · `$container->call($callback);` ; `grep -n -E "catch \(Throwable|reportException\(" vendor/laravel/framework/src/Illuminate/Foundation/Console/Kernel.php` → `199: } catch (Throwable $e) {` · `200: $this->reportException($e);`. Un `catch` qui rendrait `self::FAILURE` sans journaliser effacerait la cause ; un `catch` qui rendrait `self::SUCCESS` effacerait aussi l'échec du récapitulatif du soir.
+- Le test `tests/Feature/RebuildVendeurPotentielsTest.php` lance la commande sur la base de test MySQL et n'en vérifie que la réussite — `grep -n -E "assertSuccessful|DatabaseTruncation" tests/Feature/RebuildVendeurPotentielsTest.php` → `50: $this->artisan('vendeur:rebuild-potentiels')->assertSuccessful();`. Le cas d'échec est à y ajouter : un nom de plus de 255 caractères dans `bodacc_scan` reproduit #296 en mode strict ; vérifier ensuite l'absence de la table de travail et la table en service intacte. `tests/Unit/Services/Scoring/CriteresVocabulaireTest.php` lit le source de la commande pour son `CASE` des signaux, non touché — `git grep -n "RebuildVendeurPotentielsCommand.php" -- tests` → `tests/Unit/Services/Scoring/CriteresVocabulaireTest.php:26: 'app/Console/Commands/RebuildVendeurPotentielsCommand.php',`.
+- `DEPLOY.md` dit qu'« il n'y a rien à nettoyer à la main — la commande droppe `_new` et `_old` en tête de `handle()` » : la phrase est à compléter, la procédure ne change pas — `sed -n 231,234p DEPLOY.md`.
+- Rien d'autre ne lit la table : ni page, ni cache, ni la page Admin — `git grep -n -i -E "vendeur_potentiels|rebuild-potentiels" -- app/Services/AdminStatusService.php` → vide. Aucune migration ne la crée — `git grep -n -e vendeur_potentiels_new -- database bootstrap config ':!database/audit'` → vide. L'invariant de `CLAUDE.md` sur `vendeur_potentiels` (`CREATE … LIKE`, `INSERT … SELECT`, `RENAME`) reste vrai.
+- Trois requêtes d'audit versionnées la mesurent, plus la mesure générale, construite depuis `information_schema` — `git grep -c vendeur_potentiels_new -- 'database/audit/*.sql'` → `complement-bodacc-scan.sql:1` · `complement-divers-annonces.sql:8` · `complement-scores-fusion.sql:1` ; `grep -n -m3 -i "information_schema" database/audit/mesures-base.sql` → `7:` · `24:` · `73:`. Après le changement, elles la trouveront absente après un échec ; sa date de création, qui datait la dernière tentative (M7d, AN1b), disparaît, et `cron_runs` et `laravel.log` restent les traces de l'échec. AN2 prévoit déjà l'absence — `sed -n 54,56p database/audit/complement-divers-annonces.sql` → `… 'SELECT ''AN2'' AS mesure, ''table absente'' AS lignes, NULL AS plus_grand_id');`.
+- Un arrêt brutal ne passe pas par le `finally` : le `down` de `deploy.sh` (étape 2, l. 73, lu avec l'outil Read) tue une reconstruction en cours, et la table de travail reste jusqu'au `DROP` de tête du passage suivant (l. 74), comme aujourd'hui (preuves Q3).
+
+Préalables et façon de mener le chantier :
+
+- Aucun préalable technique, contrairement à la fiche : le nettoyage ne dépend pas du correctif de #296, qui porte sur le `SELECT` ou la colonne `raison_sociale`. Il se livre au mieux avec lui, dans le même fichier. Livré avant, il supprime chaque nuit la table restée vide ; livré après, il ne sert qu'aux échecs futurs.
+- Aucune sauvegarde de la prod (#125 abandonnée) : sans objet, la table est vide — `grep -n '^AN2' database/audit/complement-divers-annonces-prod.txt` → `8:AN2 0 NULL`.
+- Ni migration, ni coupure. Le déploiement se fait hors du passage de 00:45 Paris (23:45 UTC depuis le 2026-10-26) et de son verrou de 60 min, pour ne pas tuer une reconstruction en cours — `sed -n 93,95p bootstrap/app.php` → `->dailyAt('00:45')` · `->timezone('Europe/Paris')` · `->withoutOverlapping(60)`.
+- Un `DROP` à la main de la table en prod est sans perte (aucune ligne, aucun lecteur), mais inutile tant que #296 reste ouverte : la reconstruction de la nuit la recrée (l. 76). Il prend un verrou de métadonnées exclusif sur la seule table de travail ; lancé pendant la reconstruction, il la ferait échouer sur une table absente. C'est une écriture en prod, hors des requêtes d'audit permises (règle 7 de `METHODE.md`), à soumettre à l'utilisateur.
+- Avis du relecteur : trois lignes de la commande, sans schéma ni migration. C'est plutôt un point de #296 qu'un chantier B1, et le verdict juste est « garder », avec le nettoyage à l'échec.
+
+
+## Relecture neutre du 2026-10-26
+
+Agent neutre, sans part aux étapes précédentes (étape 5 de `database/audit/METHODE.md`) ;
+rapport complet hors dépôt. Sort de chaque erreur (règle 10) : section suivante.
+Points communs à la famille (1 à 9) : `database/audit/preuves/cron_runs.md`, même section.
+
+### Erreurs
+
+1. **(forme) Dates UTC sans le dire (Fiabilité (1)).**
+   - Fiche : « Reste en prod, vide, chaque jour depuis le 2026-09-04 » ; « `vendeur_potentiels` est figée au 2026-09-03 ».
+   - Juste : ce sont des dates UTC. En heure de Paris, le dernier succès est le 2026-09-04 à 00:46, le premier échec le 2026-09-05 à 00:45 (nuit du 4 au 5 septembre). La Couverture de la même fiche donne bien l'UTC (« 2026-09-03 22:45:00 UTC ») ; les fiches `bodacc_scan` (l. 40) et `vendeur_potentiels` (l. 248) donnent les deux (relecture D1c, E1).
+   - Preuve : TR2 de l'erreur 5 de `cron_runs` ; `TZ=Europe/Paris date -d "2026-09-03 22:46:02 UTC" "+dernier succès %F %H:%M:%S %Z"` → `dernier succès 2026-09-04 00:46:02 CEST` ; `TZ=Europe/Paris date -d "2026-09-04 22:45:35 UTC" "+premier échec %F %H:%M:%S %Z"` → `premier échec 2026-09-05 00:45:35 CEST` ; `grep -n -o -E "dernier succès le 2026-09-04 à 00:45 Paris|figée en prod depuis le 2026-09-03 à 22:45 UTC \(2026-09-04 à 00:45 Paris\)|vendeur_potentiels\` est figée au 2026-09-03|vide, chaque jour depuis le 2026-09-04" audit-base.md` → `40:…` · `248:…` · `490:vide, chaque jour depuis le 2026-09-04` · `490:vendeur_potentiels` est figée au 2026-09-03`.
+   - Correction : « vide en prod depuis la nuit du 4 au 5 septembre ; `vendeur_potentiels` figée depuis le 2026-09-03 à 22:45 UTC (2026-09-04 à 00:45 Paris) ».
+
+2. **Supposé présenté comme sûr (Fiabilité (1)).**
+   - Fiche : « Reste en prod, vide, chaque jour depuis le 2026-09-04 : l'`INSERT … SELECT` échoue chaque nuit (`1406 Data too long for column 'raison_sociale'`) ».
+   - Juste : les 51 échecs sont prouvés (TR2). La présence de la table n'est observée que trois fois : relevé du 2026-10-20 ; M7d, recréée le 2026-10-23 à 22:45:00 UTC ; AN1b et AN2, recréée le 2026-10-24 à 22:45:00 UTC, 0 ligne. Le reste est déduit du code. Le message 1406 n'est lu que pour une nuit, le 2026-10-21 à 22:45:56 UTC (#296, un seul commentaire). Les preuves l'écrivent « supposé » (Q6, l. 176) et « même ligne fautive le 2026-10-23 non vérifiée » (Q8, l. 249).
+   - Preuve : `gh issue view 296 --json state,comments --jq '…'` (commande de l'erreur 2 de `cron_runs`) → `OPEN` · `1` · `2026-10-21 22:45:56` ; `grep -n -E '^M7d\svendeur_potentiels_new|^AN2|^AN1b\svendeur_potentiels_new' database/audit/complement-scores-fusion-prod.txt database/audit/complement-divers-annonces-prod.txt` → `complement-scores-fusion-prod.txt:55:M7d vendeur_potentiels_new 16384 2026-10-23 22:45:00 NULL` · `complement-divers-annonces-prod.txt:8:AN2 0 NULL` · `…:14:AN1b vendeur_potentiels_new 2026-10-24 22:45:00 16384 0 0.25 16` ; `grep -n -E "supposé : chaque passage|même ligne fautive le 2026-10-23" database/audit/preuves/vendeur_potentiels_new.md` → `176:` · `249:`.
+   - Correction : « vide en prod chaque jour depuis (déduit du code et des 51 échecs ; vue le 2026-10-20, le 2026-10-24 et le 2026-10-25) ; message lu pour la nuit du 2026-10-21, même cause supposée les autres nuits ».
+
+3. **Écrivain oublié : les lancements à la main (Écrite par).**
+   - Fiche : « `vendeur:rebuild-potentiels`, chaque nuit à 00:45 Paris ».
+   - Juste : `DEPLOY.md` fait aussi lancer la reconstruction à la main, au déploiement, et « hors déploiement, dès qu'un gros lot d'annonces vient d'entrer », comme le disent les preuves (Q3) ; chaque lancement recrée la table.
+   - Preuve : `grep -n -E "artisan vendeur:rebuild-potentiels|À lancer aussi hors déploiement" DEPLOY.md` → `228:docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels` · `236:⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** …` · `248:docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels`.
+
+4. **Chantier : rien à supprimer après une réussite.**
+   - Fiche : « suppression — par la commande elle-même, en fin de reconstruction réussie ou échouée ».
+   - Juste : après une réussite, la table de travail n'existe plus sous ce nom, le `RENAME` en ayant fait la table en service (preuves Q5, et écart A/B 3 : « une réussite renomme la table de travail (pas de `DROP`) »). Seul un échec laisse quelque chose à supprimer.
+   - Preuve : `sed -n 219,220p app/Console/Commands/RebuildVendeurPotentielsCommand.php` → `DB::statement('RENAME TABLE vendeur_potentiels TO vendeur_potentiels_old, vendeur_potentiels_new TO vendeur_potentiels');` · `DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_old');`.
+   - Correction : « suppression par la commande après un échec ».
+
+5. **Verdict « supprimer » contraire au mécanisme.**
+   - Fiche : « Verdict : supprimer — table de travail qui ne doit pas survivre à la reconstruction ; elle n'existe que parce que celle-ci échoue (#296) ».
+   - Juste : la table ne peut pas être supprimée : la reconstruction la crée à chaque passage (l. 76) et en fait la table en service (l. 219). Ce que vise la fiche, c'est de ne pas la laisser après un échec. Lu au pied de la lettre en B1, comme le « supprimer » de `csv_imports`, le verdict mènerait à un `DROP TABLE` par migration, inutile et défait la nuit suivante. Les tables de transit de la même famille sont, elles, « garder ».
+   - Preuve : `git grep -n -e "CREATE TABLE vendeur_potentiels_new" -e "vendeur_potentiels_new TO vendeur_potentiels" -- app` → `RebuildVendeurPotentielsCommand.php:76: DB::statement('CREATE TABLE vendeur_potentiels_new LIKE vendeur_potentiels');` · `:219: DB::statement('RENAME TABLE vendeur_potentiels TO vendeur_potentiels_old, vendeur_potentiels_new TO vendeur_potentiels');` ; `sed -n '299p;311p;491p' audit-base.md | cut -c1-70` → `- Verdict : garder — table de transit indispensable à l'import SIRE` · `- Verdict : garder — table de transit indispensable à la passe 2 de` · `- Verdict : supprimer — table de travail qui ne doit pas survivre à`.
+   - Correction : « garder — table de travail de la reconstruction, créée et renommée par elle à chaque passage ; à supprimer par la commande après un échec ».
+
+6. **(forme) « 0 ligne » attribué à une estimation (Couverture).**
+   - Fiche : « 0 ligne en prod, recréée le 2026-10-24 à 22:45:00 UTC, compteur à 16384 … (mesure de prod du 2026-10-25, AN1b) ».
+   - Juste : AN1b donne l'estimation d'`information_schema` ; le compte exact est AN2 (`COUNT(*)`), qui donne aussi 0.
+   - Preuve : `grep -n -E "^SELECT 'AN1b'|'SELECT ''AN2'' AS mesure, COUNT" database/audit/complement-divers-annonces.sql` → `55: 'SELECT ''AN2'' AS mesure, COUNT(*) AS lignes, MAX(id) AS plus_grand_id FROM vendeur_potentiels_new',` · `62:SELECT 'AN1b' AS mesure, t.table_name, t.create_time, t.auto_increment, t.table_rows AS lignes_estimees,` ; `grep -n '^AN2' database/audit/complement-divers-annonces-prod.txt` → `8:AN2 0 NULL`.
+   - Correction : « (…, AN1b, AN2) ».
+
+7. **Chantier : « Touche » incomplet, et préalable qui n'en est pas un.**
+   - Fiche : « Touche : `RebuildVendeurPotentielsCommand` seule ; aucune lecture ailleurs. Préalables : la réparation de la reconstruction (#296) ; … ».
+   - Juste (détail en Q10) : le chantier touche aussi le test de la reconstruction, qui ne vérifie que la réussite, la phrase de `DEPLOY.md` sur le nettoyage, et trois requêtes d'audit versionnées qui mesurent la table. Le nettoyage ne dépend pas du correctif de #296 : il se livre avec lui, dans le même fichier, sans en être un préalable.
+   - Preuve : `grep -n -E "assertSuccessful|DatabaseTruncation" tests/Feature/RebuildVendeurPotentielsTest.php` → `7: use Illuminate\Foundation\Testing\DatabaseTruncation;` · `21: use DatabaseTruncation;` · `50: $this->artisan('vendeur:rebuild-potentiels')->assertSuccessful();` ; `sed -n 232,233p DEPLOY.md` → « … **il n'y a rien à nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handle()` … » ; `git grep -c vendeur_potentiels_new -- 'database/audit/*.sql'` → `complement-bodacc-scan.sql:1` · `complement-divers-annonces.sql:8` · `complement-scores-fusion.sql:1`.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A, le `NULL` de `plus_grand_id` (M7d) n'est pas un compte, la requête n'a
