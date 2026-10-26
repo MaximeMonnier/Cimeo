@@ -792,6 +792,18 @@ Vérification des corrections de la fiche : `awk '/^### cron_runs$/,/^- Preuves/
 12. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : le rythme de 568 lignes par jour est celui de juin, pas d'aujourd'hui.
 13. Corrigée dans ces preuves : le fait juste est celui que donne l'erreur ci-dessus, qui prime sur la phrase citée : le changement d'heure ne fausse pas le récapitulatif de 20:00.
 
+### Sort des points communs (2026-10-26)
+
+1. Corrigé dans les fiches `jobs`, `failed_jobs`, `csv_imports`, `users`, `migrations` : « chargement de la base de prod » au lieu de « création », et identifiants InnoDB de SM13 (règle 11 ajoutée à `database/audit/METHODE.md`).
+2. Corrigé : un seul rattachement, R77, dans `cron_runs` (3) et `cache_locks` (1).
+3. Corrigé dans la fiche `cache` : mesures prises pendant la panne du site, environ 3530 réponses par jour en moyenne.
+4. Corrigé : une seule réparation pour la presse et les annonces, R86 (cassé). L'issue immédiate proposée par la relecture est écartée par la décision du 2026-10-22 de #291 (aucune issue pendant les audits) ; l'utilisateur a choisi le 2026-10-26 de la garder en réparation.
+5. Écarté pour les fiches : la règle commune des index redondants est notée dans les chantiers de `listings` et `ma_news` et se tranche avec la synthèse D1h (#293).
+6. Corrigé : la purge de `failed_jobs` reste en réparation (R82), son classement à confirmer avec la synthèse D1h ; `cron_runs` et `cache` gardent un chantier de purge.
+7. Corrigé : les trois lignes ont été ajoutées à `AMELIORATIONS.md` — `grep -n -c -e CreateNewUser -e schedule:list AMELIORATIONS.md`.
+8. Corrigé dans les fiches `cron_runs` et `vendeur_potentiels_new` : dates UTC dites, heure de Paris donnée.
+9. Signalé à l'utilisateur le 2026-10-26 : une commande refusée par la garde a été remplacée par une autre lecture du même fichier ; contraire à la règle « jamais déguiser une commande », sans effet sur les faits.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun

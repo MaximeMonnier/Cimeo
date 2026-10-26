@@ -256,8 +256,8 @@ Inventaire : `git grep -n -E "Cache::lock|->lock\(|cache_locks|onOneServer|Witho
   -            ->withoutOverlapping(18000)
   +            ->withoutOverlapping(300)
   Enfin `schedule:clear-cache` apres redemarrage : `down` tue les taches en cours sans qu'elles relachent leur verrou …
-  35cc91d0 (Maxime Monnier 2026-08-20 117)             // jusqu'à l'expiration — constaté le 20/08/2026 sur `bodacc:reenrich-cession-naf`,
-  35cc91d0 (Maxime Monnier 2026-08-20 118)             // bloqué 14 jours par un verrou orphelin, statut « success » chaque nuit.
+  35cc91d0 (… 2026-08-20 117)             // jusqu'à l'expiration — constaté le 20/08/2026 sur `bodacc:reenrich-cession-naf`,
+  35cc91d0 (… 2026-08-20 118)             // bloqué 14 jours par un verrou orphelin, statut « success » chaque nuit.
   Verrou borne a 10 min au passage : le defaut de `withoutOverlapping()` est de 24 h, et c'est lui qui a gele `bodacc:reenrich-cession-naf` pendant 14 jours en local, statut « success » chaque nuit.
   ```
 - `CACHE_STORE` n'a jamais été déclaré en prod (`sessions.md` Q2) : magasin `database` depuis le

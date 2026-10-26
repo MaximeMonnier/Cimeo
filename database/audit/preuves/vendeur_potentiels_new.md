@@ -291,6 +291,19 @@ UTC (20:44 Paris), en lecture seule. Règle 8 : seule `vendeur:rebuild-potentiel
   236759) : dernière reconstruction réussie la nuit du 2026-09-03 (#296, prouvé en prod).
 - Schéma (AN4a) : 32 colonnes et même empreinte, 1128914227, pour les deux tables (Q1, corrigé).
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris), avec l'accord de l'utilisateur. Règle 8 : la reconstruction tourne à 00:45 Paris ; rien n'a
+écrit la table pendant la mesure.
+
+- Identifiant et date (SM13) : `vendeur_potentiels_new 1710 348 2026-10-25 23:45:00` : la table de
+  travail a été recréée la nuit du 25 au 26 octobre, à 00:45 Paris (le 2026-10-25 à 23:45:00 UTC,
+  heure d'hiver), quatrième observation après celles du 2026-10-20, du 2026-10-23 et du 2026-10-24 ;
+  `vendeur_potentiels` garde l'identifiant 1459 et la date du 2026-09-03 22:45:00 UTC : la
+  reconstruction a encore échoué cette nuit-là (supposé : aucun `RENAME`).
+
 ## Q10 — Suppression de la table de travail après un échec
 
 Tel que la fiche le décrit, le chantier fait supprimer la table de travail par la commande quand la reconstruction échoue ; après une réussite, il n'y a rien à supprimer, le `RENAME` en ayant fait la table en service. Ce qu'il touche :
