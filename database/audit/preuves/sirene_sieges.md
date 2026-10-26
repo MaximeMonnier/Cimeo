@@ -215,6 +215,12 @@ Requête `database/audit/complement-divers-sirene.sql`, sortie
 - Schéma (SM3a, SM3b) : 8 colonnes, empreinte 238912194, clé primaire `siren` : égal à la dev.
 - Migration (SM4) : inscrite au lot 29 avec la table finale.
 
+## Réponses de l'utilisateur du 2026-10-26
+
+- Lieu de l'import et vidage des tables de transit (règle 9) : « je ne sais plus mais je teste
+  toujours en local puis je mets en production ». Le vidage vers 14:38 UTC (mesure de prod) reste
+  sans auteur connu.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

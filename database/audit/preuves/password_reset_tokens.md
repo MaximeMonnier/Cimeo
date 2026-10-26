@@ -174,6 +174,11 @@ comptes, identifiants et dates. Commandes lancées depuis la racine du dépôt.
   plus haut, d'autres comptes ont existé et ont pu demander un jeton avant le 2026-03-13 (Q6).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Réponses de l'utilisateur du 2026-10-26
+
+- Vidage manuel des jetons (règle 9) : « non, mais la base a déjà été supprimée une fois par
+  erreur, je crois » (date non dite).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire `email`, date de recréation (2026-08-17 15:08:02), migration l. 24-27,

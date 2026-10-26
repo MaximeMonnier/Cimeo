@@ -456,6 +456,19 @@ Requête proposée `complement-divers-laravel` (fichier de travail de la fusion,
 - L2, L2e — lignes avec `user_id`, agents automatisés, connectées ou non : tranche Q8 (1) si la
   mesure tourne pendant une session connectée (question 4 du fichier de travail).
 
+## Réponses de l'utilisateur et vérifications du 2026-10-26
+
+- Cookie de session de prod : `curl -s -o /dev/null -D - https://cimeo.sparken.fr/login`
+  (2026-10-26 08:18:51 UTC) → `set-cookie: laravel-session=…; expires=…; Max-Age=7200; path=/; secure; httponly; samesite=lax`.
+  Le cookie porte `Secure` et `HttpOnly` : pas de défaut de sécurité (Q8, question 2 tranchée).
+- Réglages du serveur (`SESSION_*`, `QUEUE_CONNECTION`, `CACHE_STORE`, `MAIL_MAILER`) : « c'est
+  possible » (règle 9) ; le nom du cookie montre qu'`APP_NAME` n'est pas réglé.
+- Sonde extérieure : « il y a ce qu'il faut mais pas sûr que cela soit configuré ». Le serveur
+  porte un conteneur `uptime-kuma` (`docker ps`, 2026-10-26 08:10 UTC) ; le site a rendu des erreurs
+  502 du 2026-10-22 21:25:45 UTC au 2026-10-26 08:18 UTC (14876 refus de connexion dans le journal
+  de nginx) sans que l'utilisateur en soit averti : la sonde ne surveille pas le site, ou n'alerte
+  pas (supposé). Les 292 sessions anonymes du 2026-10-20 restent sans cause prouvée.
+
 ## Vérifications de la fusion (2026-10-25)
 
 Chaque commande du relevé qui porte un chiffre, un numéro de ligne ou une cause a été rejouée, de

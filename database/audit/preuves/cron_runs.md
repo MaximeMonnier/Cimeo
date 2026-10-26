@@ -624,6 +624,14 @@ instantané cohérent. Règle 8 : hors du créneau de l'en-tête (14:06-14:29 Pa
   - aucune autre tâche sans ligne : les homonymes de `bodacc:enrich-sirene` et
     `vendeur:calculate-scores` masquent toute absence d'une de leurs passes (Q8).
 
+## Réponses de l'utilisateur du 2026-10-26
+
+- Réception du récapitulatif depuis juin et lecture de ses heures comme heures de Paris (règle 9) :
+  « oui ». L'échec de `bodacc:enrich-inpi` s'affichait donc chaque soir ; l'heure en UTC sans mention
+  a été lue comme une heure de Paris : le défaut d'affichage de l'heure est « faux » (Q8).
+- Déploiements à la main ou redémarrages du serveur : « normalement non mais cela a pu arriver ».
+  Les dates de déploiement restent celles des repères git (Q6).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun

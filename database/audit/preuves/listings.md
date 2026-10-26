@@ -844,6 +844,15 @@ géocoder, avec motif, avec secteur, avec CA, CA min égal max, prix à 1 euro, 
   400, 395 SIREN JAL et Greffe, mais le filtre vendeurs n'en rend que 25 (dev : 455 et 33) (Q8 (10),
   prouvé en prod).
 
+## Vérifications du 2026-10-26
+
+- Journal de prod (`laravel.log`, depuis le 2026-10-21 à 11:00:41), lu avec l'accord de
+  l'utilisateur, en lecture seule : `grep -c "impossible de fetcher dissolution-amiable"` → `5` ;
+  `grep -c "SirenResolverService: échec résolution"` → `627`. La liste des dissolutions amiables du
+  JAL n'a pas été lue 5 fois en 5 jours, et le résolveur échoue en nombre (Q8 (1), (2)).
+- Annuaire des entreprises : « non, mais je le sais » (réponse ambiguë de l'utilisateur, gardée
+  telle quelle).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A, 25 colonnes / B, 24 → 24, en dev comme en prod (Q1),

@@ -318,6 +318,12 @@ UTC (20:44 Paris), en lecture seule. Règle 8 : aucun écrivain (Q3).
 - Statut (AN3b) : ENUM `pending`, `processing`, `done`, `failed`, `rolled_back`. Schéma (AN4a,
   AN4b) : 12 colonnes, index `source`, `status` et clé primaire, égaux à la dev.
 
+## Vérification du 2026-10-26
+
+- Fichiers d'import restés sur le disque de prod, lancée avec l'accord de l'utilisateur, en lecture
+  seule : `ssh <serveur> "docker exec laravel-inertia-app-prod sh -c 'find /var/www/storage/app/private/csv_imports -type f 2>/dev/null | wc -l; du -sh /var/www/storage/app/private/csv_imports 2>&1'"`
+  → `0` et `No such file or directory` : le dossier n'existe pas, aucun fichier ne reste (Q8, prouvé).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A ne disait pas ce que devenait le fichier envoyé / B : le job le supprimait

@@ -304,6 +304,14 @@ ls: cannot access 'app/Mail' · 'app/Notifications' · 'app/Events': No such fil
   confirme la file vide (attendu : 0).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Réponses de l'utilisateur du 2026-10-26
+
+- Vidage manuel de la file ou des tâches en échec (règle 9) : « non, mais la base a déjà été
+  supprimée une fois par erreur, je crois » (date non dite) : une table vide ne prouve pas que
+  rien n'y a été écrit avant cette suppression.
+- Ajout d'une entreprise par le bouton du tableau de bord : « pas sûr ».
+- Réglage `QUEUE_CONNECTION` du serveur : « c'est possible ».
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, index `queue`, date de recréation (2026-08-17 15:07:59), compteur de dev 2,

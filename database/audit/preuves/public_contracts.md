@@ -481,6 +481,12 @@ n'a écrit la table pendant la mesure.
   seules ; tous présents dans `companies` : 1855 cibles (32354 marchés), 17807 non cibles
   (758952 marchés), aucun absent.
 
+## Décision de l'utilisateur du 2026-10-26
+
+- Marchés écartés par le filtre sur `companies` (`decp:import` ne garde ni ne journalise ses
+  compteurs) : non mesurés. Le passage à blanc en prod (`decp:import --dry-run`, environ 2,5 Go
+  téléchargés sur le serveur) est abandonné, avec l'accord de l'utilisateur.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

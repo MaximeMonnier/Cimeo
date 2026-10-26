@@ -673,6 +673,17 @@ clé.
   (11:51:23) ; celles de 2022 à 2026, écrites de 10:51:50 à 10:52:20, pèsent 1805 à 1865 octets.
   La carte de l'année 0 est vide en prod aussi (Q9, corrigé).
 
+## Réponses de l'utilisateur et vérifications du 2026-10-26
+
+- `APP_NAME` et `CACHE_PREFIX` en prod (règle 9) : « c'est possible ». Vérifié de l'extérieur : le
+  cookie de session de prod s'appelle `laravel-session` (`curl -s -o /dev/null -D - https://cimeo.sparken.fr/login`,
+  2026-10-26 08:18:51 UTC, ligne `set-cookie: laravel-session=…`), nom tiré d'`APP_NAME` par
+  `config/session.php` (l. 130-133, `Str::slug(APP_NAME)` suivi de `-session`, sauf
+  `SESSION_COOKIE`) : `APP_NAME` n'est pas réglé en prod, ou vaut « Laravel », d'où le préfixe
+  `laravel-cache-` (Q2 ; déduit, sauf `SESSION_COOKIE` réglé à cette même valeur).
+- Déploiements à la main : « normalement non mais cela a pu arriver » ; le dernier vidage reste
+  daté par le repère du 2026-10-22 et la mesure TC2.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun

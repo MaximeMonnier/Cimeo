@@ -614,6 +614,21 @@ UTC (20:44 Paris, un dimanche), en lecture seule. Règle 8 : `ma:watch-rss` tour
 - Confiance des SIREN (AN16a) : 30 articles à 70 (21 SIREN), 1 à 83, 1 à 97. Doublons (AN16b) :
   9 articles sous deux sources, 15 titres en double, `entreprises_raw` jamais renseigné.
 
+## Réponses de l'utilisateur et vérifications du 2026-10-26
+
+- Journal de prod, lu avec l'accord de l'utilisateur, en lecture seule : un seul fichier,
+  `laravel.log`, qui commence le 2026-10-21 à 11:00:41 (17771349 octets) ; aucun message d'échec de
+  l'analyse (« Réponse Claude non-OK », « JSON invalide », « Erreur lors du batch », « Extraction
+  Claude échouée ») depuis : `grep -h -o -E '^\[[0-9-]{10}[^]]*\] [a-z]+\.[A-Z]+: \[(MaNewsExtractor|MaNewsWatcherService)\] (…)' laravel.log | cut -c2-8 | sort | uniq -c`
+  → vide. Les lots neutres antérieurs au 2026-10-21 ne sont plus chiffrables par le journal.
+- Clé de l'API d'Anthropic (règle 9) : « normalement oui, mais peut-être que les crédits sont
+  épuisés ». Mesure de prod AN14 : 0 article « en attente » sur 1590, et 236 articles analysés en
+  octobre : l'analyse fonctionnait encore jusqu'au 2026-10-25.
+- Reprise manuelle de l'analyse (`ma:reprocess-enrichment`) : « non », mais « la base a déjà été
+  supprimée une fois par erreur, je crois » (date non dite).
+- Blocage de l'Annuaire des entreprises signalé par data.gouv : « non, mais je le sais » (réponse
+  ambiguë, gardée telle quelle) ; la cause de l'arrêt des SIREN reste inconnue (Q8).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 - Écart A/B tranché : A, 25 colonnes / B, 24 → 24, en dev comme en prod (Q1),

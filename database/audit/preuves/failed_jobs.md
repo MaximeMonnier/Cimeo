@@ -136,6 +136,11 @@ lancées depuis la racine du dépôt.
 - `complement-divers-laravel` L5, L5b — lignes, dates et files des échecs présents (attendu : 0).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Réponses de l'utilisateur du 2026-10-26
+
+- Vidage manuel des tâches en échec (règle 9) : « non, mais la base a déjà été supprimée une fois
+  par erreur, je crois » (date non dite).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, index unique `uuid`, défaut de `failed_at`, date de recréation (2026-08-17

@@ -684,6 +684,19 @@ heure (prochaine : `bodacc:enrich-sirene`, 23:30 Paris) ; seules des pages ont p
 - Présence dans `companies` (SM6, photo) : 411653 entreprises non supprimées, dont 259168 dans le
   stock ; 48593 cibles, dont 28872 dans le stock (dev : 240363, 125780, 45054, 26071).
 
+## Réponses de l'utilisateur et vérifications du 2026-10-26
+
+- Lieu de l'import du 2026-08-17 (règle 9) : « je ne sais plus mais je teste toujours en local puis
+  je mets en production ». Le lieu reste supposé (Q6) ; la mesure de prod (SM2 de
+  `sirene_sieges.md`) penche pour un import en prod.
+- Colonne employeur de la source : `caractereEmployeurUniteLegale` figure dans la description
+  officielle des variables du stock des unités légales de l'INSEE ; un jeu dérivé publié sur
+  data.gouv.fr dit remplacer ses codes `O`/`N` par des libellés (recherche web du 2026-10-26 :
+  `insee.fr/fr/statistiques/fichier/3711695/Description-liste-sirene-fr.pdf`,
+  `data.gouv.fr/datasets/base-sirene-isere`). Supposé : la source code la colonne en `O`/`N` ;
+  0 employeur sur 4318205 lignes reste donc de cause inconnue (import, ou colonne vide dans le
+  fichier de juillet), sans lecture du fichier.
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés A et B (gardés hors dépôt) qui portent sur cette table ; chaque fait d'un

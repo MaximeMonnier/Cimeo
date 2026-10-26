@@ -334,6 +334,12 @@ depuis la création, ci-dessous).
   non vérifiée, aucune double authentification, aucun jeton « se souvenir de moi » ; créé le
   2026-03-13 11:59:43 UTC et jamais modifié depuis (`updated_at` égal à `created_at`).
 
+## Réponse de l'utilisateur du 2026-10-26
+
+- Création et usage du compte (règle 9) : « un compte unique pour éviter que les bots internet ne
+  viennent m'embêter et que n'importe qui y accède, créé avec l'IA rapidement ». Compte unique
+  voulu ; mode de création non dit (supposé : à la main, Q3).
+
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
 Écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table, chacun
