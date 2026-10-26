@@ -324,6 +324,16 @@ UTC (20:44 Paris), en lecture seule. Règle 8 : aucun écrivain (Q3).
   seule : `ssh <serveur> "docker exec laravel-inertia-app-prod sh -c 'find /var/www/storage/app/private/csv_imports -type f 2>/dev/null | wc -l; du -sh /var/www/storage/app/private/csv_imports 2>&1'"`
   → `0` et `No such file or directory` : le dossier n'existe pas, aucun fichier ne reste (Q8, prouvé).
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : aucun écrivain.
+
+- Identifiant InnoDB (SM13) : 1213, parmi ceux des tables du chargement du 2026-03-12 (1184 à 1226) :
+  la table n'a jamais été recréée par `TRUNCATE` depuis ; avec le compteur à 1, aucune ligne n'y a
+  été écrite depuis le chargement de la base de prod.
+
 ## Q10 — Suppression de la table et du modèle `CsvImport`
 
 1. Dépendance. La clé étrangère `rcs_changes_2025_import_batch_id_foreign` est en `NO ACTION` en prod : `grep -n '^AN3a' database/audit/complement-divers-annonces-prod.txt` → `AN3a rcs_changes_2025_import_batch_id_foreign rcs_changes_2025 csv_imports NO ACTION NO ACTION`. `csv_imports` ne se supprime donc qu'avec `rcs_changes_2025` ou après elle. Or la conduite du chantier de `rcs_changes_2025` reste ouverte : `sed -n 126p audit-base.md | grep -o -E "décidé le 2026-10-22[^)]*"` → `décidé le 2026-10-22 : à trancher avec la synthèse D1h, #293`. Ce chantier en dépend : c'est un préalable, que la fiche ne dit pas.

@@ -853,6 +853,24 @@ géocoder, avec motif, avec secteur, avec CA, CA min égal max, prix à 1 euro, 
 - Annuaire des entreprises : « non, mais je le sais » (réponse ambiguë de l'utilisateur, gardée
   telle quelle).
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : hors des écrivains de la table (07:00-08:30 Paris).
+
+- Cinq premiers départements des annonces actives (AN17a) : 75 (104), 33 (70), 06 (65), 17 (54), 73
+  (54). Corse brute (AN17b) : `2a` 3 annonces actives, `2b` 15, toutes sans commune : la Corse n'entre
+  pas dans les cinq premiers de l'Analyse (latent) ; seule la pastille « Dép. » de la page Annonces
+  affiche `2a`/`2b`, pour ces 18 annonces.
+- Annuaire des entreprises (AN8b, journaux de `enrich:annuaire`, du 2026-09-26 au 2026-10-25) : du
+  2026-09-26 au 2026-10-17, presque aucun succès (0 à 2575 par jour, 0 la plupart des jours) pour
+  5279 à 34541 journaux par jour, dont des milliers d'attentes trop longues (`delai_depasse`) et
+  d'autres échecs ; à partir du 2026-10-18, des succès (114713 le 2026-10-18, 22233 le 2026-10-21),
+  puis le 2026-10-25 de nouveau 0 succès sur 2343. Le résolveur des annonces interroge la même API :
+  l'arrêt des SIREN tient d'abord à l'Annuaire injoignable depuis la prod (prouvé pour la passe de
+  midi, supposé pour celle du matin), puis au chevauchement avec `bodacc:fix-naf` (supposé).
+
 ## Q10 — Aucun chantier
 
 Raccourcis des commandes de ce Q10 : `$P` = `database/audit/complement-divers-annonces-prod.txt` (mesure de prod du 2026-10-25, de 19:44:58 à 19:45:33 UTC) ; `$R` = `database/audit/mesures-prod-2026-10-20.txt` ; `$DB` = la commande `mysql` de la base de dev en lecture seule, comme dans les preuves.

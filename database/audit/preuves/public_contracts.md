@@ -487,6 +487,19 @@ n'a écrit la table pendant la mesure.
   compteurs) : non mesurés. Le passage à blanc en prod (`decp:import --dry-run`, environ 2,5 Go
   téléchargés sur le serveur) est abandonné, avec l'accord de l'utilisateur.
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : hors du créneau de l'en-tête (lundi 07:30-11:30
+Paris) ; le passage de `decp:import` du jour était fini depuis 06:30:02 UTC (PC1) : rien n'a écrit la
+table pendant la mesure.
+
+- Passages (PC1) : `success` le 2026-10-19 à 05:36:59 UTC, `failed` le 2026-10-26 à 06:30:02 UTC :
+  l'import est encore en échec (19 lundis sur 21 depuis le 2026-06-08).
+- Écritures (PC2, PC3) : aucune ligne mise à jour depuis le 2026-10-20 ; compteur à 1318051, comme
+  le 2026-10-25 : le passage du jour n'a rien écrit.
+
 ## Q10 — Suppression de l'index `public_contracts_siren_index`
 
 Ce que la fiche dit juste. Aucun code ne nomme l'index ni n'impose un index : `git grep -n -e "public_contracts_siren_index" -e "pc_siren_fin_modif_idx" -- .` ne rend que la ligne 25 de la migration et des fichiers d'audit, et `git grep -n -i -E "force index|use index|ignore index|useIndex|forceIndex" -- app database routes` ne rend que des preuves d'autres tables. L'index ne porte que `siren`, première colonne de `pc_siren_fin_modif_idx` : `grep -n -E "index\(|unique\(" database/migrations/2026_05_21_000001_create_public_contracts_table.php` → `13: $table->string('siren', 9)->index();` · `25: $table->index(['siren', 'date_fin_estimee', 'modification_id'], 'pc_siren_fin_modif_idx');`. La prod porte les mêmes index : `grep -n '^SM3b' database/audit/complement-divers-sirene-prod.txt` → `… public_contracts_siren_index(siren) …`. Aucune donnée n'est perdue.

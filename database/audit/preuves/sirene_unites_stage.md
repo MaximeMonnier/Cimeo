@@ -205,6 +205,16 @@ Requête `database/audit/complement-divers-sirene.sql`, sortie
   toujours en local puis je mets en production ». Le vidage vers 14:38 UTC (mesure de prod) reste
   sans auteur connu.
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : aucune tâche n'écrit la table.
+
+- Identifiants InnoDB (SM13) : `sirene_entreprises` 1435, `sirene_sieges` 1436, `sirene_unites_stage`
+  1437 : vidée par `TRUNCATE` après la construction de `sirene_entreprises`, qu'aucun code ne fait
+  (corrige « sans `TRUNCATE` » de Q8 et des mesures du 2026-10-25).
+
 ## Q10 — Aucun chantier
 
 Aucun chantier ne s'impose, pour les mêmes raisons que `sirene_sieges` : table vide en prod (0 ligne, 0.02 Mo, SM1 et SM2), écrite et lue par la seule passe 2, lancée à la main (`git grep -l -e sirene_unites_stage -- app routes bootstrap resources/js config database ':!database/audit'` → `ImportSireneUnitesLegalesCommand.php`, sa migration `2026_08_14_000003` et la migration des slugs, qui l'exclut exprès ; `grep -c -E 'sirene:import|naf:recompute' bootstrap/app.php` → `0`), sans cache, ni tuile, ni page, ni test (`git grep -l -i -E "sirene_sieges|sirene_unites_stage" -- tests resources/js database/seeders database/factories app/Services app/Http app/Repository config routes` → rien). Sa seule contrainte de déploiement est déjà écrite : ne pas déployer pendant un import, la migration des slugs ne la couvrant pas (`sed -n 181,182p DEPLOY.md` → « ⚠️ **Ne pas déployer pendant un import SIRENE** — `sirene_unites_stage` est hors périmètre des / migrations, un import à cheval laisserait des libellés dans la table finale. »). La garder pleine entre deux imports, si R64 le décide, ajoute sa place à celle de `sirene_sieges` (environ 2 Go pour les deux, `ImportSireneUnitesLegalesCommand.php:267-268`).

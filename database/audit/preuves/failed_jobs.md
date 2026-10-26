@@ -151,6 +151,15 @@ Paris), avec l'accord de l'utilisateur. Règle 8 : seul le worker écrit la tabl
 - Vidage manuel des tâches en échec (règle 9) : « non, mais la base a déjà été supprimée une fois
   par erreur, je crois » (date non dite).
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : aucun écrivain actif.
+
+- Identifiant InnoDB (SM13) : 1217, parmi ceux des tables du chargement du 2026-03-12 : jamais
+  recréée depuis ; avec le compteur à 1, aucun échec écrit depuis le chargement.
+
 ## Q10 — Aucun chantier de structure ; purge planifiée à classer
 
 Aucun chantier de structure ne s'impose : table standard de la file, 0 ligne, jamais écrite (compteur à 1, L1b). Le seul changement envisagé est la purge planifiée (R82), que les fiches `cron_runs`, `cache` et `bodacc_sync_queue` rangeraient en chantier B1 « purge » (erreur 2). Où qu'on la range, voici ce qu'elle touche.

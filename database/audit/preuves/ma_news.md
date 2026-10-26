@@ -629,6 +629,19 @@ UTC (20:44 Paris, un dimanche), en lecture seule. Règle 8 : `ma:watch-rss` tour
 - Blocage de l'Annuaire des entreprises signalé par data.gouv : « non, mais je le sais » (réponse
   ambiguë, gardée telle quelle) ; la cause de l'arrêt des SIREN reste inconnue (Q8).
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : la fenêtre lue s'arrête le 2026-10-26 à 00:00 UTC ; seul
+`logs:purge` (dimanche 04:30 Paris) peut la modifier.
+
+- Annuaire des entreprises (AN8b, journaux de `enrich:annuaire` en prod) : du 2026-09-26 au
+  2026-10-17, presque aucun succès et des milliers d'attentes trop longues ou d'échecs par jour ; à
+  partir du 2026-10-18, des succès ; le 2026-10-25, 0 succès sur 2343. La recherche des SIREN de la
+  presse passe par la même API : sa panne tient d'abord à l'Annuaire injoignable depuis la prod, puis,
+  les jours où il répond, au chevauchement avec `bodacc:fix-naf` (supposé) (Q8 (3), corrigé).
+
 ## Q10 — Aucun chantier
 
 Aucun chantier ne s'impose. La table pèse 1.89 Mo en prod, son schéma et ses index sont ceux de la dev, et ses défauts sont dans la collecte et l'analyse (R75, R76), pas dans sa structure : `grep -P '^AN1b\tma_news|^AN4a\tma_news' database/audit/complement-divers-annonces-prod.txt` → `AN1b ma_news 2026-05-26 13:33:12 25424 1347 1.89 6` · `AN4a ma_news 24 3114187809` (empreinte égale à la dev, preuves § Mesures de production du 2026-10-25).

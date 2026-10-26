@@ -325,6 +325,15 @@ Paris), avec l'accord de l'utilisateur. Règle 8 : seuls l'ajout d'une entrepris
 - Ajout d'une entreprise par le bouton du tableau de bord : « pas sûr ».
 - Réglage `QUEUE_CONNECTION` du serveur : « c'est possible ».
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : aucun job envoyé pendant la mesure.
+
+- Identifiant InnoDB (SM13) : 1220, parmi ceux des tables du chargement du 2026-03-12 : jamais
+  recréée depuis ; avec le compteur à 1, aucun job inséré depuis le chargement.
+
 ## Q10 — Aucun chantier
 
 Aucun chantier ne s'impose. `jobs` est la file standard de Laravel (`0001_01_01_000002_create_jobs_table.php:14`), 0.03 Mo, vide au repos puisque le worker supprime chaque job fini, et jamais écrite en prod (compteur à 1, L1b). Ses défauts sont dans la synchronisation d'une entreprise (R1, #192) et dans la route sans validation (#202), pas dans la table. Ses écrivains sont les deux envois de `SyncCompanyJob` et le worker : `git grep -n -e "::dispatch" -e "dispatch(" -- app routes` → `app/Http/Controllers/Company/CompanyController.php:133` · `app/Http/Controllers/Company/CompanyLookupController.php:115` ; `grep -n "queue:work" docker-compose.prod.yml` → `105: command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600`. Son seul lecteur est le worker ; la page Admin ne lit que le nom du pilote (`AdminStatusService.php:420`, `config('queue.default')`) ; aucun cache ni aucune tâche planifiée ne la lisent ; les tests tournent en `sync` (`grep -n QUEUE_CONNECTION phpunit.xml` → `32: <env name="QUEUE_CONNECTION" value="sync"/>`). `deploy.sh` arrête le worker à l'étape 2 (l. 73) et ne le relance qu'après les migrations, à l'étape 7b (l. 168) : un job en cours quand le `down` tue le worker serait repris par le worker relancé 90 s après sa réservation (`config/queue.php:43`, `retry_after`), avec un essai de plus sur les trois permis.

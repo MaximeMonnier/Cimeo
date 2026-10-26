@@ -221,6 +221,18 @@ Requête `database/audit/complement-divers-sirene.sql`, sortie
   toujours en local puis je mets en production ». Le vidage vers 14:38 UTC (mesure de prod) reste
   sans auteur connu.
 
+## Mesures de production du 2026-10-26 (relecture)
+
+Requête `database/audit/complement-divers-relecture.sql`, demandée par la relecture neutre, sortie
+`database/audit/complement-divers-relecture-prod.txt`, lancée le 2026-10-26 vers 09:38 UTC (10:38
+Paris, un lundi), en lecture seule, avec l'accord de l'utilisateur. Règle 8 : aucune tâche n'écrit la table.
+
+- Identifiants InnoDB (SM13) : `sirene_entreprises` 1435, `sirene_sieges` 1436, `sirene_unites_stage`
+  1437 ; un `TRUNCATE` donne un nouvel identifiant sans changer la date de création. Les deux tables
+  de transit ont donc été vidées par `TRUNCATE` après la dernière recréation de `sirene_entreprises`,
+  celle de la passe 2 (l. 301) : le vidage de 14:38:34 UTC est un `TRUNCATE` postérieur à la
+  construction, qu'aucun code ne fait (corrige « sans `TRUNCATE` » de Q8 et des mesures du 2026-10-25).
+
 ## Q10 — Aucun chantier
 
 Aucun chantier ne s'impose : la table est vide en prod (0 ligne, 0.02 Mo, SM1 et SM2 de `complement-divers-sirene-prod.txt`) et n'a ni lecteur ni écrivain hors des deux passes de l'import, lancées à la main (`git grep -l -e sirene_sieges -- app routes bootstrap resources/js config database ':!database/audit'` → les deux commandes d'import et deux migrations ; `grep -c -E 'sirene:import|naf:recompute' bootstrap/app.php` → `0`). Aucun cache, aucune tuile Admin, aucun test, aucun seeder ni fabrique, aucune page ne la lit (`git grep -l -i -E "sirene_sieges|sirene_unites_stage" -- tests resources/js database/seeders database/factories app/Services app/Http app/Repository config routes` → rien) ; `deploy.sh` ne la nomme pas (lu avec l'outil Read). Ce qui reste à décider porte sur le code de l'import, non sur la table (R64) : la vider après usage, ou la garder pleine comme le code le promet, et la garde de la passe 2. Si la décision est de garder les deux tables pleines entre deux imports, leur place devient un préalable du réimport R62 : environ 2 Go selon le code, dont 1,4 Go pour celle-ci (`sed -n '267,268p;285p' app/Console/Commands/ImportSireneUnitesLegalesCommand.php` → « Les garder coûte / ~2 Go » · « sur `sirene_sieges` (15 M de lignes, 1,4 Go, pour un »). Aucune sauvegarde n'est à prévoir pour elle : elle se reconstruit depuis le fichier de l'INSEE par la passe 1.
