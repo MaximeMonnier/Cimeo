@@ -103,6 +103,16 @@ dépôt.
 - `complement-divers-laravel` L5 — lignes, lots non finis, échecs, dates : confirme la table vide
   (attendu : 0, aucun écrivain).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris), avec l'accord de l'utilisateur. Règle 8 : aucun écrivain (Q3).
+
+- Schéma (L1c) : 10 colonnes, empreintes égales à la dev.
+- Vide (L1, L5) : 0 ligne ; table créée le 2026-03-12 22:39:02 UTC, sans compteur (clé texte),
+  jamais écrite depuis le démarrage du serveur (`update_time` nul) (Q8, prouvé).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire, date de recréation (2026-08-17 15:07:59) et compteur `NULL` :

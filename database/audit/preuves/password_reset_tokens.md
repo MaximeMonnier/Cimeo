@@ -174,6 +174,17 @@ comptes, identifiants et dates. Commandes lancées depuis la racine du dépôt.
   plus haut, d'autres comptes ont existé et ont pu demander un jeton avant le 2026-03-13 (Q6).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris), avec l'accord de l'utilisateur. Règle 8 : aucun écrivain depuis le 2026-03-13 (Q3).
+
+- Schéma (L1c) : 3 colonnes, empreintes égales à la dev.
+- Vide (L1, L6) : 0 jeton ; table créée le 2026-03-12 22:39:02 UTC, sans compteur (clé `email`),
+  jamais écrite depuis le démarrage du serveur (`update_time` nul) (Q8, prouvé ; comptes et dates
+  seulement).
+
 ## Réponses de l'utilisateur du 2026-10-26
 
 - Vidage manuel des jetons (règle 9) : « non, mais la base a déjà été supprimée une fois par

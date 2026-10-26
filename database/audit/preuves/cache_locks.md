@@ -393,6 +393,22 @@ Requête proposée `complement-divers-laravel` (fichier de travail de la fusion,
   prod (Q2), un verrou vivant pendant une tâche longue (Q7) et l'absence d'orphelin (Q8 (1)) ; donne
   l'heure de prise du verrou d'`enrich:annuaire` (Q8 (6)).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris, un lundi), avec l'accord de l'utilisateur, hors du créneau de son en-tête (12:05-12:59 Paris,
+pendant `enrich:annuaire`). Règle 8 : à cette heure, `admin:warm-status` (toutes les 4 min) prend et
+rend son verrou ; `decp:import` (lundi 07:30 Paris) avait fini.
+
+- Schéma (L1c) : 3 colonnes, empreintes des colonnes et des index égales à la dev.
+- Verrous (L1, L3n) : 0 ligne, aucun verrou présent ni expiré ; dernière écriture de la table
+  (`update_time`) le 2026-10-26 à 08:24:10 UTC, le passage d'`admin:warm-status` de 08:24. Le
+  serveur de prod a démarré le 2026-10-22 à 21:17:24 UTC.
+- Non mesuré : un verrou vivant pendant une tâche longue et l'heure de prise de celui
+  d'`enrich:annuaire` (L3 ne rend aucune ligne hors du créneau) ; Q7 et Q8 (6) restent supposés.
+  Aucun verrou orphelin à 08:27 UTC (Q8 (1), prouvé à cette heure).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, clé primaire, date de recréation (2026-08-17 15:07:25), compteur `NULL` (aucune

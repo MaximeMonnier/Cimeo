@@ -456,6 +456,26 @@ Requête proposée `complement-divers-laravel` (fichier de travail de la fusion,
 - L2, L2e — lignes avec `user_id`, agents automatisés, connectées ou non : tranche Q8 (1) si la
   mesure tourne pendant une session connectée (question 4 du fichier de travail).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris, un lundi), hors du créneau de son en-tête, avec l'accord de l'utilisateur. Règle 8 : seules
+les pages écrivent `sessions` ; le site rendait des 502 du 2026-10-22 21:25:45 UTC au 2026-10-26
+vers 08:18 UTC (panne, #304), puis de nouveau des pages.
+
+- Schéma (L1c) : 6 colonnes, empreintes des colonnes et des index égales à la dev.
+- Volume (L1, L2) : 282 sessions, aucune avec `user_id`, aucune connectée depuis moins de 120 min ;
+  première activité le 2026-10-22 19:13:35, dernière le 2026-10-26 08:27:28 UTC ; 262 de plus de
+  24 h, 20 de moins de 2 h. Toutes portent un agent d'automate, 280 viennent d'une même adresse et
+  2 d'une autre (comptes seulement, aucune adresse ne sort).
+- Par jour (L2b, L2d) : 262 du 2026-10-22 (avant la panne), 20 du 2026-10-26, toutes vers 08:00 UTC
+  (après la réparation).
+- Lecture : les sessions de prod sont celles d'un automate (sonde ou robot) qui visite sans cookie ;
+  les 262 du 2026-10-22 n'ont pas été purgées, le nettoyage des sessions ne passant que pendant les
+  requêtes, absentes pendant la panne (supposé, Q5). Aucune session d'un compte connecté n'est
+  gardée à cette heure : l'utilisateur ne s'était pas connecté depuis la réparation (supposé).
+
 ## Réponses de l'utilisateur et vérifications du 2026-10-26
 
 - Cookie de session de prod : `curl -s -o /dev/null -D - https://cimeo.sparken.fr/login`

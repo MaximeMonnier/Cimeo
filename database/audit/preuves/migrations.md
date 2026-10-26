@@ -156,6 +156,22 @@ depuis la racine du dépôt.
   tranche les lots et l'ordre de passage en prod, à comparer à la dev (Q6, Q8).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris), avec l'accord de l'utilisateur. Règle 8 : seul `deploy.sh` écrit la table (`migrate`) ;
+aucun déploiement pendant la mesure.
+
+- Schéma (L1c) : 3 colonnes, empreintes égales à la dev ; table créée le 2026-03-12 22:40:38 UTC,
+  compteur à 78.
+- Contenu (L4, L4b) : 77 lignes, 77 noms distincts, ids 1 à 77 sans trou, 32 lots ; empreinte des
+  noms `d73d8573c80ef65dee39f441ce9861e8`, égale à la dev : les 77 migrations de prod sont celles
+  des 77 fichiers du dépôt (Q7, prouvé). Dernière : `2026_10_08_000001_drop_backup_tables`, lot 32 ;
+  l'id 76 existe en prod (`2026_08_20_000001_widen_companies_source_enum`, lot 31).
+- Écart avec la dev : la dev a 77 lignes, plus grand id 78 et 33 lots (L4 sur dev) : le trou de
+  l'id 76 et le lot de plus sont propres à la dev (Q8, corrigé : artefact de dev prouvé).
+
 ## Vérifications de la fusion (2026-10-25)
 
 1. Q1 — colonnes, date de recréation (2026-08-17 15:08:00), compteur 79, `config/database.php`

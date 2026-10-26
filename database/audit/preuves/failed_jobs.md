@@ -136,6 +136,16 @@ lancées depuis la racine du dépôt.
 - `complement-divers-laravel` L5, L5b — lignes, dates et files des échecs présents (attendu : 0).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris), avec l'accord de l'utilisateur. Règle 8 : seul le worker écrit la table (Q3).
+
+- Schéma (L1c) : 7 colonnes, empreintes égales à la dev.
+- Vide (L1, L5) : 0 ligne ; table créée le 2026-03-12 22:40:38 UTC, compteur à 1 : aucun échec n'a
+  jamais été écrit depuis sa création (Q8, prouvé).
+
 ## Réponses de l'utilisateur du 2026-10-26
 
 - Vidage manuel des tâches en échec (règle 9) : « non, mais la base a déjà été supprimée une fois

@@ -304,6 +304,19 @@ ls: cannot access 'app/Mail' · 'app/Notifications' · 'app/Events': No such fil
   confirme la file vide (attendu : 0).
 - `complement-divers-laravel` L1c — empreintes des colonnes et des index (Q1).
 
+## Mesures de production du 2026-10-26
+
+Requête `database/audit/complement-divers-laravel.sql`, sortie
+`database/audit/complement-divers-laravel-prod.txt`, lancée le 2026-10-26 à 08:27:34 UTC (09:27
+Paris), avec l'accord de l'utilisateur. Règle 8 : seuls l'ajout d'une entreprise et le worker
+écrivent la table (Q3) ; rien pendant la mesure.
+
+- Schéma (L1c) : 7 colonnes, empreintes égales à la dev.
+- Vide (L1, L5) : 0 ligne ; table créée le 2026-03-12 22:40:38 UTC, compteur à 1, jamais écrite
+  depuis le démarrage du serveur (`update_time` nul) : aucun job n'a jamais été inséré dans cette
+  table depuis sa création (Q8, prouvé ; la suppression de base évoquée par l'utilisateur, non datée,
+  est antérieure ou n'a pas recréé la table).
+
 ## Réponses de l'utilisateur du 2026-10-26
 
 - Vidage manuel de la file ou des tâches en échec (règle 9) : « non, mais la base a déjà été
