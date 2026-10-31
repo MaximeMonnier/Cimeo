@@ -1,6 +1,6 @@
 # Réparations trouvées par l'audit de la base
 
-Correctifs de code et reprises de données que les audits D1c à D1f relèvent, hors chantiers de
+Correctifs de code et reprises de données que les audits D1c à D1g relèvent, hors chantiers de
 structure (B1, #199). Chaque fiche d'`audit-base.md` y renvoie par `R<n>`. Décision du
 2026-10-22 : aucune réparation ni création d'issue avant la fin des audits, urgences comprises ;
 le tri, l'ordre et la création se décident avec la synthèse D1h (#293), par
@@ -271,3 +271,52 @@ n'apparaît pas dans l'explication de la valorisation, et R48 compte trois consi
 Trouvaille pour D1f (#291), versée plus haut dans ce fichier (section D1d) : `/admin` et
 `/api/admin/status` protégés par la seule connexion, sans rôle. Soldée par la fiche `users` : avec
 un compte unique voulu, un contrôle de rôle n'aurait rien à distinguer.
+
+## D1g — Population A (#292)
+
+Chiffres de prod du 2026-10-31 sauf mention ; preuves dans `database/audit/preuves/population-a.md`,
+mesures dans `database/audit/complement-population-a-prod.txt` et
+`database/audit/complement-population-a-rapprochement-prod.txt`. Constat d'ensemble, pour la
+synthèse D1h : en 2026-09, l'app ne montre chez leur entreprise que 22.1 % des procédures
+collectives publiées au BODACC, parce que l'entreprise n'est pas lue après la parution (65.1 %
+de l'officiel) : aucun jour lu par le scan avant le 2025-11-04, des trous du scan jamais rattrapés
+de novembre 2025 à mars 2026, et un scan tronqué depuis le 2026-04-09 (R2) qui garde les
+redressements et perd les liquidations. 26.9 % des cibles de dev restent présentées comme reprises
+après une clôture.
+
+| R | Réparation | Défauts (fiche) | Gravité | Ordre |
+|---|---|---|---|---|
+| R89 | Rattraper les procédures collectives que le scan n'a jamais lues : relire au BODACC et synchroniser, par lots et au débit des crons, les SIREN dont une procédure publiée manque (183959 SIREN sur 24 mois en dev, 96771 hors clôtures ; 8 à 11 jours de quota INSEE, supposé) ; fond le rattrapage des passages tronqués laissé à trancher par le brouillon de R2 (D12) | population A, causes 2a, 2b et 2c (jours perdus), état ancien d'entreprises connues hors R20 | faux | après R1, R21, R2, R19, R91, R27 et un test de la réponse BODACC avant écriture ; avec R20 |
+| R90 | Faire reprendre le scan depuis son dernier passage réussi, au lieu de la fenêtre fixe de 7 jours, pour qu'un passage manqué, arrêté ou vide ne perde plus de jours | population A, cause 2b (à l'avenir) | interne | après R2 et R15 ; R17 pour signaler un passage manqué |
+| R91 | Ne plus tenir pour cible une entreprise dont la dernière procédure est une clôture (insuffisance d'actif, extinction du passif), lue dans la nature du jugement, pas dans le texte : 12172 des 45313 cibles de dev (26.9 %), prod non mesurée | population A, cibles en trop | faux | après R19, R13 et R2 ; avant R89 ; sort des scores et valorisations des non-cibles (R48) décidé avant |
+
+Rattachés à une réparation déjà listée, sans numéro nouveau :
+- Population A, cause 4, procédures rangées seulement chez l'entreprise au SIREN vide (5.4 % de l'officiel en 2026-09) et ses 20513 copies : R1.
+- Population A, cause 2c, troncature du scan depuis le 2026-04-09, et entreprises connues qui gardent leur état d'avant : R2.
+- Population A, cause 3, 74847 procédures officielles (18.8 %) sans mot-clé de qualification : R9, à étendre : ces annonces ne se requalifient pas, elles se relisent (R89).
+- Population A, cause 5, plafond de 50 annonces (une procédure par mois en 2026-08 et 2026-09) : R13.
+- Population A, passages arrêtés ou vides de décembre 2025 à mars 2026 et passages tronqués affichés `success` à 0 erreur : R15 et R17.
+- Population A, cibles tirées des 5647 procédures d'autres familles : R19.
+- Population A, entreprises connues synchronisées pour la dernière fois avant le 2026-04-08 (73.0 % des procédures manquantes d'avril à juillet 2026) : R20.
+- Population A, ligne vendeur insérée après la parution qui passe pour lue : R27.
+- Population A, cache de 24 h des réponses BODACC (supposé) : R78.
+
+Rattachés à une issue ouverte :
+- Population A, 59 doublons écrits le 2025-12-07 : chantier B1 de `bodacc_announcements` (#199).
+- Population A, graphe Analytics des procédures par mois, qui suit l'histoire du scan : #204.
+
+Aucune réparation : population A, cause 1, 6.9 % des procédures officielles sans SIREN, limite du
+modèle.
+
+Trouvaille pour D1c (#288, fermé) : la fiche `bodacc_announcements` (2) et ses preuves
+(`database/audit/preuves/bodacc_announcements.md`, l. 313-315) prouvent le changement d'`upsert(…, [])`
+en `INSERT` par `sed -n '3975,3976p'` de `Builder.php`, et la fiche `bodacc_sync_queue` (1) écrit
+« Laravel (12.39 ici) » (preuves `bodacc_sync_queue.md`, l. 67-78) ; la dev tourne en Laravel
+12.70.1 depuis `7b937de` (2026-10-22) et ces lignes sont devenues un commentaire. Le comportement
+est le même, l. 4296-4297 — `database/audit/preuves/population-a.md`, § Contradictions. Non
+corrigé dans D1c.
+
+Trouvaille pour D1d (#289, fermé) : la fiche `companies` (1) donne l'entreprise au SIREN vide pour
+cible `judicial_recovery` au score 70 (prod, 2026-10-24) ; en dev le 2026-10-31, elle n'est plus
+cible, chaque synchronisation en échec de l'INSEE lui recopiant l'état du SIREN demandé —
+`database/audit/preuves/population-a.md`, § Contradictions. Non corrigé dans D1d.
