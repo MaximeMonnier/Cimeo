@@ -1,0 +1,883 @@
+# Population A — procédures collectives (#292, D1g)
+
+Preuves de l'étape 3 (fusion des relevés A et B) de `database/audit/METHODE.md`, au commit `8af3abf`
+(branche `292-mesurer-population-a`), depuis la racine du dépôt. Les relevés A et B ont été faits sans
+se voir le 2026-10-31 de 11:56 à 12:56 Paris (CET, UTC+1) et restent hors du dépôt ; chaque fait n'est
+écrit ici qu'une fois, avec la commande la plus directe, et chaque écart entre eux est tranché par une
+commande relancée par la fusion le 2026-10-31 de 12:07 à 12:47 UTC (13:07 à 13:47 Paris). Adaptation
+de la méthode validée par l'utilisateur le 2026-10-31 : Q1-Q2 repris des fiches `bodacc_announcements`
+(D1c) et `companies` (D1d) ; Q3 à Q9 sur le parcours d'une procédure (Q3 : par où elle entre et fait
+une cible ; Q4 : qui lit la population A ; Q5 : crons et caches ; Q6 : historique des écrivains ; Q7 :
+comptes ; Q8 : écarts chiffrés et leur cause ; Q9 : conséquences) ; Q10 viendra de la relecture neutre.
+
+- `DEV "<requête>"` : `docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SET SESSION TRANSACTION READ ONLY; SET time_zone = \"+00:00\"; <requête>"'`, sur la base de dev, en lecture seule ; `DEV < <fichier>` : la même commande avec `--skip-column-names` au lieu de `-e`, le fichier commençant par `SET SESSION TRANSACTION READ ONLY;`. Le serveur de dev est en UTC.
+- `API21` : `https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales` (API publique : comptes et exports officiels). `API1` : `https://bodacc-datadila.opendatasoft.com/api/records/1.0/search/` (l'API qu'interroge l'app, `GetBodaccAnnouncements::resolveEndpoint()`).
+- `S` : dossier de travail de la fusion, hors dépôt, `/tmp/claude-1001/-home-maxime-sparken-Cimeo/3d432ed2-71f0-42ba-9174-8207cdf54d04/scratchpad/fusion` : exports officiels dans `S/api`, scripts dans `S/scripts`, sorties dans `S`. Les scripts Python se lancent en `python3 -I`.
+- Base de chaque mesure : **prod** (sorties versionnées `database/audit/*-prod*.txt`, surtout `complement-population-a-prod.txt`, requête `complement-population-a.sql` du commit `4a81b68`, lue le 2026-10-31 à 10:55:28 UTC) ; **dev** (base de développement, que ses propres tâches planifiées écrivent encore : chiffre daté) ; **copie de prod** (lignes de dev créées avant le 2026-08-17 15:00 UTC, identiques à celles de la prod, Q7 (c)) ; **officiel** (API du BODACC, lue le 2026-10-31) ; **code** (dépôt au commit `8af3abf`).
+- Termes : « famille » = 2e segment de `content` égal à « Procédures collectives » (comme PA1) ; « distinctes » = `external_id` distincts ; « avec SIREN » = annonce officielle dont `registre` porte un numéro à 9 chiffres ; « rejetée » = classée `other` par les mots-clés de `CompanyQualifier::qualifyAnnouncement()`, donc non gardée depuis `991fffb` ; « qualifiée » = classée liquidation, redressement ou sauvegarde ; « lue » = présente à `is_collective_procedure = 1` chez une entreprise au SIREN non vide, donc vue par l'app chez la bonne entreprise ; « jamais lue » = absente parce que son entreprise n'a pas été lue au BODACC après la parution (entreprise absente de `companies`, ligne vendeur jamais synchronisée, ou dernière synchronisation avant la parution).
+
+## En bref
+
+- Officiel : 397172 procédures collectives publiées de 2024-10 à 2026-09 ; les deux relevés et la fusion lisent les mêmes 24 comptes (Q7 (a)).
+- Prod, 2026-10-31 : 93421 lignes à `is_collective_procedure = 1`, ce que lit l'app (23.5 % de l'officiel), mais 73956 annonces distinctes de la famille (18.6 %), de 7.1 % (2024-10) à 75.2 % (2026-03), 27.5 % en 2026-09 ; 20513 copies chez l'entreprise au SIREN vide, 5647 procédures hors famille et 59 doublons gonflent la base (Q7 (d)).
+- Aucun mois sans annonce ; dernière parution en base comme à l'officiel : 2026-10-31 ; la date est à jour, pas le volume (Q7 (e), (f)).
+- 6.9 % des procédures officielles n'ont pas de SIREN : aucun chemin de l'app ne peut les tenir (Q3, Q8).
+- Cause principale de l'écart : l'entreprise n'a pas été lue au BODACC après la parution, 73.8 % de l'officiel sur 22 mois (copie de prod) : rien n'est lu avant le 2025-11-04, le scan a des trous de novembre 2025 à mars 2026 (cause inconnue) et il est tronqué depuis le 2026-04-09 (R2) (Q8).
+- Un passage complet fait tout entrer : 100 % des annonces à SIREN du 2025-11-29 au 2025-12-17 et du 2026-02-25 au 2026-03-08 ; 81.7 % du 2026-03-12 au 2026-04-08, le reste rejeté par les mots-clés (R9) ; 16.8 % depuis le 2026-04-09 (copie de prod, Q8).
+- La troncature garde les redressements et perd les liquidations : de mai à juillet 2026, 76.3 à 78.8 % des redressements à SIREN sont lus, 2.1 à 6.8 % des liquidations (copie de prod, Q8).
+- R9 : 74847 procédures officielles (18.8 %) rejetées par les mots-clés, seule cause de l'absence pour 6430 sur 22 mois ; R1 : 5116 annonces seulement chez l'entreprise au SIREN vide ; R13 et autres : 13 annonces (Q8).
+- Entreprises : en 2026-09, 3537 entreprises de la base ont une procédure du mois pour 11960 SIREN à procédure qualifiée au BODACC (29.6 %) ; 10029 des 45313 cibles de dev ont une clôture pour dernière procédure (Q8, Q9).
+
+## Q1-Q2 — Schéma et modèle (repris des fiches D1c et D1d)
+
+- Repris sans les refaire, identiques chez A et B : fiches `bodacc_announcements` et `companies` d'`audit-base.md` ; `database/audit/preuves/bodacc_announcements.md` et `database/audit/preuves/companies.md`, Q1 et Q2. Ce qui touche la population A :
+  - `bodacc_announcements` : aucun index unique, ni sur `external_id` ni sur `(company_id, external_id)` ; index simples `company_id` (clé étrangère `ON DELETE CASCADE` vers `companies`), `external_id`, `date` ; `category` ENUM `liquidation, judicial_recovery, safeguard, other` ; `is_collective_procedure` `tinyint(1) NOT NULL DEFAULT '0'` ; pas de suppression douce — preuves `bodacc_announcements.md`, Q1 (`SHOW CREATE TABLE`), Q2.
+  - `companies` : `siren` unique ; `is_target tinyint(1) NOT NULL DEFAULT 0` ; `health_status` ENUM de 6 valeurs, défaut `unknown` ; `procedure_date date NULL` ; `last_synced_at timestamp NULL` ; `source` ENUM `bodacc, manual, bodacc_sync, bodacc_sync_cession` ; modèle `Company` à suppression douce, `is_target` casté en booléen ; Eloquent non strict — preuves `companies.md`, Q1, Q2.
+- Index de `companies` sur les colonnes de la population A : `siren` unique, `is_target`, `(is_target, health_status)`, `(created_at, is_target)`, `health_status` ; aucun sur `procedure_date` (dev, 2026-10-31 vers 12:10 UTC).
+  `DEV "SELECT INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS colonnes FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \"companies\" GROUP BY INDEX_NAME, NON_UNIQUE HAVING FIND_IN_SET(\"is_target\", colonnes) OR FIND_IN_SET(\"health_status\", colonnes) OR FIND_IN_SET(\"procedure_date\", colonnes) OR FIND_IN_SET(\"siren\", colonnes) ORDER BY INDEX_NAME"`
+  ```
+  companies_created_at_is_target_index     1  created_at,is_target
+  companies_health_status_index            1  health_status
+  companies_is_target_health_status_index  1  is_target,health_status
+  companies_is_target_index                1  is_target
+  companies_siren_unique                   0  siren
+  ```
+  Écart A/B tranché : A listait quatre index, sans `companies_health_status_index` ; B les cinq ; commande et sortie ci-dessus ; B avait raison.
+- Les faits des fiches que les relevés et la fusion contredisent ou précisent sont réunis dans § Contradictions.
+
+## Q3 — Par où une procédure entre et fait une cible
+
+- **Un seul chemin pose `is_target = 1`** : la synchronisation d'un SIREN (W1), `CompanySynchronizer::sync()`, qui lit l'INSEE puis le BODACC (`CompanyAggregator::fetch()`) et écrit par `CompanyRepository::upsertFromDto()`, lequel appelle `CompanyQualifier::updateCompanyStatus()`. Seuls créent ou suppriment des entreprises la purge, `bodacc:sync-vendeurs`, le widget et la synchronisation (le modèle `Company` sort de la recherche par la suppression en cascade de ses lignes filles) ; le widget crée `is_target => false`, `bodacc:sync-vendeurs` insère `0 AS is_target`, Pappers écrit `health_status = 'in_difficulty'` et `procedure_date` sans `is_target` (code ; identique chez A et B).
+  `sed -n 17,24p app/Services/Company/CompanySynchronizer.php` ; `git grep -l -E "Company::(create|firstOrCreate|updateOrCreate)|withTrashed\(\)->updateOrCreate|INSERT (IGNORE )?INTO companies|forceDelete\(\)" -- app` ; `git grep -n "is_target" -- app/Http/Controllers/Company/CompanyLookupController.php`
+  ```
+  $dto = $this->aggregator->fetch($siren);   return $this->repository->upsertFromDto($dto);
+  app/Console/Commands/PurgeDeletedCompaniesCommand.php
+  app/Console/Commands/SyncVendeursToCompaniesCommand.php
+  app/Http/Controllers/Company/CompanyLookupController.php
+  app/Models/Company.php
+  app/Repository/CompanyRepository.php
+  CompanyLookupController.php:111: 'is_target' => false,   (:189, :233 : réponses du widget, pas des écritures)
+  ```
+- **Six déclencheurs de W1**, dont un seul planifié (E1) ; E2 et E6 ne synchronisent qu'un SIREN absent de `companies` ; E5 crée une ligne `manual` non cible puis met le SIREN en file, et ne resynchronise pas une entreprise déjà présente (seule `source` passe à `manual`) ; E3 et E4 n'ont aucun appel du front (fiche `companies`, Q3) (code ; identique chez A et B, revérifié).
+  `git grep -n -E "synchronizer->sync|->sync\(\\\$siren|SyncCompanyJob::dispatch|new SyncCompanyJob" -- app` ; `sed -n 79,90p app/Http/Controllers/Company/CompanyController.php` ; `sed -n 91,115p app/Http/Controllers/Company/CompanyLookupController.php` ; `sed -n 84,87p app/Http/Controllers/ModuleVendeur/VendeurEnrichmentController.php`
+  ```
+  app/Console/Commands/ScanBodaccCommand.php:114, :143                         E1 bodacc:scan
+  app/Http/Controllers/Company/CompanyController.php:89                         E2 GET /entreprise/{siren}
+  app/Http/Controllers/Company/CompanyController.php:153                        E3 POST /companies/search
+  app/Http/Controllers/Company/CompanyController.php:133                        E4 POST /companies/{siren}/sync (SyncCompanyJob)
+  app/Http/Controllers/Company/CompanyLookupController.php:115                  E5 POST /api/lookup/add (widget)
+  app/Http/Controllers/ModuleVendeur/VendeurEnrichmentController.php:86, :121   E6 boutons Annuaire et Infogreffe
+  CompanyController : ->first();  if (! $company) { try { $company = app(CompanySynchronizer::class)->sync($siren);
+  CompanyLookupController : if ($existing) { if ($existing->source !== 'manual') { $existing->update(['source' => 'manual']); } return … }
+                            Company::create([… 'source' => 'manual', 'health_status' => 'unknown', 'is_target' => false]);  SyncCompanyJob::dispatch($siren);
+  VendeurEnrichmentController : $company = Company::where('siren', $siren)->whereNull('deleted_at')->first();  if (! $company) { $company = $sync->sync($siren);
+  ```
+- **E1, `bodacc:scan`** : chaque jour à 11:00 Europe/Paris, `withoutOverlapping()`, `runInBackground()` ; `--days=7` par défaut, `--deep` pour 30 jours, aucune option de reprise (code).
+  `sed -n 219,225p bootstrap/app.php` ; `sed -n 16,19p app/Console/Commands/ScanBodaccCommand.php`
+  ```
+  $schedule->command('bodacc:scan') ->dailyAt('11:00') ->timezone('Europe/Paris') ->withoutOverlapping() ->runInBackground()
+  {--days=7 : Nombre de jours à scanner en arrière}  {--deep : Scan profond (30 jours) …}  {--limit= : …}
+  ```
+  - Phase 1, `BodaccScanner::scanAndQueue()` : pour chacun des cinq mots-clés `liquidation`, `redressement`, `sauvegarde`, `procédure collective`, `jugement`, dans cet ordre, recherche plein texte `q=(<mot-clé>) AND dateparution >= <J-7>` sur `API1`, sans guillemets, sans borne haute ni filtre de famille, par pages de 100, 200 ms entre deux pages, arrêt au-delà de 10000 ; une réponse HTTP en erreur arrête le mot-clé (`break`), toute exception aussi (`catch (\Throwable)`) ; SIREN = 9 premiers chiffres de `registre` (un seul par annonce ; annonce sans `registre` ignorée) ; chaque page est écrite par `upsert($toInsert, ['scan_history_id', 'siren'], [])`, que Laravel change en `INSERT` : un SIREN déjà en file pour le passage, ou deux fois dans la page, fait rejeter toute la page (erreur 1062) et abandonner le mot-clé (R2) (code ; identique chez A et B).
+    `sed -n '16,22p;34,40p;62p;79p;98,103p;129,133p;147p;159p' app/Services/Bodacc/BodaccScanner.php` ; `grep -n -A1 'update === \[\]' vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php`
+    ```
+    16-22 'liquidation', 'redressement', 'sauvegarde', 'procédure collective', 'jugement',
+    34    $possibleFields = ['registre', 'numeroImmatriculation', 'siren'];   38-40 preg_replace('/[^0-9]/', '', …) … substr($value, 0, 9)
+    62    $startDate = now()->subDays($days)->format('Y-m-d');
+    79    $searchQuery = "({$keyword}) AND dateparution >= {$startDate}";
+    98-102 if (! $response->successful()) { Log::warning(…); break; }
+    129-133 DB::table('bodacc_sync_queue')->upsert($toInsert, ['scan_history_id', 'siren'], [] )
+    147   if ($start > config('services.bodacc.max_records_per_scan', 10000)) {
+    159   } catch (\Throwable $e) {
+    4296:        } elseif ($update === []) {
+    4297-            return (int) $this->insert($values);
+    ```
+  - Phase 2, `ScanBodaccCommand` : `chunkById(50)` sur les SIREN `pending` du passage, `sync()` de chacun, 500 ms après un succès, une pause de 60 s et un seul nouvel essai sur un message contenant `429` ; Saloon ne levant rien sur un 4xx/5xx (`CLAUDE.md`), un refus de l'INSEE n'arrive pas là comme exception et va à l'entreprise au SIREN vide (code ; identique chez A et B).
+    `grep -n -E "chunkById|usleep|429|sleep\(" app/Console/Commands/ScanBodaccCommand.php`
+    ```
+    93:  $chunkQuery->chunkById(50, function ($chunk) use (
+    127: usleep(500000); // 500ms — rate limit SIRENE
+    137: if (str_contains($e->getMessage(), '429') || str_contains($e->getMessage(), 'Too Many Requests')) {
+    140: sleep(60);
+    ```
+- **Sans troncature, les mots-clés du scan couvrent toute la famille** : `(procédure collective)`, sous la forme qu'envoie l'app, rend à lui seul les 4751 procédures collectives de la semaine du 2026-09-21 au 2026-09-27 ; la même chaîne entre guillemets n'en rend que 7 (officiel, 2026-10-31 vers 12:17 UTC).
+  `for q in 'dateparution >= 2026-09-21 AND dateparution <= 2026-09-27' '(procédure collective) AND …' '("procédure collective") AND …' '(liquidation OR redressement OR sauvegarde OR "procédure collective" OR jugement) AND …' '(liquidation) AND …' '(redressement) AND …' '(sauvegarde) AND …' '(jugement) AND …'; do curl -s -G "$API1" --data-urlencode 'dataset=annonces-commerciales' --data-urlencode "q=$q" --data-urlencode 'refine.familleavis=collective' --data-urlencode 'rows=0' -o S/api/kw.json; printf '%s -> ' "$q"; grep -o '"nhits": [0-9]*' S/api/kw.json; done` (`…` vaut `dateparution >= 2026-09-21 AND dateparution <= 2026-09-27`)
+  ```
+  dateparution >= 2026-09-21 AND dateparution <= 2026-09-27 -> "nhits": 4751
+  (procédure collective) AND … -> "nhits": 4751
+  ("procédure collective") AND … -> "nhits": 7
+  (liquidation OR redressement OR sauvegarde OR "procédure collective" OR jugement) AND … -> "nhits": 4279
+  (liquidation) AND … -> "nhits": 3097
+  (redressement) AND … -> "nhits": 907
+  (sauvegarde) AND … -> "nhits": 91
+  (jugement) AND … -> "nhits": 4279
+  ```
+  Écart A/B tranché : A écrivait que l'union des cinq mots-clés ne trouve que 90.1 % des procédures d'une semaine (4279 sur 4751), avec `"procédure collective"` entre guillemets ; B que `procédure collective` seul les trouve toutes (5173 sur 5173, semaine du 2026-09-23 au 2026-09-30) ; commande et sortie ci-dessus, sur la semaine de A ; l'app n'écrit pas de guillemets (`BodaccScanner.php:79`) : B avait raison. Les comptes de A pour chaque mot-clé seul sont justes. La perte vient donc de la troncature (R2) et des mots-clés de qualification (R9), pas des mots-clés du scan.
+- **R2 joue encore le 2026-10-31** : dans la fenêtre du passage du jour (`dateparution >= 2026-10-24`), la première page de 100 de `liquidation`, `redressement` et `procédure collective` contient chacune un SIREN en double, qui fait rejeter la page entière, et pas celle de `sauvegarde` (officiel, 12:18:57 à 12:19:00 UTC ; l'ordre des pages lu par le passage de 10:00 UTC peut différer, supposé proche). Le passage de dev du jour n'a gardé que `sauvegarde` (121 SIREN), en `success` à 0 erreur ; ceux du 2026-10-25 au 2026-10-27, que `redressement` (dev). Fait de B, revérifié sans écart.
+  `for k in liquidation redressement sauvegarde 'procédure collective' jugement; do printf '%s %s\n' "$k" "$(date -u '+%H:%M:%S UTC')"; curl -s -G "$API1" --data-urlencode 'dataset=annonces-commerciales' --data-urlencode "q=($k) AND dateparution >= 2026-10-24" --data-urlencode 'rows=100' --data-urlencode 'start=0' -o "S/api/page1_${k// /_}.json"; done` ; `python3 -I S/scripts/page1.py S/api/page1_liquidation.json S/api/page1_redressement.json S/api/page1_sauvegarde.json S/api/page1_procédure_collective.json S/api/page1_jugement.json` (SIREN tirés comme `extractSiren()`, doublons dans la page) ; `DEV "SELECT h.id, h.created_at, h.days_scanned, h.sirens_detected, h.companies_synced, h.errors, h.status, h.completed_at, COUNT(q.id) AS lignes_file, SUM(q.keyword = \"liquidation\") AS liq, SUM(q.keyword = \"redressement\") AS red, SUM(q.keyword = \"sauvegarde\") AS sauv, SUM(q.keyword = \"procédure collective\") AS pc, SUM(q.keyword = \"jugement\") AS jug FROM scan_histories h LEFT JOIN bodacc_sync_queue q ON q.scan_history_id = h.id WHERE h.created_at >= \"2026-10-20\" GROUP BY h.id ORDER BY h.id"` (dev, vers 12:21 UTC)
+  ```
+  page1_liquidation.json nhits 5473 annonces 100 siren 100 distincts 99 doublons_page 1
+  page1_redressement.json nhits 792 annonces 100 siren 97 distincts 96 doublons_page 1
+  page1_sauvegarde.json nhits 122 annonces 100 siren 99 distincts 99 doublons_page 0
+  page1_procédure_collective.json nhits 5154 annonces 100 siren 95 distincts 94 doublons_page 1
+  page1_jugement.json nhits 4456 annonces 100 siren 97 distincts 97 doublons_page 0
+  219 2026-10-20 09:00:00 7 217 217 0 success 2026-10-20 09:05:40 217 100 0 117 0 0
+  220 2026-10-21 09:00:00 7 104 104 0 success 2026-10-21 09:01:44 104 0 0 104 0 0
+  221 2026-10-22 09:00:00 7 123 123 0 success 2026-10-22 09:03:46 123 0 0 123 0 0
+  222 2026-10-25 10:00:00 7 567 567 0 success 2026-10-25 10:14:46 567 0 567 0 0 0
+  223 2026-10-26 10:00:00 7 563 563 0 success 2026-10-26 10:09:08 563 0 563 0 0 0
+  224 2026-10-27 10:00:00 7 562 562 0 success 2026-10-27 10:16:09 562 0 562 0 0 0
+  225 2026-10-31 10:00:00 7 121 121 0 success 2026-10-31 10:03:20 121 0 0 121 0 0
+  ```
+- **Ce que fait W1** (code ; identique chez A et B) :
+  - INSEE : réponse non testée ; sur une erreur, `InseeDto::fromApi()` rend `siren ''`, et `updateOrCreate(['siren' => ''])` réécrit l'entreprise id 7, au SIREN vide, qui reçoit les annonces du SIREN demandé (R1).
+  - BODACC : `q=registre:{siren}`, 50 lignes, sans tri, réponse non testée ; un corps sans `records` donne 0 annonce, et `qualifyFromBodacc()` rend alors `healthy`, non cible : une cible resynchronisée sur une erreur du BODACC perdrait son statut (déduit du code ; aucune non-cible n'a de procédure en dev, mesure PB3 de B, 2026-10-31 vers 11:45 UTC).
+  - Réponses BODACC et INSEE gardées 86400 s par Saloon, les réponses en échec exceptées.
+  - `companies` : `withTrashed()->updateOrCreate(['siren' => …])` de l'identité INSEE, puis `restore()`.
+  - `bodacc_announcements` : pour chaque annonce rendue, `qualifyAnnouncement()` ; rejetée : sautée (`continue`, depuis `991fffb`) ; qualifiée : `updateOrCreate` par la relation sur `external_id = md5(typeavis . dateparution . content)`, avec `content = typeavis_lib | familleavis_lib | jugement | listepersonnes`, `is_collective_procedure = 1` et la catégorie.
+  - Cible : `qualifyFromBodacc()` lit toutes les annonces rendues, gardées ou non, de la plus récente à la plus ancienne ; la première qui contient `liquidation judiciaire`, `liquidation` ou `clôture pour insuffisance d'actif` donne `liquidation`, sinon `redressement judiciaire`, `redressement` ou `continuation` donne `judicial_recovery`, sinon `sauvegarde` donne `collective_procedure`, avec `is_target = true`, `procedure_type` et `procedure_date` ; aucune : `unknown`, non cible ; aucune annonce : `healthy` ; `updateCompanyStatus()` écrit ces colonnes et `last_synced_at = now()`.
+  `grep -n "siren:" app/DTO/Insee/InseeDto.php` ; `grep -n records app/DTO/Bodacc/BodaccDto.php` ; `cat -n app/Services/Bodacc/BodaccService.php` ; `cat -n app/Http/Integrations/Bodacc/GetBodaccAnnouncements.php` ; `grep -n -A2 "function cacheExpiryInSeconds" app/Http/Integrations/Bodacc/BodaccConnector.php app/Http/Integrations/Insee/InseeConnector.php` ; `grep -n -B2 -A3 "failed()" vendor/saloonphp/cache-plugin/src/Http/Middleware/CacheRecorderMiddleware.php` ; `sed -n 599,660p app/Repository/CompanyRepository.php` ; `cat -n app/Services/Company/CompanyQualifier.php` ; `cat -n app/DTO/Bodacc/BodaccAnnouncementDto.php`
+  ```
+  InseeDto.php:44:  siren: $u['siren'] ?? '',
+  BodaccDto.php:18: $records = $apiResponse['records'] ?? [];
+  BodaccService.php:19 $search = "registre:{$siren}";   26-28 $response = $this->connector->send($request); $data = $response->json();
+  GetBodaccAnnouncements.php:15 protected int $rows = 50,   (aucun paramètre de tri)
+  BodaccConnector.php:25, InseeConnector.php:26  return 86400;
+  CacheRecorderMiddleware.php:34 if ($response->failed()) { return; }
+  CompanyRepository.php : Company::withTrashed()->updateOrCreate(['siren' => $dto->siren], […]) · if ($company->trashed()) { $company->restore(); }
+                          if (!$announcementQualification['is_collective_procedure']) { continue; } · $externalId = md5($annonce->type . $annonce->date . $annonce->content);
+  CompanyQualifier.php:14-29 'liquidation judiciaire', 'liquidation', 'clôture pour insuffisance d\'actif' · 'redressement judiciaire', 'redressement', 'continuation' · 'sauvegarde', 'procédure de sauvegarde'
+  CompanyQualifier.php:50-52 if (empty($bodaccDto->announcements)) { $qualification['health_status'] = 'healthy'; return $qualification; }
+  CompanyQualifier.php:197-203 'health_status', 'procedure_date', 'procedure_type', 'is_target', 'last_synced_at' => now()
+  BodaccAnnouncementDto.php:24-40 typeavis_lib, familleavis_lib, jugement, listepersonnes → implode(' | ', $content) · type: typeavis ?? 'Inconnu' · date: dateparution ?? 'N/A'
+  ```
+- **Hors d'atteinte, les procédures sans SIREN** : 27502 des 397172 procédures officielles (6.9 %) n'ont pas de `registre`, de 611 (2026-08) à 1462 (2026-07) par mois, soit de 6.1 % (2025-02) à 9.0 % (2025-08) ; en septembre 2026, 1052, toutes sans numéro d'immatriculation : 895 personnes physiques, 157 personnes morales (officiel). Ni le scan ni la lecture par `registre` ne peuvent les rattacher à une entreprise, et aucune n'est en base (copie de prod, Q8 (a) : colonne `sans_siren_presentes` à 0).
+  `awk -F'\t' 'NR > 1 { p = 100 * $3 / $2; … }' S/classement.tsv` (classement de Q7 (b) ; minimum, maximum et total de la colonne `sans_siren`) ; `python3 -I S/scripts/natures.py S/scripts S/api/2026-09.json`
+  ```
+  sans_siren min 611 (2026-08) max 1462 (2026-07) ; part min 6.06 % (2025-02) max 8.95 % (2025-08) ; total 27502 sur 397172
+  sans_siren 1052 {('pp', 'sans numeroImmatriculation'): 895, ('pm', 'sans numeroImmatriculation'): 157}
+  ```
+  Écart A/B tranché : A écrivait « 611 à 1462 » annonces sans SIREN par mois ; B « 921 à 1462 » ; commande et sortie ci-dessus ; A avait raison (921 est le compte du mois à la plus petite part, 2025-02).
+
+## Q4 — Qui lit la population A
+
+- Lecteurs des cibles et de leurs procédures, les mêmes chez A et B (B ajoute Mes données, le widget et Entreprises actives, revérifiés) (code) :
+  `git grep -n -E "where\('is_target', (true|1)\)|whereHas\('opportunityScore'\)|doesntHave\('opportunityScore'\)|is_target = 1|is_target = true" -- app/Repository app/Http/Controllers app/Console/Commands/CalculateOpportunityScoresCommand.php app/Services/Scoring/OpportunityScorer.php app/Services/AdminStatusService.php` ; `grep -n -E "is_target|procedure_date|function getCarteOpportunites" app/Repository/AnalyticsRepository.php` ; `git grep -n -E "recent_3months|procedure_date', '>='" -- app/Repository/CompanyRepository.php` ; `git grep -n "is_target" -- app/Http/Controllers/MesDonneesController.php resources/js/pages/ModuleEntreprisesActives/Detail.tsx`
+  ```
+  CompanyRepository.php:55   SUM(c.deleted_at IS NULL AND c.is_target = 1) AS total_targets      (tableau de bord)
+  CompanyRepository.php:256  $query->where('is_target', true);   :258 $query->whereHas('opportunityScore');   (carte : tableau et points ; Opportunités)
+  CompanyRepository.php:30, :142 whereHas('opportunityScore') · :312, :397 where('procedure_date', '>=', $cutoff) · :561 SUM(c.procedure_date >= :cutoff) AS recent_3months
+  AnalyticsRepository.php:43 'total_companies' => Company::where('is_target', true)->count()
+  AnalyticsRepository.php:218 getCarteOpportunites() · :233 where('companies.is_target', true) · :237-240 count_7d, count_30d, count_90d, count_365d sur procedure_date
+  AnalyticsRepository.php:268-274 getCarteOpportunitesMaxDate() : where('is_target', true) … max('procedure_date')
+  CessionsRepository.php:835, :844, :867, :886 … is_target = 1          (Synthèse et croisements cessions × cibles)
+  StatsController.php:173, :175 targets, nouvelles_opp_7j                (vue d'ensemble Cessions)
+  AdminStatusService.php:80-86 targets, with_legifrance, with_timeline, with_pappers, with_officer
+  CalculateOpportunityScoresCommand.php:42 ->where('is_target', true)   :56 $query->doesntHave('opportunityScore');
+  MesDonneesController.php:197, :230 · Detail.tsx:162, :194              (drapeau affiché)
+  ```
+  - Carte d'accueil, couche Reprises : toutes les cibles, scorées ou non, par département et famille NAF, avec les compteurs à 7, 30, 90 et 365 jours sur `procedure_date` ; cache `carte.opportunites_dept_famille.v4`, 5400 s, réchauffé par `carte:warm` toutes les 30 min.
+  - Tableau de bord : tuile « Cibles de reprise — Entreprises en procédure collective » = `total_targets` ; cache `dashboard.stats`, 5400 s, `dashboard:warm` toutes les 30 min.
+  - Opportunités (`/opportunites`, `GET /api/opportunites`, export CSV) : entreprises scorées, le score n'étant calculé que pour les cibles ; filtres d'état et de fraîcheur de `procedure_date`, compteur `recent_3months` ; cache `opportunities.stats`, 1800 s, sans réchauffage. Une seule entreprise scorée n'est plus cible (dev, 12:20:01 UTC : `DEV "SELECT c.is_target, COUNT(*) FROM companies c JOIN opportunity_scores o ON o.company_id = c.id WHERE c.deleted_at IS NULL GROUP BY c.is_target"` → `1 45021 · 0 1`).
+  - Analytics : `total_companies` = nombre de cibles ; graphe « Évolution des Annonces BODACC », qui compte toutes les lignes de `bodacc_announcements` par mois de `date` (`sed -n 288,300p app/Repository/AnalyticsRepository.php` : `->where('date', '>=', …) … DATE_FORMAT(date, "%Y-%m") as month … count(*)`), cache de 5400 s réchauffé par `analytics:warm`.
+  - Fiche entreprise : annonces à `is_collective_procedure = 1`, état et date de procédure (`CompanyController.php:80`).
+  - Module Cessions : Synthèse, carte « Procédures collectives » au badge « Mesuré directement », qui dit « Les N procédures proviennent du scan BODACC (liquidations, redressements, sauvegardes) qualifiées par le moteur de détection de la plateforme (is_target = true) » (`sed -n 454,463p resources/js/pages/ModuleCessions/Synthese.tsx`), croisements cessions × cibles et vue d'ensemble ; caches de 93600 s réchauffés à 11:45 et 11:50 Paris, vue d'ensemble 600 s sans réchauffage (fiches).
+  - Page Admin : cibles et couverture de leurs enrichissements, cache `admin.status.aggregates`, 600 s, `admin:warm-status` toutes les 4 min ; tableau des derniers passages du scan.
+  - Scores, valorisations, enrichissements : `scoring:calculate` (00:00 Paris) note les seules cibles sans score ; `valuation:calculate --only-targets --force` (01:00 Paris) ; `enrich:annuaire --missing-address --targets-only` (dimanche 23:00 Paris), `enrich:boamp` (13:00) et `enrich:legifrance` (14:00) choisissent leurs entreprises par la cible ou les annonces.
+- La date la plus récente des reprises est calculée, gardée en cache (`carte.freshness_reprises.v1`) et envoyée à la carte (prop `freshness`), mais aucun écran ne l'affiche plus (code ; fait de A, revérifié). Trouvaille hors mesure (code envoyé et réchauffé, lu par aucun écran), pour `AMELIORATIONS.md` à l'étape 15.
+  `git grep -n -E "freshness" -- app/Http/Controllers/CarteController.php resources/js/pages/Carte.tsx app/Repository/AnalyticsRepository.php app/Console/Commands` ; `sed -n 1105,1107p resources/js/pages/Carte.tsx`
+  ```
+  app/Http/Controllers/CarteController.php:231:            'freshness' => [
+  resources/js/pages/Carte.tsx:1105:    // ⚠️ `freshness` n'est plus consommé depuis le retrait de la ligne « Données jusqu'au… », mais
+  //    le serveur continue de l'envoyer (2 agrégats cachés, réchauffés par `carte:warm`).
+  ```
+
+## Q5 — Fraîcheur : crons, caches, recalcul
+
+- Tâches planifiées : 33 tâches actives, chacune au fuseau `Europe/Paris` (34 lignes `->timezone('Europe/Paris')`, dont une en commentaire, l. 192, celle de `companies:enrich-inpi`). Seules deux touchent la population A en écriture : `bodacc:scan` (11:00), qui crée et requalifie, et `companies:purge --days=90` (le 1er du mois à 03:30), qui supprime par cascade ; aucune autre tâche ne crée, ne retire ni ne qualifie d'entreprise ou d'annonce (Q3). Lisent la population : `scoring:calculate` 00:00, `valuation:calculate` 01:00, `enrich:annuaire` 12:00 et dimanche 23:00, `enrich:boamp` 13:00, `enrich:legifrance` 14:00, `cessions:warm-analyse` 11:45, `cessions:warm-marche` 11:50, `dashboard:warm`, `analytics:warm` et `carte:warm` toutes les 30 min, `admin:warm-status` toutes les 4 min (code ; identique chez A et B).
+  `grep -n -E "command\(|->(dailyAt|everyFourMinutes|everyThirtyMinutes|weeklyOn|monthlyOn)\(" bootstrap/app.php` ; `grep -c "timezone('Europe/Paris')" bootstrap/app.php`
+  ```
+  46 scoring:calculate 00:00 · 112 valuation:calculate --only-targets --force 01:00 · 219 bodacc:scan 11:00 · 290 cessions:warm-analyse 11:45 · 305 cessions:warm-marche 11:50
+  319 admin:warm-status everyFourMinutes · 334 dashboard:warm, 349 analytics:warm, 364 carte:warm everyThirtyMinutes · 377 enrich:annuaire 12:00 · 391 enrich:annuaire --missing-address --targets-only weeklyOn(0, '23:00')
+  403 enrich:boamp 13:00 · 414 enrich:legifrance 14:00 · 510 companies:purge --days=90 monthlyOn(1, '03:30')   (et 19 autres tâches actives, sur d'autres tables ; 190 : companies:enrich-inpi, en commentaire)
+  34
+  ```
+- **Fenêtre fixe, sans reprise** : chaque passage lit `dateparution >= now()->subDays(7)` au jour près ; une procédure n'est donc vue par le scan que si l'un des 8 passages dont la fenêtre contient sa date (le jour même et les 7 suivants) réussit et garde son mot-clé. Aucune option ne reprend depuis le dernier passage réussi : un jour qu'aucun passage n'a lu n'est jamais relu (code ; identique chez A et B ; effet en Q8 (d)). Commande : celles de Q3 (`BodaccScanner.php:62`, `ScanBodaccCommand.php:16-19`).
+- **Recalcul** : une annonce n'est presque jamais réécrite (`external_id` contient le texte ; fiche D1c, Q5) ; une cible n'est requalifiée que si son SIREN est resynchronisé, ce que seul le scan fait pour une entreprise déjà présente (Q3) ; aucune passe `--force` ni rattrapage pour la population A ; le score reprise n'est jamais recalculé (`doesntHave`, #196), la valorisation l'est chaque nuit (`--force`) (code ; identique chez A et B).
+- **Caches qui portent des cibles** : `dashboard.stats`, `dashboard.top_opportunities_v2`, `analytics.index`, `carte.opportunites_dept_famille.v4`, `carte.freshness_reprises.v1` (5400 s, réchauffés toutes les 30 min), `opportunities.stats` (1800 s, sans réchauffage), `admin.status.aggregates` (600 s, réchauffé toutes les 4 min), caches Cessions (93600 s, réchauffés à 11:45 et 11:50 Paris ; vue d'ensemble 600 s sans réchauffage, fiches), réponses BODACC et INSEE de Saloon (86400 s, Q3) (code).
+  `grep -n -E "const (DASHBOARD_STATS|DASHBOARD_TOP|DASHBOARD_TTL|ANALYTICS_INDEX|ANALYTICS_TTL|CARTE_OPPORTUNITES|CARTE_FRESHNESS_REPRISES|CARTE_TTL|OPPORTUNITIES_STATS|ADMIN_STATUS|TTL_SHORT|TTL_MEDIUM)" app/Support/CacheKeys.php`
+  ```
+  17 DASHBOARD_STATS = 'dashboard.stats' · 19 DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2' · 23 ANALYTICS_INDEX = 'analytics.index'
+  43 OPPORTUNITIES_STATS = 'opportunities.stats' · 46 ADMIN_STATUS_AGGREGATES = 'admin.status.aggregates'
+  50 CARTE_OPPORTUNITES = 'carte.opportunites_dept_famille.v4' · 56 CARTE_FRESHNESS_REPRISES = 'carte.freshness_reprises.v1'
+  245 TTL_SHORT = 1800 · 247 TTL_MEDIUM = 3600 · 249 DASHBOARD_TTL = 5400 · 251 ANALYTICS_TTL = 5400 · 253 CARTE_TTL = 5400
+  ```
+- **Délai d'entrée** : depuis avril 2026, 98 à 100 % des procédures lues sont entrées moins de 7 jours après leur parution, par le scan du jour ; de 2024-10 à 2025-10 et en 2026-01, toutes plus de 30 jours après, par la synchronisation tardive d'une entreprise revue pour une autre procédure (copie de prod, 2026-10-31 vers 12:21 UTC). Fait de B, revérifié ; B comptait aussi les annonces `other` (2024-10 : 1111 chez B, 1029 lues ici, plus 82 `other`, Q8 (a)).
+  `DEV "SELECT DATE_FORMAT(t.d, \"%Y-%m\") AS mois, COUNT(*) AS annonces, SUM(DATEDIFF(t.entree, t.d) <= 7) AS entrees_7j, SUM(DATEDIFF(t.entree, t.d) > 30) AS entrees_plus_30j FROM (SELECT a.external_id, MIN(a.date) AS d, MIN(a.created_at) AS entree FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id WHERE c.siren <> \"\" AND a.is_collective_procedure = 1 AND a.created_at < \"2026-08-17 15:00:00\" AND a.date >= \"2024-10-01\" AND a.date < \"2026-08-01\" AND SUBSTRING_INDEX(SUBSTRING_INDEX(a.content, \" | \", 2), \" | \", -1) LIKE \"Proc_dures collectives\" GROUP BY a.external_id) t GROUP BY mois ORDER BY mois"`
+  ```
+  2024-10 1029 0 1029 · 2024-11 1068 0 1068 · … (0 entrée à 7 jours jusqu'en 2025-10) · 2025-10 1520 0 1520
+  2025-11 1423 731 569 · 2025-12 7328 6788 535 · 2026-01 917 0 917 · 2026-02 3364 2635 530 · 2026-03 12574 12527 16
+  2026-04 5686 5662 20 · 2026-05 1951 1915 33 · 2026-06 2402 2369 24 · 2026-07 3021 2996 2
+  ```
+
+## Q6 — Historique des écrivains
+
+- Commits qui expliquent les lignes de la fenêtre ; dates du commit, et d'arrivée sur `main` quand elle compte (code ; A et B s'accordent sauf mention).
+  `git show -s --format='%h %ad %s' --date=iso cc037a5 0fc3a1d 1682026 63435e9 587bdcc cf52bc7 d3c0788 a61da44 991fffb eccf77e 663fb60 9cd6d3b 6d7ffba 8382b40` ; `git log --format='%h %ad %s' --date=iso 4ac6769..e85c94c -- app/Repository/CompanyRepository.php app/DTO/Insee/InseeDto.php app/Console/Commands/ScanBodaccCommand.php` ; `git log --first-parent --ancestry-path --format='%h %ad %s' --date=iso --until='2026-03-09' d3c0788..origin/main` ; `git log --first-parent --format='%h %ad %s' --date=iso --since=2026-03-09 --until=2026-04-10 origin/main`
+  ```
+  cc037a5 2025-11-30 15:33:45 +0100 dto, services, agregateur, pour api
+  0fc3a1d 2025-11-30 21:47:11 +0100 front recherche par srien et affichages ded donnees
+  1682026 2025-12-04 22:30:40 +0100 scan des entreprise identification et affichage detaille dans le dashboard
+  63435e9 2025-12-04 22:46:29 +0100 scan des des app code pour le cron job
+  587bdcc 2025-12-07 11:04:48 +0100 documentation
+  cf52bc7 2026-03-06 18:02:22 +0100 refacto du code, T7, T8, T9, T10 ok
+  d3c0788 2026-03-08 11:19:39 +0100 refacto de la code base ticket
+  a61da44 2026-03-16 22:40:39 +0100 maj du code
+  991fffb 2026-03-17 19:55:11 +0100 trie des annonces du bodacc
+  eccf77e 2026-03-17 23:25:01 +0100 correction des bug des scan auto
+  663fb60 2026-04-01 23:13:18 +0200 correction des tickets 2
+  9cd6d3b 2026-04-02 07:31:53 +0000 fix: apply all PR review comments — …
+  6d7ffba 2026-04-07 14:18:43 +0200 refacto: methode de scan du bodacc revu de la mémoir pour une meilleur gestion
+  8382b40 2026-10-08 11:48:19 +0200 refactor(bodacc): supprimer l'ancien scan en mémoire, son job et ses quatre méthodes
+  4ac6769..e85c94c : eccf77e, 991fffb   (e85c94c 2026-03-18 15:38:26 +0100 Merge pull request #37, sur main)
+  9f7b603 2026-03-08 18:29:17 +0100 Merge pull request #18 from MaximeMonnier/Module   (arrivée de d3c0788 sur main)
+  565f676 2026-04-08 20:26:34 +0200 Merge pull request #52 from MaximeMonnier/preprod   (arrivée de 663fb60, 9cd6d3b et 6d7ffba, ci-dessous)
+  ```
+  `git log --format='%h %ad %s' --date=iso 08ccdd1..565f676 -- app/Services/Bodacc/BodaccScanner.php app/Services/Company/CompanyQualifier.php` ; `git log --format='%h %ad %s' --date=iso -S"withTrashed()->updateOrCreate" -- app/Repository/CompanyRepository.php`
+  ```
+  6d7ffba 2026-04-07 14:18:43 +0200 refacto: methode de scan du bodacc revu de la mémoir pour une meilleur gestion
+  9cd6d3b 2026-04-02 07:31:53 +0000 fix: apply all PR review comments — …
+  663fb60 2026-04-01 23:13:18 +0200 correction des tickets 2
+  b4be543 2026-04-01 22:35:39 +0200 correction des tickets
+  a61da44 2026-03-16 22:40:39 +0100 maj du code
+  ```
+
+  | Commit | Changement | Ce qu'il explique dans les lignes |
+  |---|---|---|
+  | `cc037a5` 2025-11-30 | `InseeDto` : `siren: $u['siren'] ?? ''` ; `BodaccService::fetch()` sans test de réponse | entreprise au SIREN vide (id 7), créée le 2025-12-04 21:18:48 UTC (PM1) : R1 |
+  | `0fc3a1d` 2025-11-30 | `external_id = md5(type . date . content)` | identifiant recalculable depuis l'API ; une annonce rangée chez deux entreprises garde le même identifiant (copies) |
+  | `1682026` 2025-12-04 22:30 | `BodaccScanner` et ses cinq mots-clés ; qualification `category` et `is_collective_procedure` ; toutes les familles gardées | lignes `other` jusqu'au 2026-03-08 ; procédures hors famille |
+  | `63435e9` 2025-12-04 22:46 ; `587bdcc` 2025-12-07 | commande `bodacc:scan`, `scan_histories`, planification à 06:00, puis à 11:00 Paris | premier passage le 2025-12-04 21:45:28 UTC, sur 30 jours ; passages à 10:00 UTC (11:00 CET) |
+  | `cf52bc7` 2026-03-06 ; `663fb60`, `9cd6d3b` 2026-04-01/02 | état de cible le plus grave, puis celui de l'annonce la plus récente | cibles qualifiées avant le 2026-04-08 (fiche `companies` (3), R20) |
+  | `d3c0788` 2026-03-08, sur `main` à 18:29 +0100 | adresse INSEE passée en tableau à un paramètre `?string` | aucune synchronisation ne réussit jusqu'à `eccf77e` (preuves `companies.md`, Q6) : passages du 2026-03-13 au 2026-03-18 à 0 synchronisation |
+  | `a61da44` 2026-03-16 | `withTrashed()->updateOrCreate` et restauration | une entreprise retirée revient à sa synchronisation (fait de B, revérifié) |
+  | `991fffb` 2026-03-17 19:55, sur `main` le 2026-03-18 15:38 +0100 | `continue` sur toute annonce rejetée | plus aucune `other` en base après le 2026-03-08 11:21:10 UTC (PM3) ; `famille_pc_other = 0` depuis 2026-04 (PA1) : R9 |
+  | `eccf77e` 2026-03-17 23:25, sur `main` avec `991fffb` | correction de l'adresse, `catch (\Throwable)` | reprise des synchronisations au passage du 2026-03-19 |
+  | `6d7ffba` 2026-04-07 | file `bodacc_sync_queue` par `upsert(…, [])` au lieu du scan en mémoire, qui dédoublonnait | troncature dès le passage du 2026-04-09 (465 SIREN, contre 6332 la veille) : R2 |
+  | `8382b40` 2026-10-08 | retrait de l'ancien scan en mémoire | sans effet sur les lignes |
+
+  Écart A/B tranché : A attribuait les cinq mots-clés et le scan en mémoire à `1682026`, B la commande et le « scan en mémoire (cinq mots-clés …) » à `63435e9` ; `git log --diff-filter=A --format='%h %ad %s' --date=iso --name-only -- app/Console/Commands/ScanBodaccCommand.php app/Services/Bodacc/BodaccScanner.php` ; `git log --format='%h %ad %s' --date=iso -S"'procédure collective'" -- app/Services/Bodacc/BodaccScanner.php app/Console/Commands/ScanBodaccCommand.php app/Jobs` ; `git log --format='%h %ad %s' --date=iso -S"command('bodacc:scan')" -- bootstrap/app.php routes/console.php app/Console/Kernel.php` ; `git log --format='%h %ad %s' --date=iso -S"dailyAt('11:00')" -- bootstrap/app.php routes/console.php app/Console/Kernel.php`
+  ```
+  63435e9 2025-12-04 22:46:29 +0100 … app/Console/Commands/ScanBodaccCommand.php
+  1682026 2025-12-04 22:30:40 +0100 … app/Services/Bodacc/BodaccScanner.php
+  1682026 2025-12-04 22:30:40 +0100 scan des entreprise identification et affichage detaille dans le dashboard   (-S 'procédure collective')
+  63435e9 2025-12-04 22:46:29 +0100 scan des des app code pour le cron job                                       (-S command('bodacc:scan'))
+  587bdcc 2025-12-07 11:04:48 +0100 documentation                                                               (-S dailyAt('11:00'))
+  ```
+  Les deux avaient raison chacun pour moitié : `1682026` a créé `BodaccScanner` et ses cinq mots-clés, `63435e9` la commande, sa planification et `scan_histories`.
+- Le code n'explique pas les arrêts et les passages vides du scan du 2025-12-20 au 2026-03-12 (Q8 (d)), hors ceux du 2026-03-13 au 2026-03-18 (`d3c0788`) : aucun commit n'arrive sur `main` du 2025-12-21 22:15 au 2026-02-27 23:15 (+0100), alors que `bodacc:scan` y restait planifié depuis `63435e9` ; les messages des commits qui entourent ces dates parlent du Docker de production et du déploiement (`685b7c7` 2025-12-21 « docker de prodution » ; `622023f` 2026-03-02 « docker » ; `cc71b16` 2026-03-12 « maj des fichiers docker pour déploiement en production » ; `c3d8d23` 2026-03-13 « add git hub action ») (code). Fait de A, corrigé : A écrivait « aucun commit sur `main` du 2025-12-21 au 2026-03-08 » ; la commande en montre neuf du 2026-02-27 au 2026-03-08.
+  `git log --first-parent --format='%h %ad %s' --date=iso --since=2025-12-15 --until=2026-03-09 origin/main` ; même commande de `--since=2026-03-09` à `--until=2026-04-10` (ci-dessus)
+  ```
+  9f7b603 2026-03-08 18:29:17 +0100 Merge pull request #18 from MaximeMonnier/Module
+  b650b52 2026-03-06 17:31:14 +0100 Merge pull request #17 from MaximeMonnier/Module
+  0bbbe02 2026-03-04 21:07:37 +0100 Merge pull request #16 from MaximeMonnier/Module
+  c887cdc 2026-03-03 09:56:40 +0100 same same   · 49765be 2026-03-03 09:48:04 +0100 · 1caf4fb 2026-03-03 09:35:03 +0100
+  5aae806 2026-03-02 16:20:54 +0100 · 622023f 2026-03-02 15:57:11 +0100 docker
+  0f7bc54 2026-02-27 23:15:53 +0100 clear du dossier claude
+  685b7c7 2025-12-21 22:15:34 +0100 docker de prodution
+  cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en production · c3d8d23 2026-03-13 00:00:11 +0100 add git hub action and change name
+  ```
+  Question à l'utilisateur : où tournait `bodacc:scan` du 2025-12-04 au 2026-03-12 (poste de développement ou serveur de prod), et qu'est-ce qui l'a arrêté ou empêché de finir : les 14 passages du 2025-12-20 au 2026-01-09, qui ne synchronisent presque rien et n'ont pas d'heure de fin (sauf celui du 2026-01-06) ; l'absence de tout passage du 2026-01-10 au 2026-02-28, puis les 2026-03-02, 2026-03-03, du 2026-03-09 au 2026-03-12 et le 2026-03-17 ?
+
+## Q7 — Comptes
+
+### (a) Les 24 comptes officiels
+
+- Comptes mensuels des procédures collectives (`familleavis = "collective"`), lus par la fusion le 2026-10-31 de 12:08:12 à 12:08:23 UTC (13:08 Paris, CET), une ligne par mois avec son heure de lecture (officiel) ; total 397172.
+  `for d in $(seq 0 23); do debut=$(date -d "2024-10-01 +$d month" +%F); fin=$(date -d "2024-10-01 +$((d+1)) month" +%F); printf '%s %s ' "${debut%-01}" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"; curl -s -G 'https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records' --data-urlencode 'limit=0' --data-urlencode "where=familleavis=\"collective\" and dateparution>=\"$debut\" and dateparution<\"$fin\""; echo; done`
+  ```
+  2024-10 2026-10-31 12:08:12 UTC {"total_count": 17939, "results": []}
+  2024-11 2026-10-31 12:08:13 UTC {"total_count": 16267, "results": []}
+  2024-12 2026-10-31 12:08:14 UTC {"total_count": 18110, "results": []}
+  2025-01 2026-10-31 12:08:15 UTC {"total_count": 14195, "results": []}
+  2025-02 2026-10-31 12:08:16 UTC {"total_count": 15192, "results": []}
+  2025-03 2026-10-31 12:08:17 UTC {"total_count": 17097, "results": []}
+  2025-04 2026-10-31 12:08:17 UTC {"total_count": 15512, "results": []}
+  2025-05 2026-10-31 12:08:18 UTC {"total_count": 16569, "results": []}
+  2025-06 2026-10-31 12:08:18 UTC {"total_count": 16656, "results": []}
+  2025-07 2026-10-31 12:08:18 UTC {"total_count": 18813, "results": []}
+  2025-08 2026-10-31 12:08:19 UTC {"total_count": 9484, "results": []}
+  2025-09 2026-10-31 12:08:20 UTC {"total_count": 15754, "results": []}
+  2025-10 2026-10-31 12:08:20 UTC {"total_count": 20854, "results": []}
+  2025-11 2026-10-31 12:08:21 UTC {"total_count": 16854, "results": []}
+  2025-12 2026-10-31 12:08:21 UTC {"total_count": 20621, "results": []}
+  2026-01 2026-10-31 12:08:21 UTC {"total_count": 15327, "results": []}
+  2026-02 2026-10-31 12:08:22 UTC {"total_count": 17573, "results": []}
+  2026-03 2026-10-31 12:08:22 UTC {"total_count": 17660, "results": []}
+  2026-04 2026-10-31 12:08:22 UTC {"total_count": 18968, "results": []}
+  2026-05 2026-10-31 12:08:22 UTC {"total_count": 15950, "results": []}
+  2026-06 2026-10-31 12:08:22 UTC {"total_count": 18244, "results": []}
+  2026-07 2026-10-31 12:08:23 UTC {"total_count": 19315, "results": []}
+  2026-08 2026-10-31 12:08:23 UTC {"total_count": 8788, "results": []}
+  2026-09 2026-10-31 12:08:23 UTC {"total_count": 15430, "results": []}
+  ```
+- Les relevés A (lu de 11:01:54 à 11:02:07 UTC) et B (de 11:00:16 à 11:00:33 UTC) donnent les mêmes 24 comptes ; septembre 2026 vaut 15430, comme les 2026-10-19 et 2026-10-22 (corps du ticket) : les comptes sont stables (officiel).
+  `awk 'FILENAME ~ /classement/ { if ($1 ~ /^20/) off[$1] = $2; next } match($0, /^(20[0-9][0-9]-[0-9][0-9]) .*"total_count": ([0-9]+)/, t) { n[FILENAME]++; if (off[t[1]] != t[2]) ecart[FILENAME]++ } END { … print k, "comptes", n[f], "ecarts", ecart[f] + 0 }' FS='\t' S/classement.tsv FS=' ' <relevé A> <relevé B>` (`S/classement.tsv` : comptes de la fusion, (b))
+  ```
+  releve-B.md comptes 24 ecarts 0
+  releve-A.md comptes 24 ecarts 0
+  ```
+
+### (b) Classement des procédures officielles par le code de l'app
+
+- Les 397172 procédures téléchargées une à une (`API21/exports/json`, de 12:11:10 à 12:12:03 UTC ; chaque mois au compte de (a)), passées par le DTO et le qualificateur de l'app rejoués : sans SIREN, rejetées (`O`), qualifiées liquidation (`L`), redressement (`R`), sauvegarde (`S`), rejetées et qualifiées sans SIREN, SIREN distincts (premier SIREN de l'annonce, comme le scan), SIREN distincts des qualifiées, annonces à plusieurs SIREN (officiel). Les trois classements sont identiques là où ils se comparent (officiel, sans SIREN, rejetées avec et sans SIREN, qualifiées, SIREN distincts, SIREN des qualifiées, annonces à plusieurs SIREN ; B ne donnait les catégories L, R, S que pour les annonces à SIREN) : A rejouait le qualificateur en Python, B avec les classes PHP de l'app (`BodaccAnnouncementDto::fromApi()`, `CompanyQualifier::qualifyAnnouncement()`), la fusion en Python (`S/scripts/f1lib.py`, mêmes règles : `strtolower` ASCII seulement, comme PHP 8.4, sous-chaînes cherchées dans `typeavis typeavis_lib familleavis_lib content`).
+  `for d in $(seq 0 23); do …; curl -s -G "$API21/exports/json" --data-urlencode 'select=id,dateparution,registre,typeavis,typeavis_lib,familleavis_lib,jugement,listepersonnes' --data-urlencode "where=familleavis=\"collective\" and dateparution>=date'$debut' and dateparution<date'$fin'" -o "S/api/${debut%-01}.json" -w '%{http_code} %{size_download}\n'; done` ; `python3 -I S/scripts/f1.py S/api S/sql/f1.sql` (sortie standard, recopiée dans `S/classement.tsv`)
+  ```
+  mois    officiel sans_siren O    L     R    S   O_sans_siren P_sans_siren sirens_distincts sirens_P_distincts multi_siren
+  2024-10 17939    1199       2966 12307 2463 203 328          871          16273            13962              43
+  2024-11 16267    1154       3042 10613 2330 282 311          843          14742            12290              37
+  2024-12 18110    1216       3143 12217 2509 241 252          964          16355            13866              27
+  2025-01 14195    1002       2757 9228  1961 249 264          738          12838            10600              46
+  2025-02 15192    921        2705 10085 2192 210 227          694          13882            11698              38
+  2025-03 17097    1181       3194 11227 2445 231 280          901          15415            12867              40
+  2025-04 15512    986        2894 10247 2158 213 202          784          14137            11745              35
+  2025-05 16569    1127       3537 10333 2510 189 281          846          15051            12084              33
+  2025-06 16656    1129       3157 10810 2422 267 234          895          15102            12524              33
+  2025-07 18813    1318       3472 12166 2868 307 277          1041         16977            14133              37
+  2025-08 9484     849        2206 5697  1426 155 305          544          8375             6671               22
+  2025-09 15754    1131       3004 10373 2224 153 262          869          14304            11800              25
+  2025-10 20854    1312       3612 13921 3058 263 291          1021         18997            16086              40
+  2025-11 16854    1212       3182 11077 2400 195 270          942          15300            12648              28
+  2025-12 20621    1381       3549 13694 3088 290 271          1110         18654            15764              49
+  2026-01 15327    1196       3116 9594  2373 244 300          896          13770            11206              27
+  2026-02 17573    1144       3127 11651 2588 207 266          878          15981            13413              31
+  2026-03 17660    1209       3347 11331 2765 217 273          936          16003            13246              35
+  2026-04 18968    1216       3472 12571 2685 240 257          959          17233            14385              48
+  2026-05 15950    1305       2840 10417 2509 184 271          1034         14285            11986              38
+  2026-06 18244    1189       3673 11583 2771 217 330          859          16565            13589              29
+  2026-07 19315    1462       3706 12265 3029 315 386          1076         17276            14381              33
+  2026-08 8788     611        2589 4782  1266 151 280          331          7971             5833               21
+  2026-09 15430    1052       2557 10508 2184 181 221          831          14055            11960              29
+  ```
+- Sur 24 mois, 74847 procédures (18.8 %) sont rejetées par les mots-clés, dont 68208 avec SIREN ; par mois, de 2206 (2025-08) à 3706 (2026-07), soit de 16.5 % (2024-10) à 29.5 % (2026-08) de l'officiel ; avec SIREN, de 1901 (2025-08) à 3343 (2026-06), soit de 14.7 % (2024-10) à 26.3 % (2026-08). 217134 SIREN distincts portent une procédure qualifiée sur les 24 mois, 132128 de 2025-10 à 2026-09 (officiel). A donnait les parts de toutes les rejetées, B celles des rejetées avec SIREN : mêmes données, pas d'écart.
+  `awk -F'\t' 'NR > 1 { a = $4; s = $4 - $8; … }' S/classement.tsv` (minimum et maximum de `O` et de `O − O_sans_siren`, et de leur part) ; `python3 -I S/scripts/sirens.py S/scripts S/api`
+  ```
+  rejetees_toutes 2206 (2025-08) a 3706 (2026-07), 16.5 % (2024-10) a 29.5 % (2026-08)
+  rejetees_avec_siren 1901 (2025-08) a 3343 (2026-06), 14.7 % (2024-10) a 26.3 % (2026-08)
+  sans_siren … total 27502 sur 397172 ; rejetees_avec_siren 68208 ; rejetees_toutes 74847
+  annonces 397172 sirens_tous 228260 sirens_qualifies 217134 sirens_qualifies_2025-10_a_2026-09 132128
+  ```
+- Natures rejetées et gardées en septembre 2026 : les rejetées sont surtout des dépôts de l'état des créances, d'autres jugements et ordonnances, des interdictions de gérer, des faillites personnelles, des projets de répartition et des plans de cession ; parmi les gardées, 3937 jugements de clôture pour insuffisance d'actif (30.6 % des 12873) (officiel ; identique chez A et B pour les rejetées, fait de B pour les gardées, revérifié).
+  `python3 -I S/scripts/natures.py S/scripts S/api/2026-09.json`
+  ```
+  rejetees 2557
+  1402 | Avis de dépôt | Dépôt de l'état des créances
+  502 | Extrait de jugement | Autre jugement et ordonnance
+  183 | Extrait de jugement | Jugement d'interdiction de gérer
+  165 | Avis de dépôt | Dépôt de l'état des créances et du projet de répartition
+  124 | Extrait de jugement | Jugement de faillite personnelle
+  67 | Avis de dépôt | Dépôt du projet de répartition
+  31 | Extrait de jugement | Jugement arrêtant un plan de cession
+  24 | Avis de dépôt | Dépôt de l'état des créances Loi de 1985
+  22 | Avis de dépôt | Dépôt de l'état de collocation
+  gardees 12873
+  3937 | Jugement de clôture | Jugement de clôture pour insuffisance d'actif
+  3544 | Jugement d'ouverture | Jugement d'ouverture de liquidation judiciaire
+  1449 | Jugement d'ouverture | Jugement d'ouverture d'une procédure de redressement judiciaire
+  1158 | Jugement prononçant | Jugement de conversion en liquidation judiciaire
+  ```
+
+### (c) Mesure de prod `complement-population-a-prod.txt`
+
+- Requête `database/audit/complement-population-a.sql` (commit `4a81b68`), lue en prod le 2026-10-31 à 10:55:28 UTC (11:55:28 Paris, `NOW()` de PA2 ; PA1, lancée juste avant), sortie versée au commit `8af3abf` à 11:55:41 +0100 : la lecture était finie à 10:55:41 UTC, hors du créneau de 11:00-11:45 Paris de son en-tête. PA1 par mois de `date` ; PA2 fraîcheur ; PA3 cibles ; PA4 passages du scan par mois de création (prod).
+  `cat database/audit/complement-population-a-prod.txt` ; `git log -1 --format='%h %ad %s' --date=iso 8af3abf`
+  ```
+  PA2 2026-10-31 2026-10-31 2026-10-31 2026-10-31 2026-10-31 10:03:11 2026-10-31 10:03:11 0 0 2026-10-31 10:55:28
+  PA3 49314 2026-10-31 10:03:11 46634 0
+  8af3abf 2026-10-31 11:55:41 +0100 docs(audit): relever les procédures collectives de la production
+  ```
+- Règle 8, tâches qui ont pu écrire les tables mesurées pendant la lecture : aucune tâche planifiée. `bodacc:scan` (11:00 Paris), seul à écrire annonces, entreprises, file et passages, a écrit sa dernière annonce et sa dernière cible à 10:03:11 UTC (PA2, PA3), 52 min avant la lecture ; la fin de ce passage n'est pas dans PA4 (arrêté au 2026-09-30), supposée vers 10:03 UTC comme celle du passage de dev du jour (10:03:20 UTC, Q3). `companies:purge` ne tourne que le 1er du mois. `enrich:annuaire` (12:00 Paris, `withoutOverlapping(960)` : un passage de la veille a pu durer, supposé) écrit l'adresse et d'autres colonnes de `companies` qu'aucune mesure PA ne lit (ni `siren`, ni `is_target`, ni `created_at`, ni `deleted_at`), et ne crée ni ne supprime d'entreprise (Q3). Seule une synchronisation à la demande (E2 à E6) a pu écrire pendant la lecture, sans trace (code, prod).
+  `sed -n 375,383p bootstrap/app.php` ; `git grep -l -E "Company::(create|firstOrCreate|updateOrCreate)|withTrashed\(\)->updateOrCreate|INSERT (IGNORE )?INTO companies|forceDelete\(\)" -- app` (Q3)
+  ```
+  if ($enableAnnuaireTasks) { $schedule->command('enrich:annuaire') ->dailyAt('12:00') ->timezone('Europe/Paris') ->withoutOverlapping(960) ->runInBackground()
+  ```
+- PA3 : 49314 cibles non retirées, dernière créée le 2026-10-31 à 10:03:11 UTC, 46634 créées dans la fenêtre, aucune cible retirée ; 48506 le 2026-10-24 (prod).
+  `grep -E "^EN3" database/audit/complement-entreprises-prod.txt`
+  ```
+  EN3 collective_procedure 1230 … · EN3 judicial_recovery 16189 … · EN3 liquidation 31087 …   (1230 + 16189 + 31087 = 48506)
+  ```
+- PA4 : aucun passage en 2026-02 ; passages à 0 mot-clé avant le 2026-04-09, faute de file (scan en mémoire) ; depuis, un ou deux mots-clés gardés par passage, jamais trois ou plus, et trois passages à 0 SIREN en juillet 2026 (prod).
+  `grep -E "^PA4" database/audit/complement-population-a-prod.txt`
+  ```
+  PA4 2025-12 34 265082 7797 0     34 0  0 … 2025-12-04 21:45:28 2025-12-30 10:00:00
+  PA4 2026-01 6  20921  3487 0     6  0  0 … 2026-01-02 10:00:00 2026-01-09 10:00:00
+  PA4 2026-03 24 134847 5619 0     24 0  0 … 2026-03-01 10:00:00 2026-03-31 09:00:00
+  PA4 2026-04 30 64745  2158 10930 8  18 4 0 0 0 2026-04-01 09:00:00 2026-04-30 09:00:00
+  PA4 2026-05 30 12953  432  12953 0  29 1 0 0 0
+  PA4 2026-06 30 14022  467  14022 0  26 4 0 0 0
+  PA4 2026-07 31 15420  497  15420 3  27 1 0 0 0
+  PA4 2026-08 31 10520  339  10520 0  28 3 0 0 0
+  PA4 2026-09 30 17337  578  17337 0  27 3 0 0 0
+  ```
+  Du 2026-08-18 au 2026-10-20, 49 des 64 passages n'ont gardé qu'un mot-clé, 15 deux, et 12 seulement ont gardé des lignes `liquidation` (prod ; identique chez A et B) :
+  `awk -F'\t' 'f && NF==11 && $1 ~ /^[0-9]+$/ {n++; k=0; for(i=7;i<=11;i++) if($i>0) k++; if(k==1) one++; if(k==2) two++; if ($7 > 0) liq++} /^scan\tjour\tsirens_detected/{f=1} END{print "passages", n, "un_mot_cle", one, "deux_mots_cles", two, "avec_liquidation", liq}' database/audit/complement-scan-prod.txt`
+  ```
+  passages 64 un_mot_cle 49 deux_mots_cles 15 avec_liquidation 12
+  ```
+- **La copie de prod est exacte** pour les passages, la file et l'historique du scan : l'empreinte M9 de prod (lignes créées avant le 2026-08-17 15:00 UTC) se retrouve en dev, colonne à colonne ; PA4 de dev égale PA4 de prod de 2025-12 à 2026-07 ; aucune annonce ni entreprise n'a été créée en dev du 2026-08-17 00:00 au 2026-08-18 09:00 UTC, et le passage 202 de prod (2026-08-17 09:00 UTC) est dans la copie : les coupures de A (14:08:05) et de B (15:00) donnent donc les mêmes lignes (prod, dev, 2026-10-31 vers 12:12 et 12:23 UTC). Fait de B (empreinte) et de A (PA4), revérifiés sans écart.
+  `grep -n -E "^202[[:space:]]|^61356[[:space:]]|^lignes[[:space:]]" database/audit/complement-scan-prod.txt` (l. 107-110 : M9) ; `DEV "SELECT COUNT(*), SUM(id), SUM(sirens_detected), SUM(companies_synced), SUM(UNIX_TIMESTAMP(created_at)), SUM(UNIX_TIMESTAMP(started_at)), SUM(completed_at IS NULL) FROM scan_histories WHERE created_at < \"2026-08-17 15:00:00\"; SELECT COUNT(*), SUM(id), SUM(CAST(siren AS UNSIGNED)), SUM(status = \"failed\"), SUM(UNIX_TIMESTAMP(created_at)), SUM(UNIX_TIMESTAMP(processed_at)) FROM bodacc_sync_queue WHERE created_at < \"2026-08-17 15:00:00\""` ; `awk -F'\t' '$1 == "PA4" { if (FILENAME ~ /prod/) p[$2] = $0; else d[$2] = $0 } END { for (m in p) print m, (m in d ? (p[m] == d[m] ? "identique" : "different") : "absent_en_dev") }' database/audit/complement-population-a-prod.txt <sortie de dev de la requête>` ; `DEV "SELECT \"bodacc_announcements\", DATE_FORMAT(created_at, \"%Y-%m-%d %H:00\"), COUNT(*) FROM bodacc_announcements WHERE created_at >= \"2026-08-17 00:00\" AND created_at < \"2026-08-18 12:00\" GROUP BY 2 UNION ALL … companies … UNION ALL … scan_histories …"`
+  ```
+  prod M9 : 202 20503 536021 252050 358983490114 358983736543 38   ·   61356 3431658664 45481932144888 41 109290664580915 109290683895519
+  dev     : 202 20503 536021 252050 358983490114 358983736543 38   ·   61356 3431658664 45481932144888 41 109290664580915 109290683895519
+  2025-12 identique · 2026-01 identique · 2026-03 identique · 2026-04 identique · 2026-05 identique · 2026-06 identique · 2026-07 identique · 2026-08 different · 2026-09 different
+  bodacc_announcements 2026-08-18 09:00 1101 · companies 2026-08-18 09:00 22 · companies_synchro 2026-08-17 09:00 47 · scan_histories 2026-08-17 09:00 202 · 2026-08-18 09:00 203
+  ```
+- Mesure de dev de la même requête (`/tmp/claude-1001/-home-maxime-sparken-Cimeo/3d432ed2-71f0-42ba-9174-8207cdf54d04/scratchpad/population-a-dev.txt`, lue le 2026-10-31 vers 10:03:47 UTC, en 4 s, après la fin du passage de dev du jour, 10:03:20 UTC) : de 2024-10 à 2026-07, les distinctes de la famille de dev sont de 0.1 % (2026-03) à 7.4 % (2025-09) sous celles de la prod, qui a continué de synchroniser des entreprises après la copie (2026-07 : 3535 en dev, 3602 en prod) ; en 2026-09, 991 en dev contre 4241 en prod ; PA4 de dev n'a que 23 passages en août et 2 en septembre 2026 : les tâches de dev ne tournaient plus (dev). Les chiffres de dev d'août et septembre 2026 ne valent donc pas pour la prod. A écrivait « à 2 % près » pour avril à juillet 2026 seulement, ce que la commande confirme pour ces mois.
+  `grep -E "^PA1\s2026-0[7-9]|^PA4\s2026-0[89]" <sortie de dev>` ; `awk -F'\t' '$1 == "PA1" { if (FILENAME ~ /complement/) p[$2] = $7; else d[$2] = $7 } END { … 100 * (p[m] - d[m]) / p[m] … }' database/audit/complement-population-a-prod.txt <sortie de dev>`
+  ```
+  PA1 2026-07 5963 5963 3806 5667 3535 … · PA1 2026-08 2501 2501 1587 2428 1531 … · PA1 2026-09 1202 1202 1012 1174 991 …
+  PA4 2026-08 23 9457 411 9457 0 21 2 … · PA4 2026-09 2 1786 893 1786 0 2 0 …
+  distinctes famille, prod moins dev, en % de prod (2024-10 a 2026-07) : min 0.1 (2026-03) max 7.4 (2025-09)
+  ```
+
+### (d) Base contre officiel, mois par mois
+
+- Tableau de la section : `base` = `collectives` de PA1 (lignes à `is_collective_procedure = 1`, ce que lit l'app), prod ; `officiel` = (a) ; `part` = base / officiel ; `famille` = lignes de la famille, `dont other` ; `hors famille` = procédures d'autres familles ; `SIREN vide` = procédures chez l'entreprise au SIREN vide, `dont copies` (même `external_id` rangé chez une autre entreprise) ; `doublons` = 2e ligne et suivantes d'un `(company_id, external_id)` ; `distinctes` = annonces distinctes de la famille, et leur part de l'officiel ; `entreprises` = entreprises réelles, non retirées, qui portent une procédure du mois (PA1 `entreprises_collectives`) ; `SIREN qualifiés` = SIREN distincts des procédures officielles qualifiées ((b)) (prod, officiel).
+  `awk -f S/scripts/table_mois.awk S/classement.tsv database/audit/complement-population-a-prod.txt` (une ligne par ligne PA1 : `$4`, officiel, `100 * $4 / officiel`, `$6`, `$8`, `$10`, `$11`, `$12`, `$15`, `$7`, `100 * $7 / officiel`, `$18`, SIREN qualifiés, `100 * $18 / SIREN qualifiés` ; puis les sommes)
+
+  | mois | base | officiel | part | famille | dont other | hors famille | SIREN vide | dont copies | doublons | distinctes | part distinctes | entreprises | SIREN qualifiés | part entreprises |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | 2024-10 | 1496 | 17939 | 8.3 % | 1578 | 124 | 42 | 385 | 294 | 3 | 1268 | 7.1 % | 1101 | 13962 | 7.9 % |
+  | 2024-11 | 1660 | 16267 | 10.2 % | 1752 | 129 | 37 | 514 | 396 | 3 | 1335 | 8.2 % | 1140 | 12290 | 9.3 % |
+  | 2024-12 | 1811 | 18110 | 10.0 % | 1890 | 132 | 53 | 510 | 367 | 3 | 1508 | 8.3 % | 1288 | 13866 | 9.3 % |
+  | 2025-01 | 1450 | 14195 | 10.2 % | 1549 | 136 | 37 | 381 | 287 | 0 | 1249 | 8.8 % | 1059 | 10600 | 10.0 % |
+  | 2025-02 | 1841 | 15192 | 12.1 % | 1913 | 115 | 43 | 438 | 343 | 3 | 1557 | 10.2 % | 1390 | 11698 | 11.9 % |
+  | 2025-03 | 2161 | 17097 | 12.6 % | 2248 | 137 | 50 | 498 | 390 | 3 | 1844 | 10.8 % | 1651 | 12867 | 12.8 % |
+  | 2025-04 | 1949 | 15512 | 12.6 % | 2057 | 155 | 47 | 513 | 392 | 0 | 1649 | 10.6 % | 1423 | 11745 | 12.1 % |
+  | 2025-05 | 2057 | 16569 | 12.4 % | 2216 | 203 | 44 | 575 | 441 | 1 | 1747 | 10.5 % | 1474 | 12084 | 12.2 % |
+  | 2025-06 | 2308 | 16656 | 13.9 % | 2395 | 181 | 94 | 676 | 507 | 1 | 1876 | 11.3 % | 1616 | 12524 | 12.9 % |
+  | 2025-07 | 2491 | 18813 | 13.2 % | 2657 | 252 | 86 | 675 | 510 | 2 | 2114 | 11.2 % | 1796 | 14133 | 12.7 % |
+  | 2025-08 | 1231 | 9484 | 13.0 % | 1250 | 144 | 125 | 326 | 238 | 1 | 1020 | 10.8 % | 897 | 6671 | 13.4 % |
+  | 2025-09 | 2236 | 15754 | 14.2 % | 2369 | 268 | 135 | 503 | 362 | 0 | 2005 | 12.7 % | 1719 | 11800 | 14.6 % |
+  | 2025-10 | 2563 | 20854 | 12.3 % | 2740 | 348 | 171 | 662 | 496 | 0 | 2216 | 10.6 % | 1884 | 16086 | 11.7 % |
+  | 2025-11 | 3478 | 16854 | 20.6 % | 2949 | 564 | 1093 | 1391 | 949 | 18 | 2279 | 13.5 % | 2034 | 12648 | 16.1 % |
+  | 2025-12 | 12966 | 20621 | 62.9 % | 14279 | 2372 | 1059 | 4974 | 3254 | 21 | 10804 | 52.4 % | 7915 | 15764 | 50.2 % |
+  | 2026-01 | 1407 | 15327 | 9.2 % | 1377 | 93 | 123 | 258 | 183 | 0 | 1204 | 7.9 % | 1134 | 11206 | 10.1 % |
+  | 2026-02 | 4106 | 17573 | 23.4 % | 4443 | 627 | 290 | 309 | 228 | 0 | 4226 | 24.0 % | 3721 | 13413 | 27.7 % |
+  | 2026-03 | 13607 | 17660 | 77.0 % | 13517 | 670 | 760 | 262 | 253 | 0 | 13273 | 75.2 % | 13211 | 13246 | 99.7 % |
+  | 2026-04 | 7737 | 18968 | 40.8 % | 7405 | 0 | 332 | 1714 | 1619 | 0 | 5812 | 30.6 % | 5977 | 14385 | 41.6 % |
+  | 2026-05 | 4068 | 15950 | 25.5 % | 3922 | 0 | 146 | 1966 | 1697 | 0 | 2233 | 14.0 % | 2090 | 11986 | 17.4 % |
+  | 2026-06 | 5283 | 18244 | 29.0 % | 5002 | 0 | 281 | 2691 | 2084 | 0 | 2966 | 16.3 % | 2575 | 13589 | 18.9 % |
+  | 2026-07 | 6083 | 19315 | 31.5 % | 5769 | 0 | 314 | 2755 | 2200 | 0 | 3602 | 18.6 % | 3278 | 14381 | 22.8 % |
+  | 2026-08 | 3130 | 8788 | 35.6 % | 3017 | 0 | 113 | 1562 | 1117 | 0 | 1928 | 21.9 % | 1562 | 5833 | 26.8 % |
+  | 2026-09 | 6302 | 15430 | 40.8 % | 6130 | 0 | 172 | 2745 | 1906 | 0 | 4241 | 27.5 % | 3537 | 11960 | 29.6 % |
+  | total (24 mois) | 93421 | 397172 | 23.5 % | 94424 | 6650 | 5647 | 27283 | 20513 | 59 | 73956 | 18.6 % | 65472 | 298737 | 21.9 % |
+
+  (Le total des deux dernières colonnes somme des comptes mensuels : une entreprise ou un SIREN peut compter plusieurs mois.) Les colonnes de base, de famille, d'`other`, de hors famille, d'entreprise au SIREN vide, de copies, de doublons et de distinctes sont identiques chez A et B.
+- `base` surestime ce que la base tient : elle compte les copies chez l'entreprise au SIREN vide (20513 sur 24 mois), les procédures hors famille (5647) et les doublons (59) ; en 2026-09, base 6302 = famille 6130 + hors famille 172, et famille 6130 = 4241 distinctes + 1889 copies de la famille (`famille_pc_siren_vide_copies`) (prod ; identique chez A et B).
+- Au niveau des entreprises, la comparaison juste rapporte les entreprises de la base aux SIREN à procédure qualifiée : une entreprise dont la seule procédure du mois est rejetée ne peut pas compter dans `entreprises`. En 2026-09, 3537 pour 11960, soit 29.6 % (prod, officiel). Écart A/B tranché : A rapportait `entreprises` à tous les SIREN de l'officiel (3537 sur 14055, 25.2 %), B aux SIREN qualifiés (11960) sans en tirer la part ; tableau ci-dessus ; la part juste est celle du dénominateur de B, 29.6 %. La comparaison reste approchée : une cible peut tenir son état d'une procédure antérieure à la fenêtre (4295 des 45313 cibles de dev, B, revérifié : `DEV "SELECT SUM(procedure_date < \"2024-10-01\"), SUM(procedure_date IS NULL), COUNT(*) FROM companies WHERE deleted_at IS NULL AND is_target = 1 AND siren <> \"\""` → `4295 0 45313`, 12:20:01 UTC).
+
+### (e) Mois sans annonce
+
+- Aucun mois de la fenêtre sans procédure en prod : au moins 1231 lignes à `is_collective_procedure = 1` et 1020 annonces distinctes de la famille, toutes deux en 2025-08 (prod). Mais aucun passage du scan n'a eu lieu en février 2026 (PA4 sans ligne 2026-02) ; les jours du 2026-02-25 au 2026-02-28 sont lus et synchronisés par le passage du 2026-03-04, sur 7 jours ; ceux du 1er au 24 février ne sont synchronisés par aucun, le passage du 2026-03-01, qui lit du 22 février au 1er mars, ne synchronisant rien (Q8 (d)).
+  `awk -F'\t' '$1=="PA1" { n++; if (min_c == "" || $4 < min_c) { min_c = $4; m_c = $2 } if (min_d == "" || $7 < min_d) { min_d = $7; m_d = $2 } if ($4 == 0) vide++ } END { print "mois", n, "mois_sans_procedure", vide + 0, "minimum_collectives", min_c, m_c, "minimum_distinctes_famille", min_d, m_d }' database/audit/complement-population-a-prod.txt`
+  ```
+  mois 24 mois_sans_procedure 0 minimum_collectives 1231 2025-08 minimum_distinctes_famille 1020 2025-08
+  ```
+  Fait de A corrigé : A écrivait « au moins 1204 distinctes de la famille PC, en 2026-01 » ; le minimum est 1020, en 2025-08.
+  Écart A/B tranché : B écrivait qu'« aucun passage du scan n'a lu un seul jour de février 2026 » ; A, que les jours du 2026-02-25 au 2026-03-08 sont couverts à 95-96 % ; la liste des passages (Q8 (d) : passage 42 du 2026-03-04, 7 jours, 5821 SIREN synchronisés sur 5866) et la période F de Q8 (d) (100 % des annonces à SIREN du 2026-02-25 au 2026-03-08 présentes) ; A avait raison : aucun passage n'a eu lieu en février, mais celui du 2026-03-04 a lu et synchronisé les 25 au 28 février (le tableau de B lui-même compte 3396 annonces de février, 19.3 %, dans des jours d'un passage complet).
+- Les jours sans annonce en prod ne sont pas mesurés (mesure de prod 4, § Mesures de production manquantes) ; les jours vides de la dev en août et septembre 2026 viennent de l'arrêt de ses tâches et ne valent pas pour la prod.
+
+### (f) Fraîcheur
+
+- Dernière procédure en base : parue le 2026-10-31, écrite à 10:03:11 UTC (11:03:11 Paris), pour toutes les annonces, les procédures, la famille et hors entreprise au SIREN vide ; aucune parution future ni date vide (prod, PA2, lue à 10:55:28 UTC). Dernière procédure officielle : parue le 2026-10-31, mise en ligne à 05:03 UTC ; 1351 procédures ce jour-là, 5151 dans la fenêtre du passage du jour (2026-10-24 au 2026-10-31), 22129 en octobre jusqu'au 31 (officiel, 2026-10-31 vers 12:19 UTC). La date est à jour, pas le volume : le passage de dev du jour n'a gardé que 121 SIREN (Q3) ; que celui de prod en ait gardé aussi peu est supposé (même code, même API, même heure ; dernière écriture de prod à 10:03:11 UTC contre fin du passage de dev à 10:03:20 UTC). Identique chez A et B.
+  `grep -E "^PA2" database/audit/complement-population-a-prod.txt` ; `curl -s -G "$API21/records" --data-urlencode 'select=dateparution, parution, record_timestamp' --data-urlencode 'where=familleavis="collective"' --data-urlencode 'order_by=dateparution desc, record_timestamp desc' --data-urlencode 'limit=1'` ; `curl -s -G "$API21/records" --data-urlencode 'select=dateparution, count(*) as n' --data-urlencode 'group_by=dateparution' --data-urlencode "where=familleavis=\"collective\" and dateparution>=date'2026-10-01'" --data-urlencode 'order_by=dateparution' --data-urlencode 'limit=100'`
+  ```
+  PA2 2026-10-31 2026-10-31 2026-10-31 2026-10-31 2026-10-31 10:03:11 2026-10-31 10:03:11 0 0 2026-10-31 10:55:28
+  {"total_count": 3365280, "results": [{"dateparution": "2026-10-31", "parution": "20260210", "record_timestamp": "2026-10-31T05:03:00+00:00"}]}
+  {"total_count": 23, "results": [… {"dateparution": "2026-10-23T00:00:00+00:00", "n": 1701}, {"dateparution": "2026-10-25T00:00:00+00:00", "n": 590}, {"dateparution": "2026-10-27T00:00:00+00:00", "n": 779}, {"dateparution": "2026-10-28T00:00:00+00:00", "n": 302}, {"dateparution": "2026-10-29T00:00:00+00:00", "n": 581}, {"dateparution": "2026-10-30T00:00:00+00:00", "n": 1548}, {"dateparution": "2026-10-31T00:00:00+00:00", "n": 1351}]}
+  ```
+  (Somme des 23 jours d'octobre : 22129 ; du 2026-10-24 au 2026-10-31 : 590 + 779 + 302 + 581 + 1548 + 1351 = 5151.)
+- Volume de prod des derniers jours non mesuré (mesures de prod 1 et 4) ; en dev, 30 procédures du 2026-10-30 et 25 du 2026-10-31 sont en base pour 1548 et 1351 officielles (dev ; identique chez A, rapprochement par identifiant à 11:31:14 UTC, et chez B, mesure PB4, entre 11:35 et 11:52 UTC) : la dev ne vaut pas pour la prod sur ces jours.
+
+## Q8 — Écarts chiffrés et leur cause
+
+### (a) Méthode : rapprochement par annonce, F1
+
+- Pour chaque procédure officielle des 24 mois ((b) de Q7), la fusion recalcule l'identifiant de l'app (`md5(typeavis . dateparution . content)`, `content` du DTO), sa catégorie (L, R, S ou O, qualificateur rejoué) et ses SIREN, puis cherche en dev, parmi les lignes de la copie de prod, si elle est lue (à `is_collective_procedure = 1` chez une entreprise au SIREN non vide), gardée en `other`, ou seulement chez l'entreprise au SIREN vide ; absente, son entreprise (premier SIREN, à défaut le second) : absente de `companies` ; ligne vendeur jamais lue au BODACC (`source` `bodacc_sync` ou `bodacc_sync_cession` sans synchronisation après l'insertion, règle de A) ; dernière synchronisation avant 06:00 UTC du jour de parution (seuil de B : les annonces sont en ligne vers 05:00 UTC, Q7 (f)) ; après ; ou par la dev elle-même, après la coupure (état de prod inconnu). Les catégories sont exclusives (dev, lancé de 12:13:57 à 12:14:24 UTC ; seules comptent les lignes et entreprises créées avant la coupure ; une entreprise que la dev a resynchronisée depuis range ses annonces absentes en « dev » : les tâches de dev qui ont pu tourner pendant la lecture ne changent donc pas le compte des annonces présentes).
+  `python3 -I S/scripts/f1.py S/api S/sql/f1.sql` (fonctions de `S/scripts/f1lib.py` ; une ligne `SET @j = '[[md5, s1, s2, date, k, nombre de SIREN], …]';` par mois) ; `DEV < S/sql/f1.sql > S/f1.out` ; requête de chaque mois :
+  ```sql
+  SELECT 'F1', t.d, t.k, COUNT(*),
+   SUM(t.n = 0),                                                         -- sans_siren
+   SUM(t.n > 0 AND t.lue),                                               -- lue
+   SUM(t.n > 0 AND NOT t.lue AND t.vraie),                               -- gardee_other
+   SUM(t.n > 0 AND NOT t.vraie AND t.vide),                              -- seulement_siren_vide
+   SUM(t.n > 0 AND NOT t.vraie AND NOT t.vide AND t.e = 1),              -- abs_entreprise_absente
+   SUM(t.n > 0 AND NOT t.vraie AND NOT t.vide AND t.e = 2),              -- abs_vendeur_jamais_lue
+   SUM(t.n > 0 AND NOT t.vraie AND NOT t.vide AND t.e = 3),              -- abs_synchro_avant
+   SUM(t.n > 0 AND NOT t.vraie AND NOT t.vide AND t.e = 4),              -- abs_synchro_apres
+   SUM(t.n > 0 AND NOT t.vraie AND NOT t.vide AND t.e = 5),              -- abs_synchro_dev
+   SUM(t.n = 0 AND (t.vraie OR t.vide))                                  -- sans_siren_presentes
+  FROM (SELECT x.*,
+    EXISTS (SELECT 1 FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id
+            WHERE a.external_id = x.h COLLATE utf8mb4_unicode_ci AND c.siren <> '' AND a.is_collective_procedure = 1 AND a.created_at < '2026-08-17 15:00:00') AS lue,
+    EXISTS (SELECT 1 FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id
+            WHERE a.external_id = x.h COLLATE utf8mb4_unicode_ci AND c.siren <> '' AND a.created_at < '2026-08-17 15:00:00') AS vraie,
+    EXISTS (SELECT 1 FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id
+            WHERE a.external_id = x.h COLLATE utf8mb4_unicode_ci AND (c.siren = '' OR c.siren IS NULL) AND a.created_at < '2026-08-17 15:00:00') AS vide,
+    CASE WHEN COALESCE(c1.id, c2.id) IS NULL THEN 1
+         WHEN COALESCE(c1.source, c2.source) IN ('bodacc_sync', 'bodacc_sync_cession')
+              AND NOT (COALESCE(c1.last_synced_at, c2.last_synced_at) > COALESCE(c1.created_at, c2.created_at) + INTERVAL 1 MINUTE) THEN 2
+         WHEN COALESCE(c1.last_synced_at, c2.last_synced_at) >= '2026-08-17 15:00:00' THEN 5
+         WHEN COALESCE(c1.last_synced_at, c2.last_synced_at) IS NULL
+              OR COALESCE(c1.last_synced_at, c2.last_synced_at) < TIMESTAMP(x.d, '06:00:00') THEN 3
+         ELSE 4 END AS e
+   FROM JSON_TABLE(@j, '$[*]' COLUMNS (h CHAR(32) PATH '$[0]', s1 VARCHAR(9) PATH '$[1]', s2 VARCHAR(9) PATH '$[2]',
+                                       d DATE PATH '$[3]', k CHAR(1) PATH '$[4]', n INT PATH '$[5]')) x
+   LEFT JOIN companies c1 ON c1.siren = x.s1 COLLATE utf8mb4_unicode_ci AND x.s1 <> '' AND c1.deleted_at IS NULL AND c1.created_at < '2026-08-17 15:00:00'
+   LEFT JOIN companies c2 ON c2.siren = x.s2 COLLATE utf8mb4_unicode_ci AND x.s2 <> '' AND c2.deleted_at IS NULL AND c2.created_at < '2026-08-17 15:00:00' AND c1.id IS NULL
+  ) t GROUP BY t.d, t.k ORDER BY t.d, t.k;
+  ```
+  Contrôles : chaque mois, les catégories somment à l'officiel ; aucune annonce sans SIREN n'est en base ; les annonces présentes (lues, `other`, seulement chez l'id 7) égalent les distinctes de la famille créées avant la coupure à 0 à 8 près par mois, l'excès venant d'annonces officielles de même identifiant (copie de prod).
+  `awk -f S/scripts/f1_mois.awk S/f1.out` (colonnes `controle_somme`, `sans_siren_presentes`) ; `DEV "SELECT DATE_FORMAT(date, \"%Y-%m\") AS mois, COUNT(DISTINCT external_id) FROM bodacc_announcements WHERE created_at < \"2026-08-17 15:00:00\" AND date >= \"2024-10-01\" AND date < \"2026-08-01\" AND SUBSTRING_INDEX(SUBSTRING_INDEX(content, \" | \", 2), \" | \", -1) LIKE \"Proc_dures collectives\" GROUP BY mois ORDER BY mois"` (vers 12:32 UTC)
+  ```
+  controle_somme ok sur les 24 mois · sans_siren_presentes 0 sur les 24 mois
+  présentes F1 / distinctes avant coupure : 2024-10 1201/1201 · 2025-02 1440/1438 · 2025-12 10713/10706 · 2026-03 13257/13249 · 2026-05 2159/2159 · 2026-07 3508/3508
+  ```
+  Les relevés ont fait chacun un rapprochement voisin (A : X1 à X3 ; B : `RAPPRO`), aux mêmes nombres à quelques dizaines près par mois, sauf aux points tranchés en (b), (c), (e) et (f) (2026-07 : 3021 présentes, 487 seulement chez l'entreprise au SIREN vide, 1462 sans SIREN chez B comme ici) ; les deux vérifiaient aussi l'identifiant (B : `external_id = MD5(CONCAT(announcement_type, date, content))` sur 131177 des 131179 lignes datées depuis 2024-10, dev ; A : trois lignes de dev retrouvées par l'API ; non relancés, le contrôle de F1 ci-dessus suffisant).
+- La copie de prod vaut pour les annonces parues jusqu'au 2026-07-31 ; pour août 2026, partiellement (passages de prod postérieurs au 2026-08-17 absents de la copie), et pas pour septembre : ces deux mois se lisent par l'arithmétique de prod, (c).
+
+### (b) Décomposition par mois, 2024-10 à 2026-07 (copie de prod)
+
+- Officiel ; sans SIREN ; lues chez leur entreprise ; gardées en `other` (non lues par l'app) ; seulement chez l'entreprise au SIREN vide (R1) ; jamais lues (entreprise absente, ligne vendeur jamais lue ou synchronisée avant la parution), dont rejetées ; absentes alors que l'entreprise a été synchronisée après la parution : rejetées (R9 seule), qualifiées (R13 ou autre) ; synchronisées par la dev (copie de prod).
+  `awk -f S/scripts/f1_table.awk S/f1.out` (sommes par mois des colonnes de F1)
+
+  | mois | officiel | sans SIREN | lues | gardées `other` | seulement SIREN vide | jamais lues | dont rejetées | R9 seule | R13 ou autre | dev |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | 2024-10 | 17939 | 1199 (6.7 %) | 1029 (5.7 %) | 82 | 90 (0.5 %) | 15445 (86.1 %) | 2446 | 91 (0.5 %) | 1 | 2 |
+  | 2024-11 | 16267 | 1154 (7.1 %) | 1068 (6.6 %) | 93 | 105 (0.6 %) | 13762 (84.6 %) | 2547 | 82 (0.5 %) | 0 | 3 |
+  | 2024-12 | 18110 | 1216 (6.7 %) | 1202 (6.6 %) | 89 | 148 (0.8 %) | 15350 (84.8 %) | 2678 | 105 (0.6 %) | 0 | 0 |
+  | 2025-01 | 14195 | 1002 (7.1 %) | 988 (7.0 %) | 100 | 86 (0.6 %) | 11925 (84.0 %) | 2284 | 94 (0.7 %) | 0 | 0 |
+  | 2025-02 | 15192 | 921 (6.1 %) | 1268 (8.3 %) | 90 | 82 (0.5 %) | 12718 (83.7 %) | 2267 | 111 (0.7 %) | 1 | 1 |
+  | 2025-03 | 17097 | 1181 (6.9 %) | 1498 (8.8 %) | 99 | 96 (0.6 %) | 14111 (82.5 %) | 2692 | 109 (0.6 %) | 0 | 3 |
+  | 2025-04 | 15512 | 986 (6.4 %) | 1291 (8.3 %) | 102 | 122 (0.8 %) | 12862 (82.9 %) | 2417 | 144 (0.9 %) | 0 | 5 |
+  | 2025-05 | 16569 | 1127 (6.8 %) | 1351 (8.2 %) | 141 | 135 (0.8 %) | 13694 (82.6 %) | 2968 | 121 (0.7 %) | 0 | 0 |
+  | 2025-06 | 16656 | 1129 (6.8 %) | 1459 (8.8 %) | 128 | 160 (1.0 %) | 13613 (81.7 %) | 2608 | 166 (1.0 %) | 0 | 1 |
+  | 2025-07 | 18813 | 1318 (7.0 %) | 1592 (8.5 %) | 168 | 156 (0.8 %) | 15369 (81.7 %) | 2783 | 206 (1.1 %) | 2 | 2 |
+  | 2025-08 | 9484 | 849 (9.0 %) | 741 (7.8 %) | 103 | 77 (0.8 %) | 7566 (79.8 %) | 1631 | 146 (1.5 %) | 0 | 2 |
+  | 2025-09 | 15754 | 1131 (7.2 %) | 1458 (9.3 %) | 188 | 126 (0.8 %) | 12659 (80.4 %) | 2327 | 189 (1.2 %) | 0 | 3 |
+  | 2025-10 | 20854 | 1312 (6.3 %) | 1520 (7.3 %) | 250 | 156 (0.7 %) | 17340 (83.1 %) | 2772 | 270 (1.3 %) | 0 | 6 |
+  | 2025-11 | 16854 | 1212 (7.2 %) | 1423 (8.4 %) | 385 | 343 (2.0 %) | 13238 (78.5 %) | 2188 | 250 (1.5 %) | 1 | 2 |
+  | 2025-12 | 20621 | 1381 (6.7 %) | 7331 (35.6 %) | 1485 | 1897 (9.2 %) | 8382 (40.6 %) | 1347 | 143 (0.7 %) | 0 | 2 |
+  | 2026-01 | 15327 | 1196 (7.8 %) | 917 (6.0 %) | 93 | 35 (0.2 %) | 12725 (83.0 %) | 2363 | 358 (2.3 %) | 0 | 3 |
+  | 2026-02 | 17573 | 1144 (6.5 %) | 3368 (19.2 %) | 627 | 26 (0.1 %) | 12116 (68.9 %) | 1944 | 289 (1.6 %) | 0 | 3 |
+  | 2026-03 | 17660 | 1209 (6.8 %) | 12582 (71.2 %) | 670 | 5 (0.0 %) | 957 (5.4 %) | 169 | 2213 (12.5 %) | 1 | 23 |
+  | 2026-04 | 18968 | 1216 (6.4 %) | 5689 (30.0 %) | 0 | 77 (0.4 %) | 10988 (57.9 %) | 2222 | 979 (5.2 %) | 4 | 15 |
+  | 2026-05 | 15950 | 1305 (8.2 %) | 1951 (12.2 %) | 0 | 208 (1.3 %) | 12355 (77.5 %) | 2441 | 124 (0.8 %) | 1 | 6 |
+  | 2026-06 | 18244 | 1189 (6.5 %) | 2402 (13.2 %) | 0 | 499 (2.7 %) | 14040 (77.0 %) | 3234 | 103 (0.6 %) | 1 | 10 |
+  | 2026-07 | 19315 | 1462 (7.6 %) | 3021 (15.6 %) | 0 | 487 (2.5 %) | 14200 (73.5 %) | 3179 | 137 (0.7 %) | 1 | 7 |
+
+- Sur les 22 mois : 372954 procédures officielles ; 25839 sans SIREN (6.9 %) ; 55149 lues (14.8 %) ; 4893 gardées en `other` ; 5116 seulement chez l'entreprise au SIREN vide (1.4 %) ; 275415 jamais lues (73.8 %), dont 264180 d'entreprises absentes de `companies`, 4072 de lignes vendeur jamais lues et 7163 d'entreprises synchronisées avant la parution, et dont 51507 rejetées ; 6430 absentes par R9 seule (1.7 %) ; 13 qualifiées absentes malgré une synchronisation postérieure ; 99 dans des entreprises resynchronisées par la dev (copie de prod).
+  `awk -F'\t' '$1 == "F1" && substr($2, 1, 7) <= "2026-07" { o += $4; ss += $5; l += $6; … } END { printf … }' S/f1.out`
+  ```
+  22 mois : officiel 372954 ; sans_siren 25839 (6.9 %) ; lues 55149 (14.8 %) ; gardees_other 4893 ; seul_siren_vide 5116 (1.4 %) ; jamais_lues 275415 (73.8 %) dont entreprise_absente 264180, vendeur 4072, synchro_avant 7163 ; r9_seule 6430 (1.7 %) ; qualif_synchro_apres 13 ; synchro_dev 99 ; rejetees 69701 dont jamais_lues 51507
+  ```
+  Écart A/B tranché (ordre des causes) : A rangeait en R9 toutes les rejetées absentes (69284 sur 24 mois, dont celles sans SIREN), et en « gardables non synchronisées » le reste des qualifiées à SIREN ; B rangeait d'abord l'absence de SIREN, puis l'entreprise non lue (« scan »), et ne gardait en R9 que les rejetées d'entreprises resynchronisées après la parution (« R9 seule », 1.7 %) ; F1 et sa sortie ci-dessus ; l'ordre de B est le bon pour une décomposition exclusive (une annonce sans SIREN ou d'une entreprise jamais lue manquerait même sans R9) : R9 seule 6430 (1.7 %). Le point de A reste juste pour la suite : 51507 rejetées sont aussi jamais lues, et R9 les ferait encore manquer une fois R2 réparée et les jours rattrapés.
+  Écart A/B tranché (lignes vendeur) : B comptait comme « vendeur, jamais lue au BODACC » toute entreprise `bodacc_sync` ou `bodacc_sync_cession` ; A n'y comptait que celles sans synchronisation après l'insertion (`last_synced_at > created_at + 1 min`) ; `DEV "SELECT source, COUNT(*), SUM(is_target), SUM(last_synced_at > created_at + INTERVAL 1 MINUTE) FROM companies WHERE deleted_at IS NULL GROUP BY source"` (12:20:01 UTC) → `bodacc 58352 44994 43592 · bodacc_sync 182267 319 342` ; A avait raison : 342 lignes `bodacc_sync` ont été vraiment synchronisées, dont 319 cibles ; F1 suit A (2026-07 : 259 annonces de lignes vendeur jamais lues, 279 chez B).
+
+### (c) Août et septembre 2026 (prod, arithmétique)
+
+- La copie ne couvrant pas ces mois, l'écart s'y lit par différence entre l'officiel ((b) de Q7) et PA1 de prod, en supposant, comme en (a) pour la copie, que chaque annonce distincte de la famille en base est une procédure officielle du mois : en 2026-08, 611 sans SIREN, 1492 lues chez leur entreprise, 436 lignes seulement chez l'entreprise au SIREN vide, 2309 rejetées et 3940 qualifiées absentes ; en 2026-09, 1052, 3412, 829, 2336 et 7801 (prod, officiel ; identique chez A et B). La part de chaque cause dans les absentes (jamais lue, R9 seule, R13) n'y est pas mesurée (mesure de prod 1) ; supposé : surtout R2, comme en juillet (mêmes passages à un ou deux mots-clés, PA4 ; R9 seule 137 et R13 1 en 2026-07).
+  `awk -f S/scripts/ecart_prod.awk S/classement.tsv database/audit/complement-population-a-prod.txt` (par mois : officiel, sans SIREN, distinctes de la famille `$7`, dont seulement chez l'id 7 `$13 − $14`, dont `other` `$8`, absentes avec SIREN = officiel − sans SIREN − distinctes, dont rejetées = `O − O_sans_siren − other`, dont qualifiées, lues chez leur entreprise)
+  ```
+  mois    officiel sans_siren distinctes_famille dont_seul_siren_vide dont_other absentes_avec_siren dont_rejetees dont_qualifiees presentes_lues_vraie_entreprise
+  2026-07 19315    1462       3602               490                  0          14251               3320          10931           3112
+  2026-08 8788     611        1928               436                  0          6249                2309          3940            1492
+  2026-09 15430    1052       4241               829                  0          10137               2336          7801            3412
+  ```
+  (Les 24 mois de cette sortie sont dans `S/ecart_prod.tsv`, prod. De 2024-10 à 2026-07, la colonne des lues s'y écarte de F1 de −10.9 % (2025-12) à +14.4 % (2026-01) : la prod a ajouté des annonces après la copie (2026-07 : 3112 contre 3021), et l'arithmétique compte des lignes, non des annonces, si bien qu'une ligne `other` de l'entreprise au SIREN vide y est retirée deux fois les mois à `other`. Pour 2026-08 et 2026-09, sans `other` ni doublon, elle ne dépend que de l'hypothèse ci-dessus.)
+  `awk -F'\t' 'FILENAME ~ /ecart_prod/ { if ($1 ~ /^20/) p[$1] = $10; next } $1 == "F1" && substr($2, 1, 7) <= "2026-07" { f[substr($2, 1, 7)] += $6 } END { … }' S/ecart_prod.tsv S/f1.out`
+  ```
+  lues chez leur entreprise, prod 2026-10-31 contre copie 2026-08-17 : de -10.9 % (2025-12) a +14.4 % (2026-01)
+  ```
+  Écart A/B tranché (entreprise au SIREN vide) : A comptait 104 annonces seulement chez elle en 2024-10, B 90 ; A en lignes de prod (`famille_pc_siren_vide − famille_pc_siren_vide_copies`, 2026-10-31), B en annonces distinctes de la copie (2026-08-17) ; F1 donne 90 et la sortie de prod ci-dessus 104 ; les deux justes chacune sur sa base, la valeur de prod (lignes) majorant celle des annonces : 5503 lignes de prod sur 22 mois contre 5116 annonces dans la copie.
+
+### (d) Par période de passage du scan (copie de prod)
+
+- Les mêmes annonces, regroupées par jour de parution selon les passages qui les ont lues (liste des passages ci-dessous) : un passage complet fait tout entrer (100 % des annonces à SIREN des périodes C et F, à une près) ; du 2026-03-12 au 2026-04-08, le scan lit tout mais 3018 annonces à SIREN (18.1 %) manquent par R9 seule ; partout ailleurs, 4.7 à 9.9 % entrent, et 16.8 % depuis la troncature (copie de prod).
+  `awk -f S/scripts/f1_periodes.awk S/f1.out` (périodes par jour de parution ; `presentes` = lues + `other` + seulement chez l'id 7 ; part rapportée aux annonces à SIREN)
+  ```
+  periode du         au         jours officiel sans_siren presentes dont_lues jamais_lues dont_rejetees r9_seule qualif_synchro_apres synchro_dev presentes/avec_siren
+  A       2024-10-01 2025-11-03 273   213401   14587      19701     16509     177233      32533         1848     4                    28          9.9 %    jamais lu (avant la fenêtre du premier passage)
+  B       2025-11-04 2025-11-28 18    14788    1076       1055      666       12419       2075          236      0                    2           7.7 %    passages partiels de 30 jours (12-04, 12-05)
+  C       2025-11-29 2025-12-17 13    11733    836        10895     7396      1           0             0        1                    0           100.0 %  passages complets
+  D       2025-12-18 2026-01-09 15    12522    801        1008      781       10487       1846          223      0                    3           8.6 %    passages partiels, sans fin
+  E       2026-01-10 2026-02-24 32    26977    1946       1724      1514      22735       3808          567      0                    5           6.9 %    aucun passage utile
+  F       2026-02-25 2026-03-08 9     7089     451        6637      5420      0           0             0        1                    0           100.0 %  passages complets
+  G       2026-03-09 2026-03-11 2     1118     81         49        47        957         169           29       0                    2           4.7 %    aucun passage réussi
+  H       2026-03-12 2026-04-08 19    17878    1235       13591     13589     0           0             3018     4                    30          81.7 %   passages complets (scan en mémoire)
+  I       2026-04-09 2026-07-31 77    67448    4826       10498     9227      51583       11076         509      3                    29          16.8 %   scan tronqué (R2)
+  ```
+- Passages du scan jusqu'au passage 73 (copie de prod) : le premier, le 2025-12-04 à 21:45:28 UTC, porte sur 30 jours (lecture dès le 2025-11-04) et ne synchronise rien ; les passages de 30 jours des 2025-12-04 et 2025-12-05 synchronisent 0, 198 et 500 SIREN sur plus de 20000 ; des passages complets les 2025-12-06, 12-07, 12-14 et 12-17, aucun les autres jours de cette période, sans perte grâce à la fenêtre de 7 jours ; du 2025-12-20 au 2026-01-09, 14 passages qui synchronisent 2080, 407, 457, 53, 90, 73, 39, 39, 20, 0, 0, 10, 9 et 0 SIREN, sans heure de fin sauf celui du 2026-01-06 ; aucun passage du 2026-01-10 au 2026-02-28 ; le 2026-03-01, 6955 SIREN repérés, 0 synchronisé ; aucun les 2026-03-02 et 03-03 ; complets du 2026-03-04 au 2026-03-08 (celui du 2026-03-05 partiel : 598 repérés, 433 synchronisés, 165 erreurs, couvert par la fenêtre du 2026-03-04) ; aucun du 2026-03-09 au 2026-03-12 ; du 2026-03-13 au 2026-03-18, repérés mais 0 synchronisé (aucun le 2026-03-17) ; complets du 2026-03-19 au 2026-04-08 ; 465 SIREN le 2026-04-09, premier passage de la file (copie de prod ; identique chez A et B, sauf les 2026-03-02, 03-03 et 03-17, qu'aucun relevé ne nomme).
+  `DEV "SELECT id, created_at, days_scanned AS jours, sirens_detected AS reperes, companies_synced AS synchro, targets_identified AS cibles, errors, status, completed_at FROM scan_histories WHERE created_at < \"2026-04-10\" ORDER BY id"` (vers 12:10 UTC ; 73 lignes, abrégé)
+  ```
+  1  2025-12-04 21:45:28 30 20574 0    0    0  success NULL
+  9  2025-12-05 17:19:49 30 20219 198  175  0  success NULL
+  10 2025-12-05 17:24:23 30 20219 500  476  0  success 2025-12-05 17:30:12
+  19 2025-12-06 18:44:45 7  5763  5762 4076 1  partial 2025-12-06 20:19:49
+  23 2025-12-07 10:42:08 7  6681  6681 4709 0  success 2025-12-07 11:49:04
+  25 2025-12-14 10:00:00 7  7439  7439 5939 0  success 2025-12-14 12:30:49
+  26 2025-12-17 10:00:00 7  6571  6571 5192 0  success 2025-12-17 12:33:46
+  27 2025-12-20 10:00:00 7  6187  2080 739  0  success NULL
+  …  (28 à 36 : 407, 457, 53, 90, 73, 39, 39, 20, 0 synchronisés, sans fin)
+  37 2026-01-06 10:00:00 7  0     0    0    0  success 2026-01-06 10:00:00
+  38 2026-01-07 10:00:00 7  3210  10   5    0  success NULL
+  39 2026-01-08 10:00:00 7  2972  9    5    0  success NULL
+  40 2026-01-09 10:00:00 7  3514  0    0    0  success NULL
+  41 2026-03-01 10:00:00 7  6955  0    0    0  success NULL
+  42 2026-03-04 10:00:00 7  5866  5821 4338 45 partial 2026-03-04 11:54:43
+  43 2026-03-05 10:00:00 7  598   433  146 165 partial 2026-03-05 10:57:37
+  44-46 2026-03-06 au 2026-03-08 : 6982, 5319, 4876 synchronisés ; 46 fini à 2026-03-08 11:21:15
+  47 2026-03-13 10:00:00 7  7134  0    0    0  success NULL   (48 03-14, 49 03-15, 50 03-16, 51 03-18 : 5435 à 6549 repérés, 0 synchronisé, sans fin)
+  52 2026-03-19 10:00:00 7  6428  6420 4542 8  partial 2026-03-19 12:03:02
+  72 2026-04-08 09:00:00 7  6332  6332 4850 0  success 2026-04-08 10:47:35
+  73 2026-04-09 09:00:00 7  465   465  465  0  success 2026-04-09 09:07:29
+  ```
+  Écart A/B tranché (bornes des périodes) : A rangeait tout 2024-10 à 2025-11 « avant le premier passage » (153190 annonces gardables) ; B ne tenait pour jamais lus que les jours d'avant le 2025-11-04, ceux du 4 au 28 novembre étant lus par les passages partiels de 30 jours ; liste des passages et périodes A, B, C ci-dessus ; B avait raison sur la borne ; les deux s'accordent sur le reste des jours : les 40617 annonces des jours non couverts de décembre 2025 à mars 2026 chez A sont les périodes D, E et G (12522 + 26977 + 1118), et les 14788 du 2025-11-04 au 2025-11-28 de B, la période B.
+
+### (e) Par catégorie (copie de prod)
+
+- Depuis le 2026-04-09, le scan garde les redressements et perd les liquidations : de mai à juillet 2026, 76.3 %, 78.8 % et 77.4 % des redressements à SIREN sont lus chez leur entreprise, 2.1 %, 2.3 % et 6.8 % des liquidations, contre 94 % de chacune en mars 2026 (copie de prod). La file en est la cause : de mai à juillet 2026, 12853, 12768 et 13452 de ses lignes viennent de `redressement`, 100, 400 et 400 de `liquidation`, par pages entières de 100 ; 2550, 3697 et 4117 SIREN distincts mis en file, pour 11986, 13589 et 14381 SIREN à procédure qualifiée (21.3 %, 27.2 %, 28.6 %) (copie de prod, officiel).
+  `awk -f S/scripts/f1_categories.awk S/f1.out` (lues chez leur entreprise / annonces à SIREN, par mois et catégorie) ; `DEV "SELECT DATE_FORMAT(h.created_at, \"%Y-%m\") AS mois, COUNT(DISTINCT h.id) AS passages, COUNT(q.id) AS lignes_file, COUNT(DISTINCT q.siren) AS sirens_distincts, SUM(q.status = \"failed\") AS echecs, SUM(q.keyword = \"liquidation\") AS liq, SUM(q.keyword = \"redressement\") AS red, SUM(q.keyword = \"sauvegarde\") AS sauv, SUM(q.keyword = \"procédure collective\") AS pc, SUM(q.keyword = \"jugement\") AS jug FROM scan_histories h JOIN bodacc_sync_queue q ON q.scan_history_id = h.id WHERE h.created_at >= \"2026-04-01\" AND h.created_at < \"2026-08-01\" GROUP BY mois ORDER BY mois"` (vers 12:23 UTC)
+  ```
+  mois    k officiel avec_siren lues  part   seulement_siren_vide synchro_avant_parution
+  2026-03 L 11331    10634      10004 94.1   3                    17
+  2026-03 R 2765     2532       2381  94.0   2                    3
+  2026-04 L 12571    11821      3388  28.7   31                   650
+  2026-04 R 2685     2477       2141  86.4   37                   13
+  2026-05 L 10417    9609       202   2.1    49                   1082
+  2026-05 R 2509     2289       1746  76.3   157                  11
+  2026-05 S 184      178        3     1.7    2                    8
+  2026-06 L 11583    10913      252   2.3    92                   1345
+  2026-06 R 2771     2586       2039  78.8   395                  6
+  2026-07 L 12265    11450      774   6.8    265                  1433
+  2026-07 R 3029     2775       2149  77.4   149                  31
+  2026-04 22 10930 2075 0  400 10020 510 0 0
+  2026-05 30 12953 2550 41 100 12853 0   0 0
+  2026-06 30 14022 3697 0  400 12768 854 0 0
+  2026-07 28 15420 4117 0  400 13452 266 0 1302
+  ```
+  Écart A/B tranché : A donnait 2.6 % de liquidations et 76.2 % de redressements en mai 2026, sur tout l'officiel et avec les lignes de dev postérieures à la coupure ; B 2.6 % et 83.1 %, sur les annonces à SIREN, avec les annonces de l'entreprise au SIREN vide ; F1 et sa sortie ci-dessus : 2.1 % et 76.3 % des annonces à SIREN lues chez leur entreprise ; les deux avaient le bon sens, les valeurs de F1 sont celles de la population que l'app montre (chez la bonne entreprise). La file de B est revérifiée sans écart.
+- Les nouvelles cibles suivent : 84.5 % de liquidations parmi les cibles créées en décembre 2025, 81.4 % en mars 2026, 67.2 % en avril, puis 11.8 % en mai, 12.3 % en juin et 28.1 % en juillet 2026 (dev, cibles créées avant le 2026-08-17 venues de la copie, supposé ; fait de A, revérifié, 12:20 UTC).
+  `DEV "SELECT DATE_FORMAT(created_at, \"%Y-%m\") AS mois_creation, COUNT(*), SUM(health_status = \"liquidation\"), SUM(health_status = \"judicial_recovery\"), SUM(health_status = \"collective_procedure\"), ROUND(100 * SUM(health_status = \"liquidation\") / COUNT(*), 1) FROM companies WHERE is_target = 1 AND deleted_at IS NULL AND siren <> \"\" AND created_at >= \"2025-12-01\" GROUP BY mois_creation ORDER BY mois_creation"`
+  ```
+  2025-12 9945 8406 1396 143 84.5 · 2026-03 18613 15152 3140 321 81.4 · 2026-04 5797 3893 1737 167 67.2
+  2026-05 2457 289 2140 28 11.8 · 2026-06 2343 289 1947 107 12.3 · 2026-07 2399 673 1627 99 28.1
+  2026-08 1527 401 1090 36 26.3 · 2026-09 622 90 529 3 14.5 · 2026-10 1610 334 1111 165 20.7   (dev après le 2026-08-17)
+  ```
+
+### (f) Les causes, une par une, et leur réparation
+
+1. **Sans SIREN, hors d'atteinte** : 27502 procédures officielles sur 24 mois (6.9 %), 25839 sur les 22 mois de la copie ; personnes non inscrites, sans `registre` (Q3). Ni défaut ni réparation : limite du rattachement par SIREN, à dire dans la section, l'officiel les comptant (identique chez A et B).
+2. **Jamais lue, faute de lecture de l'entreprise après la parution** : 275415 sur 22 mois (73.8 %) ; cause selon la période ((d)) :
+   - 2a. **Avant le 2025-11-04** (période A) : 177233 jamais lues sur 198814 à SIREN ; le scan est né le 2025-12-04, sa fenêtre la plus large est de 30 jours, rien n'a repris les mois antérieurs (Q5, Q6) ; les 9.9 % présents viennent d'entreprises synchronisées plus tard pour une procédure récente, entrées plus de 30 jours après la parution (Q5). Aucune réparation listée ne le couvre : réparation nouvelle N1, (g).
+   - 2b. **Trous du scan** (périodes B, D, E, G : 55405 procédures publiées, dont 46598 jamais lues) : passages partiels de 30 jours (2025-12-04 et 05), passages sans fin du 2025-12-20 au 2026-01-09, aucun passage du 2026-01-10 au 2026-02-28, ni du 2026-03-09 au 2026-03-12, passages sans synchronisation du 2026-03-13 au 2026-03-18 (erreur de type de `d3c0788`, preuves `companies.md`, Q6) ; faute de reprise (Q5), ces jours restent creux. Cause inconnue, sauf la dernière : question à l'utilisateur de Q6. Réparations nouvelles N1 (rattrapage) et N2 (reprise depuis le dernier passage réussi) ; l'invisibilité de ces arrêts (passages `success` sans fin) relève de R15 et R17.
+   - 2c. **Scan tronqué** (période I, depuis le 2026-04-09) : 51583 jamais lues sur 62622 à SIREN (82.4 %), dont 11076 rejetées ; biais vers les redressements ((e)) ; en août et septembre 2026 (prod), 3940 et 7801 qualifiées et 2309 et 2336 rejetées absentes, supposées surtout R2 ((c)). Réparation existante R2 (code) ; les jours déjà perdus relèvent de N1, R2 ne les relisant pas.
+3. **Mots-clés de qualification (R9)** : 74847 procédures officielles rejetées sur 24 mois (18.8 %) ; seule cause de l'absence pour 6430 sur 22 mois (1.7 %), dont 3018 du 2026-03-12 au 2026-04-08, quand le scan lisait tout (18.1 % des annonces à SIREN de la période) ; 51507 autres rejetées sont aussi jamais lues, et R9 les ferait encore manquer après R2 et N1 ; 4893 gardées en `other` avant le 2026-03-08 (copie de prod ; 6650 lignes `other` de la famille en prod, PA1) ne sont pas lues par l'app ; à l'inverse, 5647 procédures hors famille gonflent `base` (prod). Réparation existante R9 (annonces) et R19 (cibles qu'en tirent les procédures hors famille), à étendre : les annonces non gardées depuis le 2026-03-19 ne se requalifient pas, elles se relisent (resynchroniser leurs SIREN) (A ; B s'accorde sur R9 et R19).
+4. **Entreprise au SIREN vide (R1)** : 5116 annonces seulement chez elle sur 22 mois (copie de prod, 1.4 %) ; 829 en 2026-09 (lignes de prod) ; 20513 copies gonflent `base` sur 24 mois (prod). Leur entreprise n'a pas l'annonce, ou manque à `companies` (prod, AJ1 : 7966 procédures, toutes dates, citent 4412 SIREN absents). Réparation existante R1 (identique chez A et B).
+   `grep -E "^AJ1" database/audit/complement-annonces-prod.txt` → `AJ1 entreprise_absente 7966 4412 · AJ1 entreprise_presente_cible 359 331 · AJ1 entreprise_presente_non_cible 605 367 · AJ1 siren_illisible 58 0`
+5. **Doublons** : 59 lignes de procédure en double sur 24 mois (PA1 : 18 en 2025-11, 21 en 2025-12, aucun depuis 2026-01), toutes du 2025-12-07 de 10:34:50 à 10:40:54 UTC (PM2), quand les passages 20 et 21, lancés à 10:00:00 et 10:06:16 UTC et restés sans fin, tournaient ensemble (liste de (d)), ce qui expliquerait les doublons (supposé, fusion : deux `updateOrCreate` du même SIREN qui se croisent, fiche D1c, chantier B1) ; gonflent `base`, sans effet sur l'écart. Chantier B1 de `bodacc_announcements` (index unique, #199), sans réparation nouvelle (identique chez A et B).
+   `grep -E "^PM2" database/audit/complement-annonces-prod.txt` → `PM2 294 588 294 293 2025-12-07 10:34:50 2025-12-07 10:40:54`
+6. **Plafond de 50 annonces (R13), cache de 24 h, autre** : 13 procédures qualifiées absentes sur 22 mois alors que leur entreprise a été synchronisée après la parution (copie de prod) ; négligeable. R13 en explique une partie (504937905 : 109 annonces au BODACC, revérifié ; l'annonce manque aux 50 rendues d'après A, non relancé) ; pas les 4 du 2026-04-07, dont les entreprises, synchronisées le 2026-04-08 entre 09:46:40 et 09:59:16 UTC, n'ont que 6 à 21 annonces au BODACC : leur cause reste supposée (réponse de la veille gardée 24 h par Saloon, A ; R78 en raccourcirait la durée) (officiel, dev).
+   `for s in 899380828 414527176 909523334 794546895 504937905 800681892; do printf '%s ' "$s"; curl -s -G "$API1" --data-urlencode 'dataset=annonces-commerciales' --data-urlencode "q=registre:$s" --data-urlencode 'rows=0' -o S/api/siren.json; grep -o '"nhits": [0-9]*' S/api/siren.json; done` (vers 12:20 et 12:24 UTC) ; `DEV "SELECT c.siren, c.source, c.created_at, c.last_synced_at, c.is_target, COUNT(a.id), SUM(a.date = \"2026-04-07\") FROM companies c LEFT JOIN bodacc_announcements a ON a.company_id = c.id WHERE c.siren IN (\"899380828\", \"414527176\", \"909523334\", \"794546895\") GROUP BY c.id ORDER BY c.siren"`
+   ```
+   899380828 "nhits": 6 · 414527176 "nhits": 21 · 909523334 "nhits": 9 · 794546895 "nhits": 13 · 504937905 "nhits": 109 · 800681892 "nhits": 59
+   414527176 bodacc 2026-03-31 09:55:58 2026-04-08 09:56:22 1 2 0
+   794546895 bodacc 2026-03-31 09:53:28 2026-04-08 09:57:56 1 4 0
+   899380828 bodacc 2026-03-31 09:53:15 2026-04-08 09:59:16 1 2 0
+   909523334 bodacc 2026-03-08 11:15:01 2026-04-08 09:46:40 1 7 0
+   ```
+   Écart A/B tranché (compte) : A écrivait « 8 sur toute la fenêtre », B 13 sur 22 mois ; F1 (colonne `R13 ou autre` de (b), somme de 2024-10 à 2026-07) ; 13, comme B ; la sortie X2 de A donnait elle-même 13 sur ces 22 mois (15 avec août et septembre, mois de dev). Écart A/B tranché (cache) : A supposait le cache de 24 h pour les 4 annonces du 2026-04-07, B ne lui voyait pas d'effet mesurable ; commandes ci-dessus ; R13 est exclu pour ces 4, le cache reste supposé, et l'effet d'ensemble est négligeable : les deux compatibles.
+7. **État ancien d'entreprises connues** : des procédures nouvelles d'entreprises déjà présentes, synchronisées pour la dernière fois avant la parution, manquent, et l'entreprise garde son état et sa date de procédure d'avant (conversion en liquidation, clôture, plan) : 667, 1101, 1353 et 1467 procédures qualifiées d'avril à juillet 2026, surtout des liquidations (1433 en juillet) (copie de prod). Causes : R2 (le scan ne les repère plus) et la requalification au seul retour du SIREN dans le scan (fiche `companies` (3)). Réparations existantes R2 et R20 ; les lignes vendeur jamais lues, R27 (date d'insertion écrite comme synchronisation).
+   `awk -f S/scripts/f1_categories.awk S/f1.out` (colonne `synchro_avant_parution`, L + R + S par mois)
+   Écart A/B tranché : A donnait « 666 à 1710 annonces par mois depuis 2026-04 », avec août et septembre de dev (724, 1710) ; B 667, 1101, 1352 et 1456 d'avril à juillet ; F1 : 667, 1101, 1353, 1467 ; les mois d'août et septembre de A sont ceux d'une dev dont les tâches ne tournaient plus (Q7 (c)) : bornes de B, valeurs de F1 (la règle vendeur de A en déplace quelques-unes).
+8. **Fausses cibles en liquidation clôturée** : 10029 des 45313 cibles de dev (22.1 %) ont pour dernière procédure en base un jugement de clôture (9753 pour insuffisance d'actif, 106 pour extinction du passif) et restent des reprises en liquidation, `clôture pour insuffisance d'actif` étant un mot-clé de liquidation (`CompanyQualifier.php:14-18`) ; en septembre 2026, 3937 des 12873 procédures qualifiées sont de telles clôtures (officiel, Q7 (b)). Que la dernière annonce gardée soit la dernière publiée est supposé (R9, R13). Réparation nouvelle N3, (g) ; prod non mesurée (mesure de prod 6). Fait de A, revérifié (dev, 12:20:07 UTC).
+   `DEV "SELECT COUNT(*), SUM(d.content LIKE \"%cl_ture pour insuffisance d%\"), SUM(d.content LIKE \"%cl_ture pour extinction du passif%\"), SUM(d.content LIKE \"%cl_ture%\") FROM (SELECT c.id, (SELECT a.content FROM bodacc_announcements a WHERE a.company_id = c.id AND a.is_collective_procedure = 1 ORDER BY a.date DESC, a.id DESC LIMIT 1) AS content FROM companies c WHERE c.is_target = 1 AND c.deleted_at IS NULL AND c.siren <> \"\") d"`
+   ```
+   45313 9753 106 10029
+   ```
+9. **Cause inconnue** : 99 annonces d'entreprises resynchronisées par la dev après la coupure (état de prod inconnu, copie de prod) ; les arrêts et passages partiels du scan de décembre 2025 à mars 2026 (2b) ; les trois passages de juillet 2026 à 0 SIREN, `success`, finis en 5 à 8 s (copie de prod ; fiche `scan_histories` (2)) : un rejet de la première page des cinq mots-clés (R2) ou une erreur HTTP les expliquerait, supposé.
+   `DEV "SELECT h.id, h.created_at, h.sirens_detected, h.companies_synced, h.errors, h.status, h.completed_at FROM scan_histories h WHERE h.created_at >= \"2026-04-09\" AND h.created_at < \"2026-08-17 15:00:00\" AND h.sirens_detected = 0 ORDER BY h.id"` (vers 12:27 UTC)
+   ```
+   178 2026-07-24 09:00:00 0 0 0 success 2026-07-24 09:00:08
+   180 2026-07-26 09:00:00 0 0 0 success 2026-07-26 09:00:08
+   183 2026-07-29 09:00:00 0 0 0 success 2026-07-29 09:00:05
+   ```
+   Question à l'utilisateur : les journaux du serveur de prod (`storage/logs`) des 2026-07-24, 2026-07-26 et 2026-07-29 sont-ils gardés ? Ils diraient pourquoi ces trois passages n'ont mis aucun SIREN en file (message « BODACC API error » ou « Erreur lors du scanAndQueue BODACC » de `BodaccScanner`).
+
+### (g) Réparations nouvelles proposées (sans numéro)
+
+Fusion des propositions des deux relevés, sans doublon : A proposait le rattrapage et la reprise du scan en une seule réparation, plus les clôtures ; B, le rattrapage (causes 2 et 3 de B). La fusion sépare le rattrapage, reprise de données ponctuelle, de la reprise du scan, correctif de code.
+
+- **N1 — Rattraper les procédures collectives que le scan n'a jamais lues**, gravité **faux** : relire au BODACC et synchroniser, par lots et au débit des tâches de nuit (`grep -n 'delay=' bootstrap/app.php`, l'INSEE limitant le débit par adresse IP, `CLAUDE.md`), les SIREN des procédures publiées avant le 2025-11-04 (profondeur à fixer avec l'utilisateur), pendant les trous du scan (2025-11-04 au 2025-11-28, 2025-12-18 au 2026-02-24, 2026-03-09 au 2026-03-11) et pendant la troncature (depuis le 2026-04-09). Couvre les causes 2a, 2b et les jours déjà perdus de 2c ; ordre de grandeur : 217134 SIREN à procédure qualifiée sur 24 mois, 132128 sur les 12 derniers, pour 49314 cibles (officiel, prod). Préalables : R1 (sans quoi le rattrapage remplit l'entreprise au SIREN vide), R2 ; R9 si l'on veut garder les actes rejetés.
+- **N2 — Faire reprendre le scan depuis son dernier passage réussi**, gravité **faux** : remplacer la fenêtre fixe de 7 jours, pour qu'un passage manqué, arrêté ou vide ne perde plus de jours. Couvre la cause 2b à l'avenir ; le signalement d'un passage arrêté ou vide relève de R15 et R17 (A).
+- **N3 — Ne plus tenir pour cible une entreprise dont la dernière procédure est une clôture** (insuffisance d'actif, extinction du passif), gravité **faux** : 10029 des 45313 cibles de dev (22.1 %), prod à mesurer (mesure de prod 6). Couvre la cause 8. Préalables supposés : R9 et R13 (la dernière annonce gardée doit être la dernière publiée), R20 (requalification des cibles existantes) (A).
+
+Rattachements à une réparation déjà listée, sans numéro nouveau : R1 (cause 4) ; R2 (causes 2c, 7) ; R9 (cause 3, à étendre) ; R13 (cause 6) ; R15 et R17 (invisibilité des arrêts, 2b ; passages à 0 SIREN, 9) ; R19 (cibles des procédures hors famille, 3) ; R20 (cause 7) ; R27 (lignes vendeur, 7) ; R78 (cache de 24 h, 6, supposé) ; chantier B1, #199 (doublons, 5) ; #204 (graphe Analytics, Q9). Aucune réparation pour la cause 1.
+
+## Q9 — Conséquences
+
+- **Tableau de bord** : la tuile « Cibles de reprise — Entreprises en procédure collective » affiche le nombre de cibles (49314 en prod le 2026-10-31 à 10:55 UTC, PA3, la tuile le lisant en cache de 5400 s, supposé égal), sans dire qu'il ne couvre qu'une partie des entreprises en procédure : en 2026-09, 29.6 % des SIREN à procédure qualifiée du mois sont en base (Q7 (d)) (code, prod ; identique chez A et B).
+- **Carte d'accueil, couche Reprises, tableau et export** : les mêmes manques ; depuis le 2026-04-09, surtout des redressements, les liquidations récentes n'étant lues qu'à 2.1-6.8 % de mai à juillet 2026 (Q8 (e)) ; les compteurs à 7, 30, 90 et 365 jours sous-comptent d'autant ; aucune date de fraîcheur affichée ne le laisse voir (Q4), et elle dirait « à jour », la dernière parution en base étant du jour (Q7 (f)) (code, copie de prod ; identique chez A et B).
+- **Opportunités et export CSV** : mêmes absences (une procédure absente ne crée ni cible, ni score, ni valorisation) ; une entreprise connue que le scan n'a pas revue garde l'état et la date de procédure d'avant (667 à 1467 procédures par mois d'avril à juillet 2026, Q8 (f) 7), et son score, calculé une fois (#196), aussi (effet exact sur le score non mesuré, supposé) (code, copie de prod).
+- **Fiche entreprise** : la dernière procédure de ces entreprises manque à la liste et l'état affiché est l'ancien ; les procédures rejetées (dépôts de l'état des créances, interdictions de gérer, faillites personnelles, plans de cession) n'y figurent jamais depuis le passage du 2026-03-19, premier à synchroniser sous `991fffb` (Q6) ; la fiche d'un SIREN absent, visitée, se synchronise et devient juste, sauf erreur de l'INSEE (entreprise au SIREN vide) (code). Écart A/B tranché : B datait cette absence « depuis le 2026-03-17 », A « depuis le 2026-03-19 » ; Q6 (`991fffb` sur `main` le 2026-03-18 15:38 +0100 ; aucune synchronisation réussie du 2026-03-08 18:29 +0100 au passage du 2026-03-19) et PM3 (dernière `other` créée le 2026-03-08 11:21:10 UTC) ; A avait raison pour les données, B donnait la date du commit.
+  `grep -E "^PM3\sother" database/audit/complement-annonces-prod.txt` → `PM3 other 0 221179 4 9509 … 2025-11-30 20:46:02 2026-03-08 11:21:10`
+- **Analytics** : `total_companies` sous-compte de même ; le graphe « Évolution des Annonces BODACC — Procédures collectives détectées par mois » compte toutes les lignes par mois de parution et suit l'histoire du scan, pas l'économie : 22709 lignes en 2025-12 et 15796 en 2026-03, contre 1924 en 2026-01, 2835 à 4823 d'avril à octobre 2025 et 3130 à 7737 d'avril à septembre 2026, quand l'officiel varie de 8788 à 20854 (PA1 `lignes`, prod ; #204) (identique chez A et B, chacun sur une plage).
+- **Module Cessions** : la carte « Procédures collectives » de la Synthèse, badgée « Mesuré directement », présente le nombre de cibles comme les procédures « du scan BODACC » (Q4) ; les croisements cessions × cibles et « nouvelles opportunités 7 j » portent sur la population incomplète (code ; fait de B, revérifié).
+- **Page Admin** : chaque passage du scan s'affiche `success` à 0 erreur alors qu'il perd trois ou quatre mots-clés sur cinq (Q3, Q7 (c)), et les arrêts de décembre 2025 à mars 2026 n'y laissent aucune trace d'échec (R2, R15, R17) (code, prod).
+- **Fausses cibles** : 22.1 % des cibles de dev sont des liquidations clôturées présentées comme des reprises (Q8 (f) 8) ; prod non mesurée.
+- **Entreprise au SIREN vide** : « N/A » figurait le 2026-10-24 parmi les reprises en `judicial_recovery`, au score 70 (prod, CO2) ; elle n'est plus cible en dev le 2026-10-31 (§ Contradictions) : son état change à chaque synchronisation en échec.
+  `grep -E "^CO2" database/audit/complement-entreprises-prod.txt` → `CO2 7 1 judicial_recovery bodacc 2026-10-24 09:11:39 70 good 2026-08-20 13:16:19 11943 48135 0 0`
+
+## Contradictions avec les fiches et preuves des tables
+
+Faits des fiches D1c à D1f (`audit-base.md`, `database/audit/preuves/*.md`, `database/audit/reparations.md`) que les relevés ou les commandes de la fusion contredisent, puis suppositions qu'ils lèvent ou précisent. Aucun de ces fichiers n'est corrigé ici.
+
+- **Preuve de l'`upsert` à liste vide périmée** : la fiche `bodacc_announcements` (2) et ses preuves (`bodacc_announcements.md`, l. 313-315) prouvent le changement en `INSERT` par `sed -n '3975,3976p' vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php` ; la fiche `bodacc_sync_queue` (1) écrit « Laravel (12.39 ici) » et cite `sed -n 3971,3976p` (preuves `bodacc_sync_queue.md`, l. 67-78). La dev tourne en Laravel 12.70.1 depuis `7b937de` (2026-10-22) et ces lignes sont devenues un commentaire ; le comportement est le même, l. 4296-4297 (code, dev ; fait de B, revérifié).
+  `sed -n 3975,3976p vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php` ; `grep -n -A1 'update === \[\]' vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php` ; `docker compose exec -T app php artisan --version` ; `git log -3 --format='%h %ad %s' --date=iso -- composer.lock` ; `grep -rn -F -e "3975" -e "12.39" audit-base.md database/audit/preuves/ database/audit/reparations.md`
+  ```
+       * Retrieve the average of the values of a given column.
+       *
+  4296:        } elseif ($update === []) {
+  4297-            return (int) $this->insert($values);
+  Laravel Framework 12.70.1
+  97ffaa0 2026-10-22 23:10:08 +0200 fix faille php
+  7b937de 2026-10-22 23:03:36 +0200 fix(deps): corriger les failles de Laravel et de ses dépendances
+  audit-base.md:52 … `sed -n '3975,3976p' vendor/…/Builder.php` … · audit-base.md:76 … Laravel (12.39 ici) … `sed -n 3971,3976p …`
+  database/audit/preuves/bodacc_announcements.md:313, :315 · database/audit/preuves/bodacc_sync_queue.md:67, :77, :78
+  ```
+  Question à l'utilisateur : la prod tourne-t-elle en Laravel 12.70.1 depuis le déploiement des commits du 2026-10-22 (`7b937de`, `97ffaa0`) ? Sans effet sur la mesure : `upsert(…, [])` devient un `INSERT` dans les deux versions.
+- **« Que ces lignes antérieures au 2026-08-17 viennent de la prod est supposé ; que la prod soit tronquée de même est supposé »** (preuves `bodacc_announcements.md`, l. 330) : levé. L'empreinte M9 de prod se retrouve en dev, PA4 de dev égale PA4 de prod de 2025-12 à 2026-07, et la prod est tronquée de même jusqu'en 2026-09 (PA4 de prod : un ou deux mots-clés par passage ; M8 ; V1) (Q7 (c)).
+  `grep -E "^V1" database/audit/verification-urgents-prod.txt` → `V1 267 104 1 · V1 266 217 2 · V1 265 1490 2 · … · V1 258 899 2`
+- **« La dev est une copie de la prod … (supposé : aucune trace de restauration) »** (preuves `bodacc_announcements.md`, l. 471) : précisé. Pour `scan_histories` et `bodacc_sync_queue`, les lignes antérieures au 2026-08-17 15:00 UTC sont identiques (M9) ; la copie a été prise le 2026-08-17 après 14:08:05 UTC (dernier import SIRENE, présent dans les deux bases, preuves `bodacc_announcements.md`, Q7) et avant le 2026-08-18 09:00 UTC, aucune annonce ni entreprise n'étant créée en dev entre les deux (Q7 (c)) ; l'acte de restauration lui-même reste sans trace.
+- **« Le nombre d'annonces non stockées depuis n'est pas mesurable en base (supposé : elles n'y sont pas) »** (preuves `bodacc_announcements.md`, l. 543) : mesuré contre l'officiel, et la supposition confirmée : 1901 à 3343 procédures rejetées avec SIREN par mois (Q7 (b)) ; aucune `other` gardée pour les annonces parues depuis 2026-04 (F1, Q8 (b) ; PA1 de prod) ; R9 seule fait manquer 18.1 % des annonces à SIREN quand le scan lit tout (Q8 (d), période H).
+- **Arrêt des `other` « depuis le 2026-03-17 (commit `991fffb`) »** (fiche `bodacc_announcements`, Rôle et (3)) : précisé. C'est la date du commit ; il arrive sur `main` le 2026-03-18 à 15:38 +0100, et aucune synchronisation ne réussit du 2026-03-08 18:29 +0100 au passage du 2026-03-19 (`d3c0788`) ; dans les données, la dernière `other` est créée le 2026-03-08 à 11:21:10 UTC (PM3) et le changement vaut depuis le passage du 2026-03-19 (Q6, Q9 ; fait de A).
+- **Passages du 13 au 18 mars 2026 « supposés venir de l'erreur de type de `d3c0788` »** (fiche `scan_histories` (3)) : renforcé, toujours déduit du code (aucun journal lu) : `d3c0788` arrive sur `main` le 2026-03-08 à 18:29 +0100, juste après le dernier passage réussi (fini à 11:21:15 UTC) ; `eccf77e` le 2026-03-18 à 15:38 +0100, avant le premier passage qui synchronise de nouveau (2026-03-19) ; aucune `other` n'est écrite entre les deux, alors que l'ancien code en gardait à chaque synchronisation : aucune synchronisation, même à la demande, n'a réussi (Q6, Q8 (d)).
+- **Part des procédures que le scan ne fait pas entrer « non mesurée, que #292 mesure »** (fiche `bodacc_announcements` (2)) : mesurée : depuis le 2026-04-09, 16.8 % des procédures à SIREN entrent (copie de prod, jusqu'au 2026-07-31) ; les « autres chemins » qui créent des entreprises n'en font entrer presque aucune (Q8 (d)).
+- **Plafond de 50, « non mesuré en prod, effet supposé »** (fiche `bodacc_announcements` (9)) : mesuré sur la copie : 13 procédures qualifiées absentes sur 22 mois malgré une synchronisation postérieure, dont une partie seulement par le plafond : effet réel mais négligeable pour la population A (Q8 (f) 6).
+- **« Le scan quotidien ne synchronise donc qu'environ un SIREN sur dix »** (fiche `bodacc_sync_queue` (1)) : juste par passage (549 contre 5856) ; sur un mois, la file garde 21.3 à 28.6 % des SIREN à procédure qualifiée de mai à juillet 2026, et 16.8 % des procédures à SIREN entrent (copie de prod, Q8 (d), (e)) ; précision, pas contradiction (B).
+- **Entreprise au SIREN vide « compte comme cible `judicial_recovery`, au score 70 » (prod, 2026-10-24)** (fiche `companies` (1)) : non contredit pour sa date, mais instable : en dev le 2026-10-31, elle n'est plus cible (`unknown`, dernière synchronisation à 10:03:16 UTC) ; chaque synchronisation en échec de l'INSEE lui recopie l'état du SIREN demandé (Q3) (dev ; fait de B, revérifié).
+  `DEV "SELECT id, siren = \"\" AS siren_vide, name, is_target, health_status, created_at, last_synced_at FROM companies WHERE siren = \"\" OR siren IS NULL"` (12:20:01 UTC) → `7 1 N/A 0 unknown 2025-12-04 21:18:48 2026-10-31 10:03:16`
+
+## Mesures de production manquantes
+
+Mesures proposées par les relevés (A : PA5 à PA10 et PX ; B : PB1 à PB6), dédupliquées et rangées par ordre de nécessité pour la section `## Population A`. Toutes sont en lecture seule et ne sortent que des comptes, des dates et des identifiants ; leur SQL est celui que chaque relevé a testé sur dev le 2026-10-31 (heure de B : de 11:35 à 11:52 UTC ; de A : indiquée) ; rien n'a été lancé en prod. Avant tout lancement : versement dans un fichier `database/audit/complement-population-a-<objet>.sql`, test sur dev par la commande de son en-tête, accord de l'utilisateur, hors de 11:00-11:45 Paris (`bodacc:scan`) et du 1er du mois à 03:30 Paris (`companies:purge`) (étapes 6 et 7 du ticket).
+
+1. **Rapprochement par annonce en prod, 2026-08 à 2026-10** (A : PX ; B : PB5) — **nécessaire** : tranche, pour août et septembre 2026, que la copie de prod ne couvre pas, la part de chaque cause des absences (jamais lue, R9 seule, R13, entreprise au SIREN vide), donc l'explication chiffrée des deux derniers mois du tableau (Q8 (c), aujourd'hui supposée) ; donne le volume de prod d'octobre jour par jour (fraîcheur) et la couverture par catégorie en prod ; confirme que la copie vaut pour les mois antérieurs. Trois variantes testées sur dev, qui diffèrent par les définitions tranchées en Q8 (b) : celle de la fusion (F1, Q8 (a), testée sur les 24 mois de 12:13:57 à 12:14:24 UTC) reprend la règle vendeur de A et le seuil de 06:00 UTC de B ; pour la prod, sans la coupure `created_at < '2026-08-17 15:00:00'`. Générée par un script (exports de l'API lus depuis la machine de l'utilisateur, environ 1 Mo de SQL par mois), lancée par `ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < <fichier>` ; seuls des agrégats sortent.
+   - A (PX), SQL de X2/X3 précédé de `SET SESSION TRANSACTION READ ONLY;` et d'un `SET @j = '<JSON>'` par mois (`[md5, siren, date, P|O]`), testé sur dev pour les 24 mois de 11:24:54 à 11:26:50 UTC :
+     ```sql
+     SELECT 'X2' AS mesure, DATE_FORMAT(t.d, '%Y-%m') AS mois, t.k AS cat, COUNT(*) AS officiel, SUM(t.present) AS en_base,
+      SUM(t.present AND NOT t.hors7) AS seulement_chez_7,
+      SUM(NOT t.present AND t.s IS NULL) AS abs_sans_siren,
+      SUM(NOT t.present AND t.s IS NOT NULL AND t.cid IS NULL) AS abs_entreprise_absente,
+      SUM(NOT t.present AND t.cid IS NOT NULL AND NOT t.w1) AS abs_jamais_synchro,
+      SUM(NOT t.present AND t.cid IS NOT NULL AND t.w1 AND NOT t.apres) AS abs_synchro_avant,
+      SUM(NOT t.present AND t.cid IS NOT NULL AND t.w1 AND t.apres) AS abs_synchro_apres
+     FROM (SELECT j.h, NULLIF(j.s, '') AS s, j.d, IF(j.k = 'O', 'O', 'P') AS k, c.id AS cid, c.is_target AS cible,
+             (c.source IN ('bodacc', 'manual') OR c.last_synced_at > c.created_at + INTERVAL 1 MINUTE) AS w1,
+             (c.last_synced_at >= j.d + INTERVAL 1 DAY) AS apres,
+             EXISTS (SELECT 1 FROM bodacc_announcements a WHERE a.external_id = j.h COLLATE utf8mb4_unicode_ci) AS present,
+             EXISTS (SELECT 1 FROM bodacc_announcements a WHERE a.external_id = j.h COLLATE utf8mb4_unicode_ci AND a.company_id <> 7) AS hors7
+           FROM JSON_TABLE(@j, '$[*]' COLUMNS (h CHAR(32) PATH '$[0]', s VARCHAR(9) PATH '$[1]', d DATE PATH '$[2]', k CHAR(1) PATH '$[3]')) j
+           LEFT JOIN companies c ON c.siren = NULLIF(j.s, '') COLLATE utf8mb4_unicode_ci AND c.deleted_at IS NULL) t
+     GROUP BY mois, t.k ORDER BY mois, t.k;
+     SELECT 'X3' AS mesure, DATE_FORMAT(MIN(t.d), '%Y-%m') AS mois, COUNT(DISTINCT t.s) AS sirens,
+      COUNT(DISTINCT IF(t.cid IS NOT NULL, t.s, NULL)) AS sirens_en_base,
+      COUNT(DISTINCT IF(t.cible = 1, t.s, NULL)) AS sirens_cibles,
+      COUNT(DISTINCT IF(t.cid IS NOT NULL AND t.w1 AND t.apres, t.s, NULL)) AS sirens_synchro_apres
+     FROM (<même sous-requête>) t;
+     ```
+   - B (PB5), testé sur dev pour septembre 2026 (`0_sans_siren 221 + 831 · 1_presente 687 + 26 · … · 3_absente qualifiée siren_absent 9123, synchro avant parution 1690 + 237, après 1`, total 15430) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY; SELECT MIN(DATE_FORMAT(dp, "%Y-%m")) AS mois, COUNT(*) AS officiel, SUM(n = 0) AS sans_siren, SUM(ok IS NOT NULL) AS presentes, SUM(ok IS NULL AND v IS NOT NULL) AS siren_vide_seul, SUM(a AND qual = 1 AND e = 1) AS q_siren_absent, SUM(a AND qual = 1 AND e = 2) AS q_non_resynchro, SUM(a AND qual = 1 AND e = 3) AS q_vendeur, SUM(a AND qual = 1 AND e = 4) AS q_resynchro_apres, SUM(a AND qual = 0 AND e = 1) AS r_siren_absent, SUM(a AND qual = 0 AND e = 2) AS r_non_resynchro, SUM(a AND qual = 0 AND e = 3) AS r_vendeur, SUM(a AND qual = 0 AND e = 4) AS r_resynchro_apres FROM (SELECT u.*, (u.n > 0 AND u.ok IS NULL AND u.v IS NULL) AS a, CASE WHEN cid IS NULL THEN 1 WHEN src IN ("bodacc_sync", "bodacc_sync_cession") THEN 3 WHEN ls IS NULL OR ls < TIMESTAMP(dp, "06:00:00") THEN 2 ELSE 4 END AS e FROM (SELECT x.*, (SELECT MIN(b.created_at) FROM bodacc_announcements b JOIN companies cb ON cb.id = b.company_id WHERE b.external_id = x.ext COLLATE utf8mb4_unicode_ci AND cb.siren <> "") AS ok, (SELECT MIN(b.created_at) FROM bodacc_announcements b WHERE b.external_id = x.ext COLLATE utf8mb4_unicode_ci) AS v, COALESCE(c.id, c2.id) AS cid, COALESCE(c.source, c2.source) AS src, COALESCE(c.last_synced_at, c2.last_synced_at) AS ls FROM JSON_TABLE('<JSON généré>', '$[*]' COLUMNS (ext CHAR(32) PATH '$[0]', dp DATE PATH '$[1]', s1 VARCHAR(9) PATH '$[2]', s2 VARCHAR(9) PATH '$[3]', qual INT PATH '$[4]', n INT PATH '$[5]')) x LEFT JOIN companies c ON c.siren = x.s1 COLLATE utf8mb4_unicode_ci AND x.s1 <> "" AND c.deleted_at IS NULL LEFT JOIN companies c2 ON c2.siren = x.s2 COLLATE utf8mb4_unicode_ci AND x.s2 <> "" AND c2.deleted_at IS NULL AND c.id IS NULL) u) t GROUP BY DATE_FORMAT(dp, "%Y-%m");
+     ```
+   - Fusion (F1) : requête de Q8 (a), sans la coupure.
+2. **Procédures en base par mois et catégorie** (A : PA7 ; B : PB6) — **utile** (inutile si la mesure 1 est lancée avec les catégories L, R, S, comme F1) : confirme en prod, pour août à octobre 2026, le biais des redressements contre les liquidations (Q8 (e)).
+   - A (PA7), testé sur dev à 11:36:23 UTC (`2026-03 liquidation 10002 · judicial_recovery 2382 · safeguard 197 · other 670 · 2026-04 3392 · 2144 · 163 · 2026-05 208 · 1753 · 7` ; pleine fenêtre : 93 lignes) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY;
+     SELECT 'PA7' AS mesure, DATE_FORMAT(a.date, '%Y-%m') AS mois, a.category, COUNT(DISTINCT a.external_id) AS distinctes_chez_une_vraie_entreprise
+     FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id AND c.deleted_at IS NULL AND c.siren <> ''
+     WHERE a.date >= '2024-10-01' AND a.date < '2026-11-01' AND a.content LIKE '% | Proc_dures collectives | %'
+     GROUP BY mois, a.category ORDER BY mois, a.category;
+     ```
+   - B (PB6), testé sur dev (`PB6 2026-05 267 1911 10 208 1753 · 2026-09 161 793 37 109 577`) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY; SELECT "PB6" AS mesure, DATE_FORMAT(a.date, "%Y-%m") AS mois, COUNT(DISTINCT IF(a.category = "liquidation", a.external_id, NULL)) AS liquidation, COUNT(DISTINCT IF(a.category = "judicial_recovery", a.external_id, NULL)) AS redressement, COUNT(DISTINCT IF(a.category = "safeguard", a.external_id, NULL)) AS sauvegarde, COUNT(DISTINCT IF(a.category = "liquidation" AND c.siren <> "", a.external_id, NULL)) AS liquidation_hors_siren_vide, COUNT(DISTINCT IF(a.category = "judicial_recovery" AND c.siren <> "", a.external_id, NULL)) AS redressement_hors_siren_vide FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id WHERE a.is_collective_procedure = 1 AND a.date >= "2026-04-01" AND a.date < "2026-11-01" AND SUBSTRING_INDEX(SUBSTRING_INDEX(a.content, " | ", 2), " | ", -1) LIKE "Proc_dures collectives" GROUP BY mois ORDER BY mois;
+     ```
+3. **SIREN mis en file par mois et par mot-clé, 2026-04 à 2026-10** (B : PB1 ; A : PA10) — **utile** : mesure en prod l'ampleur de R2 après la copie (août à octobre 2026), passages d'octobre compris (dont celui du 2026-10-31, dont dépend la fraîcheur du volume), sans donnée officielle.
+   - B (PB1), testé sur dev (`PB1 2026-08 23 9457 2823 … · 2026-09 2 1786 940 … · 2026-10 15 5776 2485 …`, dev après le 2026-08-17 ; colonnes par mot-clé, abrégées par B, écrites ici comme la fusion les a relancées de 2026-04 à 2026-07, Q8 (e)) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY; SET time_zone = "+00:00"; SELECT "PB1" AS mesure, DATE_FORMAT(h.created_at, "%Y-%m") AS mois, COUNT(DISTINCT h.id) AS passages, COUNT(q.id) AS lignes_file, COUNT(DISTINCT q.siren) AS sirens_distincts, SUM(q.status = "failed") AS echecs, SUM(q.keyword = "liquidation") AS liq, SUM(q.keyword = "redressement") AS red, SUM(q.keyword = "sauvegarde") AS sauv, SUM(q.keyword = "procédure collective") AS pc, SUM(q.keyword = "jugement") AS jug FROM scan_histories h JOIN bodacc_sync_queue q ON q.scan_history_id = h.id WHERE h.created_at >= "2026-04-01" AND h.created_at < "2026-11-01" GROUP BY mois;
+     ```
+   - A (PA10), testé sur dev à 11:40:18 UTC (`2026-04 22 10930 2075 10930 0 2012 · 2026-05 30 12953 2550 12912 41 2348 · …`) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY;
+     SELECT 'PA10' AS mesure, DATE_FORMAT(h.created_at, '%Y-%m') AS mois, COUNT(DISTINCT h.id) AS passages, COUNT(q.id) AS lignes_file,
+            COUNT(DISTINCT q.siren) AS sirens_distincts, SUM(q.status = 'processed') AS traitees, SUM(q.status = 'failed') AS en_echec,
+            COUNT(DISTINCT IF(c.is_target = 1, q.siren, NULL)) AS sirens_aujourd_hui_cibles
+     FROM scan_histories h JOIN bodacc_sync_queue q ON q.scan_history_id = h.id
+     LEFT JOIN companies c ON c.siren = q.siren AND c.deleted_at IS NULL
+     GROUP BY mois ORDER BY mois;
+     ```
+4. **Procédures de la famille par jour de parution** (A : PA5 ; B : PB4) — **utile** : trous internes au jour près en prod (les mois n'ont pas de trou, Q7 (e)), jours creux de décembre 2025 à mars 2026 vus en prod, volume et délai d'entrée des derniers jours d'octobre (fraîcheur).
+   - A (PA5), testé sur dev à 11:36:23 UTC sur le 2026-03-08 au 2026-03-13 (`2026-03-08 664 664 · 2026-03-10 34 34 · 2026-03-11 25 20 · 2026-03-12 577 576 · 2026-03-13 1269 1269`) et à 11:43:04 UTC sur toute la fenêtre (`514 70897 2024-10-02 2026-10-31`, en agrégat) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY;
+     SET time_zone = '+00:00';
+     SELECT 'PA5' AS mesure, a.date AS jour, COUNT(DISTINCT a.external_id) AS famille_pc_distinctes,
+            COUNT(DISTINCT IF(c.siren <> '', a.external_id, NULL)) AS distinctes_chez_une_vraie_entreprise
+     FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id
+     WHERE a.date >= '2024-10-01' AND a.date < '2026-11-01' AND a.content LIKE '% | Proc_dures collectives | %'
+     GROUP BY a.date ORDER BY a.date;
+     ```
+   - B (PB4), testé sur dev (`PB4 2026-10-30 30 20 30 0 0 · 2026-10-31 25 15 25 0 0`, officiel 1548 et 1351) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY; SET time_zone = "+00:00"; SELECT "PB4" AS mesure, t.date, COUNT(*) AS annonces_distinctes, SUM(t.siren_vide_seul) AS seulement_siren_vide, SUM(DATEDIFF(t.entree, t.date) <= 1) AS entrees_j1, SUM(DATEDIFF(t.entree, t.date) BETWEEN 2 AND 7) AS entrees_j2_j7, SUM(DATEDIFF(t.entree, t.date) > 7) AS entrees_apres_j7 FROM (SELECT a.external_id, MIN(a.date) AS date, MIN(a.created_at) AS entree, MIN(c.siren = "" OR c.siren IS NULL) AS siren_vide_seul FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id WHERE a.is_collective_procedure = 1 AND a.date >= "2026-10-01" AND SUBSTRING_INDEX(SUBSTRING_INDEX(a.content, " | ", 2), " | ", -1) LIKE "Proc_dures collectives" GROUP BY a.external_id) t GROUP BY t.date ORDER BY t.date;
+     ```
+5. **Cibles par mois de procédure ou de création, et par état** (B : PB2 et PB2b ; A : PA6) — **utile** pour Q9 : population telle que l'app l'affiche (compteurs à 7, 30, 90 et 365 jours, Synthèse par année), biais d'état des nouvelles cibles d'août à octobre 2026, que la dev ne reflète plus.
+   - B (PB2, PB2b), testé sur dev (`PB2 2026-03 9574 7552 1871 151 … · 2026-05 1940 236 1704 0 … · 2026-07 3138 908 2127 103 …` ; `PB2b 4295 0 45313`) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY; SET time_zone = "+00:00"; SELECT "PB2" AS mesure, DATE_FORMAT(procedure_date, "%Y-%m") AS mois_procedure, COUNT(*) AS cibles, SUM(health_status = "liquidation") AS liquidation, SUM(health_status = "judicial_recovery") AS redressement, SUM(health_status = "collective_procedure") AS sauvegarde, SUM(source = "bodacc") AS source_bodacc, SUM(last_synced_at < TIMESTAMP(procedure_date, "06:00:00")) AS synchro_avant_procedure, MIN(created_at) AS premiere_creation, MAX(last_synced_at) AS derniere_synchro FROM companies WHERE deleted_at IS NULL AND is_target = 1 AND siren <> "" AND procedure_date >= "2024-10-01" GROUP BY mois_procedure ORDER BY mois_procedure; SELECT "PB2b" AS mesure, SUM(procedure_date < "2024-10-01") AS cibles_procedure_avant_fenetre, SUM(procedure_date IS NULL) AS cibles_sans_date, COUNT(*) AS cibles FROM companies WHERE deleted_at IS NULL AND is_target = 1 AND siren <> "";
+     ```
+   - A (PA6), testé sur dev à 11:36:23 UTC (`2026-03 collective_procedure 321 · judicial_recovery 3140 · liquidation 15152 · 2026-04 167 · 1737 · 3893 · 2026-05 28 · 2140 · 289` ; pleine table : 27 lignes, 45313 cibles) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY;
+     SELECT 'PA6' AS mesure, DATE_FORMAT(created_at, '%Y-%m') AS mois_creation, health_status, COUNT(*) AS cibles
+     FROM companies WHERE is_target = 1 AND deleted_at IS NULL AND siren <> ''
+     GROUP BY mois_creation, health_status ORDER BY mois_creation, health_status;
+     ```
+6. **Cibles dont la dernière procédure est une clôture** (A : PA9) — **utile** pour la réparation nouvelle N3 (sa taille en prod), pas pour la section. Testé sur dev vers 11:37 UTC (`45313 9753 106 10029`, comme la fusion à 12:20:07 UTC) :
+   ```sql
+   SET SESSION TRANSACTION READ ONLY;
+   SELECT 'PA9' AS mesure, COUNT(*) AS cibles,
+          SUM(d.content LIKE '%cl_ture pour insuffisance d%') AS derniere_cloture_insuffisance_actif,
+          SUM(d.content LIKE '%cl_ture pour extinction du passif%') AS derniere_cloture_extinction_passif,
+          SUM(d.content LIKE '%cl_ture%') AS derniere_cloture_toute
+   FROM (SELECT c.id, (SELECT a.content FROM bodacc_announcements a WHERE a.company_id = c.id AND a.is_collective_procedure = 1
+                        ORDER BY a.date DESC, a.id DESC LIMIT 1) AS content
+         FROM companies c WHERE c.is_target = 1 AND c.deleted_at IS NULL AND c.siren <> '') d;
+   ```
+7. **Non-cibles qui ont des procédures, cibles sans procédure** (B : PB3 ; A : PA8) — **utile seulement** : mesure le risque latent d'une réponse BODACC en erreur qui rendrait une cible `healthy` (Q3) ; 0 cas en dev.
+   - B (PB3, PB3b), testé sur dev (`PB3` aucune ligne ; `PB3b 0`) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY; SELECT "PB3" AS mesure, c.health_status, c.source, COUNT(*) AS entreprises, MAX(c.last_synced_at) AS derniere_synchro FROM companies c WHERE c.deleted_at IS NULL AND c.siren <> "" AND c.is_target = 0 AND EXISTS (SELECT 1 FROM bodacc_announcements b WHERE b.company_id = c.id AND b.is_collective_procedure = 1) GROUP BY c.health_status, c.source; SELECT "PB3b" AS mesure, COUNT(*) AS cibles_sans_procedure_en_base FROM companies c WHERE c.deleted_at IS NULL AND c.siren <> "" AND c.is_target = 1 AND NOT EXISTS (SELECT 1 FROM bodacc_announcements b WHERE b.company_id = c.id AND b.is_collective_procedure = 1);
+     ```
+   - A (PA8), testé sur dev à 11:36:23 UTC (`bodacc healthy 0 1 0 · collective_procedure 1 1041 1041 · judicial_recovery 1 14464 14464 · liquidation 1 29489 29489 · unknown 0 13356 0 · bodacc_sync healthy 0 181925 0 · …` : aucune non-cible avec procédure) :
+     ```sql
+     SET SESSION TRANSACTION READ ONLY;
+     SELECT 'PA8' AS mesure, c.source, c.health_status, c.is_target, COUNT(*) AS entreprises,
+            SUM(EXISTS (SELECT 1 FROM bodacc_announcements a WHERE a.company_id = c.id AND a.is_collective_procedure = 1)) AS avec_procedure_en_base
+     FROM companies c WHERE c.deleted_at IS NULL AND c.siren <> ''
+     GROUP BY c.source, c.health_status, c.is_target ORDER BY 2, 3, 4;
+     ```
