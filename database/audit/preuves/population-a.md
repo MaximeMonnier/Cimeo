@@ -1138,3 +1138,5 @@ Points vérifiés sans erreur :
 - Forme : aucun intertitre `### `, aucun séparateur de milliers, chaque heure avec son fuseau.
 
 Avis sur le verdict : « incomplète » est solidement soutenu. Aucun mois n'atteint l'officiel : `jamais lues` va de 65.1 à 86.1 %, hors les trois mois de passages complets (2025-12 : 40.6 %, 2026-03 : 5.4 %, 2026-04 : 57.9 %). Les causes sont chiffrées et prouvées en prod pour 2026-08 et 2026-09. La raison doit être corrigée (E1, E4) : « rien avant le 2025-11-04 » est faux tel qu'écrit, et le chiffre du verdict doit être celui que l'app montre (22.1 % en 2026-09), pas celui que la base tient (27.5 %). À trancher avec l'utilisateur : ajouter que la population A compte aussi des cibles qui n'en sont plus (20.8 à 26.9 % des cibles de dev, R91, E2), ce qui touche son exactitude plus que sa complétude.
+
+Réponse de l'utilisateur, le 2026-10-31, à la proposition du verdict « incomplète » et à la question d'y ajouter les cibles closes (R91), option recommandée : « fait ce qui est le mieux ». Verdict validé, avec les cibles closes (`audit-base.md`, ligne `- Verdict :` de la section « Population A »).
