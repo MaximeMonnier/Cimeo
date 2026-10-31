@@ -286,9 +286,10 @@ après une clôture.
 
 | R | Réparation | Défauts (fiche) | Gravité | Ordre |
 |---|---|---|---|---|
-| R89 | Rattraper les procédures collectives que le scan n'a jamais lues : relire au BODACC et synchroniser, par lots et au débit des crons, les SIREN dont une procédure publiée manque (183959 SIREN sur 24 mois en dev, 96771 hors clôtures ; 8 à 11 jours de quota INSEE, supposé) ; fond le rattrapage des passages tronqués laissé à trancher par le brouillon de R2 (D12) | population A, causes 2a, 2b et 2c (jours perdus), état ancien d'entreprises connues hors R20 | faux | après R1, R21, R2, R19, R91, R27 et un test de la réponse BODACC avant écriture ; avec R20 |
+| R89 | Rattraper les procédures collectives que le scan n'a jamais lues : relire au BODACC et synchroniser, par lots et au débit des crons, les SIREN dont une procédure publiée manque (183959 SIREN sur 24 mois en dev, 96771 hors clôtures ; 8 à 11 jours de quota INSEE, supposé) ; fond le rattrapage des passages tronqués laissé à trancher par le brouillon de R2 (D12) | population A, causes 2a, 2b et 2c (jours perdus), état ancien d'entreprises connues hors R20 | faux | après R1, R21, R2, R19, R91, R27 et R92 ; avec R20 |
 | R90 | Faire reprendre le scan depuis son dernier passage réussi, au lieu de la fenêtre fixe de 7 jours, pour qu'un passage manqué, arrêté ou vide ne perde plus de jours | population A, cause 2b (à l'avenir) | interne | après R2 et R15 ; R17 pour signaler un passage manqué |
-| R91 | Ne plus tenir pour cible une entreprise dont la dernière procédure est une clôture (insuffisance d'actif, extinction du passif), lue dans la nature du jugement, pas dans le texte : 12172 des 45313 cibles de dev (26.9 %), prod non mesurée | population A, cibles en trop | faux | après R19, R13 et R2 ; avant R89 ; sort des scores et valorisations des non-cibles (R48) décidé avant |
+| R91 | Ne plus tenir pour cible une entreprise dont la dernière procédure est une clôture (insuffisance d'actif, extinction du passif), lue dans la nature du jugement, pas dans le texte : 12172 des 45313 cibles de dev (26.9 %), prod non mesurée | population A, cibles en trop | faux | après R19, R13, R2 et R1 ; avant R89 ; sort des scores et valorisations des non-cibles (R48) décidé avant |
+| R92 | Tester la réponse du BODACC avant d'écrire : `BodaccService::fetch()` lit le corps sans tester `successful()` (invariant Saloon de `CLAUDE.md`) ; un refus donne 0 annonce, et `qualifyFromBodacc()` rend alors `healthy` : une cible resynchronisée sur une erreur du BODACC perdrait son statut (déduit du code, aucun cas mesuré) | population A, chemin de synchronisation (preuves, Q3) | faux | avant R89 ; à joindre au correctif de R1 |
 
 Rattachés à une réparation déjà listée, sans numéro nouveau :
 - Population A, cause 4, procédures rangées seulement chez l'entreprise au SIREN vide (5.4 % de l'officiel en 2026-09) et ses 20513 copies : R1.
@@ -317,6 +318,6 @@ est le même, l. 4296-4297 — `database/audit/preuves/population-a.md`, § Cont
 corrigé dans D1c.
 
 Trouvaille pour D1d (#289, fermé) : la fiche `companies` (1) donne l'entreprise au SIREN vide pour
-cible `judicial_recovery` au score 70 (prod, 2026-10-24) ; en dev le 2026-10-31, elle n'est plus
-cible, chaque synchronisation en échec de l'INSEE lui recopiant l'état du SIREN demandé —
+cible `judicial_recovery` au score 70 (prod, 2026-10-24). Ce fait reste juste à sa date, mais il
+n'est pas stable : en dev le 2026-10-31, elle n'est plus cible, chaque synchronisation en échec de l'INSEE lui recopiant l'état du SIREN demandé —
 `database/audit/preuves/population-a.md`, § Contradictions. Non corrigé dans D1d.
