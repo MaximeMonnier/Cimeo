@@ -1407,11 +1407,13 @@ class CessionsRepository
         );
     }
 
+    private const TYPES_ANNONCE = ['cession_fonds', 'modification', 'radiation'];
+
     /**
-     * Construit les deux sous-requêtes BODACC et RCS selon les filtres.
-     * Retourne [bodaccQuery|null, rcsQuery|null].
+     * Construit la requête BODACC selon les filtres.
+     * Rend null si le filtre par type ne retient aucun type connu.
      */
-    public function buildFilteredQuery(Request $request): array
+    public function buildFilteredQuery(Request $request): ?\Illuminate\Database\Query\Builder
     {
         $year = in_array((int) $request->get('scan_year', 2025), self::selectableYears(), true)
             ? (int) $request->get('scan_year', 2025)
@@ -1436,20 +1438,10 @@ class CessionsRepository
             $cessionType = null;
         }
 
-        $hasRcsType = in_array('rcs', $types, true);
-        $hasBodacTypes = ! empty(array_diff($types, ['rcs']));
         $typesFiltered = ! empty($types);
-
-        $includeBodacc = ! $typesFiltered || $hasBodacTypes;
-        // RCS disponible uniquement pour 2025 ; inclus aussi sur "toutes années" (year=0)
-        $includeRcs = ($year === 0 || $year === 2025) && (! $typesFiltered || $hasRcsType);
-
-        if (! empty($cp) || ! empty($naf) || ! empty($effectif) || ! empty($sousTypes) || $hasInpi) {
-            $includeRcs = false;
-        }
+        $includeBodacc = ! $typesFiltered || array_intersect($types, self::TYPES_ANNONCE) !== [];
 
         $bodaccQuery = null;
-        $rcsQuery = null;
 
         // BODACC query
         if ($includeBodacc) {
@@ -1502,8 +1494,8 @@ class CessionsRepository
                 $bodaccQuery->where('scan_year', $year);
             }
 
-            if ($hasBodacTypes) {
-                $bodaccQuery->whereIn('type_annonce', array_values(array_diff($types, ['rcs'])));
+            if ($typesFiltered) {
+                $bodaccQuery->whereIn('type_annonce', array_values(array_intersect($types, self::TYPES_ANNONCE)));
             }
             if (! empty($sousTypes)) {
                 $bodaccQuery->whereIn('sous_type', $sousTypes);
@@ -1543,51 +1535,7 @@ class CessionsRepository
             }
         }
 
-        // RCS query (2025 uniquement)
-        if ($includeRcs) {
-            $rcsQuery = DB::table('rcs_changes_2025')
-                ->select([
-                    'siren',
-                    'raison_sociale',
-                    DB::raw('type_changement AS type_signal'),
-                    DB::raw('NULL AS sous_type'),
-                    DB::raw('date_changement AS date_signal'),
-                    DB::raw('NULL AS code_naf'),
-                    DB::raw('NULL AS tranche_effectif'),
-                    DB::raw('NULL AS code_postal'),
-                    DB::raw('NULL AS forme_juridique'),
-                    DB::raw('0 AS is_enriched'),
-                    DB::raw("'DataInfogreffe' AS source"),
-                    DB::raw('NULL AS cession_type'),
-                    DB::raw('NULL AS capital_social'),
-                    DB::raw('NULL AS nom_dirigeant'),
-                    DB::raw('NULL AS fonction_dirigeant'),
-                    DB::raw('NULL AS date_naissance_dirigeant'),
-                    DB::raw('NULL AS nb_etablissements'),
-                    DB::raw('0 AS inpi_has_bilans_pdf'),
-                    DB::raw('0 AS is_inpi_enriched'),
-                    DB::raw('NULL AS prix_cession'),
-                    DB::raw('NULL AS siren_acheteur'),
-                    DB::raw('NULL AS nom_acheteur'),
-                    DB::raw('NULL AS date_creation_entreprise'),
-                    DB::raw('NULL AS categorie_vente'),
-                ]);
-
-            if ($search !== '') {
-                $rcsQuery->where(function ($q) use ($search) {
-                    $q->where('raison_sociale', 'LIKE', "%{$search}%")
-                        ->orWhere('siren', 'LIKE', "%{$search}%");
-                });
-            }
-            if ($dateMin) {
-                $rcsQuery->where('date_changement', '>=', $dateMin.'-01');
-            }
-            if ($dateMax) {
-                $rcsQuery->where('date_changement', '<=', Carbon::parse($dateMax.'-01')->endOfMonth()->toDateString());
-            }
-        }
-
-        return [$bodaccQuery, $rcsQuery];
+        return $bodaccQuery;
     }
 
     /**
