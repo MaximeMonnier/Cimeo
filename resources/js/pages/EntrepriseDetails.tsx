@@ -28,7 +28,8 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 
 interface EntrepriseDetailsProps {
-    company: Company;
+    // `inpi_enriched_at` : colonne de `companies` sérialisée par la page, absente du type partagé.
+    company: Company & { inpi_enriched_at?: string | null };
     isFavorite: boolean;
 }
 
@@ -293,19 +294,14 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     // Indicateurs "déjà enrichi"
     const annuaireDone =
         enrichedTypes.has('annuaire') ||
-        !!(
-            company.city ||
-            (company as any).address ||
-            (company as any).postal_code
-        );
+        !!(company.city || company.address || company.postal_code);
     const pappersDone =
         enrichedTypes.has('pappers') ||
         !!(
             enrichmentData?.enrichment_stats.has_financials ||
             enrichmentData?.enrichment_stats.has_officers
         );
-    const inpiDone =
-        enrichedTypes.has('inpi') || !!(company as any).inpi_enriched_at;
+    const inpiDone = enrichedTypes.has('inpi') || !!company.inpi_enriched_at;
 
     return (
         <AppSidebarLayout>
