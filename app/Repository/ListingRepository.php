@@ -32,7 +32,7 @@ class ListingRepository
                 ->where('source', $dto->source)
                 ->where('external_id', $dto->externalId)
                 ->update(array_merge($dto->toArray(), [
-                    'is_active'  => true,
+                    'is_active' => true,
                     'updated_at' => now(),
                 ]));
 
@@ -40,7 +40,7 @@ class ListingRepository
         }
 
         DB::table('listings')->insert(array_merge($dto->toArray(), [
-            'is_active'  => true,
+            'is_active' => true,
             'scraped_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
@@ -51,7 +51,6 @@ class ListingRepository
 
     /**
      * Upsert un listing avec un SIREN déjà connu (JAL — extraction directe depuis le texte).
-     * Met aussi à jour la company liée si elle existe.
      *
      * @return bool true si nouvelle insertion
      */
@@ -63,13 +62,11 @@ class ListingRepository
             ->where('source', $dto->source)
             ->where('external_id', $dto->externalId)
             ->update([
-                'siren'             => $siren,
-                'siren_confidence'  => 100,
+                'siren' => $siren,
+                'siren_confidence' => 100,
                 'siren_resolved_at' => now(),
-                'updated_at'        => now(),
+                'updated_at' => now(),
             ]);
-
-        $this->updateCompanyListing($dto, $siren);
 
         return $isNew;
     }
@@ -105,13 +102,11 @@ class ListingRepository
             ->where('source', $dto->source)
             ->where('external_id', $dto->externalId)
             ->update([
-                'siren'             => $result['siren'],
-                'siren_confidence'  => $result['confidence'],
+                'siren' => $result['siren'],
+                'siren_confidence' => $result['confidence'],
                 'siren_resolved_at' => now(),
-                'updated_at'        => now(),
+                'updated_at' => now(),
             ]);
-
-        $this->updateCompanyListing($dto, $result['siren']);
 
         return true;
     }
@@ -125,7 +120,7 @@ class ListingRepository
             ->where('source', $source)
             ->where('external_id', $externalId)
             ->update([
-                'is_active'  => false,
+                'is_active' => false,
                 'updated_at' => now(),
             ]);
     }
@@ -154,22 +149,5 @@ class ListingRepository
             ->when($source !== 'all', fn ($q) => $q->where('source', $source))
             ->limit($limit)
             ->get();
-    }
-
-    // Private
-
-    private function updateCompanyListing(ScrapedListingDto $dto, string $siren): void
-    {
-        DB::table('companies')
-            ->where('siren', $siren)
-            ->whereNull('deleted_at')
-            ->update([
-                'listing_source'       => $dto->source,
-                'listing_url'          => $dto->url,
-                'listing_detected_at'  => now(),
-                'listing_prix_demande' => $dto->prixDemande,
-                'listing_motif'        => $dto->motifCession,
-                'updated_at'           => now(),
-            ]);
     }
 }
