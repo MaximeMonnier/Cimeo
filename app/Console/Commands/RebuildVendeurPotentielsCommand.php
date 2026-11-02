@@ -3,9 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Repository\VendeurRepository;
+use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\SocietePatrimoniale;
-use App\Services\NafService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -38,12 +38,13 @@ class RebuildVendeurPotentielsCommand extends Command
 
         if (DB::getDriverName() !== 'mysql') {
             $this->error('vendeur:rebuild-potentiels non supportée hors MySQL (JSON / GROUP_CONCAT).');
+
             return self::FAILURE;
         }
 
-        $scanYears    = $this->modificationScanYears();
+        $scanYears = $this->modificationScanYears();
         $scanYearsStr = implode(',', $scanYears);
-        $familleSql   = $nafService->buildFamilleSQL('agg.code_naf');
+        $familleSql = $nafService->buildFamilleSQL('agg.code_naf');
 
         $patrimonialSql = SocietePatrimoniale::sqlFlag(
             'agg.forme_juridique',
@@ -200,18 +201,20 @@ class RebuildVendeurPotentielsCommand extends Command
 
         DB::statement($insert);
 
-        $count   = (int) DB::table('vendeur_potentiels_new')->count();
+        $count = (int) DB::table('vendeur_potentiels_new')->count();
         $elapsed = microtime(true) - $t;
 
         if ($this->option('dry-run')) {
             $this->info(sprintf('[dry-run] %d lignes calculées en %.1f s (table non remplacée).', $count, $elapsed));
             DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_new');
+
             return self::SUCCESS;
         }
 
         if ($count === 0) {
             $this->error('Agrégation vide — la table existante est conservée (pas de swap).');
             DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_new');
+
             return self::FAILURE;
         }
 
@@ -270,6 +273,7 @@ class RebuildVendeurPotentielsCommand extends Command
     {
         $minYear = (int) now()->subMonths(24)->format('Y');
         $maxYear = (int) now()->format('Y');
+
         return range($minYear, $maxYear);
     }
 }
