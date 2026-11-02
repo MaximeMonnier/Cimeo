@@ -33,7 +33,7 @@ class EntreprisesController extends Controller
 
     /**
      * Liste paginée des entreprises détectées.
-     * Fusionne bodacc_scan_2025 (BODACC A+B) et rcs_changes_2025 (DataInfogreffe).
+     * Lit bodacc_scan (BODACC A+B).
      *
      * GET /api/module-cessions/entreprises
      */
@@ -54,31 +54,22 @@ class EntreprisesController extends Controller
         $sortDir = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
         $hasOpportunity = filter_var($request->get('has_opportunity', false), FILTER_VALIDATE_BOOLEAN);
 
-        [$bodaccQuery, $rcsQuery] = $this->repository->buildFilteredQuery($request);
+        $bodaccQuery = $this->repository->buildFilteredQuery($request);
 
-        // Filtre "Avec opportunité M&A" — appliqué à chaque source directement
-        // (évite le whereIn sur la derived table, qui ne peut pas utiliser les index)
-        if ($hasOpportunity) {
-            $oppSub = fn ($sub) => $sub->select('companies.siren')
+        // Filtre "Avec opportunité M&A" — appliqué directement à la requête
+        // (évite le whereIn sur une derived table, qui ne peut pas utiliser les index)
+        if ($hasOpportunity && $bodaccQuery) {
+            $bodaccQuery->whereIn('siren', fn ($sub) => $sub->select('companies.siren')
                 ->from('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                ->where('companies.is_target', true);
-            if ($bodaccQuery) {
-                $bodaccQuery->whereIn('siren', $oppSub);
-            }
-            if ($rcsQuery) {
-                $rcsQuery->whereIn('siren', $oppSub);
-            }
+                ->where('companies.is_target', true));
         }
 
-        // COUNT séparés — évite de matérialiser la derived table (279k lignes → ~4s)
-        $total = ($bodaccQuery ? (clone $bodaccQuery)->count() : 0)
-               + ($rcsQuery ? (clone $rcsQuery)->count() : 0);
+        $total = $bodaccQuery ? (clone $bodaccQuery)->count() : 0;
 
-        // Fetch : ORDER BY + LIMIT sur chaque source, fusion PHP
-        // Chaque source est triée directement — MySQL utilise les index de partition
+        // Fetch : ORDER BY + LIMIT, puis tranche PHP
+        // La requête est triée directement — MySQL utilise les index de partition
         // (ex: bodacc_scan_year_date_idx → backward scan, 1ms) plutôt de trier 280k lignes.
-        // PHP fusionne au plus 2 × (offset + perPage) lignes — négligeable.
         $offset = ($page - 1) * $perPage;
         $need = $offset + $perPage;
 
@@ -94,21 +85,12 @@ class EntreprisesController extends Controller
             'capital_social' => '`bodacc_scan`.`capital_social`',
             default => '`bodacc_scan`.`date_publication`',
         };
-        $rcsSortCol = match ($sortBy) {
-            'date_signal' => 'date_changement',
-            'type_signal' => 'type_changement',
-            'raison_sociale' => 'raison_sociale',
-            default => 'date_changement',
-        };
 
         $bodaccRows = $bodaccQuery
             ? (clone $bodaccQuery)->orderByRaw("{$bodaccSortRaw} {$sortDir}")->limit($need)->get()
             : collect();
-        $rcsRows = $rcsQuery
-            ? (clone $rcsQuery)->orderBy($rcsSortCol, $sortDir)->limit($need)->get()
-            : collect();
 
-        $rows = $bodaccRows->concat($rcsRows)
+        $rows = $bodaccRows
             ->sortBy($sortBy, SORT_REGULAR, $sortDir === 'desc')
             ->slice($offset, $perPage)
             ->values();
@@ -135,14 +117,12 @@ class EntreprisesController extends Controller
     {
         $hasOpportunity = filter_var($request->get('has_opportunity', false), FILTER_VALIDATE_BOOLEAN);
 
-        [$bodaccQuery, $rcsQuery] = $this->repository->buildFilteredQuery($request);
+        $bodaccQuery = $this->repository->buildFilteredQuery($request);
 
-        $union = $bodaccQuery !== null
-            ? ($rcsQuery !== null ? $bodaccQuery->unionAll($rcsQuery) : $bodaccQuery)
-            : ($rcsQuery ?? DB::table('bodacc_scan')->whereRaw('0=1'));
+        $query = $bodaccQuery ?? DB::table('bodacc_scan')->whereRaw('0=1');
 
-        $sql = $union->toSql();
-        $bindings = $union->getBindings();
+        $sql = $query->toSql();
+        $bindings = $query->getBindings();
 
         $wrapper = DB::table(DB::raw("({$sql}) as combined"))
             ->addBinding($bindings, 'where');

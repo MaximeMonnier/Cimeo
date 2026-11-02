@@ -59,7 +59,7 @@ interface EntrepriseRow {
     code_postal: string | null;
     forme_juridique: string | null;
     is_enriched: 0 | 1;
-    source: 'BODACC' | 'DataInfogreffe';
+    source: 'BODACC';
     // Données INPI
     capital_social: number | null;
     nom_dirigeant: string | null;
@@ -109,7 +109,6 @@ const TYPE_OPTIONS = [
     { value: 'cession_fonds', label: 'Cession de fonds' },
     { value: 'modification', label: 'Modification' },
     { value: 'radiation', label: 'Radiation' },
-    { value: 'rcs', label: 'Changement RCS' },
 ];
 
 const SOUS_TYPES_BY_TYPE: Record<string, { value: string; label: string }[]> = {
@@ -298,14 +297,7 @@ function EnrichmentBadge({
     );
 }
 
-function TypeBadge({ type, source }: { type: string; source: string }) {
-    if (source === 'DataInfogreffe') {
-        return (
-            <Badge className="border-blue-200 bg-blue-100 text-blue-800 hover:bg-blue-100">
-                RCS
-            </Badge>
-        );
-    }
+function TypeBadge({ type }: { type: string }) {
     const map: Record<string, { cls: string; label: string }> = {
         cession_fonds: {
             cls: 'bg-green-100 text-green-800 border-green-200 hover:bg-green-100',
@@ -327,12 +319,8 @@ function TypeBadge({ type, source }: { type: string; source: string }) {
     return <Badge className={cfg.cls}>{cfg.label}</Badge>;
 }
 
-function SourceBadge({ source }: { source: string }) {
-    return source === 'BODACC' ? (
-        <span className="text-xs font-medium text-violet-600">BODACC</span>
-    ) : (
-        <span className="text-xs font-medium text-sky-600">DataInfogreffe</span>
-    );
+function SourceBadge() {
+    return <span className="text-xs font-medium text-violet-600">BODACC</span>;
 }
 
 function OpportunityBadge({
@@ -664,12 +652,7 @@ export default function EntreprisesDetectees({
                                         Type de signal
                                     </label>
                                     <div className="flex flex-wrap gap-1.5">
-                                        {TYPE_OPTIONS.filter(
-                                            (opt) =>
-                                                opt.value !== 'rcs' ||
-                                                filters.scan_year === 0 ||
-                                                filters.scan_year === 2025,
-                                        ).map((opt) => (
+                                        {TYPE_OPTIONS.map((opt) => (
                                             <button
                                                 key={opt.value}
                                                 onClick={() =>
@@ -1164,7 +1147,6 @@ export default function EntreprisesDetectees({
                                             <div className="flex flex-col gap-0.5">
                                                 <TypeBadge
                                                     type={row.type_signal}
-                                                    source={row.source}
                                                 />
                                                 {row.cession_type ===
                                                     'judiciaire' && (
@@ -1318,7 +1300,7 @@ export default function EntreprisesDetectees({
 
                                         {/* Source */}
                                         <TableCell>
-                                            <SourceBadge source={row.source} />
+                                            <SourceBadge />
                                         </TableCell>
                                     </TableRow>
                                 ))

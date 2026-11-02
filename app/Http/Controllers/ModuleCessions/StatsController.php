@@ -6,7 +6,6 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
 use App\Models\BodaccScanJob;
-use App\Models\RcsChange2025;
 use App\Models\ScanHistory;
 use App\Repository\CessionsRepository;
 use App\Support\CacheKeys;
@@ -45,20 +44,18 @@ class StatsController extends Controller
                 SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'amiable'    THEN 1 ELSE 0 END) AS cessions_amiables
             ")->where('scan_year', $year)->first();
 
-            $rcsTotal = $year === 2025 ? RcsChange2025::count() : 0;
             $bodaccTotal = (int) ($row->bodacc_total ?? 0);
             $enriched = (int) ($row->enriched_sirene ?? 0);
             $enrichedInpi = (int) ($row->enriched_inpi ?? 0);
 
             return [
-                'total_detected' => $bodaccTotal + $rcsTotal,
+                'total_detected' => $bodaccTotal,
                 'bodacc_total' => $bodaccTotal,
                 'cessions_fonds' => (int) ($row->cessions_fonds ?? 0),
                 'cessions_judiciaires' => (int) ($row->cessions_judiciaires ?? 0),
                 'cessions_amiables' => (int) ($row->cessions_amiables ?? 0),
                 'modifications' => (int) ($row->modifications ?? 0),
                 'radiations' => (int) ($row->radiations ?? 0),
-                'rcs_changes' => $rcsTotal,
                 'enriched_sirene' => $enriched,
                 'enriched_pct' => $bodaccTotal > 0
                     ? round($enriched / $bodaccTotal * 100, 1)
