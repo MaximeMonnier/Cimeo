@@ -38,9 +38,9 @@ return new class extends Migration
     }
 
     /**
-     * Recrée les trois index, celui d'`enrichment_logs` d'abord : sans lui, annuler ensuite la
-     * migration de l'index composé (`2026_04_01_000000`) laisserait la clé étrangère
-     * `company_id` sans index.
+     * Recrée les trois index, celui d'`enrichment_logs` d'abord : sans lui, le `down()` de la
+     * migration de l'index composé (`2026_04_01_000000`) échouerait, MySQL refusant de retirer
+     * le dernier index d'une clé étrangère (`company_id`).
      */
     public function down(): void
     {

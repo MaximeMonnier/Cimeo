@@ -653,6 +653,19 @@ sur la dev, de part et d'autre de `migrate`.
    colonne `rows` est une estimation de l'optimiseur, tirée des statistiques de l'index choisi :
    42 et 49 ne sont pas des comptes.
 
+Les deux autres lecteurs filtrés par `siren`, les 20 derniers marchés et les totaux de la fiche
+(`CompanyEnrichmentController`, `publicContracts()`), passaient déjà par `pc_siren_fin_modif_idx`
+(Q10, point 2). Plans après seulement (2026-11-02 21:45:09 UTC), même SIREN à 3 marchés :
+
+- `docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "EXPLAIN SELECT * FROM public_contracts WHERE siren = \"071501571\" ORDER BY date_notification DESC LIMIT 20"'`
+  ```
+  type ref · possible_keys pc_siren_fin_modif_idx · key pc_siren_fin_modif_idx · key_len 38 · ref const · rows 3 · Using filesort
+  ```
+- `docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "EXPLAIN SELECT COUNT(*), SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END) FROM public_contracts WHERE siren = \"071501571\""'`
+  ```
+  type ref · possible_keys pc_siren_fin_modif_idx · key pc_siren_fin_modif_idx · key_len 38 · ref const · rows 3
+  ```
+
 Pendant les mesures, aucune tâche planifiée n'écrit la table : entre 22:37 et 22:40 Paris,
 `bootstrap/app.php` ne lance que les `*:warm` de 30 min, aux créneaux :00 et :30, qui ne font que
 lire.

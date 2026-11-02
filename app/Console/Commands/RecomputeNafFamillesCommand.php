@@ -46,7 +46,7 @@ class RecomputeNafFamillesCommand extends Command
      * ⚠️ Sans ça la passe durait **2 h 23** sur `sirene_entreprises`, quand la colonne portait
      *    trois index. Elle en porte deux, donc chaque ligne réécrite en réindexe deux. Mesuré sur
      *    50 000 lignes avec trois index : 99,3 s avec, 1,87 s sans (×53), 53 s pour les
-     *    reconstruire. Reconstruire les deux est plus court. Total ramené à ~5 min.
+     *    reconstruire (deux : non mesuré, supposé plus court). Total ramené à ~5 min.
      *
      * ⚠️ Tout index de cette liste est recréé s'il manque : l'index `(famille, departement)`
      *    en est sorti avec la migration `2026_11_02_000005`, qui le supprime.
