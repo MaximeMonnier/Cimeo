@@ -813,3 +813,41 @@ seul relevé n'est gardé que reprouvé par la commande citée à la question in
     dans `vendeur_potentiels` (supposé) → écarté en dev : 0 sur 252084 lignes (36588 `immobilier`),
     et sous 50000 lignes d'un libellé la boucle de W3 va jusqu'au bout.
     `echo "SELECT COUNT(*) lignes, SUM(CAST(famille AS BINARY) = 'Immobilier') libelle_Immobilier, SUM(CAST(famille AS BINARY) = 'immobilier') slug_immobilier FROM vendeur_potentiels;" | $DB` (vers 15:45 UTC) → `252084 0 36588`.
+
+## Chantier B1 — retrait de `sirene_ent_famille_dept_idx` (2026-11-02, #320)
+
+Migration `2026_11_02_000005_drop_duplicate_indexes`, jouée sur la dev par
+`docker compose exec -T app php artisan migrate` (35.60 ms). Taille en prod avant retrait :
+`grep -P '^RB3\tsirene_entreprises\.' database/audit/remesure-b1-prod.txt` →
+`RB3	sirene_entreprises.sirene_ent_famille_dept_idx	174.91` (Mo). L'index sort aussi de la liste
+`INDEXES` de `naf:recompute-familles`, qui l'aurait recréé à son prochain passage, et de la
+procédure NAF de `DEPLOY.md`.
+
+Lecteur : le filtre secteur et plusieurs départements (`SireneRepository`). Commande, lancée sur
+la dev avant puis après `migrate` :
+`docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "EXPLAIN SELECT COUNT(*) FROM sirene_entreprises WHERE famille IN (\"btp_construction\") AND departement IN (\"75\",\"92\")"'`
+
+Avant (2026-11-02 21:37:55 UTC) :
+```
+type range · possible_keys sirene_ent_dept_famille_idx,sirene_ent_famille_dept_idx,sirene_ent_famille_idx · key sirene_ent_famille_dept_idx · key_len 418 · rows 95666 · Using where; Using index
+```
+Après (2026-11-02 21:39:22 UTC) :
+```
+type range · possible_keys sirene_ent_dept_famille_idx,sirene_ent_famille_idx · key sirene_ent_dept_famille_idx · key_len 418 · rows 96668 · Using where; Using index
+```
+Même accès (`range` couvrant sur les deux colonnes, 418 octets) par l'index aux colonnes
+inversées ; `rows` est une estimation de l'optimiseur, pas un compte. Le coût mesuré des deux
+chemins était le même (Q10 : `actual time=55` contre `54.6`, 48744 lignes).
+
+Après `migrate`, `docker compose exec -T app php artisan naf:recompute-familles --dry-run` ne
+signale aucun index absent :
+```
+  sirene_entreprises     0 ligne(s) à reclasser
+  vendeur_potentiels     0 ligne(s) à reclasser
+
+[DRY-RUN] 0 ligne(s) seraient reclassées.
+```
+
+Pendant les mesures, aucune tâche planifiée n'écrit la table : entre 22:37 et 22:40 Paris,
+`bootstrap/app.php` ne lance que les `*:warm` de 30 min, aux créneaux :00 et :30, qui ne font que
+lire.
