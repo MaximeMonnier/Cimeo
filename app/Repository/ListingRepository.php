@@ -51,7 +51,6 @@ class ListingRepository
 
     /**
      * Upsert un listing avec un SIREN déjà connu (JAL — extraction directe depuis le texte).
-     * Met aussi à jour la company liée si elle existe.
      *
      * @return bool true si nouvelle insertion
      */
@@ -68,8 +67,6 @@ class ListingRepository
                 'siren_resolved_at' => now(),
                 'updated_at' => now(),
             ]);
-
-        $this->updateCompanyListing($dto, $siren);
 
         return $isNew;
     }
@@ -110,8 +107,6 @@ class ListingRepository
                 'siren_resolved_at' => now(),
                 'updated_at' => now(),
             ]);
-
-        $this->updateCompanyListing($dto, $result['siren']);
 
         return true;
     }
@@ -154,22 +149,5 @@ class ListingRepository
             ->when($source !== 'all', fn ($q) => $q->where('source', $source))
             ->limit($limit)
             ->get();
-    }
-
-    // Private
-
-    private function updateCompanyListing(ScrapedListingDto $dto, string $siren): void
-    {
-        DB::table('companies')
-            ->where('siren', $siren)
-            ->whereNull('deleted_at')
-            ->update([
-                'listing_source' => $dto->source,
-                'listing_url' => $dto->url,
-                'listing_detected_at' => now(),
-                'listing_prix_demande' => $dto->prixDemande,
-                'listing_motif' => $dto->motifCession,
-                'updated_at' => now(),
-            ]);
     }
 }
