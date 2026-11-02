@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\ModuleCessions;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\StreamsCsv;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\CessionEntreprisesRequest;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +17,7 @@ class EntreprisesController extends Controller
 {
     use ApiResponds, StreamsCsv;
 
-    public function __construct(private CessionsRepository $repository)
-    {
-    }
+    public function __construct(private CessionsRepository $repository) {}
 
     /**
      * Page Inertia de la liste des entreprises détectées.
@@ -46,14 +44,14 @@ class EntreprisesController extends Controller
 
     private function buildPageData(CessionEntreprisesRequest $request): array
     {
-        $perPage        = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25)
             : 25;
-        $page           = max(1, min((int) $request->get('page', 1), 2000));
-        $sortBy         = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
+        $page = max(1, min((int) $request->get('page', 1), 2000));
+        $sortBy = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
             ? $request->get('sort_by')
             : 'date_signal';
-        $sortDir        = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $sortDir = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
         $hasOpportunity = filter_var($request->get('has_opportunity', false), FILTER_VALIDATE_BOOLEAN);
 
         [$bodaccQuery, $rcsQuery] = $this->repository->buildFilteredQuery($request);
@@ -75,14 +73,14 @@ class EntreprisesController extends Controller
 
         // COUNT séparés — évite de matérialiser la derived table (279k lignes → ~4s)
         $total = ($bodaccQuery ? (clone $bodaccQuery)->count() : 0)
-               + ($rcsQuery   ? (clone $rcsQuery)->count()    : 0);
+               + ($rcsQuery ? (clone $rcsQuery)->count() : 0);
 
         // Fetch : ORDER BY + LIMIT sur chaque source, fusion PHP
         // Chaque source est triée directement — MySQL utilise les index de partition
         // (ex: bodacc_scan_year_date_idx → backward scan, 1ms) plutôt de trier 280k lignes.
         // PHP fusionne au plus 2 × (offset + perPage) lignes — négligeable.
         $offset = ($page - 1) * $perPage;
-        $need   = $offset + $perPage;
+        $need = $offset + $perPage;
 
         // Mapping alias → colonnes réelles (les SELECT dans buildFilteredQuery utilisent des aliases).
         // ⚠️ Pour raison_sociale : le SELECT définit COALESCE(...) AS raison_sociale.
@@ -90,17 +88,17 @@ class EntreprisesController extends Controller
         //    tri PHP final soient cohérents. Utiliser `bodacc_scan`.`raison_sociale` (colonne brute)
         //    causerait des résultats manquants si la colonne est NULL mais que COALESCE produit une valeur.
         $bodaccSortRaw = match ($sortBy) {
-            'date_signal'    => '`bodacc_scan`.`date_publication`',
-            'type_signal'    => '`bodacc_scan`.`type_annonce`',
+            'date_signal' => '`bodacc_scan`.`date_publication`',
+            'type_signal' => '`bodacc_scan`.`type_annonce`',
             'raison_sociale' => 'raison_sociale',
             'capital_social' => '`bodacc_scan`.`capital_social`',
-            default          => '`bodacc_scan`.`date_publication`',
+            default => '`bodacc_scan`.`date_publication`',
         };
         $rcsSortCol = match ($sortBy) {
-            'date_signal'    => 'date_changement',
-            'type_signal'    => 'type_changement',
+            'date_signal' => 'date_changement',
+            'type_signal' => 'type_changement',
             'raison_sociale' => 'raison_sociale',
-            default          => 'date_changement',
+            default => 'date_changement',
         };
 
         $bodaccRows = $bodaccQuery
@@ -120,11 +118,11 @@ class EntreprisesController extends Controller
         $rows = $this->repository->attachFinancialData($rows);
 
         return [
-            'data'         => $rows,
-            'total'        => $total,
-            'per_page'     => $perPage,
+            'data' => $rows,
+            'total' => $total,
+            'per_page' => $perPage,
             'current_page' => $page,
-            'last_page'    => max(1, (int) ceil($total / $perPage)),
+            'last_page' => max(1, (int) ceil($total / $perPage)),
         ];
     }
 
@@ -143,7 +141,7 @@ class EntreprisesController extends Controller
             ? ($rcsQuery !== null ? $bodaccQuery->unionAll($rcsQuery) : $bodaccQuery)
             : ($rcsQuery ?? DB::table('bodacc_scan')->whereRaw('0=1'));
 
-        $sql      = $union->toSql();
+        $sql = $union->toSql();
         $bindings = $union->getBindings();
 
         $wrapper = DB::table(DB::raw("({$sql}) as combined"))
