@@ -321,3 +321,106 @@ Trouvaille pour D1d (#289, fermé) : la fiche `companies` (1) donne l'entreprise
 cible `judicial_recovery` au score 70 (prod, 2026-10-24). Ce fait reste juste à sa date, mais il
 n'est pas stable : en dev le 2026-10-31, elle n'est plus cible, chaque synchronisation en échec de l'INSEE lui recopiant l'état du SIREN demandé —
 `database/audit/preuves/population-a.md`, § Contradictions. Non corrigé dans D1d.
+
+## Décisions de la synthèse
+
+Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécriture domaine par domaine du code qui alimente la base, à côté de l'ancien, avec des tests (`audit-base.md`, § Synthèse pour B1). Une réparation n'est donc plus un ticket à elle seule : elle devient un critère d'acceptation du domaine qui la porte, ou tombe avec l'écran que la phase I remplace. Ordre des domaines : définitions du métier, règles d'architecture, pièces communes (appels externes, tâches de nuit, surveillance), procédures, identité, dirigeants et comptes (après l'étude des sources), scores et prédiction, sources secondaires. Dans un domaine, l'ordre entre réparations est celui de la colonne « Ordre » de leur section. Une réparation qui reprend des données suit la règle commune de la synthèse (remesure sur la prod, sauvegarde récente, essai en dev). Les tickets se créent par `/methode:plan-chapitre`, en partant des brouillons de `database/audit/brouillons/`.
+
+| R | Sort | Domaine |
+|---|---|---|
+| R1 | faire | procédures, avec la réponse INSEE contrôlée par la pièce appels externes |
+| R2 | faire | procédures |
+| R3 | faire | procédures, avant le chantier du JSON brut |
+| R4 | faire | procédures |
+| R5 | refaite par la phase I | fiche entreprise (I2, #202) |
+| R6 | faire | procédures |
+| R7 | faire | procédures |
+| R8 | faire | procédures, sur la pièce tâches de nuit |
+| R9 | faire | procédures, avant la purge de `bodacc_announcements` |
+| R10 | faire | procédures, reprise de données |
+| R11 | faire | scores et prédiction, avant la purge de `vendeur_scores` |
+| R12 | refaite par la phase I | fiche entreprise (I2, #202) |
+| R13 | faire | procédures |
+| R14 | faire | procédures, avec #198 |
+| R15 | faire | surveillance |
+| R16 | faire | surveillance |
+| R17 | faire | surveillance |
+| R18 | faire | scores et prédiction |
+| R19 | faire | procédures, après les définitions du métier |
+| R20 | faire | procédures |
+| R21 | faire | identité, reprise de données |
+| R22 | faire | identité |
+| R23 | faire | identité |
+| R24 | faire | identité, affichage repris par I1 et I2 |
+| R25 | faire | identité |
+| R26 | faire | identité (géocodage) |
+| R27 | faire | procédures |
+| R28 | faire | sécurité, à placer (non urgent, application sans utilisateur), avant le chantier `inpi_raw` |
+| R29 | refaite par la phase I | export de la liste de prospection (I1, #201) |
+| R30 | sans objet en grande partie | lectures du module Cessions éteint par I4 (#204) ; les lectures gardées se vérifient dans leur domaine |
+| R31 | faire | dirigeants et comptes, avec #194 |
+| R32 | faire | dirigeants et comptes, couverture affichée par I1 |
+| R33 | refaite par la phase I | fiche entreprise (I2, #202) |
+| R34 | faire | dirigeants et comptes, historique gardé |
+| R35 | faire | dirigeants et comptes |
+| R36 | faire | dirigeants et comptes, reprise de données |
+| R37 | refaite par la phase I | fiche et filtres (I1, I2) |
+| R38 | faire | dirigeants et comptes, avec #193 |
+| R39 | faire | scores et prédiction (valorisation), avant le chantier de `financial_data` |
+| R40 | faire | appels externes (relances bornées), avant tout changement de `logs:purge` |
+| R41 | faire | scores et prédiction, sur la pièce tâches de nuit |
+| R42 | faire | scores et prédiction |
+| R43 | faire | scores et prédiction |
+| R44 | faire | scores et prédiction |
+| R45 | sans objet | tableau de bord éteint par I4 (#204) |
+| R46 | sans objet | Analytics éteint par I4 (#204) |
+| R47 | faire | scores et prédiction |
+| R48 | faire | scores et prédiction, avant R91 |
+| R49 | faire | scores et prédiction |
+| R50 | sans objet | Synthèse Cessions éteinte par I4 (#204) |
+| R51 | faire | scores et prédiction |
+| R52 | faire | scores et prédiction, sur la pièce tâches de nuit |
+| R53 | faire | scores et prédiction (une règle écrite une seule fois) |
+| R54 | faire | scores et prédiction |
+| R55 | remplacée | barème repris par la refonte de la prédiction de vente |
+| R56 | faire | scores et prédiction ; le jour seuil se joint au correctif de #296 |
+| R57 | faire | comptes utilisateur, après la décision ADR-002 |
+| R58 | faire | comptes utilisateur, sans objet après R57 |
+| R59 | faire | sécurité, avec R57 |
+| R60 | faire | comptes utilisateur |
+| R61 | faire | identité (stock SIRENE) |
+| R62 | faire | identité (stock SIRENE) |
+| R63 | faire | identité, inutile si R62 passe avant |
+| R64 | faire | identité (stock SIRENE) |
+| R65 | faire | sources secondaires (marchés publics) |
+| R66 | faire | sources secondaires (marchés publics) |
+| R67 | faire | scores et prédiction (bonus de valorisation), après R65 et R66 |
+| R68 | refaite par la phase I | fiche entreprise (I2, #202) |
+| R69 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
+| R70 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
+| R71 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
+| R72 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
+| R73 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
+| R74 | faire | scores et prédiction, après R69 |
+| R75 | faire | sources secondaires (presse), si le module est gardé (#200) |
+| R76 | faire | sources secondaires (presse), si le module est gardé (#200) |
+| R77 | faire | surveillance |
+| R78 | faire | appels externes |
+| R79 | sans objet | caches du module Cessions éteint par I4 (#204) |
+| R80 | faire | sécurité, avec la pièce appels externes |
+| R81 | faire | tâches de nuit |
+| R82 | faire | tâches de nuit (réparation, pas chantier B1) |
+| R83 | faire | sécurité, à placer |
+| R84 | sans objet probablement | Entreprises actives éteint par I4 (#204), à vérifier avec I0 (#200) |
+| R85 | faire | identité (géographie) |
+| R86 | faire | appels externes |
+| R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes |
+| R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
+| R89 | faire | procédures, reprise de données, en dernier dans le domaine |
+| R90 | faire | procédures, sur la pièce tâches de nuit |
+| R91 | faire | procédures, après les définitions du métier |
+| R92 | faire | appels externes, avec R1 |
+
+- #296, module Vendeur figé : à corriger maintenant, avant la refonte, par son ticket déjà écrit ; l'ancien code doit marcher pour servir de point de comparaison (choix de l'utilisateur du 2026-11-02). La purge de `vendeur_scores` vient après.
+- #298, date de détection des raisons de difficulté : faite dans le domaine procédures, comme critère, sans correctif avant (choix de l'utilisateur du 2026-11-02).
+- #304, site inaccessible quand l'application redémarre sans nginx : hors de la base, ticket indépendant ; son alerte relève de la pièce surveillance.
