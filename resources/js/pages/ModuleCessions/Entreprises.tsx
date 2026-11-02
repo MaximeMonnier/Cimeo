@@ -397,7 +397,7 @@ export default function EntreprisesDetectees({
     entreprises,
 }: EntreprisesPageProps) {
     const [filters, setFilters] = useState<Filters>(parseInitialFilters);
-    const [page, setPage] = useState<number>(() => {
+    const [, setPage] = useState<number>(() => {
         const p = parseInt(
             new URLSearchParams(window.location.search).get('page') ?? '1',
             10,
