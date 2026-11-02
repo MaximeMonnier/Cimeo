@@ -609,3 +609,50 @@ seul relevé n'est gardé que reprouvé par la commande citée à la question in
 13. Fait d'un seul relevé, non repris : A, Q8 (3), « environ 7.8 % des lignes » gardées (251432 `uid`
     pour 3240022 lignes) : des `uid` gardés ne sont pas des lignes appariées (fusions, Q8 (2)) ; la part
     écartée reste à mesurer hors base (question).
+
+## Chantier B1 — retrait de `public_contracts_siren_index` (2026-11-02, #320)
+
+Migration `2026_11_02_000005_drop_duplicate_indexes`, jouée sur la dev par
+`docker compose exec -T app php artisan migrate` (35.60 ms). Taille en prod avant retrait :
+`grep -P '^RB3\tpublic_contracts\.' database/audit/remesure-b1-prod.txt` →
+`RB3	public_contracts.public_contracts_siren_index	33.58` (Mo).
+
+Deux lecteurs prenaient l'index. Mesures avant à 2026-11-02 21:37:55 UTC, après à 21:39:22 UTC,
+sur la dev, de part et d'autre de `migrate`.
+
+1. Le bonus de valorisation (`ValuationCalculator::computePublicContractsBonus()`), pour un SIREN
+   à 3 marchés :
+   `docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "EXPLAIN SELECT SUM(montant) FROM public_contracts WHERE siren = \"071501571\" AND modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= CURDATE())"'`
+
+   Avant :
+   ```
+   type ref · possible_keys pc_siren_fin_modif_idx,public_contracts_siren_index,public_contracts_date_fin_estimee_index · key public_contracts_siren_index · key_len 38 · ref const · rows 3 · filtered 5.13 · Using where
+   ```
+   Après :
+   ```
+   type range · possible_keys pc_siren_fin_modif_idx,public_contracts_date_fin_estimee_index · key pc_siren_fin_modif_idx · key_len 44 · rows 3 · filtered 100.00 · Using index condition
+   ```
+   Mêmes 3 lignes lues ; les conditions sur la date de fin et la modification se filtrent dans
+   l'index (`Using index condition`) au lieu d'après lecture des lignes.
+
+2. Le filtre « avec marchés publics » des Opportunités (`CompanyRepository`,
+   `whereHas('publicContracts')`) :
+   `docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "EXPLAIN SELECT COUNT(*) FROM companies WHERE EXISTS (SELECT 1 FROM public_contracts WHERE companies.siren = public_contracts.siren) AND companies.deleted_at IS NULL"'`
+
+   Avant :
+   ```
+   companies        ALL · key NULL · rows 212884 · Using where
+   public_contracts ref · possible_keys pc_siren_fin_modif_idx,public_contracts_siren_index · key public_contracts_siren_index · key_len 38 · ref laravel.companies.siren · rows 42 · Using where; Using index; FirstMatch(companies)
+   ```
+   Après :
+   ```
+   companies        ALL · key NULL · rows 212884 · Using where
+   public_contracts ref · possible_keys pc_siren_fin_modif_idx · key pc_siren_fin_modif_idx · key_len 38 · ref laravel.companies.siren · rows 49 · Using where; Using index; FirstMatch(companies)
+   ```
+   Même accès (`ref` sur `siren`, 38 octets, index couvrant, arrêt au premier marché trouvé). La
+   colonne `rows` est une estimation de l'optimiseur, tirée des statistiques de l'index choisi :
+   42 et 49 ne sont pas des comptes.
+
+Pendant les mesures, aucune tâche planifiée n'écrit la table : entre 22:37 et 22:40 Paris,
+`bootstrap/app.php` ne lance que les `*:warm` de 30 min, aux créneaux :00 et :30, qui ne font que
+lire.

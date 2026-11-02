@@ -1306,3 +1306,27 @@ code au commit `15743f0`. Tous les chiffres de prod se retrouvent dans leur sort
    - → corrigé : fiche (Écrite par) ; les preuves (Q3, boutons) la citaient déjà.
 
 Points vérifiés justes : volume et dates du relevé (1347387 lignes, 531.64 Mo, du 2025-12-07 18:26:51 au 2026-10-20 08:11:32 UTC) ; 1430861 journaux et la répartition par source et statut (EN7, sommes refaites) ; 61.6 % ; ENUM sans `error` et lecteurs Admin (`AdminStatusService.php:41`, `:152`, `Admin.tsx:28`, `:479-482`, `:516`) ; 458889, 63395, 32715, 190365, 6346, 14439, 639, 120, 481 et 19 par passage (JL2) ; 561 succès, aucun en septembre (EN7) ; 17 fins pour 77 départs (68 jours et 9 dimanches du 2026-08-17 au 2026-10-23) ; 665 succès disparus (4 + 349 + 243 + 69) ; 20 passages de `logs:purge`, de 17 à 54 s ; 216429, 587793, 38076, 371364, 843068 (EN8) ; texte de la purge (`PurgeEnrichmentLogsCommand.php:55-66`) ; filtres « déjà fait » (`grep -A2` de la rubrique) ; renvois R16 et R4 (`reparations.md`), défaut (4) de `bodacc_announcements` et #199 ; fuseaux et séparateurs de milliers.
+
+## Chantier B1 — retrait de `enrichment_logs_company_id_index` (2026-11-02, #320)
+
+Migration `2026_11_02_000005_drop_duplicate_indexes`, jouée sur la dev par
+`docker compose exec -T app php artisan migrate` (35.60 ms). Taille en prod avant retrait :
+`grep -P '^RB3\tenrichment_logs\.' database/audit/remesure-b1-prod.txt` →
+`RB3	enrichment_logs.enrichment_logs_company_id_index	51.25` (Mo).
+
+Lecteur : la date du dernier enrichissement de la fiche (`CompanyEnrichmentController`,
+`enrichmentLogs()->latest()`). Commande, lancée sur la dev avant puis après `migrate` :
+`docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "EXPLAIN SELECT created_at FROM enrichment_logs WHERE company_id = 1 ORDER BY created_at DESC LIMIT 1"'`
+
+Avant (2026-11-02 21:37:55 UTC) :
+```
+type ref · possible_keys enrichment_logs_company_id_index,idx_enrichment_company_source · key enrichment_logs_company_id_index · key_len 8 · ref const · rows 32 · Using filesort
+```
+Après (2026-11-02 21:39:22 UTC) :
+```
+type ref · possible_keys idx_enrichment_company_source · key idx_enrichment_company_source · key_len 8 · ref const · rows 32 · Using filesort
+```
+Même accès (`ref` sur `company_id`, 8 octets), même estimation, même tri : le plan ne perd rien.
+La clé étrangère `company_id` garde un index, le composé, qui commence par elle. Pendant les deux
+mesures, aucune tâche planifiée n'écrit la table : entre 22:37 et 22:40 Paris, `bootstrap/app.php`
+ne lance que les `*:warm` de 30 min, aux créneaux :00 et :30, qui ne font que lire.
