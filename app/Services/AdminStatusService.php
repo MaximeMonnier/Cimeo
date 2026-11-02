@@ -150,7 +150,6 @@ class AdminStatusService
             UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
             UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
             UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
-            UNION ALL SELECT 'csv_imports',         COUNT(*) FROM csv_imports
             UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
             UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
             UNION ALL SELECT 'listings',            COUNT(*) FROM listings
@@ -193,7 +192,6 @@ class AdminStatusService
             ['table' => 'company_valuations', 'label' => 'Valorisations calculées',    'count' => $tableCounts['company_valuations'] ?? 0],
             ['table' => 'enrichment_logs',    'label' => 'Logs enrichissement',         'count' => $tableCounts['enrichment_logs'] ?? 0],
             ['table' => 'enrichment_logs',    'label' => "Erreurs d'enrichissement",    'count' => $tableCounts['enrichment_errors'] ?? 0],
-            ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
             ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
             ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
             ['table' => 'listings',           'label' => 'Annonces légales (JAL + RSS)',  'count' => $tableCounts['listings'] ?? 0],
