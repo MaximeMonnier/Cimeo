@@ -106,7 +106,6 @@ class CessionsDetailController extends Controller
                 'company_id' => $primary->company_id,
                 'opportunity_score' => $primary->opportunity_score,
                 'opportunity_level' => $primary->opportunity_level,
-                'source' => $primary->source ?? 'bodacc',
                 // Nouvelles données enrichies
                 'prix_cession' => $primary->prix_cession,
                 'siren_acheteur' => $primary->siren_acheteur,

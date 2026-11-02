@@ -161,7 +161,6 @@ interface Cession {
     company_id: number | null;
     opportunity_score: number | null;
     opportunity_level: string | null;
-    source: string;
     prix_cession: number | null;
     siren_acheteur: string | null;
     nom_acheteur: string | null;
