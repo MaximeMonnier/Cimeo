@@ -23,7 +23,6 @@ class CompanyOfficer extends Model
         'address',
         'is_active',
         'source',
-        'source_url',
     ];
 
     protected $casts = [
