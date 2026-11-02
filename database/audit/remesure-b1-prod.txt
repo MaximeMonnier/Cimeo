@@ -1,0 +1,24 @@
+RB1	rcs_changes_2025	0
+RB1	csv_imports	0
+RB1	company_documents	0
+RB1	data_coverage_stats	0
+RB2	procedure_timeline.procedure_type	0
+RB2	procedure_timeline.related_officer_id	0
+RB2	procedure_timeline.source_url	0
+RB2	difficulty_reasons.source_url	0
+RB2	company_officers.source_url	0
+RB2	companies.listing_source	34
+RB2	companies.listing_url	34
+RB2	companies.listing_detected_at	34
+RB2	companies.listing_prix_demande	29
+RB2	companies.listing_motif	22
+RB3	enrichment_logs.enrichment_logs_company_id_index	51.25
+RB3	public_contracts.public_contracts_siren_index	33.58
+RB3	sirene_entreprises.sirene_ent_famille_dept_idx	174.91
+RB3	companies.companies_listing_detected_idx	6.52
+RB4	bodacc_sync_queue	54126	102027
+RB4	cron_runs	34932	86625
+RB4	cache	33193	37218
+RB5	company_documents_company_id_foreign	company_documents	companies
+RB5	procedure_timeline_related_officer_id_foreign	procedure_timeline	company_officers
+RB5	rcs_changes_2025_import_batch_id_foreign	rcs_changes_2025	csv_imports
