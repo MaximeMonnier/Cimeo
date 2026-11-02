@@ -140,7 +140,7 @@ class AdminStatusService
     }
 
     /**
-     * Un UNION remplace 8 COUNT séparés sur des tables différentes.
+     * Un UNION remplace autant de COUNT séparés, un par compteur.
      */
     private function fetchTableCounts(): array
     {
