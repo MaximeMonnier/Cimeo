@@ -110,14 +110,6 @@ class Company extends Model
     }
 
     /**
-     * Documents associés
-     */
-    public function documents()
-    {
-        return $this->hasMany(CompanyDocument::class);
-    }
-
-    /**
      * Logs d'enrichissement
      */
     public function enrichmentLogs()

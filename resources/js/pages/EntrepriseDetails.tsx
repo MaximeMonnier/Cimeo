@@ -73,22 +73,6 @@ interface Officer {
     appointment_date: string | null;
 }
 
-interface CompanyDocument {
-    id: number;
-    document_type:
-        | 'financial_statement'
-        | 'judgment'
-        | 'notice'
-        | 'act'
-        | 'other';
-    title: string;
-    description: string | null;
-    document_date: string | null;
-    url: string | null;
-    file_path?: string | null;
-    source: string | null;
-}
-
 interface ValuationMethodDetails {
     effectifs?: number;
     secteur?: string;
@@ -145,7 +129,6 @@ interface EnrichmentData {
     procedure_timeline: ProcedureEvent[];
     financial_data: FinancialEntry[];
     officers: Officer[];
-    documents: CompanyDocument[];
     valuation: CompanyValuation | null;
     public_contracts: PublicContract[];
     contracts_stats: ContractsStats;

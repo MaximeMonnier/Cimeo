@@ -89,20 +89,6 @@ class CompanyEnrichmentController extends Controller
                 'birth_date' => $officer->birth_date?->format('Y-m-d'),
             ]);
 
-        $documents = $company->documents()
-            ->orderBy('document_date', 'desc')
-            ->limit(10)
-            ->get()
-            ->map(fn ($doc) => [
-                'id' => $doc->id,
-                'document_type' => $doc->document_type,
-                'title' => $doc->title,
-                'description' => $doc->description,
-                'document_date' => $doc->document_date,
-                'url' => $doc->url,
-                'source' => $doc->source,
-            ]);
-
         $valuation = $company->valuation;
 
         $today = now()->toDateString();
@@ -144,7 +130,6 @@ class CompanyEnrichmentController extends Controller
             'procedure_timeline' => $procedureTimeline,
             'financial_data' => $financialData,
             'officers' => $officers,
-            'documents' => $documents,
             'valuation' => $valuation,
             'public_contracts' => $publicContracts,
             'contracts_stats' => $contractsStats,
