@@ -44,6 +44,9 @@ class RebuildVendeurPotentielsCommand extends Command
 
         $scanYears = $this->modificationScanYears();
         $scanYearsStr = implode(',', $scanYears);
+        // Seuil en date, comme `vendeur:calculate-scores` : `DATE_SUB(NOW(), …)` portait l'heure et
+        // perdait les annonces publiées le jour seuil (R56, `database/audit/reparations.md`).
+        $cutoff = now()->subMonths(24)->toDateString();
         $familleSql = $nafService->buildFamilleSQL('agg.code_naf');
 
         $patrimonialSql = SocietePatrimoniale::sqlFlag(
@@ -187,7 +190,7 @@ class RebuildVendeurPotentielsCommand extends Command
                 ) cessed ON cessed.cs = m.siren
                 WHERE m.type_annonce = 'modification'
                   AND m.scan_year IN ({$scanYearsStr})
-                  AND m.date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
+                  AND m.date_publication >= ?
                   AND m.siren IS NOT NULL AND m.siren != ''
                   AND cessed.cs IS NULL
                 GROUP BY m.siren
@@ -202,7 +205,7 @@ class RebuildVendeurPotentielsCommand extends Command
             ) lst ON lst.siren = agg.siren
         ";
 
-        DB::statement($insert);
+        DB::statement($insert, [$cutoff]);
 
         $count = (int) DB::table('vendeur_potentiels_new')->count();
         $elapsed = microtime(true) - $t;

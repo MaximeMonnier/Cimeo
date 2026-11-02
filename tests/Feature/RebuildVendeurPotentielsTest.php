@@ -127,6 +127,16 @@ class RebuildVendeurPotentielsTest extends TestCase
         $this->assertNull($this->vendeur('300000004'));
     }
 
+    public function test_une_annonce_publiee_le_jour_seuil_des_24_mois_est_gardee(): void
+    {
+        // Même seuil que `vendeur:calculate-scores` (R56) : une date, pas une date et heure.
+        $this->annonce(['siren' => '500000005', 'date_publication' => now()->subMonths(24)->toDateString()]);
+
+        $this->reconstruire();
+
+        $this->assertNotNull($this->vendeur('500000005'));
+    }
+
     public function test_un_nom_plus_long_que_la_colonne_est_coupe(): void
     {
         // Sans raison sociale SIRENE, le nom vient du JSON BODACC, sans longueur bornée : en mode

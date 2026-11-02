@@ -257,7 +257,8 @@ class SyncVendeursToCompaniesCommand extends Command
             ->whereIn('m.siren', $sirens)
             ->whereIn('m.scan_year', $scanYears)
             ->where('m.type_annonce', 'modification')
-            ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+            // Seuil en date, comme `vendeur:calculate-scores` : garde le jour seuil (R56).
+            ->where('m.date_publication', '>=', now()->subMonths(24)->toDateString())
             ->whereNotNull('m.siren')
             ->where('m.siren', '!=', '')
             ->groupBy('m.siren')
