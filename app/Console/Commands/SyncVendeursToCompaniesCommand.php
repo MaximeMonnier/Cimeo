@@ -41,7 +41,7 @@ class SyncVendeursToCompaniesCommand extends Command
      * identifier / purger les lignes créées par cette passe.
      */
     private const TYPES = [
-        'modification'  => ['health_status' => 'healthy', 'source' => 'bodacc_sync',         'score' => true],
+        'modification' => ['health_status' => 'healthy', 'source' => 'bodacc_sync',         'score' => true],
         'cession_fonds' => ['health_status' => 'unknown', 'source' => 'bodacc_sync_cession', 'score' => false],
     ];
 
@@ -52,22 +52,23 @@ class SyncVendeursToCompaniesCommand extends Command
 
         $type = (string) $this->option('type');
         if (! isset(self::TYPES[$type])) {
-            $this->error("Type invalide : {$type}. Valeurs acceptées : " . implode(', ', array_keys(self::TYPES)));
+            $this->error("Type invalide : {$type}. Valeurs acceptées : ".implode(', ', array_keys(self::TYPES)));
+
             return self::FAILURE;
         }
         $config = self::TYPES[$type];
 
-        $months  = max(0, (int) $this->option('months'));
-        $batch   = max(100, (int) $this->option('batch'));
-        $dryRun  = (bool) $this->option('dry-run');
+        $months = max(0, (int) $this->option('months'));
+        $batch = max(100, (int) $this->option('batch'));
+        $dryRun = (bool) $this->option('dry-run');
 
         // --months=0 → aucune borne de date (cas des acquéreurs : tout l'historique 2022-2025).
-        $cutoff     = $months > 0 ? now()->subMonths($months)->toDateString() : null;
+        $cutoff = $months > 0 ? now()->subMonths($months)->toDateString() : null;
         $dateClause = $cutoff !== null ? 'AND b.date_publication >= ?' : '';
         $dateParams = $cutoff !== null ? [$cutoff] : [];
 
         $this->info("📦 Synchronisation bodacc_scan ({$type}) → companies");
-        $this->info('   Fenêtre : ' . ($cutoff !== null ? "{$months} mois (depuis {$cutoff})" : 'toutes dates'));
+        $this->info('   Fenêtre : '.($cutoff !== null ? "{$months} mois (depuis {$cutoff})" : 'toutes dates'));
         $this->info("   health_status appliqué : {$config['health_status']} · source : {$config['source']}");
         $this->newLine();
 
@@ -100,21 +101,23 @@ class SyncVendeursToCompaniesCommand extends Command
 
         if ($total === 0) {
             $this->info("✅ Tous les SIREN {$type} sont déjà dans companies.");
+
             return self::SUCCESS;
         }
 
         if ($dryRun) {
-            $this->warn("⚠️  Mode --dry-run : aucune modification effectuée.");
+            $this->warn('⚠️  Mode --dry-run : aucune modification effectuée.');
             $this->info("   Lancer sans --dry-run pour créer {$total} companies.");
+
             return self::SUCCESS;
         }
 
         $this->newLine();
         $this->info("⏳ Création en cours par lots de {$batch}...");
 
-        $created    = 0;
-        $errors     = 0;
-        $newSirens  = [];
+        $created = 0;
+        $errors = 0;
+        $newSirens = [];
 
         $bar = $this->output->createProgressBar($total);
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% — créés: %message%');
@@ -168,7 +171,7 @@ class SyncVendeursToCompaniesCommand extends Command
                 ");
 
                 $batchCount = count($sirens);
-                $created   += $batchCount;
+                $created += $batchCount;
                 // N'accumuler que jusqu'à 500 SIRENs (seuls les 500 premiers seront scorés)
                 if (count($newSirens) < 500) {
                     $remaining = 500 - count($newSirens);
@@ -183,7 +186,7 @@ class SyncVendeursToCompaniesCommand extends Command
             } catch (\Throwable $e) {
                 $errors++;
                 $this->newLine();
-                $this->warn("Erreur lot: " . $e->getMessage());
+                $this->warn('Erreur lot: '.$e->getMessage());
                 break;
             }
         } while (count($sirens) === $batch);
@@ -212,7 +215,7 @@ class SyncVendeursToCompaniesCommand extends Command
         // celui de l'acheteur, cf. docblock) — comportement préexistant, non modifié ici.
         if ($config['score'] && ! empty($newSirens)) {
             $toScore = array_slice($newSirens, 0, 500);
-            $this->info("⏳ Calcul des scores vendeur pour " . count($toScore) . " nouveaux SIRENs...");
+            $this->info('⏳ Calcul des scores vendeur pour '.count($toScore).' nouveaux SIRENs...');
             $this->recalculateVendeurScores($toScore, $vendeurScorer);
             $this->info('✅ Scores calculés.');
         }
@@ -243,18 +246,19 @@ class SyncVendeursToCompaniesCommand extends Command
             })
             ->select([
                 'm.siren',
-                DB::raw("MAX(m.raison_sociale) AS raison_sociale"),
-                DB::raw("MAX(m.code_naf) AS code_naf"),
-                DB::raw("MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant"),
-                DB::raw("MAX(m.date_creation_entreprise) AS date_creation_entreprise"),
-                DB::raw("COUNT(DISTINCT m.id) AS nb_signaux"),
-                DB::raw("MAX(m.date_publication) AS dernier_signal"),
-                DB::raw("MAX(c.id) AS company_id"),
+                DB::raw('MAX(m.raison_sociale) AS raison_sociale'),
+                DB::raw('MAX(m.code_naf) AS code_naf'),
+                DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
+                DB::raw('MAX(m.date_creation_entreprise) AS date_creation_entreprise'),
+                DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
+                DB::raw('MAX(m.date_publication) AS dernier_signal'),
+                DB::raw('MAX(c.id) AS company_id'),
             ])
             ->whereIn('m.siren', $sirens)
             ->whereIn('m.scan_year', $scanYears)
             ->where('m.type_annonce', 'modification')
-            ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+            // Seuil en date, comme `vendeur:calculate-scores` : garde le jour seuil (R56).
+            ->where('m.date_publication', '>=', now()->subMonths(24)->toDateString())
             ->whereNotNull('m.siren')
             ->where('m.siren', '!=', '')
             ->groupBy('m.siren')
@@ -262,6 +266,7 @@ class SyncVendeursToCompaniesCommand extends Command
 
         if ($vendeurData->isEmpty()) {
             $this->line('  → Aucun des nouveaux SIRENs n\'est un vendeur potentiel actif.');
+
             return;
         }
 
@@ -273,14 +278,14 @@ class SyncVendeursToCompaniesCommand extends Command
                 DB::table('vendeur_scores')->updateOrInsert(
                     ['siren' => $row->siren],
                     [
-                        'score'          => $score->score,
-                        'level'          => $score->level,
-                        'confidence'     => $score->confidence,
-                        'details'        => json_encode($score->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
+                        'score' => $score->score,
+                        'level' => $score->level,
+                        'confidence' => $score->confidence,
+                        'details' => json_encode($score->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
                         'recommendation' => $score->recommendation,
-                        'calculated_at'  => now(),
-                        'updated_at'     => now(),
-                        'created_at'     => now(),
+                        'calculated_at' => now(),
+                        'updated_at' => now(),
+                        'created_at' => now(),
                     ]
                 );
                 $recalculated++;

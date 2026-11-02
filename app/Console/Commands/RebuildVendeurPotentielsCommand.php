@@ -3,9 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Repository\VendeurRepository;
+use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\SocietePatrimoniale;
-use App\Services\NafService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -38,12 +38,16 @@ class RebuildVendeurPotentielsCommand extends Command
 
         if (DB::getDriverName() !== 'mysql') {
             $this->error('vendeur:rebuild-potentiels non supportée hors MySQL (JSON / GROUP_CONCAT).');
+
             return self::FAILURE;
         }
 
-        $scanYears    = $this->modificationScanYears();
+        $scanYears = $this->modificationScanYears();
         $scanYearsStr = implode(',', $scanYears);
-        $familleSql   = $nafService->buildFamilleSQL('agg.code_naf');
+        // Seuil en date, comme `vendeur:calculate-scores` : `DATE_SUB(NOW(), …)` portait l'heure et
+        // perdait les annonces publiées le jour seuil (R56, `database/audit/reparations.md`).
+        $cutoff = now()->subMonths(24)->toDateString();
+        $familleSql = $nafService->buildFamilleSQL('agg.code_naf');
 
         $patrimonialSql = SocietePatrimoniale::sqlFlag(
             'agg.forme_juridique',
@@ -124,11 +128,14 @@ class RebuildVendeurPotentielsCommand extends Command
             FROM (
                 SELECT
                     m.siren,
-                    MAX(COALESCE(
+                    -- Coupé à la largeur de `vendeur_potentiels.raison_sociale` (255) : le repli JSON
+                    -- n'a pas de longueur bornée, et un débordement fait échouer tout l'INSERT en
+                    -- mode strict (#296).
+                    LEFT(MAX(COALESCE(
                         NULLIF(TRIM(m.raison_sociale), ''),
                         NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
                         JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
-                    )) AS raison_sociale,
+                    )), 255) AS raison_sociale,
                     MAX(m.code_naf) AS code_naf,
                     -- CP : modification BODACC en priorité, repli sur companies.postal_code (déjà joint)
                     -- → place sur la carte les vendeurs dont bodacc_scan n'a pas de CP mais dont la
@@ -183,7 +190,7 @@ class RebuildVendeurPotentielsCommand extends Command
                 ) cessed ON cessed.cs = m.siren
                 WHERE m.type_annonce = 'modification'
                   AND m.scan_year IN ({$scanYearsStr})
-                  AND m.date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
+                  AND m.date_publication >= ?
                   AND m.siren IS NOT NULL AND m.siren != ''
                   AND cessed.cs IS NULL
                 GROUP BY m.siren
@@ -198,20 +205,31 @@ class RebuildVendeurPotentielsCommand extends Command
             ) lst ON lst.siren = agg.siren
         ";
 
-        DB::statement($insert);
+        try {
+            DB::statement($insert, [$cutoff]);
+        } catch (\Throwable $e) {
+            // La table en service reste intacte ; la table de travail ne doit pas survivre à
+            // l'échec (#296 : restée en prod après chaque échec). L'exception est relancée pour
+            // que la tâche reste en échec.
+            DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_new');
 
-        $count   = (int) DB::table('vendeur_potentiels_new')->count();
+            throw $e;
+        }
+
+        $count = (int) DB::table('vendeur_potentiels_new')->count();
         $elapsed = microtime(true) - $t;
 
         if ($this->option('dry-run')) {
             $this->info(sprintf('[dry-run] %d lignes calculées en %.1f s (table non remplacée).', $count, $elapsed));
             DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_new');
+
             return self::SUCCESS;
         }
 
         if ($count === 0) {
             $this->error('Agrégation vide — la table existante est conservée (pas de swap).');
             DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_new');
+
             return self::FAILURE;
         }
 
@@ -270,6 +288,7 @@ class RebuildVendeurPotentielsCommand extends Command
     {
         $minYear = (int) now()->subMonths(24)->format('Y');
         $maxYear = (int) now()->format('Y');
+
         return range($minYear, $maxYear);
     }
 }
