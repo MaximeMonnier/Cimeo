@@ -43,15 +43,18 @@ class RecomputeNafFamillesCommand extends Command
     /**
      * Index à retirer avant réécriture, puis à recréer.
      *
-     * ⚠️ Sans ça la passe dure **2 h 23** sur `sirene_entreprises` : la colonne porte trois index,
-     *    donc chaque ligne réécrite en réindexe trois. Mesuré sur 50 000 lignes : 99,3 s avec les
-     *    index, 1,87 s sans (×53). Reconstruire les trois coûte 53 s. Total ramené à ~5 min.
+     * ⚠️ Sans ça la passe durait **2 h 23** sur `sirene_entreprises`, quand la colonne portait
+     *    trois index. Elle en porte deux, donc chaque ligne réécrite en réindexe deux. Mesuré sur
+     *    50 000 lignes avec trois index : 99,3 s avec, 1,87 s sans (×53), 53 s pour les
+     *    reconstruire. Reconstruire les deux est plus court. Total ramené à ~5 min.
+     *
+     * ⚠️ Tout index de cette liste est recréé s'il manque : l'index `(famille, departement)`
+     *    en est sorti avec la migration `2026_11_02_000005`, qui le supprime.
      */
     private const INDEXES = [
         'sirene_entreprises' => [
             'sirene_ent_famille_idx' => '(famille)',
             'sirene_ent_dept_famille_idx' => '(departement, famille)',
-            'sirene_ent_famille_dept_idx' => '(famille, departement)',
         ],
     ];
 
