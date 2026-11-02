@@ -49,7 +49,7 @@ class RecomputeNafFamillesCommand extends Command
      */
     private const INDEXES = [
         'sirene_entreprises' => [
-            'sirene_ent_famille_idx'      => '(famille)',
+            'sirene_ent_famille_idx' => '(famille)',
             'sirene_ent_dept_famille_idx' => '(departement, famille)',
             'sirene_ent_famille_dept_idx' => '(famille, departement)',
         ],
@@ -67,7 +67,7 @@ class RecomputeNafFamillesCommand extends Command
             : self::CIBLES;
 
         if ($tables === []) {
-            $this->error("Table inconnue. Attendu : " . implode(', ', array_keys(self::CIBLES)));
+            $this->error('Table inconnue. Attendu : '.implode(', ', array_keys(self::CIBLES)));
 
             return self::FAILURE;
         }
@@ -77,6 +77,7 @@ class RecomputeNafFamillesCommand extends Command
         foreach ($tables as $table => $colonne) {
             if (! DB::getSchemaBuilder()->hasTable($table)) {
                 $this->warn("{$table} absente — ignorée.");
+
                 continue;
             }
 
@@ -93,7 +94,7 @@ class RecomputeNafFamillesCommand extends Command
         $this->purgerCaches();
 
         $this->newLine();
-        $this->info(number_format($total, 0, ',', ' ') . ' ligne(s) reclassée(s). Caches purgés.');
+        $this->info(number_format($total, 0, ',', ' ').' ligne(s) reclassée(s). Caches purgés.');
 
         return self::SUCCESS;
     }
@@ -181,7 +182,7 @@ class RecomputeNafFamillesCommand extends Command
     private function signalerIndexManquants(string $table): void
     {
         $definitions = self::INDEXES[$table] ?? [];
-        $manquants   = array_diff(array_keys($definitions), $this->indexPresents($table, $definitions)->all());
+        $manquants = array_diff(array_keys($definitions), $this->indexPresents($table, $definitions)->all());
 
         if ($manquants !== []) {
             $this->warn(sprintf(
