@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * Chaque `source_url` de `difficulty_reasons` et `company_officers` part par un `Schema::table`
  * seul, sans autre changement : MySQL 8.4 la supprime alors en place (INSTANT), sans reconstruire
- * la table (576 772 lignes pour `company_officers` en prod).
+ * la table (volume de `company_officers` en prod : sa fiche d'`audit-base.md`).
  */
 return new class extends Migration
 {
