@@ -383,7 +383,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R53 | faire | scores et prédiction (une règle écrite une seule fois) |
 | R54 | faire | scores et prédiction |
 | R55 | remplacée | barème repris par la refonte de la prédiction de vente |
-| R56 | faire | scores et prédiction ; le jour seuil se joint au correctif de #296 |
+| R56 | faite par #296 | reconstruction des vendeurs et `bodacc:sync-vendeurs` |
 | R57 | faire | comptes utilisateur, après la décision ADR-002 |
 | R58 | faire | comptes utilisateur, sans objet après R57 |
 | R59 | faire | sécurité, avec R57 |
