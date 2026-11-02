@@ -19,11 +19,11 @@ class CsvImport extends Model
     ];
 
     protected $casts = [
-        'imported_at'   => 'datetime',
-        'total_rows'    => 'integer',
-        'processed_rows'=> 'integer',
-        'skipped_rows'  => 'integer',
-        'error_rows'    => 'integer',
+        'imported_at' => 'datetime',
+        'total_rows' => 'integer',
+        'processed_rows' => 'integer',
+        'skipped_rows' => 'integer',
+        'error_rows' => 'integer',
         'error_details' => 'array',
     ];
 
