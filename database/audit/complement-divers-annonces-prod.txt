@@ -1,0 +1,190 @@
+mesure	lancee_a	version	mode_compteur
+AN0	2026-10-25 19:44:58	8.4.13	2
+mesure	table_lue	lignes	plus_grand_id
+AN1a	listings	2653	2653
+AN1a	ma_news	1590	25285
+AN1a	csv_imports	0	NULL
+mesure	lignes	plus_grand_id
+AN2	0	NULL
+mesure	TABLE_NAME	CREATE_TIME	AUTO_INCREMENT	lignes_estimees	mo	nb_index
+AN1b	csv_imports	2026-03-12 22:40:35	1	0	0.05	3
+AN1b	listings	2026-06-08 07:30:07	2654	2540	2.05	6
+AN1b	ma_news	2026-05-26 13:33:12	25424	1347	1.89	6
+AN1b	vendeur_potentiels	2026-09-03 22:45:00	236759	236766	133.34	16
+AN1b	vendeur_potentiels_new	2026-10-24 22:45:00	16384	0	0.25	16
+mesure	CONSTRAINT_NAME	TABLE_NAME	REFERENCED_TABLE_NAME	DELETE_RULE	UPDATE_RULE
+AN3a	rcs_changes_2025_import_batch_id_foreign	rcs_changes_2025	csv_imports	NO ACTION	NO ACTION
+mesure	statut
+AN3b	enum('pending','processing','done','failed','rolled_back')
+mesure	TABLE_NAME	colonnes	empreinte_colonnes
+AN4a	csv_imports	12	2798622861
+AN4a	listings	24	2026801097
+AN4a	ma_news	24	3114187809
+AN4a	vendeur_potentiels	32	1128914227
+AN4a	vendeur_potentiels_new	32	1128914227
+mesure	TABLE_NAME	INDEX_NAME	est_unique	colonnes
+AN4b	csv_imports	csv_imports_source_index	0	source
+AN4b	csv_imports	csv_imports_status_index	0	status
+AN4b	csv_imports	PRIMARY	1	id
+AN4b	listings	listings_active_date_idx	0	is_active,date_publication
+AN4b	listings	listings_dept_date_idx	0	departement,date_publication
+AN4b	listings	listings_siren_idx	0	siren
+AN4b	listings	listings_source_idx	0	source
+AN4b	listings	PRIMARY	1	id
+AN4b	listings	uq_listings_source_external	1	source,external_id
+AN4b	ma_news	ma_news_date_publication_index	0	date_publication
+AN4b	ma_news	ma_news_is_relevant_date_publication_index	0	is_relevant,date_publication
+AN4b	ma_news	ma_news_siren_index	0	siren
+AN4b	ma_news	ma_news_source_index	0	source
+AN4b	ma_news	PRIMARY	1	id
+AN4b	ma_news	uq_ma_news_source_ext	1	source,external_id
+mesure	source	creee_2026_08_17	lignes	actives	avec_siren	confiance_100	confiance_sous_100	actives_sans_siren	avec_commune	geocodees	actives_a_geocoder	avec_motif	avec_secteur	avec_ca	ca_min_egal_max	prix_1_euro	actives_non_revues_30_j	plus_grand_id_inactif	premiere	derniere
+AN5	greffe	avant	192	192	185	185	0	7	192	190	2	192	0	0	NULL	2	170	NULL	2026-05-26 21:31:43	2026-08-12 05:04:05
+AN5	greffe	apres	33	33	32	32	0	1	33	32	1	33	0	0	NULL	0	1	NULL	2026-08-18 05:03:07	2026-10-23 05:02:13
+AN5	jal	avant	211	211	160	137	23	51	211	175	36	5	0	0	NULL	3	153	NULL	2026-05-26 21:29:40	2026-08-15 05:02:04
+AN5	jal	apres	82	82	36	35	1	46	82	65	17	3	0	0	NULL	2	8	NULL	2026-08-18 05:01:46	2026-10-24 05:01:04
+AN5	transentreprise	avant	1257	976	5	0	5	972	35	34	1	396	1257	107	107	0	956	775	2026-05-26 21:28:34	2026-08-16 05:00:00
+AN5	transentreprise	apres	878	878	1	0	1	877	26	26	0	300	878	65	65	1	352	NULL	2026-08-18 05:00:01	2026-10-25 06:00:01
+mesure	source	motif_cession	lignes
+AN6	greffe	dissolution	225
+AN6	jal	NULL	285
+AN6	jal	départ	8
+AN6	transentreprise	NULL	1439
+AN6	transentreprise	retraite	574
+AN6	transentreprise	départ	96
+AN6	transentreprise	nouveau projet	13
+AN6	transentreprise	raisons de santé	9
+AN6	transentreprise	mutation	3
+AN6	transentreprise	raisons familiales	1
+mesure	lues_par_cleanup	id_min	id_max	jal	greffe	transentreprise
+AN7a	500	71	781	136	164	200
+mesure	actives	hors_fenetre_cleanup	jal_greffe_hors_fenetre	plus_grand_id_inactif
+AN7b	2372	1872	218	775
+mesure	lues_par_resolve_sirens	id_min	id_max	jal	greffe	transentreprise
+AN7c	200	80	754	20	6	174
+mesure	actives_sans_siren	hors_fenetre_resolve	jal_greffe_hors_fenetre
+AN7d	1954	1754	79
+mesure	objet
+AN7e	plans de getActiveUrls puis de getUnresolved
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	listings	NULL	ref	listings_active_date_idx	listings_active_date_idx	1	const	2372	100.00	NULL
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	listings	NULL	ref	listings_siren_idx,listings_active_date_idx	listings_siren_idx	37	const	2234	93.39	Using index condition; Using where
+mesure	jour	fin_fix_naf	fin_ma_watch	fin_scrape	fin_resolve	articles_crees	sirens_presse	annonces_creees	sirens_annonces_sous_100	sirens_annonces_100	statuts
+AN8	2026-08-17	06:58:37	04:30:02	05:05:19	06:10:28	0	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-18	06:58:21	04:30:09	05:05:41	06:10:52	6	0	12	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-19	06:58:51	04:30:14	05:05:51	06:10:42	7	0	9	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-20	06:59:14	04:30:18	05:06:54	06:10:59	8	0	21	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-21	06:59:16	04:30:14	05:06:29	06:11:37	3	0	6	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-22	06:59:32	04:30:10	05:07:16	06:11:14	7	0	10	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-23	06:59:52	04:30:06	05:07:10	06:11:33	4	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success cleanup=success
+AN8	2026-08-24	09:24:27	04:30:12	05:07:26	06:14:11	1	0	2	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-25	09:16:00	04:30:13	05:07:00	06:14:33	7	0	9	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-26	09:16:10	04:30:11	05:06:04	06:15:39	6	0	11	0	3	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-27	11:14:38	04:30:09	05:06:48	06:16:58	7	0	10	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-28	11:12:56	04:30:28	05:07:35	06:17:19	7	0	16	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-29	11:22:29	04:30:18	05:08:44	06:17:28	6	0	14	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-08-30	12:46:22	04:30:06	05:08:59	06:24:10	2	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-08-31	13:15:07	04:30:12	05:07:59	06:21:11	2	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-01	12:51:06	04:30:13	05:08:07	06:19:52	2	0	12	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-02	13:30:45	04:30:23	05:09:08	06:20:14	4	0	13	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-03	13:40:06	04:31:29	05:09:00	06:20:37	20	0	13	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-04	13:51:42	04:31:12	05:08:55	06:21:23	18	0	20	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-05	14:19:07	04:30:57	05:10:51	06:22:32	13	0	12	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-06	14:22:58	04:30:22	05:10:39	06:23:09	3	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-09-07	15:10:07	04:30:04	05:10:07	06:23:21	1	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-08	14:58:01	04:30:41	05:11:49	06:23:15	11	0	29	0	3	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-09	14:57:36	04:31:09	05:12:50	06:23:34	19	0	22	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-10	15:11:10	04:30:46	05:11:40	06:23:55	16	0	18	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-11	15:31:23	04:30:46	05:13:51	06:24:27	10	0	23	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-12	15:28:20	04:30:28	05:15:15	06:22:59	11	0	17	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-13	15:39:28	04:30:21	05:15:39	06:24:21	2	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-09-14	16:01:49	04:30:02	05:12:33	06:26:20	0	0	1	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-15	15:49:54	04:30:26	05:11:07	06:24:24	11	0	13	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-16	15:58:23	04:30:50	05:12:26	06:24:34	19	0	24	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-17	16:02:39	04:30:45	05:12:00	06:24:51	12	0	26	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-18	16:05:01	04:30:25	05:15:39	06:25:06	11	0	36	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-19	16:10:16	04:30:07	05:16:37	06:26:09	6	0	13	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-20	16:18:48	04:30:02	05:16:57	06:26:08	0	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-09-21	NULL	04:30:31	05:15:19	06:25:49	5	0	5	0	3	watch-rss=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-09-22	07:03:54	04:30:20	05:09:39	06:10:46	8	0	25	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-23	09:13:33	04:30:23	05:11:16	06:15:16	11	0	32	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-24	11:26:03	04:30:10	05:11:52	06:17:11	11	0	21	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-25	12:51:27	04:30:08	05:13:22	06:20:06	4	0	22	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-26	13:57:34	04:30:12	05:14:23	06:20:18	8	0	9	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-27	14:40:28	04:30:10	05:14:54	06:22:35	3	0	1	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-09-28	15:38:48	04:30:15	05:12:43	06:24:14	5	0	2	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-29	15:57:44	04:30:17	05:12:27	06:24:38	10	0	21	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-09-30	15:49:24	04:30:24	05:12:20	06:24:56	9	0	23	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-01	16:07:34	04:31:07	05:11:33	06:25:36	14	0	16	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-02	16:18:45	04:30:40	05:04:11	06:25:56	15	0	2	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-03	16:24:13	04:30:34	05:03:55	06:27:10	8	0	1	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-04	NULL	04:30:35	05:03:55	06:26:58	9	0	0	0	0	watch-rss=success scrape=failed resolve-sirens=success geocode=success cleanup=success
+AN8	2026-10-05	11:27:49	04:30:18	05:03:55	06:18:13	4	0	1	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-06	NULL	04:30:21	05:04:21	06:17:14	10	0	5	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-10-07	07:03:37	04:30:37	05:05:49	06:10:52	15	0	30	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-08	09:22:19	04:30:49	05:08:53	06:14:58	13	0	44	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-09	NULL	04:30:24	05:11:51	06:17:59	12	0	30	0	3	watch-rss=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-10-10	07:05:46	04:30:24	05:10:22	06:11:18	10	0	22	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-11	09:22:36	04:30:05	05:12:46	06:15:19	3	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-10-12	12:51:11	04:30:14	05:14:06	06:18:36	4	0	3	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-13	12:50:51	04:30:22	05:16:49	06:19:24	10	0	38	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-14	13:58:17	04:30:39	05:15:32	06:20:35	10	0	29	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-15	14:46:14	04:30:25	05:16:51	06:23:10	8	0	30	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-16	NULL	04:30:17	05:17:10	06:24:04	10	0	26	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-10-17	07:09:51	04:30:16	05:12:36	06:10:32	13	0	19	0	1	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-18	09:26:15	04:30:14	05:13:46	06:14:29	3	0	0	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success cleanup=success fix-naf=success
+AN8	2026-10-19	04:39:00	04:30:09	05:04:57	06:04:12	5	1	1	5	3	watch-rss=success fix-naf=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-10-20	07:10:59	04:30:08	05:10:50	06:15:17	5	0	23	0	1	watch-rss=failed scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-21	06:48:10	04:30:25	05:10:54	06:10:50	16	0	37	0	2	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success
+AN8	2026-10-22	05:41:19	04:31:02	05:03:56	06:06:19	16	0	3	0	3	watch-rss=success scrape=success fix-naf=success resolve-sirens=success geocode=success
+AN8	2026-10-23	04:37:43	04:30:17	05:04:43	06:02:51	13	3	38	1	4	watch-rss=success fix-naf=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-10-24	04:40:16	04:30:11	05:04:57	06:03:01	10	2	21	2	1	watch-rss=success fix-naf=success scrape=success resolve-sirens=success geocode=success
+AN8	2026-10-25	08:03:54	05:30:02	06:10:37	07:11:04	0	0	1	0	0	watch-rss=success scrape=success resolve-sirens=success geocode=success fix-naf=success cleanup=success
+mesure	source	siren_confidence	annonces	actives	dans_sirene	nom_sirene_egal_secteur	nom_sirene_egal_titre	dans_companies	resolues_plus_d_une_heure_apres
+AN10	greffe	100	217	217	190	NULL	138	74	1
+AN10	jal	70	24	24	24	NULL	24	18	21
+AN10	jal	100	172	172	164	NULL	21	49	10
+AN10	transentreprise	70	5	4	5	5	3	0	5
+AN10	transentreprise	90	1	1	1	0	0	0	1
+mesure	source	actives	publiees_il_y_a_plus_de_180_j	publiees_il_y_a_plus_d_un_an	plus_ancienne	plus_recente	datees_du_jour_de_creation
+AN11	greffe	225	136	46	2025-07-12	2026-10-23	77
+AN11	jal	293	81	0	2026-02-09	2026-10-24	122
+AN11	transentreprise	1854	0	0	2026-06-05	2026-10-24	2
+mesure	annonces_actives	tuile_en_vente	case_et_admin	sirens_jal_greffe	filtre_vendeurs	sirens_avec_score_vendeur	sirens_a_plusieurs_annonces
+AN13	2372	418	400	395	25	47	16
+mesure	mois	articles	en_attente	pertinents	pertinents_avec_cible	avec_siren	signature_neutre	is_pme_nul	publies_plus_d_un_an_avant	publies_avant_2026
+AN14	2026-05	266	0	117	108	0	15	15	131	162
+AN14	2026-06	382	0	140	130	20	25	25	91	106
+AN14	2026-07	315	0	106	103	6	2	14	36	47
+AN14	2026-08	128	0	43	42	0	0	0	22	25
+AN14	2026-09	263	0	97	89	0	6	6	31	35
+AN14	2026-10	236	0	90	81	6	0	0	45	47
+AN14	NULL	1590	0	593	553	32	48	60	356	422
+mesure	siren_confidence	articles	avec_ville	sirens
+AN16a	70	30	3	21
+AN16a	83	1	1	1
+AN16a	97	1	1	1
+mesure	articles_sous_deux_sources	titres_en_double	entreprises_raw_renseigne
+AN16b	9	15	0
+mesure	source	outre_mer	geocodees	sans_reference	plus_de_150_km	plus_de_250_km	max_km
+AN12	greffe	0	219	0	3	2	564
+AN12	greffe	1	3	0	0	0	37
+AN12	jal	0	238	0	7	7	455
+AN12	jal	1	2	0	2	2	9184
+AN12	transentreprise	NULL	2	2	NULL	NULL	NULL
+AN12	transentreprise	0	58	0	6	4	6404
+mesure	creee_2026_08_17	source	siren_confidence	annonces	cedant_seul	acquereur_seul	les_deux	sans_cession_proche	actives
+AN9a	avant	greffe	100	185	127	9	5	44	185
+AN9a	avant	jal	70	23	0	18	0	5	23
+AN9a	avant	jal	100	137	82	19	4	32	137
+AN9a	avant	transentreprise	70	4	0	0	0	4	3
+AN9a	avant	transentreprise	90	1	0	0	0	1	1
+AN9a	apres	greffe	100	32	14	1	0	17	32
+AN9a	apres	jal	70	1	0	0	0	1	1
+AN9a	apres	jal	100	35	14	5	0	16	35
+AN9a	apres	transentreprise	70	1	0	0	0	1	1
+mesure	sirens_acquereurs_actifs	avec_score_vendeur	bonus_20	bonus_10	vendeur_annonce_officielle	companies_marquees	dans_companies
+AN9b	51	4	4	0	3	5	45
+mesure	finie_a
+AN99	2026-10-25 19:45:33

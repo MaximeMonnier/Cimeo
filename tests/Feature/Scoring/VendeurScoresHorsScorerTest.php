@@ -21,10 +21,10 @@ class VendeurScoresHorsScorerTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Annonce de modification publiée il y a un mois, qui porte un changement de dirigeant. */
-    private function annonceChangementDeDirigeant(string $siren): void
+    /** Annonce de modification publiée il y a un mois sauf date donnée, qui porte un changement de dirigeant. */
+    private function annonceChangementDeDirigeant(string $siren, ?string $datePublication = null): void
     {
-        $datePublication = now()->subMonth()->toDateString();
+        $datePublication ??= now()->subMonth()->toDateString();
 
         DB::table('bodacc_scan')->insert([
             'siren' => $siren,
@@ -84,10 +84,8 @@ class VendeurScoresHorsScorerTest extends TestCase
         $this->assertSame(0, $this->critereTypeSignaux('300000001')['score']);
     }
 
-    public function test_bodacc_sync_vendeurs_note_les_types_de_signaux_aujourd_hui_a_zero(): void
+    private function synchroniserLesVendeurs(): void
     {
-        $this->annonceChangementDeDirigeant('300000002');
-
         // La commande appelle `DB::reconnect()` après chaque lot : la connexion neuve abandonne
         // la transaction de `RefreshDatabase`, et avec elle l'annonce et la société créée.
         $db = DB::getFacadeRoot();
@@ -98,10 +96,27 @@ class VendeurScoresHorsScorerTest extends TestCase
         } finally {
             DB::swap($db);
         }
+    }
+
+    public function test_bodacc_sync_vendeurs_note_les_types_de_signaux_aujourd_hui_a_zero(): void
+    {
+        $this->annonceChangementDeDirigeant('300000002');
+
+        $this->synchroniserLesVendeurs();
 
         $this->assertTrue(DB::table('companies')->where('siren', '300000002')->exists());
 
         // Défaut corrigé par D6 (#196) : le changement de dirigeant donne des points.
         $this->assertSame(0, $this->critereTypeSignaux('300000002')['score']);
+    }
+
+    public function test_bodacc_sync_vendeurs_note_une_annonce_du_jour_seuil_des_24_mois(): void
+    {
+        // Même seuil que `vendeur:calculate-scores` (R56) : une date, pas une date et heure.
+        $this->annonceChangementDeDirigeant('300000003', now()->subMonths(24)->toDateString());
+
+        $this->synchroniserLesVendeurs();
+
+        $this->assertTrue(DB::table('vendeur_scores')->where('siren', '300000003')->exists());
     }
 }

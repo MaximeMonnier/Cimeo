@@ -27,6 +27,28 @@ ticket d'audit de la base (D1c à D1h) et à toute fiche d'`audit-base.md`.
    fois les faits stables, jamais avant.
 7. **Lecture seule.** Base de prod : seulement une requête du dossier `database/audit`, en
    lecture seule, lancée avec l'accord de l'utilisateur, sortie versionnée.
+8. **Une mesure dit ce qui a pu écrire pendant qu'elle tournait.** Lancée hors du créneau que
+   donne son en-tête, elle nomme, dans la section de preuves qui la verse, les tâches de
+   `bootstrap/app.php` qui ont pu tourner et les chiffres qu'elles touchent, ou dit qu'aucune ne
+   touche la table. Ajoutée le 2026-10-25 (#290) : `complement-scores-fusion.sql`, lancée un samedi
+   à 18:38 Paris, a lu les effectifs pendant un passage possible d'`enrich:annuaire`.
+9. **Un fait hors de la base se demande à l'utilisateur.** Une variable d'environnement, une
+   notification reçue ou un réglage du serveur ne se déduisent pas d'un statut en base : la
+   question est posée à l'utilisateur, et sa réponse écrite dans les preuves avec sa date. Ajoutée
+   le 2026-10-25 (#290) : `monitor:cron-digest` rend un succès même quand l'envoi échoue
+   (`CronDigestCommand.php`, `return self::SUCCESS` après l'envoi), si bien que ses 35 succès ne
+   prouvaient pas que l'échec de la reconstruction des vendeurs avait été signalé.
+10. **Chaque erreur de la relecture neutre a son sort écrit.** Sous l'erreur, dans les preuves :
+    « Corrigée : » avec ce qui a changé (fiche, preuves) et la commande qui l'a vérifié, ou
+    « Écartée : » avec la commande et sa sortie. Ajoutée le 2026-10-25 (#290) : les 32 erreurs de
+    la relecture de D1e ont ainsi pu être revues une à une.
+11. **La date d'une table ne date pas ses lignes.** `information_schema.tables.create_time` donne
+    la dernière reconstruction de la table, ou le chargement de la base, pas sa création ; un
+    `TRUNCATE` ne la change pas mais donne un nouvel identifiant InnoDB
+    (`information_schema.INNODB_TABLES.TABLE_ID`). Pour dire si une table a été vidée ou recréée,
+    comparer les identifiants, pas les dates. Ajoutée le 2026-10-26 (#291) : les fiches disaient
+    « créée le 2026-03-12 » pour une date de chargement de la base de prod, et « vidée sans
+    `TRUNCATE` » pour deux tables que la mesure SM13 a montrées recréées par `TRUNCATE`.
 
 ## Questions, pour chaque table
 

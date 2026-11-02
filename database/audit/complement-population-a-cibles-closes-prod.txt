@@ -1,0 +1,2 @@
+mesure	lu_utc	cibles	cloture_insuffisance_actif	cloture_extinction_passif	nature_cloture	cloture_hors_nature
+PA9b	2026-10-31 19:44:22	49314	10164	96	10264	663

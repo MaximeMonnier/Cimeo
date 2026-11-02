@@ -1,0 +1,49 @@
+mesure	scores_hors_population	sortis_par_la_seule_exclusion_des_cessions	dans_la_liste	dans_la_liste_non_patrimoniale	tres_probables_du_module	points_de_la_carte_du_module	avec_annonce_active	avec_plan_de_cession
+M16	40063	33	7952	6070	127	46	3	6
+mesure	scores	secteur_perime	points_perdus	points_gagnes	niveau_change_par_le_secteur
+M17	48335	47	168	108	20
+mesure	object_name	index_name	count_read	count_fetch
+M18	company_valuations	NULL	1017421	1017421
+M18	company_valuations	company_valuations_company_id_index	30223056	30223056
+M18	company_valuations	company_valuations_confidence_index	0	0
+M18	company_valuations	company_valuations_valuation_median_index	0	0
+M18	company_valuations	PRIMARY	80160	80160
+M18	favorites	NULL	12	12
+M18	favorites	favorites_company_id_index	0	0
+M18	favorites	favorites_company_id_session_id_unique	5	5
+M18	favorites	favorites_session_id_index	0	0
+M18	favorites	PRIMARY	1	1
+M18	opportunity_scores	NULL	11216679	11216679
+M18	opportunity_scores	opportunity_scores_company_id_score_index	10590672	10590672
+M18	opportunity_scores	opportunity_scores_company_id_unique	12713107	12713107
+M18	opportunity_scores	opportunity_scores_confidence_index	5295226	5295226
+M18	opportunity_scores	opportunity_scores_level_index	5295226	5295226
+M18	opportunity_scores	opportunity_scores_score_index	55411591	55411591
+M18	opportunity_scores	PRIMARY	1	1
+M18	vendeur_scores	NULL	3728309	3728309
+M18	vendeur_scores	PRIMARY	1	1
+M18	vendeur_scores	vendeur_scores_level_index	34937802	34937802
+M18	vendeur_scores	vendeur_scores_score_index	277290320	277290320
+M18	vendeur_scores	vendeur_scores_siren_unique	7091832	7091832
+mesure	secondes_depuis_le_demarrage
+M18b	196621
+mesure	valorisations_de_non_cibles	de_vendeurs_de_la_population	dans_la_liste_vendeur	entreprise_retiree
+M19	4465	717	715	0
+mesure	scores	mois_decimaux
+M20a	48335	48335
+mesure	score_dixieme	au_dessus	ex_aequo_a_la_dixieme
+M20b	99	9	2
+mesure	cle	scores_60_et_plus	departements_regroupes
+M20c	97	863	5
+mesure	scores	retard_depot_a_0	retard_depot_sans_donnee	age_inconnu_ou_invalide	anciennete_inconnue
+M21a	340028	314720	299853	187476	97987
+mesure	lignes	sans_departement	departement_inconnu_des_cartes	non_diffusible	outre_mer_sous_97_dans_code_postal
+M21b	236758	16395	806	780	6826
+mesure	scores_recalcules	debut	fin	duree_s
+M22a	42927	2026-08-20 13:16:19	2026-08-20 13:20:50	271
+mesure	isolation	attente_verrou_ligne_s	attente_verrou_metadonnees_s
+M22b	REPEATABLE-READ	50	31536000
+mesure	command	status	passages	premier	dernier
+M22c	monitor:cron-digest	success	35	2026-09-20 18:00:01	2026-10-24 18:00:01
+mesure	sirens_modifies	retires_comme_cedes	dont_acquereurs
+M23	308697	8052	7861
