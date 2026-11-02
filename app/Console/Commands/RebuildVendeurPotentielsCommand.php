@@ -205,7 +205,16 @@ class RebuildVendeurPotentielsCommand extends Command
             ) lst ON lst.siren = agg.siren
         ";
 
-        DB::statement($insert, [$cutoff]);
+        try {
+            DB::statement($insert, [$cutoff]);
+        } catch (\Throwable $e) {
+            // La table en service reste intacte ; la table de travail ne doit pas survivre à
+            // l'échec (#296 : restée en prod après chaque échec). L'exception est relancée pour
+            // que la tâche reste en échec.
+            DB::statement('DROP TABLE IF EXISTS vendeur_potentiels_new');
+
+            throw $e;
+        }
 
         $count = (int) DB::table('vendeur_potentiels_new')->count();
         $elapsed = microtime(true) - $t;

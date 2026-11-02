@@ -7,11 +7,14 @@ use App\Models\FinancialData;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
  * Fige ce que `vendeur:rebuild-potentiels` écrit dans `vendeur_potentiels`, avec trois défauts
- * connus, avant que D2 (#193), D3 (#194) et D6 (#196) ne les corrigent. La commande fait du DDL
+ * connus, avant que D2 (#193), D3 (#194) et D6 (#196) ne les corrigent, et les correctifs de #296
+ * (nom coupé, jour seuil, table de travail supprimée sur échec). La commande fait du DDL
  * (`CREATE TABLE … LIKE`, `RENAME TABLE`), qui valide implicitement la transaction de
  * `RefreshDatabase` : le test vide donc les tables au démarrage, et à la fin par un rappel posé
  * dans `setUp()`.
@@ -135,6 +138,32 @@ class RebuildVendeurPotentielsTest extends TestCase
         $this->reconstruire();
 
         $this->assertNotNull($this->vendeur('500000005'));
+    }
+
+    public function test_un_echec_de_l_insertion_supprime_la_table_de_travail_et_garde_la_table_en_service(): void
+    {
+        $this->annonce(['siren' => '600000006']);
+        $this->reconstruire();
+
+        $this->annonce(['siren' => '600000007']);
+
+        // Échec simulé au moment de remplir la table de travail, quelle qu'en soit la cause.
+        DB::connection()->beforeExecuting(function (string $sql): void {
+            if (str_contains($sql, 'INSERT INTO vendeur_potentiels_new')) {
+                throw new RuntimeException('échec simulé de l\'insertion');
+            }
+        });
+
+        try {
+            $this->artisan('vendeur:rebuild-potentiels')->run();
+            $this->fail('L\'exception aurait dû être relancée.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('échec simulé de l\'insertion', $e->getMessage());
+        }
+
+        $this->assertFalse(Schema::hasTable('vendeur_potentiels_new'));
+        $this->assertNotNull($this->vendeur('600000006'));
+        $this->assertNull($this->vendeur('600000007'));
     }
 
     public function test_un_nom_plus_long_que_la_colonne_est_coupe(): void
