@@ -126,4 +126,20 @@ class RebuildVendeurPotentielsTest extends TestCase
         $this->assertNotNull($this->vendeur('300000003'));
         $this->assertNull($this->vendeur('300000004'));
     }
+
+    public function test_un_nom_plus_long_que_la_colonne_est_coupe(): void
+    {
+        // Sans raison sociale SIRENE, le nom vient du JSON BODACC, sans longueur bornée : en mode
+        // strict, 300 caractères dans un `varchar(255)` faisaient échouer toute la reconstruction.
+        $nom = str_repeat('A', 300);
+        $this->annonce([
+            'siren' => '400000004',
+            'raison_sociale' => null,
+            'bodacc_raw' => json_encode(['fields' => ['commercant' => $nom]]),
+        ]);
+
+        $this->reconstruire();
+
+        $this->assertSame(str_repeat('A', 255), $this->vendeur('400000004')->raison_sociale);
+    }
 }

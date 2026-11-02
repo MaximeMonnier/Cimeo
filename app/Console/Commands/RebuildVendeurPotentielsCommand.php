@@ -125,11 +125,14 @@ class RebuildVendeurPotentielsCommand extends Command
             FROM (
                 SELECT
                     m.siren,
-                    MAX(COALESCE(
+                    -- Coupé à la largeur de `vendeur_potentiels.raison_sociale` (255) : le repli JSON
+                    -- n'a pas de longueur bornée, et un débordement fait échouer tout l'INSERT en
+                    -- mode strict (#296).
+                    LEFT(MAX(COALESCE(
                         NULLIF(TRIM(m.raison_sociale), ''),
                         NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
                         JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
-                    )) AS raison_sociale,
+                    )), 255) AS raison_sociale,
                     MAX(m.code_naf) AS code_naf,
                     -- CP : modification BODACC en priorité, repli sur companies.postal_code (déjà joint)
                     -- → place sur la carte les vendeurs dont bodacc_scan n'a pas de CP mais dont la
