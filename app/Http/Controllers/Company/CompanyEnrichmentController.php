@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Company;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Services\ProcedureTimelineService;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +34,7 @@ class CompanyEnrichmentController extends Controller
         $difficultyReasons = $company->difficultyReasons()
             ->orderBy('confidence', 'desc')
             ->get()
-            ->map(fn($reason) => [
+            ->map(fn ($reason) => [
                 'id' => $reason->id,
                 'reason' => $reason->reason,
                 'confidence' => (float) $reason->confidence,
@@ -43,18 +43,18 @@ class CompanyEnrichmentController extends Controller
                 'detected_date' => $reason->detected_date,
             ]);
 
-        $courtName  = $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null;
+        $courtName = $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null;
         $caseNumber = $bodaccText ? $this->timelineService->extractCaseNumber($bodaccText) : null;
 
         $procedureTimeline = $company->procedureTimeline()
             ->orderBy('event_date', 'desc')
             ->get()
-            ->map(fn($event) => [
-                'id'          => $event->id,
-                'event_type'  => $event->event_type,
-                'event_date'  => $event->event_date,
+            ->map(fn ($event) => [
+                'id' => $event->id,
+                'event_type' => $event->event_type,
+                'event_date' => $event->event_date,
                 'description' => $event->details, // mappé depuis 'details'
-                'court_name'  => $courtName,
+                'court_name' => $courtName,
                 'case_number' => $caseNumber,
             ]);
 
@@ -62,7 +62,7 @@ class CompanyEnrichmentController extends Controller
             ->orderBy('fiscal_year_end', 'desc')
             ->limit(3)
             ->get()
-            ->map(fn($data) => [
+            ->map(fn ($data) => [
                 'id' => $data->id,
                 'fiscal_year' => $data->fiscal_year_end ? date('Y', strtotime($data->fiscal_year_end)) : null,
                 'revenue' => $data->revenue,
@@ -80,7 +80,7 @@ class CompanyEnrichmentController extends Controller
             ->whereNull('removal_date')
             ->orderBy('appointment_date', 'desc')
             ->get()
-            ->map(fn($officer) => [
+            ->map(fn ($officer) => [
                 'id' => $officer->id,
                 'full_name' => $officer->name,
                 'role' => $officer->role,
@@ -93,7 +93,7 @@ class CompanyEnrichmentController extends Controller
             ->orderBy('document_date', 'desc')
             ->limit(10)
             ->get()
-            ->map(fn($doc) => [
+            ->map(fn ($doc) => [
                 'id' => $doc->id,
                 'document_type' => $doc->document_type,
                 'title' => $doc->title,
@@ -111,23 +111,23 @@ class CompanyEnrichmentController extends Controller
             ->limit(20)
             ->get()
             ->map(fn ($c) => [
-                'id'                => $c->id,
+                'id' => $c->id,
                 // PublicContract::montant est casté en decimal:2 (string) côté modèle :
                 // on renvoie explicitement un float pour rester cohérent avec le frontend TypeScript.
-                'montant'           => $c->montant !== null ? (float) $c->montant : null,
-                'duree_mois'        => $c->duree_mois,
+                'montant' => $c->montant !== null ? (float) $c->montant : null,
+                'duree_mois' => $c->duree_mois,
                 'date_notification' => $c->date_notification?->toDateString(),
-                'date_fin_estimee'  => $c->date_fin_estimee?->toDateString(),
-                'objet'             => $c->objet,
-                'acheteur_siret'    => $c->acheteur_siret,
-                'modification_id'   => $c->modification_id,
-                'is_active'         => $c->date_fin_estimee === null || $c->date_fin_estimee->toDateString() >= $today,
+                'date_fin_estimee' => $c->date_fin_estimee?->toDateString(),
+                'objet' => $c->objet,
+                'acheteur_siret' => $c->acheteur_siret,
+                'modification_id' => $c->modification_id,
+                'is_active' => $c->date_fin_estimee === null || $c->date_fin_estimee->toDateString() >= $today,
             ]);
 
         $contractsStatsRow = $company->publicContracts()
             ->selectRaw(
-                'COUNT(*) as total, ' .
-                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs, ' .
+                'COUNT(*) as total, '.
+                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs, '.
                 'COALESCE(SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END), 0) as montant_total',
                 [$today]
             )
@@ -142,21 +142,21 @@ class CompanyEnrichmentController extends Controller
         return $this->apiSuccess([
             'difficulty_reasons' => $difficultyReasons,
             'procedure_timeline' => $procedureTimeline,
-            'financial_data'     => $financialData,
-            'officers'           => $officers,
-            'documents'          => $documents,
-            'valuation'          => $valuation,
-            'public_contracts'   => $publicContracts,
-            'contracts_stats'    => $contractsStats,
+            'financial_data' => $financialData,
+            'officers' => $officers,
+            'documents' => $documents,
+            'valuation' => $valuation,
+            'public_contracts' => $publicContracts,
+            'contracts_stats' => $contractsStats,
 
             'enrichment_stats' => [
-                'has_difficulty_reasons'  => $difficultyReasons->isNotEmpty(),
-                'has_timeline'            => $procedureTimeline->isNotEmpty(),
-                'has_financials'          => $financialData->isNotEmpty(),
-                'has_officers'            => $officers->isNotEmpty(),
-                'has_valuation'           => $valuation !== null,
-                'has_public_contracts'    => $publicContracts->isNotEmpty(),
-                'last_enriched'           => $company->enrichmentLogs()->latest()->value('created_at'),
+                'has_difficulty_reasons' => $difficultyReasons->isNotEmpty(),
+                'has_timeline' => $procedureTimeline->isNotEmpty(),
+                'has_financials' => $financialData->isNotEmpty(),
+                'has_officers' => $officers->isNotEmpty(),
+                'has_valuation' => $valuation !== null,
+                'has_public_contracts' => $publicContracts->isNotEmpty(),
+                'last_enriched' => $company->enrichmentLogs()->latest()->value('created_at'),
             ],
         ]);
     }
