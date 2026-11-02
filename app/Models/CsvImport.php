@@ -19,16 +19,11 @@ class CsvImport extends Model
     ];
 
     protected $casts = [
-        'imported_at'   => 'datetime',
-        'total_rows'    => 'integer',
-        'processed_rows'=> 'integer',
-        'skipped_rows'  => 'integer',
-        'error_rows'    => 'integer',
+        'imported_at' => 'datetime',
+        'total_rows' => 'integer',
+        'processed_rows' => 'integer',
+        'skipped_rows' => 'integer',
+        'error_rows' => 'integer',
         'error_details' => 'array',
     ];
-
-    public function rcsChanges()
-    {
-        return $this->hasMany(RcsChange2025::class, 'import_batch_id');
-    }
 }

@@ -54,14 +54,14 @@ class AdminStatusService
         $scanHistory = ScanHistory::orderByDesc('id')->limit(5)->get();
 
         return [
-            'services'      => $this->buildServices($lastEnrichments, $this->buildServiceCoverageFromAgg($companies)),
+            'services' => $this->buildServices($lastEnrichments, $this->buildServiceCoverageFromAgg($companies)),
             'recent_errors' => $recentErrors,
-            'scan_jobs'     => $scanJobs,
-            'scan_history'  => $scanHistory,
-            'db_stats'      => $this->buildDbStatsFromAgg($companies, $tableCounts),
-            'coverage'      => $this->buildCoverageFromAgg($companies, $bodacc, $tableCounts),
-            'system'        => $this->buildSystem(),
-            'crons'         => $this->buildCrons(),
+            'scan_jobs' => $scanJobs,
+            'scan_history' => $scanHistory,
+            'db_stats' => $this->buildDbStatsFromAgg($companies, $tableCounts),
+            'coverage' => $this->buildCoverageFromAgg($companies, $bodacc, $tableCounts),
+            'system' => $this->buildSystem(),
+            'crons' => $this->buildCrons(),
         ];
     }
 
@@ -124,23 +124,23 @@ class AdminStatusService
 
         $m = collect($rows)->pluck('v', 'k')->map(fn ($v) => (int) $v)->all();
 
-        $result             = new \stdClass();
-        $result->total_sirens   = $m['total_sirens']   ?? 0;
-        $result->total_2025     = $m['total_2025']     ?? 0;
-        $result->naf_2025       = $m['naf_2025']       ?? 0;
-        $result->total_2024     = $m['total_2024']     ?? 0;
-        $result->naf_2024       = $m['naf_2024']       ?? 0;
+        $result = new \stdClass;
+        $result->total_sirens = $m['total_sirens'] ?? 0;
+        $result->total_2025 = $m['total_2025'] ?? 0;
+        $result->naf_2025 = $m['naf_2025'] ?? 0;
+        $result->total_2024 = $m['total_2024'] ?? 0;
+        $result->naf_2024 = $m['naf_2024'] ?? 0;
         // enriched_sirene = total - not_enriched (IS NULL est petit → index rapide)
         $result->enriched_sirene = $result->total_sirens - ($m['not_enriched'] ?? 0);
-        $result->enriched_inpi  = $m['enriched_inpi']  ?? 0;
-        $result->with_capital   = $m['with_capital']   ?? 0;
+        $result->enriched_inpi = $m['enriched_inpi'] ?? 0;
+        $result->with_capital = $m['with_capital'] ?? 0;
         $result->with_dirigeant = $m['with_dirigeant'] ?? 0;
 
         return $result;
     }
 
     /**
-     * Un UNION remplace 8 COUNT séparés sur des tables différentes.
+     * Un UNION remplace autant de COUNT séparés, un par compteur.
      */
     private function fetchTableCounts(): array
     {
@@ -150,7 +150,6 @@ class AdminStatusService
             UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
             UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
             UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
-            UNION ALL SELECT 'rcs_changes_2025',    COUNT(*) FROM rcs_changes_2025
             UNION ALL SELECT 'csv_imports',         COUNT(*) FROM csv_imports
             UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
             UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
@@ -172,15 +171,15 @@ class AdminStatusService
 
     private function buildServiceCoverageFromAgg(\stdClass $c): array
     {
-        $total   = (int) $c->active;
+        $total = (int) $c->active;
         $targets = (int) $c->targets;
 
         return [
-            'annuaire'           => ['label' => 'entreprises avec adresse',                 'value' => (int) $c->with_address,   'total' => $total],
-            'legifrance'         => ['label' => 'cibles analysées (raisons de difficulté)', 'value' => (int) $c->with_legifrance, 'total' => $targets],
+            'annuaire' => ['label' => 'entreprises avec adresse',                 'value' => (int) $c->with_address,   'total' => $total],
+            'legifrance' => ['label' => 'cibles analysées (raisons de difficulté)', 'value' => (int) $c->with_legifrance, 'total' => $targets],
             'procedure_timeline' => ['label' => 'cibles avec timeline procédure',            'value' => (int) $c->with_timeline,   'total' => $targets],
-            'pappers'            => ['label' => 'cibles enrichies (données financières)',    'value' => (int) $c->with_pappers,    'total' => $targets],
-            'inpi'               => ['label' => 'entreprises enrichies INPI',                'value' => (int) $c->with_inpi,       'total' => $total],
+            'pappers' => ['label' => 'cibles enrichies (données financières)',    'value' => (int) $c->with_pappers,    'total' => $targets],
+            'inpi' => ['label' => 'entreprises enrichies INPI',                'value' => (int) $c->with_inpi,       'total' => $total],
         ];
     }
 
@@ -194,7 +193,6 @@ class AdminStatusService
             ['table' => 'company_valuations', 'label' => 'Valorisations calculées',    'count' => $tableCounts['company_valuations'] ?? 0],
             ['table' => 'enrichment_logs',    'label' => 'Logs enrichissement',         'count' => $tableCounts['enrichment_logs'] ?? 0],
             ['table' => 'enrichment_logs',    'label' => "Erreurs d'enrichissement",    'count' => $tableCounts['enrichment_errors'] ?? 0],
-            ['table' => 'rcs_changes_2025',   'label' => 'Changements RCS 2025',       'count' => $tableCounts['rcs_changes_2025'] ?? 0],
             ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
             ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
             ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
@@ -210,9 +208,9 @@ class AdminStatusService
 
     private function buildCoverageFromAgg(\stdClass $c, \stdClass $bodacc, array $tableCounts): array
     {
-        $total    = (int) $c->active;
+        $total = (int) $c->active;
         $isTarget = (int) $c->targets;
-        $scored   = $tableCounts['opportunity_scores'] ?? 0;
+        $scored = $tableCounts['opportunity_scores'] ?? 0;
 
         $reprise = $total > 0 ? [
             ['label' => 'Adresse renseignée',                  'value' => (int) $c->with_address,                          'total' => $total,             'color' => 'blue'],
@@ -236,11 +234,11 @@ class AdminStatusService
             ['label' => 'Dirigeant',                 'value' => (int) $bodacc->with_dirigeant,  'total' => $scanSirens,                       'color' => 'indigo'],
         ] : [];
 
-        $nbVendeurScores     = $tableCounts['vendeur_scores'] ?? 0;
-        $nbVendeurTresProb   = $tableCounts['vendeur_tres_probable'] ?? 0;
-        $nbVendeurProb       = $tableCounts['vendeur_probable'] ?? 0;
-        $nbVendeurListings   = $tableCounts['vendeur_listing_detected'] ?? 0;
-        $totalVendeurs       = $tableCounts['vendeur_scores'] > 0 ? $nbVendeurScores : 1; // évite division par zéro
+        $nbVendeurScores = $tableCounts['vendeur_scores'] ?? 0;
+        $nbVendeurTresProb = $tableCounts['vendeur_tres_probable'] ?? 0;
+        $nbVendeurProb = $tableCounts['vendeur_probable'] ?? 0;
+        $nbVendeurListings = $tableCounts['vendeur_listing_detected'] ?? 0;
+        $totalVendeurs = $tableCounts['vendeur_scores'] > 0 ? $nbVendeurScores : 1; // évite division par zéro
 
         $vendeur = $nbVendeurScores > 0 ? [
             ['label' => 'Score probabilité calculé',   'value' => $nbVendeurScores,   'total' => max(1, $scanSirens),      'color' => 'blue'],
@@ -250,9 +248,9 @@ class AdminStatusService
         ] : [];
 
         return [
-            'module_reprise'  => ['total' => $total,      'items' => $reprise],
+            'module_reprise' => ['total' => $total,      'items' => $reprise],
             'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
-            'module_vendeur'  => ['total' => $nbVendeurScores, 'items' => $vendeur],
+            'module_vendeur' => ['total' => $nbVendeurScores, 'items' => $vendeur],
         ];
     }
 
@@ -262,122 +260,122 @@ class AdminStatusService
     {
         $defs = [
             [
-                'key'         => 'bodacc',
-                'name'        => 'BODACC',
+                'key' => 'bodacc',
+                'name' => 'BODACC',
                 'description' => 'Bulletin Officiel des Annonces Civiles et Commerciales — source primaire des cessions',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => '200 ms entre appels',
-                'base_url'    => 'https://bodacc-datadila.opendatasoft.com',
-                'log_source'  => null,
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => '200 ms entre appels',
+                'base_url' => 'https://bodacc-datadila.opendatasoft.com',
+                'log_source' => null,
             ],
             [
-                'key'         => 'sirene',
-                'name'        => 'SIRENE (INSEE)',
+                'key' => 'sirene',
+                'name' => 'SIRENE (INSEE)',
                 'description' => 'Identité légale des entreprises : SIREN, raison sociale, code NAF, adresse',
-                'env_keys'    => ['INSEE_API_KEY'],
-                'free'        => true,
-                'rate_limit'  => '500 ms + pause 60 s si 429',
-                'base_url'    => 'https://api.insee.fr',
-                'log_source'  => null,
+                'env_keys' => ['INSEE_API_KEY'],
+                'free' => true,
+                'rate_limit' => '500 ms + pause 60 s si 429',
+                'base_url' => 'https://api.insee.fr',
+                'log_source' => null,
             ],
             [
-                'key'         => 'annuaire',
-                'name'        => 'Annuaire Entreprises',
+                'key' => 'annuaire',
+                'name' => 'Annuaire Entreprises',
                 'description' => 'Adresse postale, effectifs, code NAF — données ouvertes gouvernementales',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => '300 ms entre appels',
-                'base_url'    => 'https://recherche-entreprises.api.gouv.fr',
-                'log_source'  => 'annuaire',
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => '300 ms entre appels',
+                'base_url' => 'https://recherche-entreprises.api.gouv.fr',
+                'log_source' => 'annuaire',
             ],
             [
-                'key'         => 'inpi',
-                'name'        => 'INPI — RNE',
+                'key' => 'inpi',
+                'name' => 'INPI — RNE',
                 'description' => 'Brevets et marques déposées, données du Registre National des Entreprises',
-                'env_keys'    => ['INPI_USERNAME', 'INPI_PASSWORD'],
-                'free'        => true,
-                'rate_limit'  => '10 000 appels / jour',
-                'base_url'    => 'https://registre-national-entreprises.inpi.fr',
-                'log_source'  => null,
+                'env_keys' => ['INPI_USERNAME', 'INPI_PASSWORD'],
+                'free' => true,
+                'rate_limit' => '10 000 appels / jour',
+                'base_url' => 'https://registre-national-entreprises.inpi.fr',
+                'log_source' => null,
             ],
             [
-                'key'         => 'pappers',
-                'name'        => 'Pappers',
+                'key' => 'pappers',
+                'name' => 'Pappers',
                 'description' => 'Données financières (CA, résultat, EBITDA) et dirigeants — service payant',
-                'env_keys'    => ['PAPPERS_API_KEY'],
-                'free'        => false,
-                'cost'        => '~0,10 € / appel',
-                'rate_limit'  => '1 s entre appels',
-                'base_url'    => 'https://api.pappers.fr',
-                'log_source'  => 'pappers',
+                'env_keys' => ['PAPPERS_API_KEY'],
+                'free' => false,
+                'cost' => '~0,10 € / appel',
+                'rate_limit' => '1 s entre appels',
+                'base_url' => 'https://api.pappers.fr',
+                'log_source' => 'pappers',
             ],
             [
-                'key'         => 'legifrance',
-                'name'        => 'Raisons de difficulté (BODACC local)',
+                'key' => 'legifrance',
+                'name' => 'Raisons de difficulté (BODACC local)',
                 'description' => 'Détecte les raisons de difficulté par analyse des annonces BODACC déjà en base (bodacc_announcements.content) — aucun appel API externe.',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => 'Aucune limite — lecture locale uniquement',
-                'base_url'    => null,
-                'base_label'  => 'bodacc_announcements (table locale)',
-                'log_source'  => 'legifrance',
-                'note'        => null,
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => 'Aucune limite — lecture locale uniquement',
+                'base_url' => null,
+                'base_label' => 'bodacc_announcements (table locale)',
+                'log_source' => 'legifrance',
+                'note' => null,
             ],
             [
-                'key'         => 'procedure_timeline',
-                'name'        => 'Timeline Procédures (BODACC local)',
+                'key' => 'procedure_timeline',
+                'name' => 'Timeline Procédures (BODACC local)',
                 'description' => 'Reconstitue la chronologie des procédures collectives en parsant les annonces BODACC déjà en base — aucun appel API externe',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => 'Sans objet (traitement local)',
-                'base_url'    => null,
-                'base_label'  => 'bodacc_announcements (table locale)',
-                'log_source'  => 'boamp',
-                'note'        => 'Classe PHP : ProcedureTimelineService. Commande Artisan : enrich:boamp (nom conservé pour compatibilité cron). Pas d\'appel au vrai site BOAMP.',
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => 'Sans objet (traitement local)',
+                'base_url' => null,
+                'base_label' => 'bodacc_announcements (table locale)',
+                'log_source' => 'boamp',
+                'note' => 'Classe PHP : ProcedureTimelineService. Commande Artisan : enrich:boamp (nom conservé pour compatibilité cron). Pas d\'appel au vrai site BOAMP.',
             ],
             [
-                'key'         => 'inpi_open_data',
-                'name'        => 'INPI Open Data — Formalités RNE',
+                'key' => 'inpi_open_data',
+                'name' => 'INPI Open Data — Formalités RNE',
                 'description' => 'Fichiers bulk INPI stock_RNE_formalites_*.zip (~15 Go) importés localement via inpi:import-formalites → bodacc_scan (nom_dirigeant, date_naissance_dirigeant, capital_social) + companies + company_officers. Importé avr 2026.',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => 'Sans objet — fichiers locaux, aucun appel API',
-                'base_url'    => null,
-                'base_label'  => 'stock RNE (fichiers locaux storage/app/inpi_formalites/)',
-                'log_source'  => null,
-                'note'        => 'Import ponctuel via inpi:import-formalites (auto-resume). Complété en continu par bodacc:enrich-inpi (cron 05h) — quota 10k appels/jour.',
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => 'Sans objet — fichiers locaux, aucun appel API',
+                'base_url' => null,
+                'base_label' => 'stock RNE (fichiers locaux storage/app/inpi_formalites/)',
+                'log_source' => null,
+                'note' => 'Import ponctuel via inpi:import-formalites (auto-resume). Complété en continu par bodacc:enrich-inpi (cron 05h) — quota 10k appels/jour.',
             ],
             [
-                'key'         => 'datainfogreffe',
-                'name'        => 'DataInfogreffe — Chiffres Clés',
+                'key' => 'datainfogreffe',
+                'name' => 'DataInfogreffe — Chiffres Clés',
                 'description' => 'Fichiers CSV opendata.datainfogreffe.fr importés localement via datainfogreffe:import-chiffres-cles → financial_data (CA, résultat, effectifs). Procédure annuelle — télécharger "Chiffres Clés N-1" chaque début d\'année.',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => 'Sans objet — fichiers locaux, aucun appel API',
-                'base_url'    => null,
-                'base_label'  => 'CSV opendata.datainfogreffe.fr (storage/app/datainfogreffe/)',
-                'log_source'  => null,
-                'note'        => 'Import annuel. Après import : supprimer les CSV puis relancer scoring:calculate + valuation:calculate.',
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => 'Sans objet — fichiers locaux, aucun appel API',
+                'base_url' => null,
+                'base_label' => 'CSV opendata.datainfogreffe.fr (storage/app/datainfogreffe/)',
+                'log_source' => null,
+                'note' => 'Import annuel. Après import : supprimer les CSV puis relancer scoring:calculate + valuation:calculate.',
             ],
             [
-                'key'         => 'decp',
-                'name'        => 'DECP — Marchés Publics',
+                'key' => 'decp',
+                'name' => 'DECP — Marchés Publics',
                 'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV consolidé ~2 Go téléchargé et importé via decp:import → public_contracts (siren, montant, durée, date_fin_estimee, objet). Bonus "revenus contractualisés" dans ValuationCalculator (+5% à +30% selon montant actif).',
-                'env_keys'    => [],
-                'free'        => true,
-                'rate_limit'  => 'Sans objet — téléchargement CSV direct, aucun quota API',
-                'base_url'    => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
-                'base_label'  => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
-                'log_source'  => null,
-                'note'        => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Après import : relancer valuation:calculate --no-interaction. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
+                'env_keys' => [],
+                'free' => true,
+                'rate_limit' => 'Sans objet — téléchargement CSV direct, aucun quota API',
+                'base_url' => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
+                'base_label' => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
+                'log_source' => null,
+                'note' => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Après import : relancer valuation:calculate --no-interaction. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
             ],
         ];
 
         return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
             $envStatus = [];
             foreach ($def['env_keys'] as $k) {
-                $envStatus[$k] = !empty(env($k));
+                $envStatus[$k] = ! empty(env($k));
             }
             $configured = empty($def['env_keys'])
                 || collect($envStatus)->every(fn ($v) => $v === true);
@@ -387,24 +385,24 @@ class AdminStatusService
                 : null;
 
             return [
-                'key'         => $def['key'],
-                'name'        => $def['name'],
+                'key' => $def['key'],
+                'name' => $def['name'],
                 'description' => $def['description'],
-                'env_keys'    => $envStatus,
-                'configured'  => $configured,
-                'free'        => $def['free'],
-                'cost'        => $def['cost'] ?? null,
-                'rate_limit'  => $def['rate_limit'],
-                'base_url'    => $def['base_url'],
-                'note'        => $def['note'] ?? null,
-                'coverage'    => $coverage[$def['key']] ?? null,
-                'last_call'   => $lastLog ? [
-                    'status'          => $lastLog->status,
-                    'records_added'   => $lastLog->records_added,
+                'env_keys' => $envStatus,
+                'configured' => $configured,
+                'free' => $def['free'],
+                'cost' => $def['cost'] ?? null,
+                'rate_limit' => $def['rate_limit'],
+                'base_url' => $def['base_url'],
+                'note' => $def['note'] ?? null,
+                'coverage' => $coverage[$def['key']] ?? null,
+                'last_call' => $lastLog ? [
+                    'status' => $lastLog->status,
+                    'records_added' => $lastLog->records_added,
                     'records_updated' => $lastLog->records_updated,
-                    'error_message'   => $lastLog->error_message,
-                    'duration_ms'     => $lastLog->duration_ms,
-                    'at'              => $lastLog->created_at,
+                    'error_message' => $lastLog->error_message,
+                    'duration_ms' => $lastLog->duration_ms,
+                    'at' => $lastLog->created_at,
                 ] : null,
             ];
         }, $defs);
@@ -413,14 +411,14 @@ class AdminStatusService
     private function buildSystem(): array
     {
         return [
-            'php_version'        => PHP_VERSION,
-            'laravel_version'    => app()->version(),
-            'app_env'            => config('app.env'),
-            'app_debug'          => (bool) config('app.debug'),
-            'queue_driver'       => config('queue.default'),
-            'cache_driver'       => config('cache.default'),
-            'db_driver'          => config('database.default'),
-            'timezone'           => config('app.timezone'),
+            'php_version' => PHP_VERSION,
+            'laravel_version' => app()->version(),
+            'app_env' => config('app.env'),
+            'app_debug' => (bool) config('app.debug'),
+            'queue_driver' => config('queue.default'),
+            'cache_driver' => config('cache.default'),
+            'db_driver' => config('database.default'),
+            'timezone' => config('app.timezone'),
             'bodacc_max_records' => config('services.bodacc.max_records_per_scan'),
         ];
     }
@@ -444,7 +442,7 @@ class AdminStatusService
             ['name' => 'Annonces légales — scrape', 'schedule' => 'Quotidien à 07h',          'command' => 'listings:scrape --source=all',                                               'description' => 'JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table listings. JAL : SIREN direct ~81%. Greffe : SIREN cédant direct ~97% (mesuré 2026-05-25 : 149 annonces, 145 SIREN). ⚠️ CGU Transentreprise : usage personnel uniquement.'],
             ['name' => 'Annonces légales — SIREN',  'schedule' => 'Quotidien à 08h',          'command' => 'listings:resolve-sirens --source=all --limit=200',                           'description' => 'Résolution SIREN différée pour les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run).'],
             ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'decp:import --force',                                                       'description' => 'Téléchargement CSV ~2 Go + import public_contracts — rechargement complet hebdomadaire'],
-            ['name' => 'Annonces légales — cleanup','schedule' => 'Hebdomadaire (dim. 09h)',   'command' => 'listings:cleanup --source=all --limit=500',                                  'description' => 'Vérification HTTP 404 des URLs actives → marque is_active=false si annonce retirée.'],
+            ['name' => 'Annonces légales — cleanup', 'schedule' => 'Hebdomadaire (dim. 09h)',   'command' => 'listings:cleanup --source=all --limit=500',                                  'description' => 'Vérification HTTP 404 des URLs actives → marque is_active=false si annonce retirée.'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],
         ];
