@@ -188,36 +188,21 @@ interface FinancialRow {
     source: string;
 }
 
-interface RcsChange {
-    type_changement: string;
-    ancien_dirigeant: string | null;
-    nouveau_dirigeant: string | null;
-    date_changement: string | null;
-    greffe: string | null;
-}
-
 type SignalCouleur = 'blue' | 'yellow' | 'orange' | 'purple' | 'gray';
 
 interface Signal {
-    source: 'bodacc' | 'rcs';
+    source: 'bodacc';
     date: string | null;
     mois_avant: number | null;
     type: string;
     label: string;
     couleur: SignalCouleur;
-    // bodacc
     numero_annonce?: string | null;
     detail?: string | null;
-    // rcs
-    type_changement?: string | null;
-    ancien_dirigeant?: string | null;
-    nouveau_dirigeant?: string | null;
-    greffe?: string | null;
 }
 
 interface SignauxData {
     bodacc: Signal[];
-    rcs: Signal[];
     total: number;
     par_type: { label: string; couleur: SignalCouleur; count: number }[];
 }
@@ -225,7 +210,6 @@ interface SignauxData {
 interface PageProps {
     cession: Cession;
     annonces: Annonce[];
-    rcs_changes: RcsChange[];
     signaux: SignauxData;
     financial_data: FinancialRow[];
 }
@@ -371,7 +355,7 @@ const COULEUR_CLASSES: Record<
 };
 
 function SignauxSection({ signaux }: { signaux: SignauxData }) {
-    const tous: Signal[] = [...signaux.bodacc, ...signaux.rcs].sort((a, b) => {
+    const tous: Signal[] = [...signaux.bodacc].sort((a, b) => {
         if (!a.date) return 1;
         if (!b.date) return -1;
         return b.date.localeCompare(a.date);
@@ -462,52 +446,9 @@ function SignauxSection({ signaux }: { signaux: SignauxData }) {
                                                     </span>
                                                 </div>
 
-                                                {/* Détail dirigeant RCS */}
-                                                {s.source === 'rcs' &&
-                                                    (s.ancien_dirigeant ||
-                                                        s.nouveau_dirigeant) && (
-                                                        <p className="mt-0.5 text-xs text-muted-foreground">
-                                                            {s.ancien_dirigeant && (
-                                                                <>
-                                                                    Sortant :{' '}
-                                                                    <span className="font-medium">
-                                                                        {
-                                                                            s.ancien_dirigeant
-                                                                        }
-                                                                    </span>
-                                                                </>
-                                                            )}
-                                                            {s.ancien_dirigeant &&
-                                                                s.nouveau_dirigeant &&
-                                                                ' → '}
-                                                            {s.nouveau_dirigeant && (
-                                                                <>
-                                                                    Entrant :{' '}
-                                                                    <span className="font-medium">
-                                                                        {
-                                                                            s.nouveau_dirigeant
-                                                                        }
-                                                                    </span>
-                                                                </>
-                                                            )}
-                                                        </p>
-                                                    )}
-
-                                                {/* Greffe */}
-                                                {s.source === 'rcs' &&
-                                                    s.greffe && (
-                                                        <p className="text-[11px] text-muted-foreground/60">
-                                                            Greffe : {s.greffe}
-                                                        </p>
-                                                    )}
-
                                                 {/* Source badge */}
-                                                <span
-                                                    className={`text-[10px] font-medium ${s.source === 'bodacc' ? 'text-violet-500' : 'text-sky-500'}`}
-                                                >
-                                                    {s.source === 'bodacc'
-                                                        ? 'BODACC'
-                                                        : 'DataInfogreffe'}
+                                                <span className="text-[10px] font-medium text-violet-500">
+                                                    BODACC
                                                 </span>
                                             </div>
                                         </div>
@@ -538,7 +479,6 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
 export default function CessionDetail({
     cession,
     annonces,
-    rcs_changes,
     signaux,
     financial_data,
 }: PageProps) {
@@ -730,15 +670,9 @@ export default function CessionDetail({
                     <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
                         <Calendar className="h-4 w-4" />
                         Annonce du {formatDate(cession.date_signal)}
-                        {cession.source === 'DataInfogreffe' ? (
-                            <span className="ml-2 text-xs font-medium text-sky-600">
-                                · DataInfogreffe
-                            </span>
-                        ) : (
-                            <span className="ml-2 text-xs font-medium text-violet-600">
-                                · BODACC
-                            </span>
-                        )}
+                        <span className="ml-2 text-xs font-medium text-violet-600">
+                            · BODACC
+                        </span>
                     </div>
                 </div>
 
@@ -1201,56 +1135,6 @@ export default function CessionDetail({
 
                 {/* Signaux pré-cession */}
                 <SignauxSection signaux={signaux} />
-
-                {/* Changements RCS */}
-                {rcs_changes.length > 0 && (
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <FileText className="h-4 w-4 text-muted-foreground" />
-                                Changements RCS ({rcs_changes.length})
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="divide-y">
-                                {rcs_changes.map((r, i) => (
-                                    <div
-                                        key={i}
-                                        className="flex flex-wrap items-start gap-4 py-3"
-                                    >
-                                        <div className="w-24 shrink-0">
-                                            <span className="text-xs text-muted-foreground">
-                                                {formatDate(r.date_changement)}
-                                            </span>
-                                        </div>
-                                        <div className="flex flex-1 flex-col gap-0.5">
-                                            <span className="text-sm font-medium">
-                                                {r.type_changement}
-                                            </span>
-                                            {r.ancien_dirigeant && (
-                                                <span className="text-xs text-muted-foreground">
-                                                    Ancien :{' '}
-                                                    {r.ancien_dirigeant}
-                                                </span>
-                                            )}
-                                            {r.nouveau_dirigeant && (
-                                                <span className="text-xs text-muted-foreground">
-                                                    Nouveau :{' '}
-                                                    {r.nouveau_dirigeant}
-                                                </span>
-                                            )}
-                                            {r.greffe && (
-                                                <span className="text-xs text-muted-foreground/70">
-                                                    Greffe : {r.greffe}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
             </div>
         </AppSidebarLayout>
     );

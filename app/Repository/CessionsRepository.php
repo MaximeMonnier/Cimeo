@@ -1700,9 +1700,9 @@ class CessionsRepository
 
     /**
      * Retourne les signaux pré-cession pour un SIREN donné :
-     * modifications BODACC + changements RCS dans les 24 mois avant la cession.
+     * modifications BODACC dans les 24 mois avant la cession.
      *
-     * @return array{bodacc: array, rcs: array, total: int, par_type: array}
+     * @return array{bodacc: array, total: int, par_type: array}
      */
     public function getSignauxParSiren(string $siren, ?string $cessionDate): array
     {
@@ -1742,36 +1742,8 @@ class CessionsRepository
             ];
         })->values()->all();
 
-        // Changements RCS
-        $rcsRows = DB::table('rcs_changes_2025')
-            ->where('siren', $siren)
-            ->where('date_changement', '>=', $lookback)
-            ->where('date_changement', '<=', $dateRefStr)
-            ->orderByDesc('date_changement')
-            ->get(['type_changement', 'ancien_dirigeant', 'nouveau_dirigeant', 'date_changement', 'greffe']);
-
-        $rcs = $rcsRows->map(function ($row) use ($dateRef) {
-            $label = $this->classifierChangementRcs($row->type_changement ?? '');
-            $date = $row->date_changement;
-            $mois = $date ? (int) Carbon::parse($date)->diffInMonths($dateRef) : null;
-
-            return [
-                'source' => 'rcs',
-                'date' => $date,
-                'mois_avant' => $mois,
-                'type' => $label['type'],
-                'label' => $label['label'],
-                'couleur' => $label['couleur'],
-                'type_changement' => $row->type_changement,
-                'ancien_dirigeant' => $row->ancien_dirigeant,
-                'nouveau_dirigeant' => $row->nouveau_dirigeant,
-                'greffe' => $row->greffe,
-            ];
-        })->values()->all();
-
         // Comptage par type
-        $tous = array_merge($bodacc, $rcs);
-        $parType = collect($tous)
+        $parType = collect($bodacc)
             ->groupBy('type')
             ->map(fn ($g) => [
                 'label' => $g->first()['label'],
@@ -1783,8 +1755,7 @@ class CessionsRepository
 
         return [
             'bodacc' => $bodacc,
-            'rcs' => $rcs,
-            'total' => count($tous),
+            'total' => count($bodacc),
             'par_type' => $parType,
         ];
     }
@@ -1810,25 +1781,5 @@ class CessionsRepository
         }
 
         return ['type' => 'autre',    'label' => 'Modification générale',   'couleur' => 'gray'];
-    }
-
-    public static function classifierChangementRcs(string $typeChangement): array
-    {
-        $text = mb_strtolower($typeChangement);
-
-        if (str_contains($text, 'dirigeant') || str_contains($text, 'gérant') || str_contains($text, 'président') || str_contains($text, 'directeur')) {
-            return ['type' => 'direction', 'label' => 'Changement de direction',  'couleur' => 'blue'];
-        }
-        if (str_contains($text, 'capital')) {
-            return ['type' => 'capital',   'label' => 'Modification du capital',  'couleur' => 'yellow'];
-        }
-        if (str_contains($text, 'siège') || str_contains($text, 'siege') || str_contains($text, 'adresse')) {
-            return ['type' => 'siege',     'label' => 'Changement de siège',      'couleur' => 'orange'];
-        }
-        if (str_contains($text, 'activit') || str_contains($text, 'objet')) {
-            return ['type' => 'activite',  'label' => "Changement d'activité",    'couleur' => 'purple'];
-        }
-
-        return ['type' => 'autre',    'label' => $typeChangement ?: 'Modification RCS', 'couleur' => 'gray'];
     }
 }

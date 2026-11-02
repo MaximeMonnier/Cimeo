@@ -45,11 +45,6 @@ class CessionsDetailController extends Controller
 
         abort_if($rows->isEmpty(), 404);
 
-        $rcsChanges = DB::table('rcs_changes_2025')
-            ->where('siren', $siren)
-            ->orderByDesc('date_changement')
-            ->get(['type_changement', 'ancien_dirigeant', 'nouveau_dirigeant', 'date_changement', 'greffe']);
-
         $enriched = $this->repository->attachOpportunityData($rows);
         $primary = $enriched->first();
 
@@ -119,7 +114,6 @@ class CessionsDetailController extends Controller
                 'date_creation_entreprise' => $primary->date_creation_entreprise,
             ],
             'annonces' => $annonces,
-            'rcs_changes' => $rcsChanges->values(),
             'signaux' => $signaux,
             'financial_data' => $financialData,
         ]);
