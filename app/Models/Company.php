@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use App\Models\BodaccAnnouncement;
 
 class Company extends Model
 {
@@ -70,12 +69,12 @@ class Company extends Model
         'procedure_date' => 'date',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
-        'latitude'       => 'float',
-        'longitude'      => 'float',
+        'latitude' => 'float',
+        'longitude' => 'float',
         // Casts INPI
-        'inpi_raw'            => 'array',
+        'inpi_raw' => 'array',
         'inpi_has_bilans_pdf' => 'boolean',
-        'inpi_enriched_at'    => 'datetime',
+        'inpi_enriched_at' => 'datetime',
     ];
 
     /**
@@ -108,14 +107,6 @@ class Company extends Model
     public function procedureTimeline()
     {
         return $this->hasMany(ProcedureTimeline::class);
-    }
-
-    /**
-     * Documents associés
-     */
-    public function documents()
-    {
-        return $this->hasMany(CompanyDocument::class);
     }
 
     /**
@@ -162,5 +153,4 @@ class Company extends Model
     {
         return $this->hasMany(PublicContract::class, 'siren', 'siren');
     }
-
 }

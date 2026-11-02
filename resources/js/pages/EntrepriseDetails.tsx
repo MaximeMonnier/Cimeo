@@ -1,23 +1,35 @@
-import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { HealthStatusCard } from '@/components/entreprise-details/HealthStatusCard';
-import { CompanyInfoCard } from '@/components/entreprise-details/CompanyInfoCard';
-import { AnnouncementsList } from '@/components/entreprise-details/AnnouncementsList';
-import { DifficultyReasonsCard } from '@/components/entreprise-details/DifficultyReasonsCard';
-import { ProcedureTimelineCard } from '@/components/entreprise-details/ProcedureTimelineCard';
-import { FinancialDataCard } from '@/components/entreprise-details/FinancialDataCard';
-import { OfficersListCard } from '@/components/entreprise-details/OfficersListCard';
-import { PublicContractsCard } from '@/components/entreprise-details/PublicContractsCard';
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
-import { Link } from '@inertiajs/react';
-import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw, FileDown, Gavel } from 'lucide-react';
+import { AnnouncementsList } from '@/components/entreprise-details/AnnouncementsList';
+import { CompanyInfoCard } from '@/components/entreprise-details/CompanyInfoCard';
+import { DifficultyReasonsCard } from '@/components/entreprise-details/DifficultyReasonsCard';
+import { FinancialDataCard } from '@/components/entreprise-details/FinancialDataCard';
+import { HealthStatusCard } from '@/components/entreprise-details/HealthStatusCard';
+import { OfficersListCard } from '@/components/entreprise-details/OfficersListCard';
+import { ProcedureTimelineCard } from '@/components/entreprise-details/ProcedureTimelineCard';
+import { PublicContractsCard } from '@/components/entreprise-details/PublicContractsCard';
 import { Button } from '@/components/ui/button';
-import React, { useState, useEffect, useCallback } from 'react';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import type { Company } from '@/types';
+import { Link } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    BookMarked,
+    CheckCircle2,
+    Database,
+    FileDown,
+    Gavel,
+    Loader2,
+    RefreshCw,
+    Star,
+    TrendingUp,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 
 interface EntrepriseDetailsProps {
-    company: Company;
+    // `inpi_enriched_at` : colonne de `companies` sérialisée par la page, absente du type partagé.
+    company: Company & { inpi_enriched_at?: string | null };
     isFavorite: boolean;
 }
 
@@ -59,17 +71,6 @@ interface Officer {
     role: string | null;
     role_type: string | null;
     appointment_date: string | null;
-}
-
-interface CompanyDocument {
-    id: number;
-    document_type: 'financial_statement' | 'judgment' | 'notice' | 'act' | 'other';
-    title: string;
-    description: string | null;
-    document_date: string | null;
-    url: string | null;
-    file_path?: string | null;
-    source: string | null;
 }
 
 interface ValuationMethodDetails {
@@ -128,7 +129,6 @@ interface EnrichmentData {
     procedure_timeline: ProcedureEvent[];
     financial_data: FinancialEntry[];
     officers: Officer[];
-    documents: CompanyDocument[];
     valuation: CompanyValuation | null;
     public_contracts: PublicContract[];
     contracts_stats: ContractsStats;
@@ -144,13 +144,20 @@ interface EnrichmentData {
 }
 
 function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
-    const [enrichmentData, setEnrichmentData] = useState<EnrichmentData | null>(null);
+    const [enrichmentData, setEnrichmentData] = useState<EnrichmentData | null>(
+        null,
+    );
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [fav, setFav] = useState(isFavorite);
     const [favLoading, setFavLoading] = useState(false);
-    const [enriching, setEnriching] = useState<'annuaire' | 'pappers' | 'inpi' | null>(null);
-    const [enrichFeedback, setEnrichFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+    const [enriching, setEnriching] = useState<
+        'annuaire' | 'pappers' | 'inpi' | null
+    >(null);
+    const [enrichFeedback, setEnrichFeedback] = useState<{
+        ok: boolean;
+        msg: string;
+    } | null>(null);
     const [enrichedTypes, setEnrichedTypes] = useState<Set<string>>(new Set());
 
     const csrf = useCsrfToken;
@@ -158,18 +165,18 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const loadEnrichment = useCallback(() => {
         setIsLoading(true);
         fetch(`/api/companies/${company.id}/enrichment`)
-            .then(res => {
+            .then((res) => {
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return res.json();
             })
-            .then(data => {
+            .then((data) => {
                 setEnrichmentData(data);
                 setIsLoading(false);
             })
-            .catch(err => {
+            .catch((err) => {
                 console.error('Failed to load enrichment data:', err);
                 setIsLoading(false);
-                setError('Impossible de charger les données d\'enrichissement.');
+                setError("Impossible de charger les données d'enrichissement.");
             });
     }, [company.id]);
 
@@ -181,28 +188,47 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
         setEnriching(type);
         setEnrichFeedback(null);
         try {
-            const res = await fetch(`/api/companies/${company.siren}/enrich/${type}`, {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': csrf(),
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
+            const res = await fetch(
+                `/api/companies/${company.siren}/enrich/${type}`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrf(),
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
                 },
-            });
+            );
             const text = await res.text();
             let data: { message?: string; error?: string } = {};
-            try { data = JSON.parse(text); } catch { /* réponse HTML inattendue */ }
+            try {
+                data = JSON.parse(text);
+            } catch {
+                /* réponse HTML inattendue */
+            }
             if (res.ok) {
-                setEnrichFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' });
-                setEnrichedTypes(prev => new Set(prev).add(type));
+                setEnrichFeedback({
+                    ok: true,
+                    msg: data.message ?? 'Enrichissement réussi.',
+                });
+                setEnrichedTypes((prev) => new Set(prev).add(type));
                 loadEnrichment();
             } else if (res.status === 419) {
-                setEnrichFeedback({ ok: false, msg: 'Session expirée. Rechargez la page.' });
+                setEnrichFeedback({
+                    ok: false,
+                    msg: 'Session expirée. Rechargez la page.',
+                });
             } else {
-                setEnrichFeedback({ ok: false, msg: data.message ?? data.error ?? `Erreur ${res.status}.` });
+                setEnrichFeedback({
+                    ok: false,
+                    msg: data.message ?? data.error ?? `Erreur ${res.status}.`,
+                });
             }
         } catch {
-            setEnrichFeedback({ ok: false, msg: 'Erreur réseau — vérifiez votre connexion.' });
+            setEnrichFeedback({
+                ok: false,
+                msg: 'Erreur réseau — vérifiez votre connexion.',
+            });
         } finally {
             setEnriching(null);
         }
@@ -211,10 +237,13 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const toggleFavorite = async () => {
         setFavLoading(true);
         try {
-            const res = await fetch(`/api/opportunites/${company.id}/favorite`, {
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrf() },
-            });
+            const res = await fetch(
+                `/api/opportunites/${company.id}/favorite`,
+                {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf() },
+                },
+            );
             if (res.ok) {
                 const data = await res.json();
                 setFav(data.is_favorite);
@@ -226,7 +255,10 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
 
     const handleExportPdf = () => {
         const date = new Date().toISOString().slice(0, 10);
-        const slug = company.name.replace(/[^a-zA-Z0-9À-ÿ]/g, '_').replace(/_+/g, '_').toUpperCase();
+        const slug = company.name
+            .replace(/[^a-zA-Z0-9À-ÿ]/g, '_')
+            .replace(/_+/g, '_')
+            .toUpperCase();
         const filename = `Cimeo_${company.siren}_${slug}_${date}`;
         const prev = document.title;
         document.title = filename;
@@ -243,9 +275,16 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     };
 
     // Indicateurs "déjà enrichi"
-    const annuaireDone = enrichedTypes.has('annuaire') || !!(company.city || (company as any).address || (company as any).postal_code);
-    const pappersDone  = enrichedTypes.has('pappers')  || !!(enrichmentData?.enrichment_stats.has_financials || enrichmentData?.enrichment_stats.has_officers);
-    const inpiDone     = enrichedTypes.has('inpi')     || !!(company as any).inpi_enriched_at;
+    const annuaireDone =
+        enrichedTypes.has('annuaire') ||
+        !!(company.city || company.address || company.postal_code);
+    const pappersDone =
+        enrichedTypes.has('pappers') ||
+        !!(
+            enrichmentData?.enrichment_stats.has_financials ||
+            enrichmentData?.enrichment_stats.has_officers
+        );
+    const inpiDone = enrichedTypes.has('inpi') || !!company.inpi_enriched_at;
 
     return (
         <AppSidebarLayout>
@@ -253,10 +292,14 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 {/* Header */}
                 <div className="space-y-3">
                     {/* Header print-only — visible uniquement dans le PDF */}
-                    <div className="hidden print:flex items-center gap-3 pb-4 border-b">
+                    <div className="hidden items-center gap-3 border-b pb-4 print:flex">
                         <div>
-                            <h2 className="text-2xl font-bold">{company.name}</h2>
-                            <p className="text-sm text-muted-foreground">SIREN : {company.siren}</p>
+                            <h2 className="text-2xl font-bold">
+                                {company.name}
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                SIREN : {company.siren}
+                            </p>
                         </div>
                     </div>
 
@@ -269,8 +312,12 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             Retour
                         </Link>
                         <div className="flex-1">
-                            <h2 className="text-2xl font-bold">{company.name}</h2>
-                            <p className="text-sm text-muted-foreground">SIREN: {company.siren}</p>
+                            <h2 className="text-2xl font-bold">
+                                {company.name}
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                SIREN: {company.siren}
+                            </p>
                             {company.has_plan_cession && (
                                 <span
                                     title="Une cession judiciaire de cette entreprise est officiellement ouverte (BODACC)"
@@ -284,15 +331,17 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     </div>
 
                     {/* Barre d'actions : enrichissement + favori */}
-                    <div className="flex items-center gap-2 flex-wrap print:hidden">
-                        <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
+                    <div className="flex flex-wrap items-center gap-2 print:hidden">
+                        <span className="text-xs font-medium text-muted-foreground">
+                            Enrichir :
+                        </span>
 
                         {/* Annuaire Entreprises */}
                         <button
                             onClick={() => enrich('annuaire')}
                             disabled={!!enriching}
                             title="Adresse, effectifs, NAF (gratuit)"
-                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {enriching === 'annuaire' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -309,7 +358,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('pappers')}
                             disabled={!!enriching}
                             title="Financiers + dirigeants (~0.10€)"
-                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-violet-50 hover:text-violet-700 hover:border-violet-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {enriching === 'pappers' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -319,7 +368,9 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                                 <TrendingUp className="h-3 w-3" />
                             )}
                             Pappers
-                            <span className="text-[10px] text-muted-foreground">~0.10€</span>
+                            <span className="text-[10px] text-muted-foreground">
+                                ~0.10€
+                            </span>
                         </button>
 
                         {/* INPI */}
@@ -327,7 +378,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('inpi')}
                             disabled={!!enriching}
                             title="Capital, dirigeant, forme juridique (gratuit)"
-                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {enriching === 'inpi' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -340,7 +391,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                         </button>
 
                         {/* Séparateur */}
-                        <div className="w-px h-5 bg-border mx-1" />
+                        <div className="mx-1 h-5 w-px bg-border" />
 
                         {/* Favori */}
                         <Button
@@ -348,15 +399,21 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             size="sm"
                             onClick={toggleFavorite}
                             disabled={favLoading}
-                            title={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                            title={
+                                fav
+                                    ? 'Retirer des favoris'
+                                    : 'Ajouter aux favoris'
+                            }
                             className="flex items-center gap-2"
                         >
-                            <Star className={`h-4 w-4 ${fav ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                            <Star
+                                className={`h-4 w-4 ${fav ? 'fill-yellow-400 text-yellow-400' : ''}`}
+                            />
                             {fav ? 'Favori' : 'Ajouter aux favoris'}
                         </Button>
 
                         {/* Séparateur */}
-                        <div className="w-px h-5 bg-border mx-1" />
+                        <div className="mx-1 h-5 w-px bg-border" />
 
                         {/* Export PDF */}
                         <Button
@@ -373,7 +430,9 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
 
                     {/* Feedback enrichissement */}
                     {enrichFeedback && (
-                        <div className={`rounded-md px-3 py-2 text-sm print:hidden ${enrichFeedback.ok ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                        <div
+                            className={`rounded-md px-3 py-2 text-sm print:hidden ${enrichFeedback.ok ? 'border border-green-200 bg-green-50 text-green-700' : 'border border-red-200 bg-red-50 text-red-700'}`}
+                        >
                             {enrichFeedback.msg}
                         </div>
                     )}
@@ -402,12 +461,16 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 <CompanyInfoCard company={company} />
 
                 {/* 3. Dirigeants & Mandataires — juste après l'identité */}
-                {!isLoading && enrichmentData && enrichmentData.officers.length > 0 && (
-                    <OfficersListCard officers={enrichmentData.officers} />
-                )}
+                {!isLoading &&
+                    enrichmentData &&
+                    enrichmentData.officers.length > 0 && (
+                        <OfficersListCard officers={enrichmentData.officers} />
+                    )}
 
                 {/* 4. Score de reprise M&A */}
-                <OpportunityScoreCard score={company.opportunity_score || null} />
+                <OpportunityScoreCard
+                    score={company.opportunity_score || null}
+                />
 
                 {/* 5. Valorisation estimée */}
                 {!isLoading && enrichmentData && (
@@ -418,30 +481,42 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 {!isLoading && enrichmentData && (
                     <>
                         {enrichmentData.difficulty_reasons.length > 0 && (
-                            <DifficultyReasonsCard reasons={enrichmentData.difficulty_reasons} />
+                            <DifficultyReasonsCard
+                                reasons={enrichmentData.difficulty_reasons}
+                            />
                         )}
 
                         {enrichmentData.procedure_timeline.length > 0 && (
-                            <ProcedureTimelineCard events={enrichmentData.procedure_timeline} />
+                            <ProcedureTimelineCard
+                                events={enrichmentData.procedure_timeline}
+                            />
                         )}
                     </>
                 )}
 
                 {/* 7. Données financières */}
-                {!isLoading && enrichmentData && enrichmentData.financial_data.length > 0 && (
-                    <FinancialDataCard data={enrichmentData.financial_data} />
-                )}
+                {!isLoading &&
+                    enrichmentData &&
+                    enrichmentData.financial_data.length > 0 && (
+                        <FinancialDataCard
+                            data={enrichmentData.financial_data}
+                        />
+                    )}
 
                 {/* 8. Marchés publics */}
-                {!isLoading && enrichmentData && enrichmentData.public_contracts?.length > 0 && (
-                    <PublicContractsCard
-                        contracts={enrichmentData.public_contracts}
-                        stats={enrichmentData.contracts_stats}
-                    />
-                )}
+                {!isLoading &&
+                    enrichmentData &&
+                    enrichmentData.public_contracts?.length > 0 && (
+                        <PublicContractsCard
+                            contracts={enrichmentData.public_contracts}
+                            stats={enrichmentData.contracts_stats}
+                        />
+                    )}
 
                 {/* 9. Annonces BODACC */}
-                <AnnouncementsList annonces={company.bodacc_announcements || []} />
+                <AnnouncementsList
+                    annonces={company.bodacc_announcements || []}
+                />
             </div>
         </AppSidebarLayout>
     );
