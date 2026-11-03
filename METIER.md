@@ -65,7 +65,8 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   `in_difficulty` ; les 45351 en procédure collective sont toutes des cibles (MT1). Prod (MT2,
   `database/audit/mesures-metier-a2-prod.txt`, `lu_utc` 2026-11-03 20:32:55) : 412598 entreprises,
   dont 31303 `liquidation`, 16744 `judicial_recovery`, 1317 `collective_procedure`, 0
-  `in_difficulty`, 181660 `healthy` et 181574 `unknown`.
+  `in_difficulty`, 181660 `healthy` et 181574 `unknown` ; mêmes conditions de mesure que MD1
+  (§ Donnée et source ci-dessous).
 
 ### Définition
 
@@ -163,8 +164,9 @@ Validée par l'utilisateur le 2026-11-03.
 - La procédure se reconnaît aux mots du texte, pas à la famille d'avis ni à la nature du jugement :
   une liquidation amiable devient `liquidation` — réparations R19 (`companies`) et R9
   (`bodacc_announcements`), `database/audit/reparations.md`.
-- Une clôture pour insuffisance d'actif est lue comme une liquidation en cours, et une clôture pour
-  extinction du passif, sans mot-clé, est sautée au profit de l'annonce précédente —
+- Une clôture pour insuffisance d'actif est lue comme une liquidation en cours ; une clôture pour
+  extinction du passif l'est aussi le plus souvent (« liquidation » figure dans le complément du
+  jugement), et sinon, sans mot-clé, elle est sautée au profit de l'annonce précédente —
   `git grep -n "clôture pour insuffisance" -- app/Services/Company/CompanyQualifier.php` —
   réparation R91.
 - Un plan de continuation laisse l'entreprise en redressement (« continuation » est un mot-clé de
@@ -185,8 +187,8 @@ Validée par l'utilisateur le 2026-11-03.
 - Le qualificateur trie les annonces BODACC de l'entreprise de la plus récente à la plus ancienne et
   s'arrête à la première dont le texte (type, famille de l'avis et contenu, qui assemble le libellé
   du type, celui de la famille, le jugement et la liste des personnes) contient un mot-clé ; la
-  lecture du contenu comme JSON ne sert jamais, aucun contenu n'étant du JSON (dev : 0 sur 334087,
-  `JSON_VALID(content)`) —
+  lecture du contenu comme JSON ne sert jamais, aucun contenu n'étant du JSON (dev, 2026-11-03 :
+  0 sur 334087, `SELECT SUM(JSON_VALID(content)), COUNT(*) FROM bodacc_announcements`) —
   `git grep -n -E "fullText = implode|function analyzeJsonContent" -- app/Services/Company/CompanyQualifier.php` ;
   `git grep -n "implode(' | '" -- app/DTO/Bodacc/BodaccAnnouncementDto.php`. Les mots-clés : « liquidation judiciaire », « liquidation » ou « clôture pour insuffisance d'actif »
   donnent `liquidation` ; sinon « redressement judiciaire », « redressement » ou « continuation »
@@ -215,7 +217,8 @@ Validée par l'utilisateur le 2026-11-03.
   `git grep -n "announcementQualification\['is_collective_procedure'\]" -- app/Repository/CompanyRepository.php` ;
   `git show -s --format='%h %ad %s' --date=short 991fffb`. Les lignes plus anciennes restent : dev,
   221179 `other` et 31 sans catégorie, écrites du 2025-11-30 au 2026-03-08
-  (`SELECT category, MIN(created_at), MAX(created_at), COUNT(*) FROM bodacc_announcements GROUP BY category`).
+  (`SELECT category, MIN(created_at), MAX(created_at), COUNT(*) FROM bodacc_announcements GROUP BY category`,
+  2026-11-03).
 - La règle ne se fonde pas sur la famille de l'avis : les mots-clés sont cherchés dans tout le
   texte, sans exiger la famille « Procédures collectives », et « liquidation » prend aussi une
   liquidation amiable ou une annonce hors procédure collective —
@@ -238,7 +241,8 @@ Validée par l'utilisateur le 2026-11-03.
   `unknown`. Les comptes par statut égalent ceux de toutes les entreprises (MT2) : en dev, cible et
   procédure collective désignent les mêmes lignes. Prod (MT1, `database/audit/mesures-metier-a2-prod.txt`,
   `lu_utc` 2026-11-03 20:32:54) : 49364 cibles, dont 31303 `liquidation`, 16744
-  `judicial_recovery`, 1317 `collective_procedure`, aucune autre ; mêmes comptes par statut que MT2.
+  `judicial_recovery`, 1317 `collective_procedure`, aucune autre ; mêmes comptes par statut que MT2 ;
+  mêmes conditions de mesure que MD1 (section Entreprise en difficulté, § Donnée et source).
 
 ### Définition
 
@@ -275,10 +279,16 @@ Validée par l'utilisateur le 2026-11-03.
   | écartées : procédure close après liquidation (insuffisance d'actif) | 9421 | 10253 |
   | écartées : autre procédure close | 320 | 353 |
   | écartées : sous plan | 3761 | 4225 |
-  | écartées : aucun jugement de procédure collective en base | 4945 | 5600 |
+  | écartées : aucun jugement qui fixe l'état en base | 4945 | 5600 |
 
-  En prod, 20431 des 49364 cibles du code (41.4 %) ne sont pas des cibles selon la définition, et 9
-  entreprises en procédure ne sont pas cibles du code.
+  En prod, 20431 des 49364 cibles du code (41.4 %) ne sont pas des cibles selon la définition
+  appliquée aux annonces en base, et 9 entreprises en procédure ne sont pas cibles du code. La
+  dernière ligne compte aussi des entreprises qui ont une annonce de procédure collective, mais
+  dont aucun jugement ne fixe l'état (« Autre jugement et ordonnance », avis de dépôt des créances,
+  arrêt d'appel) : dev, 2140 des 4945 (42546 cibles du code ont une annonce de la famille, 40406 un
+  état), `SELECT COUNT(DISTINCT c.id) FROM companies c JOIN bodacc_announcements b ON b.company_id = c.id WHERE c.deleted_at IS NULL AND c.siren <> '' AND c.is_target = 1 AND SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives'`,
+  2026-11-03 ; non mesuré en prod. Le lot 4 (#342) dira si une telle entreprise est en procédure
+  de type inconnu.
 
 ### Écart avec le code
 
@@ -370,11 +380,16 @@ Validée par l'utilisateur le 2026-11-03.
 - Quatre données d'une vente existent déjà :
   - `bodacc_scan` à `type_annonce = 'cession_fonds'` : vente d'un fonds de commerce, mais aussi
     apports et attributions (dev, 2024 et 2025 : 26198 « Autre achat, apport, attribution » au
-    `categorie_vente` le plus fréquent) ; `siren` est celui de l'acquéreur. Le cédant figure dans le
-    JSON de l'annonce (`bodacc_raw`, `listeprecedentproprietaire` ou `listeprecedentexploitant`,
-    avec son numéro d'immatriculation : dev 2025, 36107 des 45204 cessions), qu'aucun code ne lit —
+    `categorie_vente` le plus fréquent,
+    `SELECT categorie_vente, COUNT(*) FROM bodacc_scan WHERE type_annonce = 'cession_fonds' AND scan_year IN (2024, 2025) GROUP BY 1 ORDER BY 2 DESC`,
+    2026-11-03) ; `siren` est celui de l'acquéreur. Le cédant figure dans le JSON de l'annonce
+    (`bodacc_raw`, `listeprecedentproprietaire` ou `listeprecedentexploitant`, avec son numéro
+    d'immatriculation : dev 2025, 36107 des 45204 cessions,
+    `SELECT SUM(JSON_CONTAINS_PATH(bodacc_raw, 'one', '$.fields.listeprecedentproprietaire', '$.fields.listeprecedentexploitant')), COUNT(*) FROM bodacc_scan WHERE type_annonce = 'cession_fonds' AND scan_year = 2025`,
+    2026-11-03 ; toutes années, SIREN lisible sur 163740 des 170028 cessions selon
+    `database/audit/preuves/bodacc_scan.md`, Q8-5), qu'aucun code ne lit —
     `git grep -n -i "listeprecedent" -- app` (vide) ; `audit-base.md`, fiche `bodacc_scan`,
-    défaut (11) ; `database/audit/preuves/bodacc_scan.md`, Q8-5.
+    défaut (11).
     Dev (MT6, `lu_utc` 2026-11-03 15:26:56) : 79015 SIREN distincts sur 2024 et 2025.
   - `bodacc_scan.cession_type` : cession judiciaire ou amiable, posée par `cessions:classify`, qui
     n'est pas planifiée —

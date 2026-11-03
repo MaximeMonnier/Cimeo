@@ -35,7 +35,12 @@
 --         prononçant ». Une entreprise sans annonce de ce genre en base n'a pas d'état. Le texte
 --         décodé du JSON est en collation binaire (`utf8mb4_bin`) : chaque lettre accentuée des
 --         motifs s'écrit `_`, la casse compte. Le bloc qui calcule l'état est le même dans MD1 et
---         MC1 : un changement de la règle se fait dans les deux.
+--         MC1 : un changement de la règle se fait dans les deux. Limites connues, laissées au
+--         lot 4 (#342) : une rétractation de prononcé (de liquidation, de redressement), qui
+--         annule une conversion et non la procédure, compte aussi comme une fin (dev : 58
+--         annonces) ; les plans de traitement de sortie de crise ne sont pas lus comme plans
+--         (dev : 5 annonces) ; une entreprise dont les seules annonces de la famille sont sautées
+--         (« Autre jugement et ordonnance », avis de dépôt) n'a pas d'état (`METIER.md`, § Cible).
 --   MD1 — entreprises non supprimées à SIREN non vide : total ; en procédure (procédure en cours),
 --         par type ; actives (`status = 'active'`) hors procédure (sans état, `close` ou
 --         `sous_plan`), dont celles qui ont au moins un exercice dans `financial_data` ; fragiles :
@@ -79,7 +84,7 @@
 --   `ma_news` : `ma:watch-rss`.
 -- `bodacc:sync-vendeurs`, qui crée aussi des lignes `companies`, n'est pas planifiée : lancée à la
 -- main. Hors des tâches : la file d'attente (`SyncCompanyJob`) et les écrans qui synchronisent une
--- entreprise écrivent aussi `companies`. Une mesure lancée pendant l'un de ces passages le dit sous
+-- entreprise écrivent aussi `companies` et `bodacc_announcements`. Une mesure lancée pendant l'un de ces passages le dit sous
 -- ses chiffres (règle 8 de `database/audit/METHODE.md`).
 
 SET SESSION TRANSACTION READ ONLY;
