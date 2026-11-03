@@ -4,9 +4,11 @@ Ce document dit ce que Cimeo appelle une entreprise en difficulté, une cible, u
 
 Chiffres MT1 à MT6 : `database/audit/mesures-metier-a1-dev.txt`, base de dev, lus le 2026-11-03 de
 15:26:55 à 15:26:56 UTC, requête `database/audit/mesures-metier.sql`. Aucune tâche qui écrit les
-tables lues ne tournait : la dernière tâche d'écriture du jour, `bodacc:reenrich-cession-naf`,
-s'était terminée à 15:10:09 UTC (`SELECT command, ran_at FROM cron_runs WHERE ran_at >=
-'2026-11-03 10:00:00'`, hors tâches `*:warm`, qui n'écrivent que le cache), `companies` n'avait pas
+tables lues ne tournait : aucune n'est planifiée entre 15:10 et 15:27 UTC hors des tâches de
+réchauffage du cache (`docker compose exec -T app php artisan schedule:list --timezone=UTC`), et la
+dernière tâche d'écriture du jour, `bodacc:reenrich-cession-naf` (15:00 UTC), s'était terminée à
+15:10:09 UTC (`SELECT command, ran_at FROM cron_runs WHERE ran_at >= '2026-11-03 10:00:00'` ;
+`cron_runs` inscrit une tâche à sa fin), `companies` n'avait pas
 été écrite depuis 11:00:09 UTC (`MAX(updated_at)`), `vendeur_potentiels` datait de la reconstruction
 du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vide (`jobs`).
 
@@ -32,8 +34,9 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   `git grep -n "enrichCompany(" -- app/Http/Controllers/MesDonneesController.php app/Console/Commands/EnrichTopOpportunities.php` ;
   `git grep -n "opportunities:enrich" -- bootstrap/app.php` (vide).
 - `healthy` se pose sans preuve de bonne santé. Le qualificateur l'écrit quand l'entreprise n'a
-  aucune annonce BODACC —
-  `git grep -n -B2 "'health_status'\] = 'healthy'" -- app/Services/Company/CompanyQualifier.php`.
+  aucune annonce BODACC, y compris quand l'appel au BODACC échoue, la réponse n'étant pas testée —
+  `git grep -n -B2 "'health_status'\] = 'healthy'" -- app/Services/Company/CompanyQualifier.php` —
+  réparation R92 (`database/audit/reparations.md`).
   `bodacc:sync-vendeurs` l'écrit d'office sur chaque entreprise qu'il crée depuis les annonces de
   modification —
   `git grep -n "'modification' =>" -- app/Console/Commands/SyncVendeursToCompaniesCommand.php`.
@@ -70,8 +73,9 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
 - « La plus récente » est la plus récente qui contient un mot-clé, pas la dernière annonce : une
   annonce plus récente sans mot-clé est sautée —
   `git grep -n -E "sortByDesc|continue;|break;" -- app/Services/Company/CompanyQualifier.php`
-- La qualification est réécrite à chaque synchronisation de l'entreprise : sans annonce à mot-clé,
-  `is_target` repasse à 0 et le statut à `unknown` —
+- La qualification est réécrite à chaque synchronisation de l'entreprise : avec des annonces mais
+  aucune à mot-clé, `is_target` repasse à 0 et le statut à `unknown` ; sans aucune annonce, à 0 et
+  `healthy` (section Entreprise en difficulté) —
   `git grep -n -A8 "function updateCompanyStatus" -- app/Services/Company/CompanyQualifier.php`.
   La synchronisation passe par `CompanySynchronizer` : `bodacc:scan` (planifiée), la fiche
   entreprise, l'enrichissement du module Vendeur et la file d'attente (`SyncCompanyJob`) —
@@ -119,15 +123,16 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   `git grep -n "description = " -- app/Console/Commands/CalculateVendeurScoresCommand.php`
 - La liste servie est `vendeur_potentiels`, recréée chaque nuit sur la même population. Elle
   marque `is_patrimonial` les sociétés de détention (SCI, foncières, holdings) : forme juridique de
-  détention ou NAF de holding, et ni salarié ni chiffre d'affaires connu (ADR-006 de
+  détention ou NAF de holding ou de gestion de fonds, et ni salarié ni chiffre d'affaires connu (ADR-006 de
   `DECISIONS.md`) —
   `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = |COALESCE" -- app/Support/SocietePatrimoniale.php`.
-  Toute lecture du module les écarte (`is_patrimonial = 0`), sauf filtre explicite —
-  `git grep -n -c "is_patrimonial" -- app/Repository/VendeurRepository.php`. Le chiffre
+  Les lectures du module les écartent (`is_patrimonial = 0`), sauf filtre explicite et sauf la
+  recherche rapide, volontairement sans ce filtre —
+  `git grep -n -E "is_patrimonial|SANS filtre patrimonial" -- app/Repository/VendeurRepository.php`. Le chiffre
   d'affaires lu est le plus grand de tous les exercices, pas le dernier — `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` ; #193.
 - Dev (MT3, `lu_utc` 2026-11-03 15:26:55) : 258867 lignes dans `vendeur_potentiels`, dont 39741
-  patrimoniales et 1645 dont l'entreprise liée est en procédure collective. MT4 (même heure) :
-  219126 vendeurs non patrimoniaux, dont 1496 sont des cibles.
+  patrimoniales et 1645 dont l'entreprise liée est en procédure collective, patrimoniales
+  comprises. MT4 (même heure) : 219126 vendeurs non patrimoniaux, dont 1496 sont des cibles.
 - Prod : 300645 SIREN dans la population le 2026-10-24 (`audit-base.md`, fiche `vendeur_scores`,
   mesure M11a).
 
@@ -138,16 +143,27 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
 - Aucune règle ne dit qu'une entreprise a vendu : ni colonne, ni drapeau —
   `git grep -n -i -E "a_vendu|has_sold|is_sold|deja_cede|already_sold|sold_at|cede_le" -- app database/migrations`
   (vide).
-- La seule règle qui s'en approche est le retrait des cessions de fonds de la population vendeur
-  (section Vendeur), qui retire des acquéreurs au lieu des cédants — réparation R11
-  (`database/audit/reparations.md`).
-- Trois données d'une vente existent déjà :
+- Deux règles s'en approchent :
+  - le retrait des cessions de fonds de la population vendeur (section Vendeur), qui retire des
+    acquéreurs au lieu des cédants — réparation R11 (`database/audit/reparations.md`) ;
+  - le « plan de cession ouvert » (vente judiciaire en cours) : les SIREN dont une annonce de
+    `bodacc_announcements` contient « plan de cession ». C'est la seule donnée de vente portée par
+    l'entreprise cédée ; elle donne un drapeau sur la fiche, la carte et les Opportunités (filtre
+    `plan_cession_only`) —
+    `git grep -n -E "function getPlanCessionSirens|'%plan de cession%'" -- app/Repository/VendeurRepository.php` ;
+    `git grep -n "plan_cession_only" -- app/Repository/CompanyRepository.php`. Non mesuré par MT1 à
+    MT6 (#354).
+- Quatre données d'une vente existent déjà :
   - `bodacc_scan` à `type_annonce = 'cession_fonds'` : vente d'un fonds de commerce ; `siren` est
     celui de l'acquéreur, le cédant n'apparaît qu'en texte libre (`origineFonds`) —
     `git grep -n "origineFonds" -- app/Console/Commands/SyncVendeursToCompaniesCommand.php`.
     Dev (MT6, `lu_utc` 2026-11-03 15:26:56) : 79015 SIREN distincts sur 2024 et 2025.
-  - `listings` : annonces de mise en vente, SIREN posé par `listings:resolve-sirens` ; une mise
-    en vente, pas une vente. La liste des vendeurs en garde la trace (`has_active_listing`,
+  - `bodacc_scan.cession_type` : cession judiciaire ou amiable, posée par `cessions:classify`, qui
+    n'est pas planifiée —
+    `git grep -n "cessions:classify" -- app/Console/Commands/ClassifyCessionsCommand.php bootstrap/app.php`.
+  - `listings` : annonces de mise en vente ; SIREN posé par `listings:resolve-sirens`, ou dès le
+    relevé pour les sources greffe et JAL —
+    `git grep -n "upsertListingWithSiren" -- app/Services`. Une mise en vente, pas une vente. La liste des vendeurs en garde la trace (`has_active_listing`,
     `has_official_listing`) —
     `git grep -n -E "any_active|any_official" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php`.
     Dev (MT5, `lu_utc` 2026-11-03 15:26:56) : 456 SIREN distincts, dont 37 dans

@@ -29,8 +29,8 @@
 --
 -- Sans `-t` : colonnes séparées par des tabulations, une ligne d'en-tête par mesure.
 --
--- Coût : un parcours de `companies` (MT1, MT2) ; un parcours de `vendeur_potentiels`, avec une
--- recherche par clé primaire dans `companies` par ligne (MT3, MT4) ; un parcours de `listings` et de
+-- Coût : un parcours de `companies` (MT1, MT2) ; un parcours de `vendeur_potentiels` (MT3), puis
+-- un second avec une recherche par clé primaire dans `companies` par ligne (MT4) ; un parcours de `listings` et de
 -- `ma_news`, avec une recherche par l'index unique `siren` de `vendeur_potentiels` (MT5) ; les
 -- cessions de 2024 et 2025 de `bodacc_scan` lues par l'index (`scan_year`, `type_annonce`, `siren`)
 -- (MT6). Tailles du jour : `information_schema.tables.table_rows`.
@@ -42,8 +42,8 @@
 --   `vendeur_potentiels` : `vendeur:calculate-scores` (et sa passe `--force`), puis
 --     `vendeur:rebuild-potentiels`, qui recrée la table ;
 --   `bodacc_scan` : `bodacc:scan-year` ;
---   `listings` : `listings:scrape`, `listings:resolve-sirens` (qui pose `listings.siren`),
---     `listings:cleanup` ; `listings:geocode` y écrit aussi, sans toucher `siren` ;
+--   `listings` : `listings:scrape` (qui pose `listings.siren` pour les sources greffe et JAL),
+--     `listings:resolve-sirens` (qui le résout après coup), `listings:cleanup` ; `listings:geocode` y écrit aussi, sans toucher `siren` ;
 --   `ma_news` : `ma:watch-rss`.
 -- `bodacc:sync-vendeurs`, qui crée aussi des lignes `companies`, n'est pas planifiée : lancée à la
 -- main. Hors des tâches : la file d'attente (`SyncCompanyJob`) et les écrans qui synchronisent une
