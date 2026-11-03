@@ -161,10 +161,11 @@ Chaque changement de table part avec le code qui la lit.
 ### B3 — Migration vers PostgreSQL
 
 Moteur choisi par l'ADR-009 : PostgreSQL avec pgvector, pour la recherche par le sens (IA2). Se
-fait après I4, une fois éteint le code des anciens écrans, et avant IA2. Périmètre : la case
-« gardé » du tri et la rubrique « Fichiers à migrer » de l'ADR-009, en dev comme en prod. D'ici là,
-le code neuf suit la règle Eloquent de `CLAUDE.md` : un SQL propre à MySQL écrit pendant la refonte
-s'ajoute à ce périmètre — `grep -n '^## ADR-009' DECISIONS.md`.
+fait après I4, une fois éteint le code des anciens écrans, et avant IA2. Périmètre : remesuré
+après I4 par les commandes du tri de l'ADR-009, plus sa rubrique « Fichiers à migrer », en dev
+comme en prod ; fini quand toute la suite de tests passe sur PostgreSQL. D'ici là, le code neuf
+suit la règle Eloquent de `CLAUDE.md` : un SQL propre à MySQL écrit pendant la refonte s'ajoute à
+ce périmètre — `grep -n '^## ADR-009' DECISIONS.md`.
 
 ## Phase 4 — Interface
 
