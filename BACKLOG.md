@@ -24,7 +24,8 @@ reconstruite dans la même app, les anciennes pages s'éteignent à la fin.
 
 Ordre des phases imposé ; dans une phase, l'ordre est conseillé. Ordre complet, décidé le
 2026-10-06 : R (filet de sécurité) → 1 (supprimer) → T (tests) → 2 (données) → 3 (base) →
-4 (interface) → 5 (recherche IA).
+4 (interface) → 5 (recherche IA). Seule exception : B3, la migration vers PostgreSQL, se fait après
+I4 et avant IA2 (ADR-009 de `DECISIONS.md`).
 
 Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Son complément R3,
 ci-dessous, est à planifier après S2 et S4a, dont dépendent ses deux points connus.
@@ -49,11 +50,13 @@ mode fixés au plan de chaque phase.
 | D7 | Critère secteur recalculé sur le parc | ☐ | |
 | D8 | Contact judiciaire extrait du BODACC | ☐ | |
 | B1 | Refonte de la base selon l'audit D1 | ☐ | |
+| B2 | Choix du moteur de base (ADR-009) | ☑ | |
 | I0 | Revue des modules, puis uniformisation du front | ☐ | |
 | I1 | Liste de prospection | ☐ | |
 | I2 | Fiche entreprise | ☐ | |
 | I3 | Page Secteur | ☐ | |
 | I4 | Extinction des anciennes pages | ☐ | |
+| B3 | Migration vers PostgreSQL, après I4 (ADR-009) | ☐ | |
 | IA0 | Veille technique sur l'IA (utilisateur) | ☐ | |
 | IA1 | Question en langage naturel traduite en filtres | ☐ | |
 | IA2 | Recherche par le sens dans les textes | ☐ | |
@@ -154,6 +157,14 @@ de `bodacc_announcements`) et les rattacher à l'entreprise.
 
 Un ticket par chantier issu de `audit-base.md` (fusion, suppression, rétention du JSON brut, purge).
 Chaque changement de table part avec le code qui la lit.
+
+### B3 — Migration vers PostgreSQL
+
+Moteur choisi par l'ADR-009 : PostgreSQL avec pgvector, pour la recherche par le sens (IA2). Se
+fait après I4, une fois éteint le code des anciens écrans, et avant IA2. Périmètre : la case
+« gardé » du tri et la rubrique « Fichiers à migrer » de l'ADR-009, en dev comme en prod. D'ici là,
+le code neuf suit la règle Eloquent de `CLAUDE.md` : un SQL propre à MySQL écrit pendant la refonte
+s'ajoute à ce périmètre — `grep -n '^## ADR-009' DECISIONS.md`.
 
 ## Phase 4 — Interface
 
@@ -289,8 +300,9 @@ nouvelle base.
 
 ### IA2 — Recherche par le sens dans les textes
 
-Annonces BODACC, presse : seulement si le besoin apparaît après IA1. MySQL 8.0 n'a pas de type
-vectoriel : un outil s'ajoute — `grep -n 'image: mysql' docker-compose.yml`.
+Annonces BODACC, presse : seulement si le besoin apparaît après IA1. Après B3 : vecteurs rangés
+dans PostgreSQL (pgvector), calculés par Voyage AI par le paquet `laravel/ai` (ADR-009) —
+`grep -n '^## ADR-009' DECISIONS.md`.
 
 ## Décisions ouvertes, à trancher avant I1
 
