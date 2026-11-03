@@ -97,8 +97,9 @@ la mémoire croissait avec le volume, ce qui compromettait les rattrapages sur u
 - Un job de queue par SIREN : l'API SIRENE limite le débit par IP, toutes commandes confondues, et
   répartir ce débit entre workers n'est pas trivial.
 
-**Conséquences.** Mémoire constante quel que soit le volume. Les SIREN `failed` restent en table
-pour analyse ; l'avancement d'un scan se lit en SQL
+**Conséquences.** Mémoire constante quel que soit le volume. Les SIREN `failed` et `pending`
+restent en table pour analyse, les `processed` sont supprimés trois mois après leur traitement
+(`model:prune`, chaque dimanche, `bootstrap/app.php`) ; l'avancement d'un scan se lit en SQL
 (`SELECT status, COUNT(*) FROM bodacc_sync_queue WHERE scan_history_id = … GROUP BY status`).
 `--limit` borne la phase 2.
 

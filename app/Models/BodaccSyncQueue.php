@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -24,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BodaccSyncQueue extends Model
 {
+    use MassPrunable;
+
     protected $table = 'bodacc_sync_queue';
 
     protected $fillable = [
@@ -40,6 +44,15 @@ class BodaccSyncQueue extends Model
         'processed_at' => 'datetime',
         'attempts' => 'integer',
     ];
+
+    /**
+     * Lignes supprimées par `model:prune` (planifié dans `bootstrap/app.php`) : les `processed`
+     * trois mois après leur traitement. Les `failed` et `pending` restent (ADR-003).
+     */
+    public function prunable(): Builder
+    {
+        return static::where('status', 'processed')->where('processed_at', '<', now()->subMonths(3));
+    }
 
     public function scanHistory(): BelongsTo
     {

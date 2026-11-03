@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -12,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CronRun extends Model
 {
+    use MassPrunable;
+
     protected $fillable = [
         'command',
         'status',
@@ -23,4 +27,13 @@ class CronRun extends Model
         'ran_at' => 'datetime',
         'runtime_ms' => 'integer',
     ];
+
+    /**
+     * Journaux supprimés par `model:prune` (planifié dans `bootstrap/app.php`) au-delà de trois
+     * mois ; `monitor:cron-digest` ne lit que les dernières 24 h.
+     */
+    public function prunable(): Builder
+    {
+        return static::where('ran_at', '<', now()->subMonths(3));
+    }
 }
