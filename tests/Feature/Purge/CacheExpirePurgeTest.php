@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Purge;
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -63,10 +64,19 @@ class CacheExpirePurgeTest extends TestCase
         }
         $this->inserer($lignes);
 
+        $suppressions = 0;
+        DB::listen(function (QueryExecuted $requete) use (&$suppressions) {
+            if (str_starts_with(strtolower($requete->sql), 'delete')) {
+                $suppressions++;
+            }
+        });
+
         $this->artisan('cache:purge-expired', ['--execute' => true])
             ->expectsOutputToContain('2500 entrées supprimées')
             ->assertSuccessful();
 
         $this->assertSame(0, DB::table('cache')->where('expiration', '<', time())->count());
+        // 1000, 1000 puis 500 : la boucle s'arrête sur le premier lot incomplet.
+        $this->assertSame(3, $suppressions);
     }
 }
