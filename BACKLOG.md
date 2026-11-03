@@ -34,6 +34,10 @@ Phase 1 (suppressions) : issues `phase:s`, #168 à #176, après la phase R.
 
 ## Suivi
 
+L'ordre des lots et leur état se tiennent dans la feuille de route, issue #349 (depuis le
+2026-11-03) : le prochain lot est le premier non coché. Le tableau ci-dessous n'est plus tenu ;
+les lots D2 à D8 y sont repris dans la réécriture par domaine.
+
 Taille : lignes du diff, fichiers supprimés entièrement exclus. Phases D, B et I : nature, taille et
 mode fixés au plan de chaque phase.
 
