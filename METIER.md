@@ -1,6 +1,6 @@
 # Définitions du métier
 
-Ce document dit ce que Cimeo appelle une entreprise en difficulté, une cible, un vendeur et une entreprise qui a vendu. Chaque section décrit d'abord ce que le code fait aujourd'hui ; la définition validée par l'utilisateur vient ensuite (tickets A2 et A3 du lot 1). Une règle qui applique une de ces notions s'écrit d'après sa définition, jamais d'après le code actuel. Une relecture par une personne qualifiée reste possible plus tard, hors du lot 1. Chaque chiffre cite son fichier de mesure et son heure de lecture (`lu_utc`).
+Ce document dit ce que Cimeo appelle une entreprise en difficulté, une cible, un vendeur et une entreprise qui a vendu. Chaque section décrit d'abord ce que le code fait aujourd'hui ; la définition validée par l'utilisateur vient ensuite (tickets A2 et A3 du lot 1). Une règle qui applique une de ces notions s'écrit d'après sa définition, jamais d'après le code actuel. Une relecture par une personne qualifiée reste possible plus tard, hors du lot 1. Chaque chiffre cite son fichier de mesure et son heure de lecture (`lu_utc`) ; un compte ponctuel de dev, hors fichier de mesure, cite sa requête et sa date.
 
 Chiffres MT1 à MT6 : `database/audit/mesures-metier-a1-dev.txt`, base de dev, lus le 2026-11-03 de
 15:26:55 à 15:26:56 UTC, requête `database/audit/mesures-metier.sql`. Aucune tâche qui écrit les
@@ -63,7 +63,7 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   `liquidation`, 14719 `judicial_recovery`, 1103 `collective_procedure`, 0 `in_difficulty`, 181922
   `healthy` et 13385 `unknown`. Aucune entreprise de dev n'est donc « en difficulté » au sens de
   `in_difficulty` ; les 45351 en procédure collective sont toutes des cibles (MT1). Prod (MT2,
-  `database/audit/mesures-metier-a2-prod.txt`, `lu_utc` 2026-11-03 19:16:16) : 412598 entreprises,
+  `database/audit/mesures-metier-a2-prod.txt`, `lu_utc` 2026-11-03 20:32:55) : 412598 entreprises,
   dont 31303 `liquidation`, 16744 `judicial_recovery`, 1317 `collective_procedure`, 0
   `in_difficulty`, 181660 `healthy` et 181574 `unknown`.
 
@@ -118,31 +118,36 @@ Validée par l'utilisateur le 2026-11-03.
   | | dev | prod |
   |---|---|---|
   | entreprises (non supprimées, SIREN non vide) | 240657 | 412597 |
-  | en procédure | 26847 | 28875 |
-  | dont liquidation | 11552 | 11797 |
-  | dont redressement | 14323 | 15978 |
-  | dont sauvegarde | 924 | 1051 |
-  | dont type inconnu | 48 | 49 |
-  | actives hors procédure | 160342 | 296495 |
-  | dont avec au moins un exercice | 1949 | 65632 |
-  | fragiles | 3933 | 23273 |
-  | dont sous plan | 3510 | 3934 |
-  | dont perte au dernier exercice | 617 | 19779 |
-  | dont capitaux propres négatifs | 795 | 800 |
+  | en procédure | 26913 | 28942 |
+  | dont liquidation | 15622 | 16074 |
+  | dont redressement | 10703 | 12175 |
+  | dont sauvegarde | 545 | 649 |
+  | dont type inconnu | 43 | 44 |
+  | actives hors procédure | 160285 | 296438 |
+  | dont avec au moins un exercice | 1930 | 65611 |
+  | fragiles | 3918 | 23258 |
+  | dont sous plan | 3502 | 3926 |
+  | dont perte au dernier exercice | 611 | 19773 |
+  | dont capitaux propres négatifs | 787 | 792 |
 
   Les trois signaux se recoupent : leur somme dépasse le total. Dev :
-  `database/audit/mesures-metier-a2-dev.txt`, `lu_utc` 2026-11-03 18:43:34 ; aucune tâche
-  d'écriture n'a tourné depuis 10:03 UTC hors `enrich:annuaire` (11:00), `enrich:boamp`,
-  `enrich:legifrance` et `bodacc:reenrich-cession-naf` (`SELECT command, ran_at FROM cron_runs WHERE ran_at >= '2026-11-03 10:00:00' AND command NOT LIKE '%warm%'`),
+  `database/audit/mesures-metier-a2-dev.txt`, `lu_utc` 2026-11-03 19:28:15 ; aucune tâche
+  d'écriture n'a tourné de 10:03 UTC à la mesure hors `enrich:annuaire` (11:00), `enrich:boamp`,
+  `enrich:legifrance` et `bodacc:reenrich-cession-naf` ; `bodacc:scan-year` a fini après, à
+  20:08:46 UTC (`SELECT command, ran_at FROM cron_runs WHERE ran_at >= '2026-11-03 10:00:00' AND command NOT LIKE '%warm%'`),
   `companies` n'avait pas été écrite depuis 11:00:09 UTC, `bodacc_announcements` depuis
   10:02:57 UTC, `financial_data` depuis le 2026-05-01 (`MAX(updated_at)`), et la file d'attente
   était vide (`jobs`). Prod : `database/audit/mesures-metier-a2-prod.txt`, `lu_utc` 2026-11-03
-  19:16:17, lancée par Claude à la demande de l'utilisateur. Aucune tâche planifiée qui écrit les
-  tables lues ne démarre entre 19:00 et 20:00 UTC (`docker compose exec -T app php artisan schedule:list`) ;
-  `enrich:annuaire`, lancée à 11:00 UTC et limitée à 16 heures (`withoutOverlapping(960)`), a pu
-  écrire encore `companies.status`, et la file d'attente comme les écrans ont pu écrire
-  `companies` : non vérifié, la commande accordée sur le serveur étant la seule mesure.
-  L'écart de couverture des comptes entre dev (1949) et prod (65632) vient de la base : la dev est
+  20:32:56, lancée par Claude à la demande de l'utilisateur, hors du créneau de l'en-tête :
+  `bodacc:scan-year 2026` démarre à 20:00 UTC et a pu tourner pendant la mesure ; il n'écrit que
+  les lignes 2026 de `bodacc_scan`, que ne lisent ni MD1, ni MC1, ni MT6 (2024 et 2025) —
+  `git grep -n "'scan_year' *=>" -- app/Services/BodaccScanService.php` (`currentYear`) ;
+  `docker compose exec -T app php artisan schedule:list --timezone=UTC`.
+  `enrich:annuaire`, lancée à 11:00 UTC et dont le verrou n'expire qu'après 16 heures
+  (`withoutOverlapping(960)`), a pu écrire encore `companies.status`, et la file d'attente comme
+  les écrans ont pu écrire `companies` : non vérifié, la commande accordée sur le serveur étant la
+  seule mesure.
+  L'écart de couverture des comptes entre dev (1930) et prod (65611) vient de la base : la dev est
   une copie de la prod du 2026-08-17 (`audit-base.md`, § Synthèse pour B1), et les imports de
   comptes y sont plus anciens (supposé, non mesuré).
 
@@ -232,7 +237,7 @@ Validée par l'utilisateur le 2026-11-03.
   `judicial_recovery`, 1103 `collective_procedure`, et aucune `in_difficulty`, `healthy` ni
   `unknown`. Les comptes par statut égalent ceux de toutes les entreprises (MT2) : en dev, cible et
   procédure collective désignent les mêmes lignes. Prod (MT1, `database/audit/mesures-metier-a2-prod.txt`,
-  `lu_utc` 2026-11-03 19:16:15) : 49364 cibles, dont 31303 `liquidation`, 16744
+  `lu_utc` 2026-11-03 20:32:54) : 49364 cibles, dont 31303 `liquidation`, 16744
   `judicial_recovery`, 1317 `collective_procedure`, aucune autre ; mêmes comptes par statut que MT2.
 
 ### Définition
@@ -260,19 +265,19 @@ Validée par l'utilisateur le 2026-11-03.
 - Couverture : la base ne voit qu'une partie des procédures publiées (prod, 2026-09 : 22.1 % chez
   leur entreprise) — `audit-base.md`, § Population A ; réparations R1 et R2.
 - Chiffres (MC1 ; mêmes fichiers et conditions que MD1, section Entreprise en difficulté ; dev
-  `lu_utc` 2026-11-03 18:44:07, prod 19:17:05) :
+  `lu_utc` 2026-11-03 19:28:49, prod 20:33:48) :
 
   | | dev | prod |
   |---|---|---|
-  | cibles selon la définition | 26847 | 28875 |
-  | dont cibles du code | 26838 | 28866 |
+  | cibles selon la définition | 26913 | 28942 |
+  | dont cibles du code | 26904 | 28933 |
   | cibles du code (`is_target = 1`) | 45351 | 49364 |
-  | écartées : procédure close après liquidation (insuffisance d'actif) | 9423 | 10255 |
-  | écartées : autre procédure close | 324 | 357 |
-  | écartées : sous plan | 3769 | 4234 |
-  | écartées : aucun jugement de procédure collective en base | 4997 | 5652 |
+  | écartées : procédure close après liquidation (insuffisance d'actif) | 9421 | 10253 |
+  | écartées : autre procédure close | 320 | 353 |
+  | écartées : sous plan | 3761 | 4225 |
+  | écartées : aucun jugement de procédure collective en base | 4945 | 5600 |
 
-  En prod, 20498 des 49364 cibles du code (41.5 %) ne sont pas des cibles selon la définition, et 9
+  En prod, 20431 des 49364 cibles du code (41.4 %) ne sont pas des cibles selon la définition, et 9
   entreprises en procédure ne sont pas cibles du code.
 
 ### Écart avec le code
@@ -354,7 +359,7 @@ Validée par l'utilisateur le 2026-11-03.
     (`database/audit/reparations.md`) ; `audit-base.md`, fiche `bodacc_announcements`, défaut (6).
     Dev : 530 annonces pour 368 SIREN, publiées du 2008-10-08 au 2026-10-22, dont 414 classées
     `other` (écrites avant `991fffb`) et 23 qui citent une clôture pour insuffisance d'actif
-    (`SELECT … FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id WHERE a.content LIKE '%plan de cession%'`,
+    (`SELECT COUNT(*), COUNT(DISTINCT c.siren), MIN(a.date), MAX(a.date), SUM(a.category = 'other'), SUM(a.content LIKE '%clôture pour insuffisance%') FROM bodacc_announcements a JOIN companies c ON c.id = a.company_id WHERE a.content LIKE '%plan de cession%'`,
     2026-11-03). C'est la seule donnée de vente que le code rattache au SIREN de l'entreprise
     cédée ; d'autres la portent sans être lues comme telles (annonces greffe et JAL, cédant du JSON
     des cessions, presse, ci-dessous). Elle donne un drapeau sur la fiche, la carte et les
