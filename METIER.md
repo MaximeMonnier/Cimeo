@@ -64,6 +64,77 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   `healthy` et 13385 `unknown`. Aucune entreprise de dev n'est donc « en difficulté » au sens de
   `in_difficulty` ; les 45351 en procédure collective sont toutes des cibles (MT1).
 
+### Définition
+
+Une entreprise est en difficulté à l'un de deux niveaux, toujours montrés à part :
+
+- **En procédure** : le tribunal a ouvert une procédure collective (sauvegarde, redressement
+  judiciaire ou liquidation judiciaire) qui est en cours. La dernière décision du tribunal donne le
+  type : une conversion (de sauvegarde en redressement, de redressement en liquidation) ou la
+  résolution d'un plan change le type, sans faire sortir de la procédure.
+- **Fragile** : l'entreprise est en activité et aucune procédure n'est en cours, mais un signal la
+  menace : un plan de sauvegarde ou de redressement en cours d'exécution, une perte au dernier
+  exercice connu, ou des capitaux propres négatifs au dernier exercice connu. D'autres signaux
+  (retard de dépôt des comptes, changements répétés de dirigeant, baisse des effectifs…)
+  n'entreront qu'après l'étude des sources (lot 6, #344) et une nouvelle validation.
+
+N'est pas en difficulté : une entreprise dont la procédure est close (clôture pour insuffisance
+d'actif ou pour extinction du passif, fin de la procédure), une liquidation amiable ou une
+dissolution décidée par les associés, sans tribunal. L'historique des procédures closes reste
+gardé : il sert aux statistiques, à la prédiction et à ne pas recontacter une entreprise pour rien.
+L'absence de procédure et de signal ne fait pas une entreprise saine : elle est « sans difficulté
+connue ».
+
+Validée par l'utilisateur le 2026-11-03.
+
+### Donnée et source
+
+- En procédure : les annonces du BODACC (Bulletin officiel des annonces civiles et commerciales),
+  famille d'avis « Procédures collectives » (`familleavis_lib`), et la nature du jugement
+  (`jugement`, JSON : `famille`, `nature`, `date`), qui dit ouverture, conversion, plan, résolution
+  ou clôture. En base, `bodacc_announcements.content` en garde les deux, 2e et 3e segments —
+  `git grep -n -E "'familleavis_lib'|'jugement'" -- app/DTO/Bodacc/BodaccAnnouncementDto.php`. La
+  mesure MD1 (`database/audit/mesures-metier.sql`, en-tête « État de procédure ») écrit la règle :
+  dernière annonce de la famille qui change l'état, et sa nature.
+- Fragile, plan en cours : même source, nature « Jugement arrêtant le plan de sauvegarde »,
+  « Jugement de plan de redressement » ou « Jugement modifiant le plan », sans résolution ni
+  clôture ensuite.
+- Fragile, comptes : `financial_data`, l'exercice au `fiscal_year_end` le plus récent, `profit < 0`
+  ou `equity < 0`, écrits par les imports INPI (perte et capitaux propres) et Datainfogreffe (perte
+  seule), lancés à la main, seules sources présentes en dev
+  (`SELECT source, COUNT(*) FROM financial_data GROUP BY source`, 2026-11-03) ; Pappers et
+  Infogreffe en écrivent aussi, sur demande —
+  `git grep -n -E "'profit'|'equity'" -- app/Console/Commands/ImportInpiComptesCommand.php app/Console/Commands/ImportDatainfogreffeChiffresClesCommand.php`.
+  Ces imports ne rattachent que les SIREN déjà dans `companies` (`CLAUDE.md`, § Pièges) : peu
+  d'entreprises ont des comptes.
+- En activité : `companies.status = 'active'`, posé par l'Annuaire des entreprises (état
+  administratif `A`) ou par Pappers (inscrit au RCS) —
+  `git grep -n -E "status = .*'active' : 'closed'" -- app/Services`.
+
+### Écart avec le code
+
+- Le niveau « fragile » n'existe pas. `in_difficulty`, que le score et la valorisation lisent comme
+  « en difficulté mais pas encore en procédure », n'est écrit que par l'import Pappers, pour une
+  procédure collective ; 0 en dev (MT2) —
+  `git grep -n "'in_difficulty'" -- app` — aucune réparation encore (lot 4, #342, et lot 8, #346).
+- Le statut ne lit pas les comptes : ni perte ni capitaux propres —
+  `git grep -n -E "profit|equity|financial" -- app/Services/Company/CompanyQualifier.php app/Services/Scoring/Criteria/HealthCriterion.php`
+  (vide) — aucune réparation encore.
+- La procédure se reconnaît aux mots du texte, pas à la famille d'avis ni à la nature du jugement :
+  une liquidation amiable devient `liquidation` — réparations R19 (`companies`) et R9
+  (`bodacc_announcements`), `database/audit/reparations.md`.
+- Une clôture pour insuffisance d'actif est lue comme une liquidation en cours, et une clôture pour
+  extinction du passif, sans mot-clé, est sautée au profit de l'annonce précédente —
+  `git grep -n "clôture pour insuffisance" -- app/Services/Company/CompanyQualifier.php` —
+  réparation R91.
+- Un plan de continuation laisse l'entreprise en redressement (« continuation » est un mot-clé de
+  redressement), alors que la définition la dit fragile —
+  `git grep -n "'continuation'" -- app/Services/Company/CompanyQualifier.php` — aucune réparation
+  encore.
+- Une entreprise sans annonce est écrite `healthy`, alors que la définition ne connaît pas de niveau
+  sain — `git grep -n -B2 "'health_status'\] = 'healthy'" -- app/Services/Company/CompanyQualifier.php` ;
+  réparation R92 pour le seul cas d'une erreur du BODACC, aucune pour le reste.
+
 ## Cible
 
 ### Aujourd'hui dans le code
@@ -126,6 +197,45 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   `judicial_recovery`, 1103 `collective_procedure`, et aucune `in_difficulty`, `healthy` ni
   `unknown`. Les comptes par statut égalent ceux de toutes les entreprises (MT2) : en dev, cible et
   procédure collective désignent les mêmes lignes.
+
+### Définition
+
+Une cible est une entreprise en difficulté au niveau « en procédure » (section Entreprise en
+difficulté) : une sauvegarde, un redressement judiciaire ou une liquidation judiciaire est en
+cours. C'est l'entreprise à proposer aux investisseurs ; le contact passe par l'administrateur
+judiciaire ou le mandataire (liquidateur) que nomme le jugement.
+
+Une entreprise cesse d'être cible quand sa procédure est close (clôture pour insuffisance d'actif
+ou pour extinction du passif, fin de la procédure) ou quand le tribunal arrête un plan de
+sauvegarde ou de redressement : elle passe alors au niveau « fragile », et redevient cible si le
+plan est résolu. Une entreprise fragile n'est pas une cible. L'historique d'une ancienne cible
+reste gardé.
+
+Validée par l'utilisateur le 2026-11-03.
+
+### Donnée et source
+
+- La même que le niveau « en procédure » : annonces BODACC de la famille « Procédures
+  collectives » et nature du jugement, dans `bodacc_announcements.content` (section Entreprise en
+  difficulté, § Donnée et source) ; règle écrite par la mesure MC1 (`database/audit/mesures-metier.sql`).
+- Contact : le complément du jugement (`jugement.complementJugement`) nomme l'administrateur, le
+  mandataire ou le liquidateur.
+- Couverture : la base ne voit qu'une partie des procédures publiées (prod, 2026-09 : 22.1 % chez
+  leur entreprise) — `audit-base.md`, § Population A ; réparations R1 et R2.
+
+### Écart avec le code
+
+- La cible est `companies.is_target`, posée par les mots-clés du texte, sans famille d'avis ni
+  nature du jugement — réparation R19 (`database/audit/reparations.md`) ; la requalification des
+  cibles calculées avant la règle « annonce la plus récente », réparation R20.
+- Une procédure close reste cible — réparation R91.
+- Une entreprise sous plan de sauvegarde ou de redressement reste cible : le plan n'est pas lu,
+  « continuation » est même un mot-clé de redressement —
+  `git grep -n "'continuation'" -- app/Services/Company/CompanyQualifier.php` — aucune réparation
+  encore.
+- Seules les 50 annonces que rend l'API sont lues — réparation R13.
+- Une partie des procédures publiées n'arrive jamais en base — réparations R1 et R2.
+- Une entreprise qui cesse d'être cible garde son score et sa valorisation — réparation R48.
 
 ## Vendeur
 
