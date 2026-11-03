@@ -12,13 +12,16 @@
 --         collective (`liquidation`, `judicial_recovery`, `collective_procedure`).
 --   MT4 — vendeurs non patrimoniaux ; dont ceux dont l'entreprise liée (`company_id`) est une cible
 --         non supprimée.
---   MT5 — SIREN distincts des annonces de mise en vente (`listings`, sortie `mis_en_vente` : mises en
---         vente, pas vendues) et des articles de presse (`ma_news`, sortie `presse_cible` : SIREN de
---         la cible de l'opération) ; parmi chacun, ceux présents dans `vendeur_potentiels`.
+--   MT5 — SIREN distincts des annonces de cession (`listings`, sortie `mis_en_vente`, nom gardé pour
+--         comparer les sorties : surtout des ventes faites, sources greffe et JAL, et quelques mises
+--         en vente, Transentreprise ; `METIER.md`, § Entreprise qui a vendu) et des articles de presse
+--         (`ma_news`, sortie `presse_cible` : SIREN de la cible de l'opération) ; parmi chacun, ceux
+--         présents dans `vendeur_potentiels`.
 --   MT6 — SIREN distincts des annonces de cession de fonds de 2024 et 2025, la fenêtre écrite en dur
 --         dans `vendeur:calculate-scores` (`git grep -n -A2 "'cession_fonds'" --
 --         app/Console/Commands/CalculateVendeurScoresCommand.php`) : ce sont les SIREN des
---         acquéreurs, retirés de la population vendeur.
+--         acquéreurs ; ceux qui ont aussi une modification sur 24 mois sont retirés de la
+--         population vendeur.
 --
 -- Sortie : `database/audit/mesures-metier-<ticket>-<base>.txt`, `<ticket>` en minuscules (a1, a2,
 -- a3), `<base>` à `dev` ou `prod`.
