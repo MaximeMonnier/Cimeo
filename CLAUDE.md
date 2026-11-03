@@ -156,6 +156,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 ## Où trouver le reste
 
 - `DECISIONS.md` : décisions d'architecture et alternatives écartées.
+- `METIER.md` : définitions du métier (difficulté, cible, vendeur, vente) ; une règle qui les applique s'écrit d'après elles.
 - Issue #349 : feuille de route, les lots dans l'ordre (label `lot`) ; `BACKLOG.md` : plan de refonte.
 - `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
