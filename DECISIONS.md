@@ -252,3 +252,163 @@ obligatoire (rejouée sans coupure, la commande élargirait des recherches voulu
 **Conséquences.** Un signet antérieur et non migré rétrécit en silence : compromis assumé, une passe
 qu'on peut relire coûte moins qu'un filtre faux à chaque lecture. La règle ne vaut que pour les
 filtres : une ligne stockée se recalcule depuis son code NAF (`naf:recompute-familles`).
+
+---
+
+## ADR-009 · Moteur de base : PostgreSQL avec pgvector
+
+Date : 2026-11-03 · Statut : ⏳ décidée, migration à faire après I4
+
+**Contexte.** La recherche par le sens (IA2 de `BACKLOG.md`) compare des empreintes numériques de
+textes, des vecteurs : il faut une base qui les range, les indexe et les filtre avec la liste de
+prospection. La base est MySQL 8.4 en dev, en prod et en CI
+(`grep -n -E 'image: (mysql|postgres|mariadb)' docker-compose.yml docker-compose.prod.yml .github/workflows/ci.yml`),
+sous Laravel 12 (`php artisan --version` : 12.70.1 le 2026-11-03). Textes candidats, en prod le 2026-10-20 :
+342 953 annonces `bodacc_announcements`, 1 535 articles `ma_news`, 1 497 024 lignes `bodacc_scan`
+(`database/audit/mesures-prod-2026-10-20.txt`). Longueurs mesurées en dev le 2026-11-03 par
+`SELECT COUNT(*), AVG(…), SUM(…)` sur `CHAR_LENGTH` des colonnes, lancé par `php artisan tinker` :
+titre et contenu des annonces, 693 caractères en moyenne, 231 millions pour 334 087 lignes ; titre
+et résumé des articles, 272 caractères en moyenne ; JSON brut de `bodacc_scan`, 2 812 caractères en
+moyenne sur les lignes `id <= 20000`, qui n'est pas un texte à vectoriser en entier. Contraintes de l'utilisateur (2026-11-03) : une API
+externe payante est acceptée selon la proposition, l'envoi de textes à un service tiers aussi,
+l'application tourne sur son VPS privé. Elle envoie déjà les articles de presse à Claude
+(`git grep -n "'model'" -- app/Http/Integrations/Claude`).
+
+**Décision.** PostgreSQL avec l'extension pgvector remplace MySQL. Les vecteurs sont calculés par
+une API externe, Voyage AI, appelée par le paquet officiel `laravel/ai`. Le choix se fait
+maintenant, la migration après l'extinction des anciennes pages (I4) et avant IA2 ; IA1 n'en
+dépend pas. D'ici là, tout code neuf ou modifié suit la règle Eloquent de `CLAUDE.md` (§ Code neuf
+ou modifié) : il ne contient plus de SQL propre à MySQL, mais le comportement peut encore changer
+d'un moteur à l'autre. Trois écarts connus : la collation `utf8mb4_unicode_ci`
+(`grep -n "'collation'" config/database.php`) compare sans tenir compte de la casse ni des accents,
+PostgreSQL en tient compte, et du code s'y appuie
+(`grep -n -i 'insensible' resources/js/components/carte/SavedSearches.tsx`) ; `upsert()` ignore
+`$uniqueBy` sous MySQL, PostgreSQL exige un index unique sur ces colonnes (`CLAUDE.md`, § Données) ;
+les `NULL` viennent en tête d'un tri croissant sous MySQL, en fin sous PostgreSQL. Un `whereRaw`
+propre à MySQL écrit pendant la refonte rejoint le périmètre de la migration.
+
+Sources, lues le 2026-11-03 :
+- Laravel 12 traduit les clauses vectorielles (`whereVectorSimilarTo`, `orderByVectorDistance`,
+  `selectVectorDistance`) pour PostgreSQL seulement : « Vector similarity clauses are currently only
+  supported on PostgreSQL connections using the `pgvector` extension »
+  (https://laravel.com/docs/12.x/queries). Constaté dans le code installé : seule la grammaire de
+  requête PostgreSQL les traduit (`grep -rln -i vector vendor/laravel/framework/src/Illuminate/Database/Query`).
+- Colonne `$table->vector(…)` et `Schema::ensureVectorExtensionExists()` ; index plein texte réglé
+  par langue sur PostgreSQL (`->language(…)`) (https://laravel.com/docs/12.x/migrations).
+- `laravel/ai` : embeddings par OpenAI, Gemini, Azure, Cohere, Mistral, Jina et VoyageAI, pas par
+  Anthropic ; « Vector queries are currently only supported on PostgreSQL » ; un `->index()` sur la
+  colonne crée un index HNSW en distance cosinus (https://laravel.com/docs/12.x/ai-sdk). Il demande
+  Laravel 12.62 ou plus (https://github.com/laravel/ai/blob/0.x/composer.json).
+- Anthropic : « Anthropic does not offer its own embedding model », recommande Voyage AI
+  (`voyage-4-large`, `voyage-4`, `voyage-4-lite`, multilingues, 1024 dimensions par défaut)
+  (https://platform.claude.com/docs/en/build-with-claude/embeddings).
+- Prix Voyage : 0,12 $, 0,06 $ et 0,02 $ par million de tokens (large, standard, lite), 200 millions
+  de tokens offerts (https://www.mongodb.com/docs/voyageai/management/billing/). À 4 caractères par
+  token (supposé, non mesuré), les annonces font environ 58 millions de tokens : un premier calcul
+  dans l'offre gratuite, ou 3,5 $ en `voyage-4`. Refuser l'usage des textes pour l'entraînement
+  demande un moyen de paiement enregistré
+  (https://www.mongodb.com/docs/atlas/tutorial/manage-organization-settings/).
+- pgvector 0.8 : index HNSW et IVFFlat ; filtre appliqué après le parcours de l'index, compensé par
+  les parcours itératifs (`hnsw.iterative_scan`) ; `vector` à `4*d+8` octets par ligne, `halfvec`
+  à `2*d+8`, soit environ 1,4 Go ou 0,7 Go pour 343 000 vecteurs de 1024 dimensions, index non
+  compris (calcul) ; image Docker `pgvector/pgvector` (https://github.com/pgvector/pgvector). Le
+  Schema builder installé ne crée que `vector(d)` (`grep -n -A4 'function typeVector' vendor/laravel/framework/src/Illuminate/Database/Schema/Grammars/PostgresGrammar.php`) :
+  `halfvec` demanderait du SQL brut, que la règle de `CLAUDE.md` écarte. La taille à retenir est
+  1,4 Go.
+- Plein texte français de PostgreSQL : configuration à `french_stem` et `unaccent`,
+  `to_tsvector('fr','Hôtels de la Mer')` donne `'hotel':1 'mer':4`
+  (https://www.postgresql.org/docs/current/unaccent.html). Le disque de prod (99 Go, dont 28 Go pour
+  MySQL le 2026-08-18 : commentaire du service `db` de `docker-compose.prod.yml`) absorbe les vecteurs ;
+  la mémoire du VPS n'est pas connue du dépôt et se mesure au ticket de migration.
+
+Tri des fichiers à SQL écrit à la main
+(`git grep -l -i -E 'DB::raw|selectRaw|whereRaw|orderByRaw|DB::statement|DB::select|insertOrIgnore|INSERT IGNORE|GROUP_CONCAT|JSON_EXTRACT|->upsert\(' -- app database/migrations`,
+47 fichiers le 2026-11-03). Lignes : `wc -l` des fichiers ; appels : lignes rendues par
+`git grep -c` du même motif.
+
+| case | fichiers | lignes | appels |
+|---|---|---|---|
+| réécrit par la refonte | 23 | 6215 | 101 |
+| éteint par la phase I | 12 | 7017 | 243 |
+| gardé | 12 | 2057 | 47 |
+
+- Réécrit par la refonte : le code qui alimente la base, réécrit domaine par domaine
+  (`audit-base.md`, § Synthèse pour B1). Commandes `BackfillEffectifsFromBodacc`,
+  `CalculateVendeurScores`, `ClassifyCessions`, `EnrichBodaccInpi`, `EnrichBodaccSirene`,
+  `EnrichCompaniesInpi`, `FixBodaccNaf`, `ImportDatainfogreffeChiffresCles`, `ImportDecpContracts`,
+  `ImportInpiComptes`, `ImportInpiFormalites`, `ImportSireneEtablissements`,
+  `ImportSireneUnitesLegales`, `RebuildVendeurPotentiels`, `RecomputeOpportunityLevels`,
+  `ReenrichCessionNaf`, `ResolveListingSirens`, `SyncVendeursToCompanies` ; services
+  `Bodacc/BodaccScanner`, `BodaccScanService`, `MaNews/MaNewsWatcherService` ; critères vendeur
+  `DissolutionAmiable`, `ListingDetected`. Incertains : `ClassifyCessions`, `ReenrichCessionNaf`,
+  `ResolveListingSirens` et `MaNewsWatcherService` alimentent des sources dont la réécriture reste
+  à trancher (`audit-base.md`, § Synthèse pour B1, « À trancher plus tard », #200).
+- Éteint par la phase I : prévision, pas constat. Le code des écrans que la phase I doit
+  remplacer : contrôleurs `Company/CompanyEnrichmentController`,
+  `ModuleCessions/{CessionsDetail,Comparaison,Entreprises,Stats}Controller`,
+  `ModuleVendeur/VendeurEnrichmentController` ; repositories `Analytics`, `Cessions`, `Company`,
+  `MaNews`, `Sirene`, `Vendeur`. I4 (#204) n'éteint nommément que Dashboards, Analytics, module
+  Cessions et Entreprises actives ; le sort des pages Vendeur se fixe en I0 (`BACKLOG.md`, § I0).
+  Ces repositories servent aussi des commandes et des services
+  (`git grep -n -E '(Analytics|Cessions|Company|MaNews|Sirene|Vendeur)Repository' -- app ':!app/Repository' ':!app/Http/Controllers'`),
+  que la refonte réécrit ou que I4 éteint avec leurs écrans (commandes `Warm*`).
+- Gardé : `PurgeEnrichmentLogsCommand` (`DATE_SUB`), `RecomputeNafFamillesCommand`,
+  `AdminStatusService`, `NafService` (`REGEXP` dans `toCanonical`), et 8 migrations
+  (`2025_12_07_192058`, `2026_03_03_100005`, `2026_03_04_100001`, `2026_03_25_000000`,
+  `2026_06_01_000002`, `2026_08_17_000001`, `2026_08_17_000002`, `2026_08_20_000001`). S'y ajoutent,
+  hors du motif, 7 migrations qui lisent `information_schema.statistics` ou `.tables`
+  (`git grep -l information_schema -- database/migrations` en rend 8, dont `2026_06_01_000002`,
+  déjà comptée).
+
+**Fichiers à migrer.** En plus de la case « gardé » :
+- Docker : `docker-compose.yml`, `docker-compose.prod.yml` (service `db`, variables `DB_*` de `app`
+  et de l'ancre `&worker-env`, phpMyAdmin), `docker/Dockerfile`, `docker/Dockerfile.prod`
+  (extension `pdo_mysql`), `docker/php/cimeo.ini` (commentaire) ;
+- déploiement et CI : `deploy.sh`, `.github/workflows/ci.yml` ;
+- configuration : `config/database.php` (connexions `mysql` et `testing`), `.env.example`,
+  `phpunit.xml` ;
+- base de test : `DB/00-create-testing-database.sql`, `tests/TestCase.php` et sa garde,
+  `tests/Unit/GardeBaseDeTestTest.php`, `tests/CLAUDE.md` § 1 ;
+- tests qui lisent le schéma ou comparent du SQL : `tests/Support/SchemaEnum.php`,
+  `tests/Feature/CompaniesSourceEnumTest.php`, `tests/Feature/NafSqlParityTest.php`,
+  `tests/Feature/Scoring/NiveauSqlParityTest.php`, `tests/Feature/Scoring/ScorersGoldenTest.php`,
+  `tests/Unit/Services/BodaccScanServiceTest.php` ;
+- front : `resources/js/components/carte/SavedSearches.tsx` (comparaison de noms alignée sur la
+  collation de MySQL) ;
+- données et sauvegardes : copie des tables de prod (outil à choisir au ticket), dumps et
+  restauration de `DEPLOY.md` ;
+- docs : `CLAUDE.md`, `DEPLOY.md`, `README.md`, `AMELIORATIONS.md`, `BACKLOG.md`, `audit-base.md`,
+  `database/audit/METHODE.md` (§ 11 lit `information_schema` et `INNODB_TABLES`).
+
+Liste de départ :
+`git grep -l -i mysql -- ':!app' ':!database/migrations' ':!database/audit' ':!resources' ':!DECISIONS.md'`
+(23 fichiers le 2026-11-03), plus `deploy.sh`, `.env.example` et `phpunit.xml`, qui citent les
+connexions sans le mot. Les requêtes `.sql` de `database/audit/` sont des preuves datées, lancées
+sur MySQL : elles restent telles quelles.
+
+**Alternatives écartées.**
+- Garder MySQL 8.4 et ajouter un moteur à côté (Meilisearch ou Typesense par Laravel Scout,
+  https://laravel.com/docs/12.x/scout) : aucune migration, mais deux systèmes à faire tourner et à
+  synchroniser, les filtres de la liste recopiés dans l'index, et les clauses vectorielles de
+  Laravel inutilisables. Typesense tient tout son index en mémoire
+  (https://typesense.org/docs/guide/system-requirements.html). À revoir si la migration se révèle
+  impossible sur le VPS.
+- MySQL 9.x : le type `VECTOR` existe, mais « `DISTANCE()` is available only for users of MySQL
+  HeatWave on OCI and MySQL AI; it is not included in MySQL Commercial or Community distributions »
+  (https://dev.mysql.com/doc/refman/9.7/en/vector-functions.html), et la colonne ne peut pas être
+  indexée (https://dev.mysql.com/doc/refman/9.5/en/vector.html). À revoir si l'édition Community
+  reçoit la distance et un index.
+- MariaDB 11.8 ou 12.3 : vecteurs et index HNSW, mais Laravel ne traduit pas ses fonctions
+  (`VEC_DISTANCE_COSINE`), qu'il faudrait écrire en SQL brut propre à un moteur, contre la règle de
+  `CLAUDE.md` ; l'index ne sert qu'avec `ORDER BY … LIMIT`, un filtre ajouté peut rendre moins de
+  lignes que demandé (https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-overview).
+  À revoir si Laravel le prend en charge.
+- Calculer les vecteurs sur le VPS (`bge-m3`, `multilingual-e5-large`, licence MIT,
+  https://huggingface.co/BAAI/bge-m3) : aucune vitesse sur processeur publiée, et l'API externe est
+  acceptée et presque gratuite à ce volume. À revoir si l'envoi des textes à un tiers est refusé.
+
+**Conséquences.** La migration se planifie par `/methode:plan-chapitre` après I4, en dev comme en
+prod. Son périmètre se remesure alors : ce que rendent les commandes du tri et de la liste de
+départ ci-dessus, relancées après I4, plus les fichiers à migrer ; elle est finie quand toute la
+suite de tests passe sur PostgreSQL. Jusque-là, la CI ne teste que MySQL : la portabilité du code
+neuf repose sur la règle de `CLAUDE.md` et sur la revue.
