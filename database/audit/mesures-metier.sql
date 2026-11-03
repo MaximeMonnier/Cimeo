@@ -32,7 +32,10 @@
 --         type de la procédure en cours, `liquidation`, `redressement`, `sauvegarde` (sortie de crise
 --         comprise) ou `type_inconnu`. Ne changent pas l'état, et sont sautés : avis de dépôt,
 --         plans de cession, sanctions, arrêts d'appel, désignation des organes, « autre jugement
---         prononçant ». Une entreprise sans annonce de ce genre en base n'a pas d'état.
+--         prononçant ». Une entreprise sans annonce de ce genre en base n'a pas d'état. Le texte
+--         décodé du JSON est en collation binaire (`utf8mb4_bin`) : chaque lettre accentuée des
+--         motifs s'écrit `_`, la casse compte. Le bloc qui calcule l'état est le même dans MD1 et
+--         MC1 : un changement de la règle se fait dans les deux.
 --   MD1 — entreprises non supprimées à SIREN non vide : total ; en procédure (procédure en cours),
 --         par type ; actives (`status = 'active'`) hors procédure (sans état, `close` ou
 --         `sous_plan`), dont celles qui ont au moins un exercice dans `financial_data` ; fragiles :
@@ -61,7 +64,7 @@
 -- en entier. Tailles du jour : `information_schema.tables.table_rows`.
 --
 -- Créneau : hors des passages des tâches planifiées qui écrivent les tables lues, relevées par
--- `git grep -n -E "command\('(bodacc:scan|bodacc:scan-year|companies:purge|vendeur:[a-z-]+|listings:[a-z-]+|ma:[a-z-]+)" -- bootstrap/app.php`,
+-- `git grep -n -E "command\('(bodacc:scan|bodacc:scan-year|companies:purge|vendeur:[a-z-]+|listings:[a-z-]+|ma:[a-z-]+|enrich:annuaire)" -- bootstrap/app.php`,
 -- horaires par `docker compose exec -T app php artisan schedule:list` :
 --   `companies` : `bodacc:scan` (cibles et `health_status`), `companies:purge` (suppressions),
 --     `enrich:annuaire` (`status`) ;
@@ -166,12 +169,12 @@ LEFT JOIN (SELECT r.company_id, r.etat
                                        SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
                              FROM bodacc_announcements b
                              WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a
-                 WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement prononc%'
+                 WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement pronon_ant%'
                         OR a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
                         OR a.nature LIKE '%plan de redressement%' OR a.nature LIKE '%plan de sauvegarde%'
                         OR a.nature LIKE '%plan de continuation%' OR a.nature LIKE 'Jugement mettant fin %'
                         OR a.nature LIKE 'Jugement de reprise %')
-                   AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement prononc%') r
+                   AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement pronon_ant%') r
            WHERE r.rang = 1) e ON e.company_id = c.id
 LEFT JOIN (SELECT z.company_id, z.profit, z.equity
            FROM (SELECT fd.company_id, fd.profit, fd.equity,
@@ -212,11 +215,11 @@ LEFT JOIN (SELECT r.company_id, r.etat
                                        SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
                              FROM bodacc_announcements b
                              WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a
-                 WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement prononc%'
+                 WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement pronon_ant%'
                         OR a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
                         OR a.nature LIKE '%plan de redressement%' OR a.nature LIKE '%plan de sauvegarde%'
                         OR a.nature LIKE '%plan de continuation%' OR a.nature LIKE 'Jugement mettant fin %'
                         OR a.nature LIKE 'Jugement de reprise %')
-                   AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement prononc%') r
+                   AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement pronon_ant%') r
            WHERE r.rang = 1) e ON e.company_id = c.id
 WHERE c.deleted_at IS NULL AND c.siren <> '';
