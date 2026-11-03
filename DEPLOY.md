@@ -191,10 +191,9 @@ Build → up → **migrate** → `config:cache` → ouverture de nginx et du sch
 ```bash
 docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -e \
   "SHOW INDEX FROM sirene_entreprises WHERE Key_name LIKE 'sirene_ent_%famille%';"
-# 3 index attendus. S'il en manque, les recréer AVANT de rejouer :
+# 2 index attendus. S'il en manque, les recréer AVANT de rejouer :
 #   ALTER TABLE sirene_entreprises ADD INDEX sirene_ent_famille_idx (famille);
 #   ALTER TABLE sirene_entreprises ADD INDEX sirene_ent_dept_famille_idx (departement, famille);
-#   ALTER TABLE sirene_entreprises ADD INDEX sirene_ent_famille_dept_idx (famille, departement);
 ```
 
 ### 2. Reclasser les familles stockées
@@ -205,7 +204,7 @@ docker exec laravel-inertia-app-prod php artisan naf:recompute-familles
 ```
 
 ⚠️ **Lancer dans un `screen` / `tmux`**, jamais dans une session SSH nue : la commande retire les
-3 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
+2 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
 la commande les recrée, y compris quand il ne reste plus rien à reclasser** — et `--dry-run` signale
 les index manquants sans rien écrire. Idempotente.
 
@@ -303,7 +302,7 @@ bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deplo
 SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;
 -- attendu : que des slugs, aucun libellé, aucun slug disparu (restauration_chr, tech_numerique)
 SELECT COUNT(*), SUM(is_patrimonial) FROM vendeur_potentiels;
-SHOW INDEX FROM sirene_entreprises WHERE Key_name LIKE 'sirene_ent_%famille%';  -- 3 index
+SHOW INDEX FROM sirene_entreprises WHERE Key_name LIKE 'sirene_ent_%famille%';  -- 2 index
 ```
 
 Puis à l'écran : `/`, `/entreprises-actives`, `/module-vendeur/vendeurs`, `/module-vendeur/analyse`,

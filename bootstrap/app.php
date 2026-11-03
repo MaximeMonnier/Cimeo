@@ -521,6 +521,29 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->onSuccess(fn () => \Log::info('✅ logs:purge COMPLETED at '.now()));
+
+        // ========================
+        // PURGE FILE BODACC ET JOURNAUX DES CRONS — Dimanche 04:40
+        // ========================
+        // Une seule tâche pour les deux tables : `cron_runs` ne retient que le premier mot de la
+        // commande, deux `model:prune` y porteraient le même nom. Hors de 11:00-11:45, où
+        // `bodacc:scan` écrit la file.
+        $schedule->command('model:prune', ['--model' => [\App\Models\BodaccSyncQueue::class, \App\Models\CronRun::class]])
+            ->weeklyOn(0, '04:40')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onSuccess(fn () => \Log::info('✅ model:prune COMPLETED at '.now()));
+
+        // ========================
+        // PURGE CACHE EXPIRÉ — Quotidien à 10:15
+        // ========================
+        // Après les passes INPI et annonces du matin, avant `bodacc:scan` (11:00), hors des
+        // minutes :00 et :30 où les commandes `*:warm` écrivent le cache.
+        $schedule->command('cache:purge-expired --execute')
+            ->dailyAt('10:15')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onSuccess(fn () => \Log::info('✅ cache:purge-expired COMPLETED at '.now()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (mixed $response, \Throwable $_exception, Request $request) {
