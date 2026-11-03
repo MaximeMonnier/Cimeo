@@ -1,0 +1,12 @@
+mesure	lu_utc	cibles	liquidation	judicial_recovery	collective_procedure	in_difficulty	healthy	unknown
+MT1	2026-11-03 15:26:55	45351	29529	14719	1103	0	0	0
+mesure	lu_utc	entreprises	liquidation	judicial_recovery	collective_procedure	in_difficulty	healthy	unknown	in_difficulty_non_cible
+MT2	2026-11-03 15:26:55	240658	29529	14719	1103	0	181922	13385	0
+mesure	lu_utc	lignes	patrimoniales	en_procedure
+MT3	2026-11-03 15:26:55	258867	39741	1645
+mesure	lu_utc	vendeurs_non_patrimoniaux	dont_cibles
+MT4	2026-11-03 15:26:55	219126	1496
+mesure	lu_utc	mis_en_vente	mis_en_vente_dans_vendeurs	presse_cible	presse_cible_dans_vendeurs
+MT5	2026-11-03 15:26:56	456	37	72	22
+mesure	lu_utc	siren_cessions_2024_2025
+MT6	2026-11-03 15:26:56	79015
