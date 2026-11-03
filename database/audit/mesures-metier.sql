@@ -1,0 +1,101 @@
+-- Mesures du lot 1 de la refonte (définitions du métier, #352, #353, #354) : ce que le code appelle
+-- aujourd'hui une entreprise en difficulté, une cible, un vendeur et une entreprise qui a vendu ; en
+-- lecture seule. Les chiffres alimentent `METIER.md`, qui cite le fichier de sortie et le `lu_utc`.
+--
+-- Six mesures, une ligne de résultat chacune (pas de `GROUP BY` : une colonne par valeur) ; aucune
+-- valeur de texte des données ne sort, comptes seulement :
+--   MT1 — cibles (`companies` non supprimées, `is_target = 1`, SIREN non vide) : total, puis une
+--         colonne par valeur de `health_status`.
+--   MT2 — entreprises non supprimées : total, une colonne par valeur de `health_status`, et les
+--         `in_difficulty` qui ne sont pas cibles.
+--   MT3 — `vendeur_potentiels` : lignes ; dont patrimoniales ; dont `health_status` de procédure
+--         collective (`liquidation`, `judicial_recovery`, `collective_procedure`).
+--   MT4 — vendeurs non patrimoniaux ; dont ceux dont l'entreprise liée (`company_id`) est une cible
+--         non supprimée.
+--   MT5 — SIREN distincts des annonces de mise en vente (`listings`, sortie `mis_en_vente` : mises en
+--         vente, pas vendues) et des articles de presse (`ma_news`, sortie `presse_cible` : SIREN de
+--         la cible de l'opération) ; parmi chacun, ceux présents dans `vendeur_potentiels`.
+--   MT6 — SIREN distincts des annonces de cession de fonds de 2024 et 2025, la fenêtre écrite en dur
+--         dans `vendeur:calculate-scores` (`git grep -n -A2 "'cession_fonds'" --
+--         app/Console/Commands/CalculateVendeurScoresCommand.php`) : ce sont les SIREN des
+--         acquéreurs, retirés de la population vendeur.
+--
+-- Sortie : `database/audit/mesures-metier-<ticket>-<base>.txt`, `<ticket>` en minuscules (a1, a2,
+-- a3), `<base>` à `dev` ou `prod`.
+-- Prod, depuis la machine de l'utilisateur, à la racine du dépôt :
+--   ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql --default-character-set=utf8mb4 -uroot -p\"\$MYSQL_ROOT_PASSWORD\" \"\$MYSQL_DATABASE\"'" < database/audit/mesures-metier.sql > database/audit/mesures-metier-<ticket>-prod.txt
+-- Dev :
+--   docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < database/audit/mesures-metier.sql > database/audit/mesures-metier-<ticket>-dev.txt
+--
+-- Sans `-t` : colonnes séparées par des tabulations, une ligne d'en-tête par mesure.
+--
+-- Coût : un parcours de `companies` (MT1, MT2) ; un parcours de `vendeur_potentiels`, avec une
+-- recherche par clé primaire dans `companies` par ligne (MT3, MT4) ; un parcours de `listings` et de
+-- `ma_news`, avec une recherche par l'index unique `siren` de `vendeur_potentiels` (MT5) ; les
+-- cessions de 2024 et 2025 de `bodacc_scan` lues par l'index (`scan_year`, `type_annonce`, `siren`)
+-- (MT6). Tailles du jour : `information_schema.tables.table_rows`.
+--
+-- Créneau : hors des passages des tâches planifiées qui écrivent les tables lues, relevées par
+-- `git grep -n -E "command\('(bodacc:scan|bodacc:scan-year|companies:purge|vendeur:[a-z-]+|listings:[a-z-]+|ma:[a-z-]+)" -- bootstrap/app.php`,
+-- horaires par `docker compose exec -T app php artisan schedule:list` :
+--   `companies` : `bodacc:scan` (cibles et `health_status`), `companies:purge` (suppressions) ;
+--   `vendeur_potentiels` : `vendeur:calculate-scores` (et sa passe `--force`), puis
+--     `vendeur:rebuild-potentiels`, qui recrée la table ;
+--   `bodacc_scan` : `bodacc:scan-year` ;
+--   `listings` : `listings:scrape`, `listings:resolve-sirens` (qui pose `listings.siren`),
+--     `listings:cleanup` ; `listings:geocode` y écrit aussi, sans toucher `siren` ;
+--   `ma_news` : `ma:watch-rss`.
+-- `bodacc:sync-vendeurs`, qui crée aussi des lignes `companies`, n'est pas planifiée : lancée à la
+-- main. Hors des tâches : la file d'attente (`SyncCompanyJob`) et les écrans qui synchronisent une
+-- entreprise écrivent aussi `companies`. Une mesure lancée pendant l'un de ces passages le dit sous
+-- ses chiffres (règle 8 de `database/audit/METHODE.md`).
+
+SET SESSION TRANSACTION READ ONLY;
+SET NAMES utf8mb4;
+SET time_zone = '+00:00';
+
+SELECT 'MT1' AS mesure, NOW() AS lu_utc, COUNT(*) AS cibles,
+       SUM(c.health_status = 'liquidation') AS liquidation,
+       SUM(c.health_status = 'judicial_recovery') AS judicial_recovery,
+       SUM(c.health_status = 'collective_procedure') AS collective_procedure,
+       SUM(c.health_status = 'in_difficulty') AS in_difficulty,
+       SUM(c.health_status = 'healthy') AS healthy,
+       SUM(c.health_status = 'unknown') AS unknown
+FROM companies c
+WHERE c.deleted_at IS NULL AND c.is_target = 1 AND c.siren <> '';
+
+SELECT 'MT2' AS mesure, NOW() AS lu_utc, COUNT(*) AS entreprises,
+       SUM(c.health_status = 'liquidation') AS liquidation,
+       SUM(c.health_status = 'judicial_recovery') AS judicial_recovery,
+       SUM(c.health_status = 'collective_procedure') AS collective_procedure,
+       SUM(c.health_status = 'in_difficulty') AS in_difficulty,
+       SUM(c.health_status = 'healthy') AS healthy,
+       SUM(c.health_status = 'unknown') AS unknown,
+       SUM(c.health_status = 'in_difficulty' AND c.is_target = 0) AS in_difficulty_non_cible
+FROM companies c
+WHERE c.deleted_at IS NULL;
+
+SELECT 'MT3' AS mesure, NOW() AS lu_utc, COUNT(*) AS lignes,
+       SUM(vp.is_patrimonial = 1) AS patrimoniales,
+       SUM(vp.health_status IN ('liquidation', 'judicial_recovery', 'collective_procedure')) AS en_procedure
+FROM vendeur_potentiels vp;
+
+SELECT 'MT4' AS mesure, NOW() AS lu_utc, COUNT(*) AS vendeurs_non_patrimoniaux,
+       SUM(c.id IS NOT NULL) AS dont_cibles
+FROM vendeur_potentiels vp
+LEFT JOIN companies c ON c.id = vp.company_id AND c.deleted_at IS NULL AND c.is_target = 1
+WHERE vp.is_patrimonial = 0;
+
+SELECT 'MT5' AS mesure, NOW() AS lu_utc,
+       (SELECT COUNT(DISTINCT l.siren) FROM listings l WHERE l.siren <> '') AS mis_en_vente,
+       (SELECT COUNT(DISTINCT l.siren) FROM listings l
+          JOIN vendeur_potentiels vp ON vp.siren = l.siren
+         WHERE l.siren <> '') AS mis_en_vente_dans_vendeurs,
+       (SELECT COUNT(DISTINCT n.siren) FROM ma_news n WHERE n.siren <> '') AS presse_cible,
+       (SELECT COUNT(DISTINCT n.siren) FROM ma_news n
+          JOIN vendeur_potentiels vp ON vp.siren = n.siren
+         WHERE n.siren <> '') AS presse_cible_dans_vendeurs;
+
+SELECT 'MT6' AS mesure, NOW() AS lu_utc, COUNT(DISTINCT b.siren) AS siren_cessions_2024_2025
+FROM bodacc_scan b
+WHERE b.type_annonce = 'cession_fonds' AND b.scan_year IN (2024, 2025) AND b.siren <> '';
