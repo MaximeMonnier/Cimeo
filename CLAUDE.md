@@ -26,6 +26,21 @@ La vérification complète, ce sont les tests puis les lignes de « Lint PHP » 
 
 ## Invariants
 
+### Code neuf ou modifié
+
+Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s'y plie quand on le touche.
+
+- Requêtes par Eloquent (modèles, relations, scopes). `DB::table()` ou SQL brut (`DB::raw`, `*Raw`,
+  `DB::statement`) seulement si Eloquent ne peut pas l'exprimer, avec un commentaire qui dit
+  pourquoi ; jamais de fonction propre à MySQL (`JSON_EXTRACT`, `GROUP_CONCAT`, `INSERT IGNORE`…) :
+  le moteur changera (#323). Schéma par le `Schema` builder des migrations.
+- Pas de requête dans une boucle : relations chargées par `with()`.
+- Entrée HTTP validée par une `FormRequest` ; contrôleur mince, règle métier dans un service ou une
+  action, écrite une seule fois.
+- `env()` seulement dans `config/`.
+- Types PHP sur paramètres, retours et propriétés ; TypeScript sans `any`.
+- Code livré avec ses tests ; ni code mort, ni code commenté, ni `TODO` laissé.
+
 ### Architecture
 
 - Données de page : props Inertia, rechargement partiel par `router.visit(…, { only })` ; une prop
