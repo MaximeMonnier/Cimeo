@@ -20,7 +20,7 @@ class CronRun extends Model
     ];
 
     protected $casts = [
-        'ran_at'     => 'datetime',
+        'ran_at' => 'datetime',
         'runtime_ms' => 'integer',
     ];
 }

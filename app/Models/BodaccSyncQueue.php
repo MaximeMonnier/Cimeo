@@ -13,12 +13,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * phase 1 (scan BODACC — I/O réseau) et la phase 2 (sync SIRENE — I/O réseau + BDD),
  * évitant d'accumuler tous les SIRENs en mémoire pour les gros volumes.
  *
- * @property int    $id
- * @property int    $scan_history_id
+ * @property int $id
+ * @property int $scan_history_id
  * @property string $siren
  * @property string|null $keyword
- * @property string $status           pending | processed | failed
- * @property int    $attempts
+ * @property string $status pending | processed | failed
+ * @property int $attempts
  * @property string|null $error_message
  * @property \Carbon\Carbon|null $processed_at
  */
@@ -38,7 +38,7 @@ class BodaccSyncQueue extends Model
 
     protected $casts = [
         'processed_at' => 'datetime',
-        'attempts'     => 'integer',
+        'attempts' => 'integer',
     ];
 
     public function scanHistory(): BelongsTo
