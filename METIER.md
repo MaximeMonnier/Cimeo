@@ -62,7 +62,10 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
 - Dev (MT2, `lu_utc` 2026-11-03 15:26:55) : 240658 entreprises non supprimées, dont 29529
   `liquidation`, 14719 `judicial_recovery`, 1103 `collective_procedure`, 0 `in_difficulty`, 181922
   `healthy` et 13385 `unknown`. Aucune entreprise de dev n'est donc « en difficulté » au sens de
-  `in_difficulty` ; les 45351 en procédure collective sont toutes des cibles (MT1).
+  `in_difficulty` ; les 45351 en procédure collective sont toutes des cibles (MT1). Prod (MT2,
+  `database/audit/mesures-metier-a2-prod.txt`, `lu_utc` 2026-11-03 19:16:16) : 412598 entreprises,
+  dont 31303 `liquidation`, 16744 `judicial_recovery`, 1317 `collective_procedure`, 0
+  `in_difficulty`, 181660 `healthy` et 181574 `unknown`.
 
 ### Définition
 
@@ -110,6 +113,38 @@ Validée par l'utilisateur le 2026-11-03.
 - En activité : `companies.status = 'active'`, posé par l'Annuaire des entreprises (état
   administratif `A`) ou par Pappers (inscrit au RCS) —
   `git grep -n -E "status = .*'active' : 'closed'" -- app/Services`.
+- Chiffres (MD1) :
+
+  | | dev | prod |
+  |---|---|---|
+  | entreprises (non supprimées, SIREN non vide) | 240657 | 412597 |
+  | en procédure | 26847 | 28875 |
+  | dont liquidation | 11552 | 11797 |
+  | dont redressement | 14323 | 15978 |
+  | dont sauvegarde | 924 | 1051 |
+  | dont type inconnu | 48 | 49 |
+  | actives hors procédure | 160342 | 296495 |
+  | dont avec au moins un exercice | 1949 | 65632 |
+  | fragiles | 3933 | 23273 |
+  | dont sous plan | 3510 | 3934 |
+  | dont perte au dernier exercice | 617 | 19779 |
+  | dont capitaux propres négatifs | 795 | 800 |
+
+  Les trois signaux se recoupent : leur somme dépasse le total. Dev :
+  `database/audit/mesures-metier-a2-dev.txt`, `lu_utc` 2026-11-03 18:43:34 ; aucune tâche
+  d'écriture n'a tourné depuis 10:03 UTC hors `enrich:annuaire` (11:00), `enrich:boamp`,
+  `enrich:legifrance` et `bodacc:reenrich-cession-naf` (`SELECT command, ran_at FROM cron_runs WHERE ran_at >= '2026-11-03 10:00:00' AND command NOT LIKE '%warm%'`),
+  `companies` n'avait pas été écrite depuis 11:00:09 UTC, `bodacc_announcements` depuis
+  10:02:57 UTC, `financial_data` depuis le 2026-05-01 (`MAX(updated_at)`), et la file d'attente
+  était vide (`jobs`). Prod : `database/audit/mesures-metier-a2-prod.txt`, `lu_utc` 2026-11-03
+  19:16:17, lancée par Claude à la demande de l'utilisateur. Aucune tâche planifiée qui écrit les
+  tables lues ne démarre entre 19:00 et 20:00 UTC (`docker compose exec -T app php artisan schedule:list`) ;
+  `enrich:annuaire`, lancée à 11:00 UTC et limitée à 16 heures (`withoutOverlapping(960)`), a pu
+  écrire encore `companies.status`, et la file d'attente comme les écrans ont pu écrire
+  `companies` : non vérifié, la commande accordée sur le serveur étant la seule mesure.
+  L'écart de couverture des comptes entre dev (1949) et prod (65632) vient de la base : la dev est
+  une copie de la prod du 2026-08-17 (`audit-base.md`, § Synthèse pour B1), et les imports de
+  comptes y sont plus anciens (supposé, non mesuré).
 
 ### Écart avec le code
 
@@ -196,7 +231,9 @@ Validée par l'utilisateur le 2026-11-03.
 - Dev (MT1, `lu_utc` 2026-11-03 15:26:55) : 45351 cibles, dont 29529 `liquidation`, 14719
   `judicial_recovery`, 1103 `collective_procedure`, et aucune `in_difficulty`, `healthy` ni
   `unknown`. Les comptes par statut égalent ceux de toutes les entreprises (MT2) : en dev, cible et
-  procédure collective désignent les mêmes lignes.
+  procédure collective désignent les mêmes lignes. Prod (MT1, `database/audit/mesures-metier-a2-prod.txt`,
+  `lu_utc` 2026-11-03 19:16:15) : 49364 cibles, dont 31303 `liquidation`, 16744
+  `judicial_recovery`, 1317 `collective_procedure`, aucune autre ; mêmes comptes par statut que MT2.
 
 ### Définition
 
@@ -222,6 +259,21 @@ Validée par l'utilisateur le 2026-11-03.
   mandataire ou le liquidateur.
 - Couverture : la base ne voit qu'une partie des procédures publiées (prod, 2026-09 : 22.1 % chez
   leur entreprise) — `audit-base.md`, § Population A ; réparations R1 et R2.
+- Chiffres (MC1 ; mêmes fichiers et conditions que MD1, section Entreprise en difficulté ; dev
+  `lu_utc` 2026-11-03 18:44:07, prod 19:17:05) :
+
+  | | dev | prod |
+  |---|---|---|
+  | cibles selon la définition | 26847 | 28875 |
+  | dont cibles du code | 26838 | 28866 |
+  | cibles du code (`is_target = 1`) | 45351 | 49364 |
+  | écartées : procédure close après liquidation (insuffisance d'actif) | 9423 | 10255 |
+  | écartées : autre procédure close | 324 | 357 |
+  | écartées : sous plan | 3769 | 4234 |
+  | écartées : aucun jugement de procédure collective en base | 4997 | 5652 |
+
+  En prod, 20498 des 49364 cibles du code (41.5 %) ne sont pas des cibles selon la définition, et 9
+  entreprises en procédure ne sont pas cibles du code.
 
 ### Écart avec le code
 
