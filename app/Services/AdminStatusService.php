@@ -444,6 +444,7 @@ class AdminStatusService
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge file BODACC et journaux des crons', 'schedule' => 'Hebdomadaire (dim. 04h40)', 'command' => 'model:prune', 'description' => 'Supprime les lignes traitées de la file de sync BODACC et les journaux des crons de plus de 3 mois'],
             ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],
+            ['name' => 'Purge cache expiré', 'schedule' => 'Quotidien à 10h15', 'command' => 'cache:purge-expired --execute', 'description' => 'Supprime par lots les entrées expirées de la table cache'],
         ];
     }
 }
