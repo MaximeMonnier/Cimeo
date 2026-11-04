@@ -401,7 +401,10 @@ Validée par l'utilisateur le 2026-11-04.
   et source).
 - En procédure et fragile : l'état de procédure et les comptes de la section Entreprise en
   difficulté (mesure MD1). Une entreprise absente de `companies` n'a aucune annonce de procédure en
-  base : elle est comptée hors procédure (couverture : réparations R1 et R2).
+  base : elle est comptée hors procédure (couverture : réparations R1, R2 et R89). L'activité ne se
+  lit que dans `sirene_entreprises` (chargement du 2026-08-17) : une société qu'il dit active, mais
+  dont la dernière procédure en base est une clôture pour insuffisance d'actif, reste comptée par
+  MV1 (cas non chiffrés par la mesure).
 - Société de détention : les listes de l'ADR-006, catégories juridiques de détention et NAF `64.20`
   (holdings) et `66.30` (gestion de fonds), sans sa condition « ni salarié ni chiffre d'affaires » —
   `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = " -- app/Support/SocietePatrimoniale.php`.
@@ -459,7 +462,7 @@ Validée par l'utilisateur le 2026-11-04.
   `git grep -n -E "effectif|tranche|revenue" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
   (vide) — aucune réparation encore (lot 8).
 - Une entreprise en procédure reste vendeur : 1645 lignes de `vendeur_potentiels` en procédure
-  collective en dev (MT3) — aucune réparation encore (lot 8).
+  collective en dev, 2140 en prod (MT3) — aucune réparation encore (lot 8).
 - Les sociétés de détention ne sont marquées que sans salarié ni chiffre d'affaires connu, et restent
   visibles par un filtre explicite, la recherche rapide et la fiche (ADR-006) ; la définition les
   exclut toutes — `git grep -n "AND COALESCE" -- app/Support/SocietePatrimoniale.php` — l'ADR-006
@@ -469,7 +472,9 @@ Validée par l'utilisateur le 2026-11-04.
   qui devient un critère au lot 8.
 - Le niveau « fragile » n'existe pas (section Entreprise en difficulté, § Écart avec le code) : la
   marque ne peut pas se poser — lot 4 (#342) et lot 8.
-- Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier — #193.
+- Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
+  `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — aucune
+  réparation : #193, fermée, est reprise par le lot 7 (#345).
 - Une entreprise individuelle ou une société civile d'exercice absente de `companies` n'est connue
   d'aucune table — aucune réparation (sources, lot 6, #344).
 
@@ -611,7 +616,9 @@ Validée par l'utilisateur le 2026-11-04.
   Les ventes de fonds font presque tout le compte, alors que le produit les tient pour secondaires :
   les ventes d'entreprise par la presse et par le tribunal sont rares en base. La presse est plus
   fournie en dev qu'en prod (MT5 : 76 SIREN contre 23, `database/audit/mesures-metier-a3-dev.txt`
-  et `-prod.txt`) : cause non cherchée. Entre la borne basse et la borne haute, 47000 cédants
+  et `-prod.txt`) : cause inconnue. En dev, les articles entrés en octobre et novembre 2026 donnent
+  à eux seuls 58 SIREN (`SELECT DATE_FORMAT(created_at, '%Y-%m'), COUNT(*), COUNT(DISTINCT NULLIF(siren, '')) FROM ma_news GROUP BY 1`,
+  2026-11-04) ; la même lecture n'a pas été faite en prod. Entre la borne basse et la borne haute, 47000 cédants
   environ ont vendu un fonds sans radiation publiée : vente d'une partie de l'activité, ou de toute
   l'activité sans radiation encore, la source ne permet pas de trancher (§ Écart avec le code).
 
