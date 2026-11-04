@@ -347,7 +347,10 @@ Validée par l'utilisateur le 2026-11-03.
 - Dev (MT3, `lu_utc` 2026-11-03 15:26:55) : 258867 lignes dans `vendeur_potentiels`, dont 39741
   patrimoniales et 1645 en procédure collective selon le statut copié de l'entreprise liée à la
   reconstruction du 2026-11-02 à 23:45 UTC, patrimoniales comprises. MT4 (même heure) : 219126
-  vendeurs non patrimoniaux, dont 1496 sont des cibles.
+  vendeurs non patrimoniaux, dont 1496 sont des cibles. Prod (MT3 et MT4,
+  `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04 09:32:09) : 307962 lignes, dont
+  49482 patrimoniales et 2140 en procédure collective ; 258480 vendeurs non patrimoniaux, dont 1940
+  cibles.
 - Prod : 300645 SIREN dans la population (mesure M11a,
   `database/audit/complement-scores-fusion-prod.txt`, lue le 2026-10-24 de 16:38:31 à 16:42:45 UTC,
   sortie sans `lu_utc`, heure dans `database/audit/preuves/vendeur_scores.md` ; `audit-base.md`,
@@ -406,6 +409,45 @@ Validée par l'utilisateur le 2026-11-04.
   société de détention.
 - A vendu : section Entreprise qui a vendu, mesure MA1.
 - La mesure MV1 (`database/audit/mesures-metier.sql`) écrit la règle.
+- Chiffres (MV1 ; écartées dans l'ordre des lignes, chacune parmi les restantes) :
+
+  | | dev | prod |
+  |---|---|---|
+  | sociétés actives de `sirene_entreprises` | 4318205 | 4318205 |
+  | écartées : de détention | 216367 | 216367 |
+  | écartées : sans taille | 2976169 | 2965783 |
+  | écartées : en procédure | 13986 | 15199 |
+  | écartées : ont vendu depuis moins de deux ans | 833 | 1425 |
+  | vendeurs selon la définition | 1110850 | 1119431 |
+  | dont avec au moins un salarié | 1110521 | 1108907 |
+  | dont fragiles | 2880 | 17637 |
+  | dont dans `companies` | 54766 | 125166 |
+  | dont vendeurs du code (`vendeur_potentiels`, non patrimoniaux) | 66864 | 83505 |
+  | vendeurs du code écartés par la définition | 70603 | 77223 |
+  | vendeurs du code absents de `sirene_entreprises` | 80993 | 97752 |
+
+  La définition compte quatre à cinq fois plus de vendeurs que le code (MT4 des mêmes fichiers :
+  218460 en dev, 258480 en prod), et le tiers environ des vendeurs du code en sont. La taille vient presque
+  toute des salariés : le chiffre d'affaires n'est connu que pour les entreprises de `companies`,
+  plus nombreuses à avoir des comptes en prod (section Entreprise en difficulté, MD1). Les
+  vendeurs du code absents de `sirene_entreprises` sont des entreprises individuelles, des
+  sociétés civiles, des sociétés fermées ou non diffusibles depuis le chargement (supposé, non
+  mesuré par motif). Dev : `database/audit/mesures-metier-a3-dev.txt`, `lu_utc` 2026-11-04
+  09:27:42 ; aucune tâche d'écriture n'a tourné de `listings:geocode` (07:30 UTC, qui n'écrit pas
+  `listings.siren`) à la mesure, la suivante étant `bodacc:scan` à 10:00 UTC
+  (`SELECT command, ran_at FROM cron_runs WHERE ran_at >= '2026-11-03 20:00:00' AND command NOT LIKE '%warm%'` ;
+  `docker compose exec -T app php artisan schedule:list --timezone=UTC`) ; `companies` n'avait pas
+  été écrite depuis 03:01:36 UTC, `bodacc_scan` depuis 04:23:12, `ma_news` depuis 05:30:21,
+  `bodacc_announcements` depuis le 2026-11-03 10:02:57, `financial_data` depuis le 2026-05-01
+  (`MAX(updated_at)`), `vendeur_potentiels` datait de la reconstruction du 2026-11-03 à 23:45:00
+  UTC (`MAX(rebuilt_at)`), `sirene_entreprises` du chargement du 2026-08-17, et la file d'attente
+  était vide (`jobs`). Prod : `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04
+  09:33:40, lancée par Claude à la demande de l'utilisateur, dans le créneau de l'en-tête : mêmes
+  tâches et horaires qu'en dev (`git diff --stat origin/main origin/preprod -- bootstrap/app.php`,
+  vide), aucune tâche d'écriture prévue entre 07:30 et 10:00 UTC ; la file d'attente et les
+  écrans ont pu écrire `companies` : non vérifié, la commande accordée sur le serveur étant la
+  seule mesure. Même nombre de sociétés actives en dev et en prod : même chargement de
+  `sirene_entreprises` (supposé, `imported_at` non lu en prod).
 
 ### Écart avec le code
 
@@ -468,7 +510,8 @@ Validée par l'utilisateur le 2026-11-04.
     `database/audit/preuves/bodacc_scan.md`, Q8-5), qu'aucun code ne lit —
     `git grep -n -i "listeprecedent" -- app` (vide) ; `audit-base.md`, fiche `bodacc_scan`,
     défaut (11).
-    Dev (MT6, `lu_utc` 2026-11-03 15:26:56) : 79015 SIREN distincts sur 2024 et 2025.
+    Dev (MT6, `lu_utc` 2026-11-03 15:26:56) : 79015 SIREN distincts sur 2024 et 2025. Prod (MT6,
+    `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04 09:32:10) : 79015.
   - `bodacc_scan.cession_type` : cession judiciaire ou amiable, posée par `cessions:classify`, qui
     n'est pas planifiée —
     `git grep -n "cessions:classify" -- app/Console/Commands/ClassifyCessionsCommand.php bootstrap/app.php`.
@@ -487,13 +530,15 @@ Validée par l'utilisateur le 2026-11-04.
     Dev (MT5, `lu_utc` 2026-11-03 15:26:56) : 456 SIREN distincts, dont 37 dans
     `vendeur_potentiels` ; 447 viennent des sources greffe et JAL (les 37 compris), 9 de
     Transentreprise (`SELECT IF(source IN ('jal','greffe'),'jal_greffe',source), COUNT(DISTINCT l.siren), COUNT(DISTINCT vp.siren) FROM listings l LEFT JOIN vendeur_potentiels vp ON vp.siren = l.siren WHERE l.siren <> '' GROUP BY 1`,
-    2026-11-03).
+    2026-11-03). Prod (MT5, `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04
+    09:32:10) : 416 SIREN distincts, dont 46 dans `vendeur_potentiels`.
   - `ma_news` : articles de presse sur une opération (acquisition, fusion, cession, rachat, prise
     de participation, reprise ou levée de fonds ; une levée de fonds n'est pas une vente), SIREN
     résolu sur la cible de l'opération, avec un indice de confiance —
     `git grep -n "validTypes" -- app/Services/MaNews/MaNewsExtractor.php` ;
     `git grep -n -E "Résolution SIREN|siren_confidence" -- database/migrations/2026_05_26_000001_create_ma_news_table.php`.
-    Dev (MT5, même heure) : 72 SIREN distincts, dont 22 dans `vendeur_potentiels`.
+    Dev (MT5, même heure) : 72 SIREN distincts, dont 22 dans `vendeur_potentiels`. Prod (MT5, même
+    fichier et heure que ci-dessus) : 23 SIREN distincts, dont 13 dans `vendeur_potentiels`.
 
 ### Définition
 
@@ -549,6 +594,26 @@ Validée par l'utilisateur le 2026-11-04.
   donne aussi le nombre de tous les cédants : borne haute.
 - La mesure MA1 (`database/audit/mesures-metier.sql`) écrit la règle, sur les deux dernières
   années ; MV1 la reprend pour retirer des vendeurs les entreprises qui ont vendu.
+- Chiffres (MA1, preuves publiées depuis le 2026-11-04 moins deux ans ; dev `lu_utc` 2026-11-04
+  09:29:26, prod 09:36:00 ; mêmes fichiers et conditions que MV1, section Vendeur, § Donnée et
+  source) :
+
+  | | dev | prod |
+  |---|---|---|
+  | entreprises qui ont vendu | 5572 | 6608 |
+  | par un article de presse | 31 | 7 |
+  | par un jugement arrêtant un plan de cession | 158 | 158 |
+  | par une vente de fonds suivie de la radiation du cédant (borne basse) | 5383 | 6443 |
+  | cédants de toutes les ventes de fonds (borne haute, non comptés comme vente) | 52869 | 53295 |
+  | dont dans `companies` (parmi celles qui ont vendu) | 772 | 2087 |
+  | dont vendeurs du code (parmi celles qui ont vendu) | 575 | 826 |
+
+  Les ventes de fonds font presque tout le compte, alors que le produit les tient pour secondaires :
+  les ventes d'entreprise par la presse et par le tribunal sont rares en base. La presse est plus
+  fournie en dev qu'en prod (MT5 : 76 SIREN contre 23, `database/audit/mesures-metier-a3-dev.txt`
+  et `-prod.txt`) : cause non cherchée. Entre la borne basse et la borne haute, 47000 cédants
+  environ ont vendu un fonds sans radiation publiée : vente d'une partie de l'activité, ou de toute
+  l'activité sans radiation encore, la source ne permet pas de trancher (§ Écart avec le code).
 
 ### Écart avec le code
 
