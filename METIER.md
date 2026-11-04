@@ -616,9 +616,12 @@ Validée par l'utilisateur le 2026-11-04.
   Les ventes de fonds font presque tout le compte, alors que le produit les tient pour secondaires :
   les ventes d'entreprise par la presse et par le tribunal sont rares en base. La presse est plus
   fournie en dev qu'en prod (MT5 : 76 SIREN contre 23, `database/audit/mesures-metier-a3-dev.txt`
-  et `-prod.txt`) : cause inconnue. En dev, les articles entrés en octobre et novembre 2026 donnent
-  à eux seuls 58 SIREN (`SELECT DATE_FORMAT(created_at, '%Y-%m'), COUNT(*), COUNT(DISTINCT NULLIF(siren, '')) FROM ma_news GROUP BY 1`,
-  2026-11-04) ; la même lecture n'a pas été faite en prod. Entre la borne basse et la borne haute, 47000 cédants
+  et `-prod.txt`) : en prod, les articles arrivent et sont jugés, mais leur SIREN n'est presque
+  jamais résolu. Octobre 2026 : 105 articles pertinents et 5 SIREN en prod, 91 et 48 en dev ;
+  septembre : 97 articles pertinents et aucun SIREN en prod
+  (`SELECT DATE_FORMAT(created_at, '%Y-%m'), COUNT(*), SUM(claude_processed), SUM(is_relevant), COUNT(DISTINCT NULLIF(siren, '')) FROM ma_news GROUP BY 1`,
+  dev et prod, 2026-11-04 ; `ma:watch-rss` a tourné en prod le 2026-11-04 à 05:30:19 UTC,
+  `cron_runs`). Cause de l'échec de la résolution : inconnue. Entre la borne basse et la borne haute, 47000 cédants
   environ ont vendu un fonds sans radiation publiée : vente d'une partie de l'activité, ou de toute
   l'activité sans radiation encore, la source ne permet pas de trancher (§ Écart avec le code).
 
