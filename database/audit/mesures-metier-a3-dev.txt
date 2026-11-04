@@ -1,0 +1,20 @@
+mesure	lu_utc	cibles	liquidation	judicial_recovery	collective_procedure	in_difficulty	healthy	unknown
+MT1	2026-11-04 09:26:33	45351	29529	14719	1103	0	0	0
+mesure	lu_utc	entreprises	liquidation	judicial_recovery	collective_procedure	in_difficulty	healthy	unknown	in_difficulty_non_cible
+MT2	2026-11-04 09:26:34	240658	29529	14719	1103	0	181922	13385	0
+mesure	lu_utc	lignes	patrimoniales	en_procedure
+MT3	2026-11-04 09:26:34	258867	40407	1645
+mesure	lu_utc	vendeurs_non_patrimoniaux	dont_cibles
+MT4	2026-11-04 09:26:34	218460	1494
+mesure	lu_utc	mis_en_vente	mis_en_vente_dans_vendeurs	presse_cible	presse_cible_dans_vendeurs
+MT5	2026-11-04 09:26:34	458	37	76	23
+mesure	lu_utc	siren_cessions_2024_2025
+MT6	2026-11-04 09:26:34	79015
+mesure	lu_utc	entreprises	en_procedure	liquidation	redressement	sauvegarde	type_inconnu	actives_hors_procedure	dont_avec_comptes	fragiles	fragiles_sous_plan	fragiles_perte	fragiles_capitaux_negatifs
+MD1	2026-11-04 09:26:35	240657	26913	15622	10703	545	43	160285	1930	3918	3502	611	787
+mesure	lu_utc	cibles	dont_cibles_du_code	cibles_du_code	code_cessee	code_close	code_sous_plan	code_sans_jugement
+MC1	2026-11-04 09:27:08	26913	26904	45351	9421	320	3761	4945
+mesure	lu_utc	societes_actives	detention	sans_taille	en_procedure	a_vendu_2_ans	vendeurs	dont_avec_salaries	dont_fragiles	dont_dans_companies	dont_vendeurs_du_code	vendeurs_du_code_ecartes	vendeurs_du_code_hors_sirene
+MV1	2026-11-04 09:27:42	4318205	216367	2976169	13986	833	1110850	1110521	2880	54766	66864	70603	80993
+mesure	lu_utc	a_vendu	presse	tribunal	fonds_cedant_radie	fonds_cedants_tous	dont_dans_companies	dont_vendeurs_du_code
+MA1	2026-11-04 09:29:26	5572	31	158	5383	52869	772	575

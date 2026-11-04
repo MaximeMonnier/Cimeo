@@ -347,11 +347,136 @@ Validée par l'utilisateur le 2026-11-03.
 - Dev (MT3, `lu_utc` 2026-11-03 15:26:55) : 258867 lignes dans `vendeur_potentiels`, dont 39741
   patrimoniales et 1645 en procédure collective selon le statut copié de l'entreprise liée à la
   reconstruction du 2026-11-02 à 23:45 UTC, patrimoniales comprises. MT4 (même heure) : 219126
-  vendeurs non patrimoniaux, dont 1496 sont des cibles.
+  vendeurs non patrimoniaux, dont 1496 sont des cibles. Prod (MT3 et MT4,
+  `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04 09:32:09) : 307962 lignes, dont
+  49482 patrimoniales et 2140 en procédure collective ; 258480 vendeurs non patrimoniaux, dont 1940
+  cibles.
 - Prod : 300645 SIREN dans la population (mesure M11a,
   `database/audit/complement-scores-fusion-prod.txt`, lue le 2026-10-24 de 16:38:31 à 16:42:45 UTC,
   sortie sans `lu_utc`, heure dans `database/audit/preuves/vendeur_scores.md` ; `audit-base.md`,
   fiche `vendeur_scores`).
+
+### Définition
+
+Un vendeur est une entreprise que son dirigeant peut céder, et que l'on prospecte en parlant à ce
+dirigeant. Elle remplit toutes ces conditions :
+
+- elle est en activité ;
+- elle a une taille minimale : au moins un salarié, ou un chiffre d'affaires positif au dernier
+  exercice connu ;
+- elle n'est pas en procédure (section Entreprise en difficulté) : celle-là est une cible, vendue
+  par le tribunal, et le contact est l'administrateur ou le liquidateur ;
+- elle n'est pas une société de détention (société civile immobilière, foncière ou autre société
+  civile de détention, holding, gestion de fonds), quelle que soit sa taille : vendre une SCI,
+  c'est vendre un immeuble, et la société qu'une holding détient est elle-même un vendeur possible.
+  Leurs données restent gardées en base ;
+- elle n'a pas vendu depuis moins de deux ans (section Entreprise qui a vendu) ; passé ce délai,
+  elle redevient un vendeur.
+
+Une entreprise fragile (section Entreprise en difficulté) reste un vendeur, marquée « fragile » :
+son dirigeant reste le contact, et la fragilité peut le pousser à vendre.
+
+Aucun signal n'est exigé pour entrer : l'âge du dirigeant, les changements publiés au BODACC, une
+mise en vente et les autres signaux classent les vendeurs, au lot 8 (#346), sans décider qui en est.
+
+Validée par l'utilisateur le 2026-11-04.
+
+### Donnée et source
+
+- En activité, salariés, forme juridique et code NAF : le répertoire SIRENE de l'INSEE, stock des
+  unités légales, chargé dans `sirene_entreprises` par `sirene:import-unites-legales`, lancée à la
+  main, qui ne garde que les unités actives, diffusibles et de catégorie juridique `5…` (sociétés
+  commerciales) —
+  `git grep -n -E "'commerciales' =>|!== 'A'" -- app/Console/Commands/ImportSireneUnitesLegalesCommand.php`.
+  Chargement de dev du 2026-08-17 (`SELECT MIN(imported_at), MAX(imported_at) FROM sirene_entreprises`,
+  2026-11-04). Salariés : tranche d'effectif (`tranche_effectif`) de `01` à `53` ; `00` (aucun
+  salarié) et `NN` (non renseignée : 3113038 des 4318205 lignes de dev,
+  `SELECT tranche_effectif, COUNT(*) FROM sirene_entreprises GROUP BY 1`, 2026-11-04) ne comptent
+  pas.
+- Les entreprises individuelles et les sociétés civiles d'exercice (SCP, SCEA…) ne sont pas dans
+  cette table : seule `companies` les connaît (`status`, `effectifs`, où 0 veut dire « non
+  renseigné »), pour celles qui y sont déjà. La mesure MV1 ne les compte pas.
+- Chiffre d'affaires : `financial_data.revenue` du dernier exercice (`fiscal_year_end` le plus
+  récent), pour les seules entreprises de `companies` (section Entreprise en difficulté, § Donnée
+  et source).
+- En procédure et fragile : l'état de procédure et les comptes de la section Entreprise en
+  difficulté (mesure MD1). Une entreprise absente de `companies` n'a aucune annonce de procédure en
+  base : elle est comptée hors procédure (couverture : réparations R1, R2 et R89). L'activité ne se
+  lit que dans `sirene_entreprises` (chargement du 2026-08-17) : une société qu'il dit active, mais
+  dont la dernière procédure en base est une clôture pour insuffisance d'actif, reste comptée par
+  MV1 (cas non chiffrés par la mesure).
+- Société de détention : les listes de l'ADR-006, catégories juridiques de détention et NAF `64.20`
+  (holdings) et `66.30` (gestion de fonds), sans sa condition « ni salarié ni chiffre d'affaires » —
+  `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = " -- app/Support/SocietePatrimoniale.php`.
+  `sirene_entreprises` ne gardant que des sociétés commerciales, seuls les NAF y repèrent une
+  société de détention.
+- A vendu : section Entreprise qui a vendu, mesure MA1.
+- La mesure MV1 (`database/audit/mesures-metier.sql`) écrit la règle.
+- Chiffres (MV1 ; écartées dans l'ordre des lignes, chacune parmi les restantes) :
+
+  | | dev | prod |
+  |---|---|---|
+  | sociétés actives de `sirene_entreprises` | 4318205 | 4318205 |
+  | écartées : de détention | 216367 | 216367 |
+  | écartées : sans taille | 2976169 | 2965783 |
+  | écartées : en procédure | 13986 | 15199 |
+  | écartées : ont vendu depuis moins de deux ans | 833 | 1425 |
+  | vendeurs selon la définition | 1110850 | 1119431 |
+  | dont avec au moins un salarié | 1110521 | 1108907 |
+  | dont fragiles | 2880 | 17637 |
+  | dont dans `companies` | 54766 | 125166 |
+  | dont vendeurs du code (`vendeur_potentiels`, non patrimoniaux) | 66864 | 83505 |
+  | vendeurs du code écartés par la définition | 70603 | 77223 |
+  | vendeurs du code absents de `sirene_entreprises` | 80993 | 97752 |
+
+  La définition compte quatre à cinq fois plus de vendeurs que le code (MT4 des mêmes fichiers :
+  218460 en dev, 258480 en prod), et le tiers environ des vendeurs du code en sont. La taille vient presque
+  toute des salariés : le chiffre d'affaires n'est connu que pour les entreprises de `companies`,
+  plus nombreuses à avoir des comptes en prod (section Entreprise en difficulté, MD1). Les
+  vendeurs du code absents de `sirene_entreprises` sont des entreprises individuelles, des
+  sociétés civiles, des sociétés fermées ou non diffusibles depuis le chargement (supposé, non
+  mesuré par motif). Dev : `database/audit/mesures-metier-a3-dev.txt`, `lu_utc` 2026-11-04
+  09:27:42 ; aucune tâche d'écriture n'a tourné de `listings:geocode` (07:30 UTC, qui n'écrit pas
+  `listings.siren`) à la mesure, la suivante étant `bodacc:scan` à 10:00 UTC
+  (`SELECT command, ran_at FROM cron_runs WHERE ran_at >= '2026-11-03 20:00:00' AND command NOT LIKE '%warm%'` ;
+  `docker compose exec -T app php artisan schedule:list --timezone=UTC`) ; `companies` n'avait pas
+  été écrite depuis 03:01:36 UTC, `bodacc_scan` depuis 04:23:12, `ma_news` depuis 05:30:21,
+  `bodacc_announcements` depuis le 2026-11-03 10:02:57, `financial_data` depuis le 2026-05-01
+  (`MAX(updated_at)`), `vendeur_potentiels` datait de la reconstruction du 2026-11-03 à 23:45:00
+  UTC (`MAX(rebuilt_at)`), `sirene_entreprises` du chargement du 2026-08-17, et la file d'attente
+  était vide (`jobs`). Prod : `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04
+  09:33:40, lancée par Claude à la demande de l'utilisateur, dans le créneau de l'en-tête : mêmes
+  tâches et horaires qu'en dev (`git diff --stat origin/main origin/preprod -- bootstrap/app.php`,
+  vide), aucune tâche d'écriture prévue entre 07:30 et 10:00 UTC ; la file d'attente et les
+  écrans ont pu écrire `companies` : non vérifié, la commande accordée sur le serveur étant la
+  seule mesure. Même nombre de sociétés actives en dev et en prod : même chargement de
+  `sirene_entreprises` (supposé, `imported_at` non lu en prod).
+
+### Écart avec le code
+
+- Le code exige, pour entrer, une annonce de modification au BODACC depuis 24 mois ; la définition
+  n'exige aucun signal —
+  `git grep -n -E "subMonths\(24\)|'modification'" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
+  — aucune réparation encore (lot 8, #346).
+- Aucune taille minimale —
+  `git grep -n -E "effectif|tranche|revenue" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
+  (vide) — aucune réparation encore (lot 8).
+- Une entreprise en procédure reste vendeur : 1645 lignes de `vendeur_potentiels` en procédure
+  collective en dev, 2140 en prod (MT3) — aucune réparation encore (lot 8).
+- Les sociétés de détention ne sont marquées que sans salarié ni chiffre d'affaires connu, et restent
+  visibles par un filtre explicite, la recherche rapide et la fiche (ADR-006) ; la définition les
+  exclut toutes — `git grep -n "AND COALESCE" -- app/Support/SocietePatrimoniale.php` — l'ADR-006
+  ne change pas dans ce ticket : changement au lot 8 (#346).
+- Le retrait des « déjà cédés » vise les acquéreurs d'une cession de fonds de 2024 ou 2025, années
+  écrites en dur, au lieu des entreprises qui ont vendu depuis moins de deux ans — réparation R11,
+  qui devient un critère au lot 8.
+- Le niveau « fragile » n'existe pas (section Entreprise en difficulté, § Écart avec le code) : la
+  marque ne peut pas se poser — lot 4 (#342) et lot 8.
+- Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
+  `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — aucune
+  réparation : #193, fermée, est reprise par le lot 7 (#345).
+- Une entreprise individuelle ou une société civile d'exercice absente de `companies` n'est connue
+  d'aucune table — aucune réparation (sources, lot 6, #344).
 
 ## Entreprise qui a vendu
 
@@ -390,7 +515,8 @@ Validée par l'utilisateur le 2026-11-03.
     `database/audit/preuves/bodacc_scan.md`, Q8-5), qu'aucun code ne lit —
     `git grep -n -i "listeprecedent" -- app` (vide) ; `audit-base.md`, fiche `bodacc_scan`,
     défaut (11).
-    Dev (MT6, `lu_utc` 2026-11-03 15:26:56) : 79015 SIREN distincts sur 2024 et 2025.
+    Dev (MT6, `lu_utc` 2026-11-03 15:26:56) : 79015 SIREN distincts sur 2024 et 2025. Prod (MT6,
+    `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04 09:32:10) : 79015.
   - `bodacc_scan.cession_type` : cession judiciaire ou amiable, posée par `cessions:classify`, qui
     n'est pas planifiée —
     `git grep -n "cessions:classify" -- app/Console/Commands/ClassifyCessionsCommand.php bootstrap/app.php`.
@@ -409,10 +535,113 @@ Validée par l'utilisateur le 2026-11-03.
     Dev (MT5, `lu_utc` 2026-11-03 15:26:56) : 456 SIREN distincts, dont 37 dans
     `vendeur_potentiels` ; 447 viennent des sources greffe et JAL (les 37 compris), 9 de
     Transentreprise (`SELECT IF(source IN ('jal','greffe'),'jal_greffe',source), COUNT(DISTINCT l.siren), COUNT(DISTINCT vp.siren) FROM listings l LEFT JOIN vendeur_potentiels vp ON vp.siren = l.siren WHERE l.siren <> '' GROUP BY 1`,
-    2026-11-03).
+    2026-11-03). Prod (MT5, `database/audit/mesures-metier-a3-prod.txt`, `lu_utc` 2026-11-04
+    09:32:10) : 416 SIREN distincts, dont 46 dans `vendeur_potentiels`.
   - `ma_news` : articles de presse sur une opération (acquisition, fusion, cession, rachat, prise
     de participation, reprise ou levée de fonds ; une levée de fonds n'est pas une vente), SIREN
     résolu sur la cible de l'opération, avec un indice de confiance —
     `git grep -n "validTypes" -- app/Services/MaNews/MaNewsExtractor.php` ;
     `git grep -n -E "Résolution SIREN|siren_confidence" -- database/migrations/2026_05_26_000001_create_ma_news_table.php`.
-    Dev (MT5, même heure) : 72 SIREN distincts, dont 22 dans `vendeur_potentiels`.
+    Dev (MT5, même heure) : 72 SIREN distincts, dont 22 dans `vendeur_potentiels`. Prod (MT5, même
+    fichier et heure que ci-dessus) : 23 SIREN distincts, dont 13 dans `vendeur_potentiels`.
+
+### Définition
+
+Une entreprise a vendu quand toute son activité change de propriétaire, ce que constate l'une de
+trois preuves publiées :
+
+- un article de presse sur un rachat, une acquisition, une reprise ou une cession dont elle est
+  l'entreprise vendue ; une levée de fonds, une prise de participation minoritaire ou une fusion
+  n'en sont pas ;
+- un jugement qui arrête un plan de cession : le tribunal vend l'entreprise en procédure à un
+  repreneur. La vente est marquée « vente judiciaire » ; une résolution du plan de cession publiée
+  ensuite l'annule ;
+- la vente de son fonds de commerce, l'entreprise étant le vendeur (le cédant). La vente est
+  marquée « vente de fonds » : les cessions de fonds sont au mieux une cible secondaire du produit
+  (`audit-base.md`, § Synthèse pour B1). Un apport ou une attribution n'est pas une vente.
+
+La vente d'une partie seulement de l'activité (un fonds secondaire, un établissement parmi
+plusieurs) n'est pas une vente de l'entreprise. Un changement de dirigeant n'est pas une preuve :
+c'est un signal pour le score (lot 8, #346).
+
+La vente est datée du jour de publication de sa preuve (article, annonce). L'entreprise sort des
+vendeurs pendant deux ans à compter de cette date, marquée « a vendu le … », puis peut y revenir
+(section Vendeur).
+
+Validée par l'utilisateur le 2026-11-04.
+
+### Donnée et source
+
+- Presse : `ma_news`, articles jugés pertinents (`is_relevant = 1`) dont l'opération
+  (`type_operation`) est `rachat`, `acquisition`, `reprise` ou `cession`, au SIREN résolu sur la
+  cible de l'opération (`siren` ; l'indice `siren_confidence` n'est pas filtré), datés par
+  `date_publication` — `git grep -n "validTypes" -- app/Services/MaNews/MaNewsExtractor.php`. Le
+  type ne dit pas si une prise de participation donne le contrôle : `prise_participation` n'est pas
+  comptée.
+- Tribunal : `bodacc_announcements`, famille « Procédures collectives », nature du jugement
+  « Jugement arrêtant un plan de cession » (`jugement.nature`, 3e segment de `content` : section
+  Entreprise en difficulté, § Donnée et source), datée par `date`, la date de parution du BODACC —
+  `git grep -n "'dateparution'" -- app/DTO/Bodacc/BodaccAnnouncementDto.php`. Annulée par une
+  annonce de même date ou plus récente qui cite la résolution du plan de cession. Seules les
+  entreprises de `companies` ont leurs annonces en base (réparations R1 et R2).
+- Fonds : `bodacc_scan` à `type_annonce = 'cession_fonds'` (BODACC A), hors rectificatif et
+  annulation (`sous_type`), hors catégories « Apport… » et « Attribution… » (`categorie_vente`,
+  même règle que le périmètre marché du module Cessions —
+  `git grep -n -E "NOT LIKE 'Apport%'" -- app/Repository/CessionsRepository.php`), datée par
+  `date_publication`. Le vendeur est le premier précédent propriétaire du JSON de l'annonce
+  (`bodacc_raw`, `fields.listeprecedentproprietaire`, `personne.numeroImmatriculation.numeroIdentification`,
+  SIREN à 9 chiffres une fois les espaces retirés), pas `siren`, qui est l'acquéreur ; une annonce
+  dont le cédant est aussi l'acquéreur ne compte pas.
+- Toute l'activité : aucune source ne dit si le fonds vendu était toute l'activité du cédant ;
+  `qualiteEtablissement` (établissement principal ou secondaire) le dit pour l'acquéreur. La mesure
+  ne compte donc comme vente de fonds que la cession suivie d'une radiation du cédant publiée au
+  BODACC (`bodacc_scan`, `type_annonce = 'radiation'`, même date ou plus tard) : borne basse. Elle
+  donne aussi le nombre de tous les cédants : borne haute.
+- La mesure MA1 (`database/audit/mesures-metier.sql`) écrit la règle, sur les deux dernières
+  années ; MV1 la reprend pour retirer des vendeurs les entreprises qui ont vendu.
+- Chiffres (MA1, preuves publiées depuis le 2026-11-04 moins deux ans ; dev `lu_utc` 2026-11-04
+  09:29:26, prod 09:36:00 ; mêmes fichiers et conditions que MV1, section Vendeur, § Donnée et
+  source) :
+
+  | | dev | prod |
+  |---|---|---|
+  | entreprises qui ont vendu | 5572 | 6608 |
+  | par un article de presse | 31 | 7 |
+  | par un jugement arrêtant un plan de cession | 158 | 158 |
+  | par une vente de fonds suivie de la radiation du cédant (borne basse) | 5383 | 6443 |
+  | cédants de toutes les ventes de fonds (borne haute, non comptés comme vente) | 52869 | 53295 |
+  | dont dans `companies` (parmi celles qui ont vendu) | 772 | 2087 |
+  | dont vendeurs du code (parmi celles qui ont vendu) | 575 | 826 |
+
+  Les ventes de fonds font presque tout le compte, alors que le produit les tient pour secondaires :
+  les ventes d'entreprise par la presse et par le tribunal sont rares en base. La presse est plus
+  fournie en dev qu'en prod (MT5 : 76 SIREN contre 23, `database/audit/mesures-metier-a3-dev.txt`
+  et `-prod.txt`) : en prod, les articles arrivent et sont jugés, mais leur SIREN n'est presque
+  jamais résolu. Octobre 2026 : 105 articles pertinents et 5 SIREN en prod, 91 et 48 en dev ;
+  septembre : 97 articles pertinents et aucun SIREN en prod
+  (`SELECT DATE_FORMAT(created_at, '%Y-%m'), COUNT(*), SUM(claude_processed), SUM(is_relevant), COUNT(DISTINCT NULLIF(siren, '')) FROM ma_news GROUP BY 1`,
+  dev et prod, 2026-11-04 ; `ma:watch-rss` a tourné en prod le 2026-11-04 à 05:30:19 UTC,
+  `cron_runs`). Cause de l'échec de la résolution : inconnue. Entre la borne basse et la borne haute, 47000 cédants
+  environ ont vendu un fonds sans radiation publiée : vente d'une partie de l'activité, ou de toute
+  l'activité sans radiation encore, la source ne permet pas de trancher (§ Écart avec le code).
+
+### Écart avec le code
+
+- Le code n'a aucune notion d'entreprise qui a vendu (§ Aujourd'hui dans le code) — aucune
+  réparation encore (lot 8, #346).
+- Son seul « déjà cédé » retire l'acquéreur d'une cession de fonds, pas le cédant, et seulement sur
+  2024 et 2025 — réparation R11.
+- Le cédant d'une cession de fonds n'est lu nulle part —
+  `git grep -n -i "listeprecedent" -- app` (vide) — réparation R11 ; dans les annonces greffe et
+  JAL de `listings`, le SIREN de l'acquéreur est parfois pris pour celui du cédant — réparation
+  R69 (lot 9, #347).
+- Le « plan de cession ouvert » retient toute annonce qui contient « plan de cession », sans nature
+  du jugement ni date ; la définition ne retient que le jugement qui arrête le plan, sans
+  résolution ensuite — réparation R12.
+- La presse n'est montrée que comme mention sur la fiche, pas lue comme une vente —
+  `git grep -n "function getMaNewsMentions" -- app/Repository/VendeurRepository.php` — aucune
+  réparation encore.
+- Les annonces greffe et JAL de `listings`, des ventes de fonds faites, sont lues comme des mises en
+  vente — réparation R74.
+- La vente d'une partie de l'activité ne se distingue pas de celle de toute l'activité, faute de
+  source — aucune réparation (sources, lot 6, #344).
