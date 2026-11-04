@@ -353,6 +353,84 @@ Validée par l'utilisateur le 2026-11-03.
   sortie sans `lu_utc`, heure dans `database/audit/preuves/vendeur_scores.md` ; `audit-base.md`,
   fiche `vendeur_scores`).
 
+### Définition
+
+Un vendeur est une entreprise que son dirigeant peut céder, et que l'on prospecte en parlant à ce
+dirigeant. Elle remplit toutes ces conditions :
+
+- elle est en activité ;
+- elle a une taille minimale : au moins un salarié, ou un chiffre d'affaires positif au dernier
+  exercice connu ;
+- elle n'est pas en procédure (section Entreprise en difficulté) : celle-là est une cible, vendue
+  par le tribunal, et le contact est l'administrateur ou le liquidateur ;
+- elle n'est pas une société de détention (société civile immobilière, foncière ou autre société
+  civile de détention, holding, gestion de fonds), quelle que soit sa taille : vendre une SCI,
+  c'est vendre un immeuble, et la société qu'une holding détient est elle-même un vendeur possible.
+  Leurs données restent gardées en base ;
+- elle n'a pas vendu depuis moins de deux ans (section Entreprise qui a vendu) ; passé ce délai,
+  elle redevient un vendeur.
+
+Une entreprise fragile (section Entreprise en difficulté) reste un vendeur, marquée « fragile » :
+son dirigeant reste le contact, et la fragilité peut le pousser à vendre.
+
+Aucun signal n'est exigé pour entrer : l'âge du dirigeant, les changements publiés au BODACC, une
+mise en vente et les autres signaux classent les vendeurs, au lot 8 (#346), sans décider qui en est.
+
+Validée par l'utilisateur le 2026-11-04.
+
+### Donnée et source
+
+- En activité, salariés, forme juridique et code NAF : le répertoire SIRENE de l'INSEE, stock des
+  unités légales, chargé dans `sirene_entreprises` par `sirene:import-unites-legales`, lancée à la
+  main, qui ne garde que les unités actives, diffusibles et de catégorie juridique `5…` (sociétés
+  commerciales) —
+  `git grep -n -E "'commerciales' =>|!== 'A'" -- app/Console/Commands/ImportSireneUnitesLegalesCommand.php`.
+  Chargement de dev du 2026-08-17 (`SELECT MIN(imported_at), MAX(imported_at) FROM sirene_entreprises`,
+  2026-11-04). Salariés : tranche d'effectif (`tranche_effectif`) de `01` à `53` ; `00` (aucun
+  salarié) et `NN` (non renseignée : 3113038 des 4318205 lignes de dev,
+  `SELECT tranche_effectif, COUNT(*) FROM sirene_entreprises GROUP BY 1`, 2026-11-04) ne comptent
+  pas.
+- Les entreprises individuelles et les sociétés civiles d'exercice (SCP, SCEA…) ne sont pas dans
+  cette table : seule `companies` les connaît (`status`, `effectifs`, où 0 veut dire « non
+  renseigné »), pour celles qui y sont déjà. La mesure MV1 ne les compte pas.
+- Chiffre d'affaires : `financial_data.revenue` du dernier exercice (`fiscal_year_end` le plus
+  récent), pour les seules entreprises de `companies` (section Entreprise en difficulté, § Donnée
+  et source).
+- En procédure et fragile : l'état de procédure et les comptes de la section Entreprise en
+  difficulté (mesure MD1). Une entreprise absente de `companies` n'a aucune annonce de procédure en
+  base : elle est comptée hors procédure (couverture : réparations R1 et R2).
+- Société de détention : les listes de l'ADR-006, catégories juridiques de détention et NAF `64.20`
+  (holdings) et `66.30` (gestion de fonds), sans sa condition « ni salarié ni chiffre d'affaires » —
+  `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = " -- app/Support/SocietePatrimoniale.php`.
+  `sirene_entreprises` ne gardant que des sociétés commerciales, seuls les NAF y repèrent une
+  société de détention.
+- A vendu : section Entreprise qui a vendu, mesure MA1.
+- La mesure MV1 (`database/audit/mesures-metier.sql`) écrit la règle.
+
+### Écart avec le code
+
+- Le code exige, pour entrer, une annonce de modification au BODACC depuis 24 mois ; la définition
+  n'exige aucun signal —
+  `git grep -n -E "subMonths\(24\)|'modification'" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
+  — aucune réparation encore (lot 8, #346).
+- Aucune taille minimale —
+  `git grep -n -E "effectif|tranche|revenue" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
+  (vide) — aucune réparation encore (lot 8).
+- Une entreprise en procédure reste vendeur : 1645 lignes de `vendeur_potentiels` en procédure
+  collective en dev (MT3) — aucune réparation encore (lot 8).
+- Les sociétés de détention ne sont marquées que sans salarié ni chiffre d'affaires connu, et restent
+  visibles par un filtre explicite, la recherche rapide et la fiche (ADR-006) ; la définition les
+  exclut toutes — `git grep -n "AND COALESCE" -- app/Support/SocietePatrimoniale.php` — l'ADR-006
+  ne change pas dans ce ticket : changement au lot 8 (#346).
+- Le retrait des « déjà cédés » vise les acquéreurs d'une cession de fonds de 2024 ou 2025, années
+  écrites en dur, au lieu des entreprises qui ont vendu depuis moins de deux ans — réparation R11,
+  qui devient un critère au lot 8.
+- Le niveau « fragile » n'existe pas (section Entreprise en difficulté, § Écart avec le code) : la
+  marque ne peut pas se poser — lot 4 (#342) et lot 8.
+- Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier — #193.
+- Une entreprise individuelle ou une société civile d'exercice absente de `companies` n'est connue
+  d'aucune table — aucune réparation (sources, lot 6, #344).
+
 ## Entreprise qui a vendu
 
 ### Aujourd'hui dans le code
@@ -416,3 +494,79 @@ Validée par l'utilisateur le 2026-11-03.
     `git grep -n "validTypes" -- app/Services/MaNews/MaNewsExtractor.php` ;
     `git grep -n -E "Résolution SIREN|siren_confidence" -- database/migrations/2026_05_26_000001_create_ma_news_table.php`.
     Dev (MT5, même heure) : 72 SIREN distincts, dont 22 dans `vendeur_potentiels`.
+
+### Définition
+
+Une entreprise a vendu quand toute son activité change de propriétaire, ce que constate l'une de
+trois preuves publiées :
+
+- un article de presse sur un rachat, une acquisition, une reprise ou une cession dont elle est
+  l'entreprise vendue ; une levée de fonds, une prise de participation minoritaire ou une fusion
+  n'en sont pas ;
+- un jugement qui arrête un plan de cession : le tribunal vend l'entreprise en procédure à un
+  repreneur. La vente est marquée « vente judiciaire » ; une résolution du plan de cession publiée
+  ensuite l'annule ;
+- la vente de son fonds de commerce, l'entreprise étant le vendeur (le cédant). La vente est
+  marquée « vente de fonds » : les cessions de fonds sont au mieux une cible secondaire du produit
+  (`audit-base.md`, § Synthèse pour B1). Un apport ou une attribution n'est pas une vente.
+
+La vente d'une partie seulement de l'activité (un fonds secondaire, un établissement parmi
+plusieurs) n'est pas une vente de l'entreprise. Un changement de dirigeant n'est pas une preuve :
+c'est un signal pour le score (lot 8, #346).
+
+La vente est datée du jour de publication de sa preuve (article, annonce). L'entreprise sort des
+vendeurs pendant deux ans à compter de cette date, marquée « a vendu le … », puis peut y revenir
+(section Vendeur).
+
+Validée par l'utilisateur le 2026-11-04.
+
+### Donnée et source
+
+- Presse : `ma_news`, articles jugés pertinents (`is_relevant = 1`) dont l'opération
+  (`type_operation`) est `rachat`, `acquisition`, `reprise` ou `cession`, au SIREN résolu sur la
+  cible de l'opération (`siren` ; l'indice `siren_confidence` n'est pas filtré), datés par
+  `date_publication` — `git grep -n "validTypes" -- app/Services/MaNews/MaNewsExtractor.php`. Le
+  type ne dit pas si une prise de participation donne le contrôle : `prise_participation` n'est pas
+  comptée.
+- Tribunal : `bodacc_announcements`, famille « Procédures collectives », nature du jugement
+  « Jugement arrêtant un plan de cession » (`jugement.nature`, 3e segment de `content` : section
+  Entreprise en difficulté, § Donnée et source), datée par `date`, la date de parution du BODACC —
+  `git grep -n "'dateparution'" -- app/DTO/Bodacc/BodaccAnnouncementDto.php`. Annulée par une
+  annonce de même date ou plus récente qui cite la résolution du plan de cession. Seules les
+  entreprises de `companies` ont leurs annonces en base (réparations R1 et R2).
+- Fonds : `bodacc_scan` à `type_annonce = 'cession_fonds'` (BODACC A), hors rectificatif et
+  annulation (`sous_type`), hors catégories « Apport… » et « Attribution… » (`categorie_vente`,
+  même règle que le périmètre marché du module Cessions —
+  `git grep -n -E "NOT LIKE 'Apport%'" -- app/Repository/CessionsRepository.php`), datée par
+  `date_publication`. Le vendeur est le premier précédent propriétaire du JSON de l'annonce
+  (`bodacc_raw`, `fields.listeprecedentproprietaire`, `personne.numeroImmatriculation.numeroIdentification`,
+  SIREN à 9 chiffres une fois les espaces retirés), pas `siren`, qui est l'acquéreur ; une annonce
+  dont le cédant est aussi l'acquéreur ne compte pas.
+- Toute l'activité : aucune source ne dit si le fonds vendu était toute l'activité du cédant ;
+  `qualiteEtablissement` (établissement principal ou secondaire) le dit pour l'acquéreur. La mesure
+  ne compte donc comme vente de fonds que la cession suivie d'une radiation du cédant publiée au
+  BODACC (`bodacc_scan`, `type_annonce = 'radiation'`, même date ou plus tard) : borne basse. Elle
+  donne aussi le nombre de tous les cédants : borne haute.
+- La mesure MA1 (`database/audit/mesures-metier.sql`) écrit la règle, sur les deux dernières
+  années ; MV1 la reprend pour retirer des vendeurs les entreprises qui ont vendu.
+
+### Écart avec le code
+
+- Le code n'a aucune notion d'entreprise qui a vendu (§ Aujourd'hui dans le code) — aucune
+  réparation encore (lot 8, #346).
+- Son seul « déjà cédé » retire l'acquéreur d'une cession de fonds, pas le cédant, et seulement sur
+  2024 et 2025 — réparation R11.
+- Le cédant d'une cession de fonds n'est lu nulle part —
+  `git grep -n -i "listeprecedent" -- app` (vide) — réparation R11 ; dans les annonces greffe et
+  JAL de `listings`, le SIREN de l'acquéreur est parfois pris pour celui du cédant — réparation
+  R69 (lot 9, #347).
+- Le « plan de cession ouvert » retient toute annonce qui contient « plan de cession », sans nature
+  du jugement ni date ; la définition ne retient que le jugement qui arrête le plan, sans
+  résolution ensuite — réparation R12.
+- La presse n'est montrée que comme mention sur la fiche, pas lue comme une vente —
+  `git grep -n "function getMaNewsMentions" -- app/Repository/VendeurRepository.php` — aucune
+  réparation encore.
+- Les annonces greffe et JAL de `listings`, des ventes de fonds faites, sont lues comme des mises en
+  vente — réparation R74.
+- La vente d'une partie de l'activité ne se distingue pas de celle de toute l'activité, faute de
+  source — aucune réparation (sources, lot 6, #344).
