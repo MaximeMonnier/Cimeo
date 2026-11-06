@@ -432,7 +432,9 @@ pièce d'enchaînement du lot 3. Le code réécrit lit et écrit par les modèle
 `App\Repository`, `App\DTO`, `App\Console\Commands`, `App\Http\Controllers`, `App\Jobs`,
 `App\Listeners`). Les connecteurs existants des services externes (`App\Http\Integrations`) ne
 servent qu'à `App\Domaines\Commun\AppelsExternes`, qui peut s'appuyer sur eux (règle 2). Tests :
-`tests/Feature/Domaines/<Domaine>/` et `tests/Unit/Architecture/`.
+`tests/Feature/Domaines/<Domaine>/` et `tests/Unit/Architecture/`. Vérifié par
+`tests/Unit/Architecture/ReglesConstructionTest.php` (tests `rangement · aucun appel à l'ancien code`
+et `rangement · fonctions interdites`).
 
 Exceptions à l'ancien code : une liste nommée ici, aujourd'hui `App\Services\NafService` seul :
 `CLAUDE.md` impose `NafService::toCanonical()` et `NafService::resolveFamilles()`, règles déjà
@@ -445,7 +447,8 @@ lot 8 et la phase I : pas d'exception pour eux.
 une seule source par colonne ; une source de complément, au plus, peut remplir une valeur vide,
 jamais en remplacer une, et n'existe que si le tableau des propriétaires la nomme ; chaque valeur
 garde sa source et sa date.\
-Vérification : test d'architecture (F2) ; relecture : toute colonne écrite figure au tableau des
+Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
+`règle 1 · propriétaire des colonnes`) ; relecture : toute colonne écrite figure au tableau des
 propriétaires.\
 Empêche : R3, R21, R22, R37, R38.\
 Outillée par : source et date de chaque valeur ; rattachement d'une donnée à la bonne entreprise
@@ -454,7 +457,9 @@ Outillée par : source et date de chaque valeur ; rattachement d'une donnée à 
 **Règle 2 · Réponse externe vérifiée.** Seul `App\Domaines\Commun\AppelsExternes` appelle un service
 externe ; rien ne s'écrit avant que la réponse soit réussie (statut) et de la forme attendue (champ
 clé présent) ; une réponse refusée ou mal formée est un échec (règle 5), jamais une valeur vide.\
-Vérification : test d'architecture (F2) ; test du domaine : une erreur ne change aucune ligne.\
+Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
+`règle 2 · appels externes par AppelsExternes seul`) ; test du domaine : une erreur ne change aucune
+ligne.\
 Empêche : R1, R86, R92.\
 Outillée par : appels externes, limites partagées et relances bornées (lot 3, #341).
 
@@ -483,7 +488,8 @@ rejetée) est compté et enregistré ; une tâche qui finit avec des échecs sor
 `cron_runs` la marque en échec (`app/Listeners/RecordCronRun.php`, d'après le code de sortie) et le
 récapitulatif quotidien ntfy (`monitor:cron-digest`) la signale ; aucun `catch` vide, aucun `@` qui
 masque une erreur.\
-Vérification : test d'architecture (F2) ; test du domaine : un échec rend un code de sortie non nul.\
+Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
+`règle 5 · aucun échec masqué`) ; test du domaine : un échec rend un code de sortie non nul.\
 Empêche : R17, R77, #304.\
 Outillée par : surveillance (lot 3, #341).
 
