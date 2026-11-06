@@ -40,6 +40,7 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 - `env()` seulement dans `config/`.
 - Types PHP sur paramètres, retours et propriétés ; TypeScript sans `any`.
 - Code livré avec ses tests ; ni code mort, ni code commenté, ni `TODO` laissé.
+- Code réécrit, rangé dans `app/Domaines/` : il suit les règles de l'ADR-010 (`DECISIONS.md`) ; un diff qui le touche se relit contre leurs lignes « Vérification ».
 
 ### Architecture
 
