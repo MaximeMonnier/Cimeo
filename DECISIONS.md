@@ -412,3 +412,111 @@ prod. Son périmètre se remesure alors : ce que rendent les commandes du tri et
 départ ci-dessus, relancées après I4, plus les fichiers à migrer ; elle est finie quand toute la
 suite de tests passe sur PostgreSQL. Jusque-là, la CI ne teste que MySQL : la portabilité du code
 neuf repose sur la règle de `CLAUDE.md` et sur la revue.
+
+---
+
+## ADR-010 · Règles de construction du code réécrit
+
+Date : 2026-11-06 · Statut : ✅ décidée, appliquée au code de app/Domaines/
+
+**Contexte.** L'audit de la base (`audit-base.md`, § Synthèse pour B1, « Constat d'ensemble ») attribue la plupart des 91 réparations à cinq défauts de construction répétés : (1) aucune donnée n'a de propriétaire, plusieurs sources écrivant les mêmes colonnes de `companies` sans règle de priorité ; (2) les réponses des services externes ne sont pas contrôlées, un refus étant lu comme une réponse vide ; (3) les tâches de nuit sont fragiles : lots sautés, fenêtre fixe qui perd les jours manqués, lignes jamais recalculées ; (4) une même règle est écrite plusieurs fois, différemment ; (5) code et tables morts, fichiers de 1800 à 2600 lignes. Les échecs, eux, restent silencieux. La voie choisie le 2026-11-02 réécrit domaine par domaine le code qui alimente la base, à côté de l'ancien : tests de ce que le domaine doit faire, nouveau code, comparaison avec l'ancien sur la prod, bascule, retrait de l'ancien. Cette décision fixe les règles que suit ce nouveau code. Le défaut (5) n'a pas de règle propre : la réécriture le règle d'elle-même, avec la règle « ni code mort » de `CLAUDE.md`.
+
+**Décision.** Rangement : `app/Domaines/<Domaine>/` (espace de noms `App\Domaines\<Domaine>`), un
+dossier par domaine : `Procedures`, `Identite`, `Dirigeants`, `Comptes`, `Effectifs`, `Scores` ; le
+dossier des sources secondaires est nommé par le lot 9. `app/Domaines/Commun/` reçoit les pièces du
+lot 3, dont `App\Domaines\Commun\AppelsExternes`. Dans un domaine : `Ecriture/` est le seul code qui
+écrit ses colonnes ; `Regles/` porte ses règles métier ; `Taches/` ses commandes planifiées, dont
+l'enregistrement auprès de Laravel (qui ne découvre que `app/Console/Commands`) est construit par la
+pièce d'enchaînement du lot 3. Le code réécrit lit et écrit par les modèles existants
+(`app/Models/`) et par `App\Support` ; il n'appelle pas l'ancien code (`App\Services`,
+`App\Repository`, `App\DTO`, `App\Console\Commands`, `App\Http\Controllers`, `App\Jobs`,
+`App\Listeners`). Tests : `tests/Feature/Domaines/<Domaine>/` et `tests/Unit/Architecture/`.
+
+Exceptions à l'ancien code : une liste nommée ici, aujourd'hui `App\Services\NafService` seul :
+`CLAUDE.md` impose `NafService::toCanonical()` et `NafService::resolveFamilles()`, règles déjà
+uniques, que réécrire doublerait. Une exception s'ajoute à la liste avant d'entrer dans le code, et
+sort quand un domaine reprend la règle. `VendeurScorer::score()`, `CessionsRepository::scanYears()`
+et `CompanyRepository::getPlatformPresence()` servent les écrans et les scores, que reprennent le
+lot 8 et la phase I : pas d'exception pour eux.
+
+**Règle 1 · Une colonne, un propriétaire.** Un seul domaine écrit une colonne, par son `Ecriture/` ;
+une seule source par colonne ; une source de complément, au plus, peut remplir une valeur vide,
+jamais en remplacer une, et n'existe que si le tableau des propriétaires la nomme ; chaque valeur
+garde sa source et sa date.\
+Vérification : test d'architecture (F2) ; relecture : toute colonne écrite figure au tableau des
+propriétaires.\
+Empêche : R3, R21, R22, R37, R38.\
+Outillée par : source et date de chaque valeur ; rattachement d'une donnée à la bonne entreprise
+(lot 3, #341).
+
+**Règle 2 · Réponse externe vérifiée.** Seul `App\Domaines\Commun\AppelsExternes` appelle un service
+externe ; rien ne s'écrit avant que la réponse soit réussie (statut) et de la forme attendue (champ
+clé présent) ; une réponse refusée ou mal formée est un échec (règle 5), jamais une valeur vide.\
+Vérification : test d'architecture (F2) ; test du domaine : une erreur ne change aucune ligne.\
+Empêche : R1, R86, R92.\
+Outillée par : appels externes, limites partagées et relances bornées (lot 3, #341).
+
+**Règle 3 · Historique gardé.** Par défaut, aucune colonne n'a d'historique ; le domaine coche dans
+le tableau les seules colonnes utiles à la prédiction de vente (par exemple dirigeants, effectifs ;
+les comptes sont déjà rangés par exercice). Une colonne cochée a sa table d'historique, propre au
+domaine : une ligne par valeur, avec sa date de début, sa date de fin (vide pour la valeur en cours)
+et sa source ; une valeur qui change ferme l'ancienne ligne au lieu de l'écraser.\
+Vérification : relecture : toute colonne à `oui` a sa table ; test du domaine : une valeur changée
+garde l'ancienne, datée.\
+Empêche : R34.\
+Outillée par : source et date de chaque valeur (lot 3, #341).
+
+**Règle 4 · Tâche qui reprend.** Toute tâche planifiée enregistre en base où elle en est (dernière
+clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du dernier jour
+couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
+double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple existant :
+`saveCheckpoint()` et `resumeFrom()` de `app/Services/BodaccScanService.php`.\
+Vérification : relecture ; test du domaine : une tâche interrompue reprend sans perte ni double
+écriture.\
+Empêche : R8, R41, R90, #196.\
+Outillée par : enchaînement des tâches de nuit par dépendance (lot 3, #341).
+
+**Règle 5 · Échec visible.** Un échec (exception, réponse externe refusée ou mal formée, ligne
+rejetée) est compté et enregistré ; une tâche qui finit avec des échecs sort en erreur, donc
+`cron_runs` la marque en échec (`app/Listeners/RecordCronRun.php`, d'après le code de sortie) et le
+récapitulatif quotidien ntfy (`monitor:cron-digest`) la signale ; aucun `catch` vide, aucun `@` qui
+masque une erreur.\
+Vérification : test d'architecture (F2) ; test du domaine : un échec rend un code de sortie non nul.\
+Empêche : R17, R77, #304.\
+Outillée par : surveillance (lot 3, #341).
+
+**Règle 6 · Une règle métier, un endroit.** Une règle métier vit dans le `Regles/` de son domaine ou
+dans `App\Support` ; si elle s'écrit aussi en SQL, un test de parité compare les deux, comme
+`tests/Feature/NafSqlParityTest.php` et `tests/Feature/Scoring/NiveauSqlParityTest.php`.\
+Vérification : relecture ; test de parité.\
+Empêche : R16, R46, R53, R73.\
+Outillée par : aucune.
+
+### Propriétaires des colonnes
+
+Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les remplit.
+
+| Colonne | Domaine propriétaire | Source | Complément | Historique |
+|---|---|---|---|---|
+
+**Alternatives écartées.**
+- Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
+  où rien ne sépare le neuf de l'ancien.
+- Exceptions : reprendre dès le lot 3 ces règles dans `app/Domaines/Commun/` (double l'ancien
+  pendant la transition).
+- Sources : une source strictement unique, sans complément ; plusieurs sources classées par rang ;
+  « la plus récente gagne ».
+- Historique : aucun historique avant le lot 8 (le passé perdu d'ici là ne se retrouve pas) ; tout
+  garder ; une table d'historique commune à toutes les données (valeurs en texte, mal
+  interrogeable) ; un historique dans les journaux.
+- Reprise : progression dans un fichier (`--resume` des commandes `ImportSirene*`), perdue au
+  redéploiement ; marquage `*_enriched_at` seul, qui ne recalcule jamais une ligne.
+- Échec visible : journaux seuls (personne ne les lit) ; un service externe de suivi des erreurs
+  (coût, données hors du VPS).
+- Tableau des propriétaires : un fichier par domaine dans son dossier (un conflit entre deux
+  domaines sur une même colonne ne se verrait pas).
+
+**Conséquences.** Le lot 3 construit les pièces nommées aux lignes « Outillée par » ; chaque lot de
+domaine (4 à 9) remplit d'abord ses lignes du tableau des propriétaires, puis écrit son code dans
+`app/Domaines/<Domaine>/` ; l'ancien code d'un domaine sort à sa bascule, et une exception sort
+quand un domaine reprend sa règle.
