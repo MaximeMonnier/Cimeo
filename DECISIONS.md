@@ -494,7 +494,9 @@ Outillée par : aucune.
 
 ### Propriétaires des colonnes
 
-Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les remplit.
+Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les remplit (colonne en
+`table.colonne` ; complément `aucun` ou la source qui remplit une valeur vide ; historique `oui` ou
+`non`).
 
 | Colonne | Domaine propriétaire | Source | Complément | Historique |
 |---|---|---|---|---|
