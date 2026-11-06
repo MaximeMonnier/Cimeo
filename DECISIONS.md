@@ -417,7 +417,7 @@ neuf repose sur la règle de `CLAUDE.md` et sur la revue.
 
 ## ADR-010 · Règles de construction du code réécrit
 
-Date : 2026-11-06 · Statut : ✅ décidée, appliquée au code de app/Domaines/
+Date : 2026-11-06 · Statut : ⏳ décidée, à appliquer dès le premier code de app/Domaines/
 
 **Contexte.** L'audit de la base (`audit-base.md`, § Synthèse pour B1, « Constat d'ensemble ») attribue la plupart des 91 réparations à cinq défauts de construction répétés : (1) aucune donnée n'a de propriétaire, plusieurs sources écrivant les mêmes colonnes de `companies` sans règle de priorité ; (2) les réponses des services externes ne sont pas contrôlées, un refus étant lu comme une réponse vide ; (3) les tâches de nuit sont fragiles : lots sautés, fenêtre fixe qui perd les jours manqués, lignes jamais recalculées ; (4) une même règle est écrite plusieurs fois, différemment ; (5) code et tables morts, fichiers de 1800 à 2600 lignes. Les échecs, eux, restent silencieux. La voie choisie le 2026-11-02 réécrit domaine par domaine le code qui alimente la base, à côté de l'ancien : tests de ce que le domaine doit faire, nouveau code, comparaison avec l'ancien sur la prod, bascule, retrait de l'ancien. Cette décision fixe les règles que suit ce nouveau code. Le défaut (5) n'a pas de règle propre : la réécriture le règle d'elle-même, avec la règle « ni code mort » de `CLAUDE.md`.
 
@@ -430,7 +430,9 @@ l'enregistrement auprès de Laravel (qui ne découvre que `app/Console/Commands`
 pièce d'enchaînement du lot 3. Le code réécrit lit et écrit par les modèles existants
 (`app/Models/`) et par `App\Support` ; il n'appelle pas l'ancien code (`App\Services`,
 `App\Repository`, `App\DTO`, `App\Console\Commands`, `App\Http\Controllers`, `App\Jobs`,
-`App\Listeners`). Tests : `tests/Feature/Domaines/<Domaine>/` et `tests/Unit/Architecture/`.
+`App\Listeners`). Les connecteurs existants des services externes (`App\Http\Integrations`) ne
+servent qu'à `App\Domaines\Commun\AppelsExternes`, qui peut s'appuyer sur eux (règle 2). Tests :
+`tests/Feature/Domaines/<Domaine>/` et `tests/Unit/Architecture/`.
 
 Exceptions à l'ancien code : une liste nommée ici, aujourd'hui `App\Services\NafService` seul :
 `CLAUDE.md` impose `NafService::toCanonical()` et `NafService::resolveFamilles()`, règles déjà
