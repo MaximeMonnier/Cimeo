@@ -26,6 +26,10 @@ label_auto: plan:valide
 label_a_decouper: lot                    # ordre des lots : feuille de route, issue #349
 types_commit: feat, fix, refactor, perf, test, docs, chore, ci
 
+# Enchaînement : relevé le 07/11/2026 (défaut du plugin : 5 tickets, 240 min) ; 10 est le plafond du plugin
+enchainer_max_tickets: 10
+enchainer_duree_totale: 1440             # 24 h : en pratique, la limite par ticket (60 min) suffit
+
 # Fichiers de pilotage
 fichier_backlog: BACKLOG.md
 fichier_decisions: DECISIONS.md
