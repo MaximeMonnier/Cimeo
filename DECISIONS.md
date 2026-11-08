@@ -457,9 +457,9 @@ Outillée par : source et date de chaque valeur ; rattachement d'une donnée à 
 **Règle 2 · Réponse externe vérifiée.** Seul `App\Domaines\Commun\AppelsExternes` appelle un service
 externe ; rien ne s'écrit avant que la réponse soit réussie (statut) et de la forme attendue (champ
 clé présent) ; une réponse refusée ou mal formée est un échec (règle 5), jamais une valeur vide.\
-Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
-`règle 2 · appels externes par AppelsExternes seul`) ; test du domaine : une erreur ne change aucune
-ligne.\
+Vérification : tests d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (tests
+`règle 2 · appels externes par AppelsExternes seul` et `règle 2 · aucun appel réseau direct`) ; test
+du domaine : une erreur ne change aucune ligne.\
 Empêche : R1, R86, R92.\
 Outillée par : appels externes, limites partagées et relances bornées (ADR-011).
 
