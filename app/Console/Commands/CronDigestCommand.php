@@ -8,13 +8,15 @@ use Cron\CronExpression;
 use Illuminate\Console\Command;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * Récap quotidien de l'état des crons, envoyé via ntfy.
  *
  * Liste sur les dernières 24h :
  *   ✅ les crons réussis
- *   🔴 les crons en échec
+ *   🔴 les crons en échec, avec l'heure de Paris et le message du dernier échec
+ *   ⏭️ les tâches non lancées (statut `ignored`), avec leur motif
  *   ⚠️ les crons qui auraient dû tourner (d'après le planning) mais n'ont pas tourné
  *      → détecte le cas « le scheduler / un cron s'est coupé »
  *
@@ -25,25 +27,32 @@ use Illuminate\Support\Carbon;
  */
 class CronDigestCommand extends Command
 {
+    private const LONGUEUR_ERREUR = 120;
+
     protected $signature = 'monitor:cron-digest {--dry-run : Affiche le récap sans envoyer la notification}';
 
-    protected $description = 'Récap quotidien (ntfy) de l\'état des crons : réussis, échoués, non exécutés';
+    protected $description = 'Récap quotidien (ntfy) de l\'état des crons : réussis, échoués, non lancés, non exécutés';
 
     public function handle(Schedule $schedule, NtfyService $ntfy): int
     {
         $since = now()->subDay();
 
         // 1. Agréger ce qui a tourné dans les dernières 24h, par commande
-        $runs = CronRun::where('ran_at', '>=', $since)->get()->groupBy('command');
+        $runs = CronRun::where('ran_at', '>=', $since)->orderBy('ran_at')->orderBy('id')->get()->groupBy('command');
 
-        $ok = [];   // command => dernière heure
-        $failed = [];   // command => dernière heure
+        $ok = [];
+        $failed = [];   // command => dernier passage en échec
+        $ignored = [];  // command => dernier passage non lancé
         foreach ($runs as $command => $rows) {
-            $last = $rows->sortByDesc('ran_at')->first();
-            if ($rows->contains(fn ($r) => $r->status === 'failed')) {
-                $failed[$command] = $last->ran_at;
+            $dernierEchec = $rows->last(fn (CronRun $run): bool => $run->status === 'failed');
+            $dernierIgnore = $rows->last(fn (CronRun $run): bool => $run->status === 'ignored');
+
+            if ($dernierEchec !== null) {
+                $failed[$command] = $dernierEchec;
+            } elseif ($dernierIgnore !== null) {
+                $ignored[$command] = $dernierIgnore;
             } else {
-                $ok[$command] = $last->ran_at;
+                $ok[] = $command;
             }
         }
 
@@ -60,14 +69,14 @@ class CronDigestCommand extends Command
                 continue; // pas censé tourner dans la fenêtre (hebdo/mensuel non échu)
             }
 
-            if (! isset($ok[$command]) && ! isset($failed[$command])) {
+            if (! $runs->has($command)) {
                 $missing[$command] = true;
             }
         }
 
         // 3. Composer le message
-        $message = $this->buildMessage($ok, $failed, array_keys($missing));
-        $problems = count($failed) + count($missing);
+        $message = $this->buildMessage($ok, $failed, $ignored, array_keys($missing));
+        $problems = count($failed) + count($ignored) + count($missing);
         $tags = $problems > 0 ? ['rotating_light'] : ['white_check_mark'];
 
         $this->line($message);
@@ -85,25 +94,35 @@ class CronDigestCommand extends Command
     }
 
     /**
-     * @param  array<string, mixed>  $ok
-     * @param  array<string, mixed>  $failed
+     * @param  list<string>  $ok
+     * @param  array<string, CronRun>  $failed
+     * @param  array<string, CronRun>  $ignored
      * @param  list<string>  $missing
      */
-    private function buildMessage(array $ok, array $failed, array $missing): string
+    private function buildMessage(array $ok, array $failed, array $ignored, array $missing): string
     {
-        $lines = ['Cimeo - Recap crons (24h)', ''];
+        $lines = ['Cimeo - Recap crons (24h, heure de Paris)', ''];
 
         $lines[] = '✅ OK ('.count($ok).')'
-            .($ok ? ' : '.implode(', ', array_keys($ok)) : '');
+            .($ok ? ' : '.implode(', ', $ok) : '');
 
         if ($failed) {
             $items = [];
-            foreach ($failed as $command => $time) {
-                $items[] = $command.' ('.Carbon::parse($time)->format('H:i').')';
+            foreach ($failed as $command => $run) {
+                $items[] = $command.' ('.Carbon::parse($run->ran_at)->timezone('Europe/Paris')->format('H:i').')'
+                    .(filled($run->erreur) ? ' : '.Str::limit($run->erreur, self::LONGUEUR_ERREUR, '…') : '');
             }
             $lines[] = '🔴 ECHECS ('.count($failed).') : '.implode(', ', $items);
         } else {
             $lines[] = '🔴 ECHECS (0)';
+        }
+
+        if ($ignored) {
+            $items = [];
+            foreach ($ignored as $command => $run) {
+                $items[] = $command.(filled($run->erreur) ? ' ('.$run->erreur.')' : '');
+            }
+            $lines[] = '⏭️ NON LANCEES ('.count($ignored).') : '.implode(', ', $items);
         }
 
         if ($missing) {
