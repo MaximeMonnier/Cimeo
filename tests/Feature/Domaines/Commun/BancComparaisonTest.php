@@ -44,7 +44,7 @@ function lancerLeBancSur(Comparable $comparable, array $options = []): int
     return Artisan::call('domaines:comparer', ['domaine' => 'essai', ...$options]);
 }
 
-function porteAvecCeClient(MockClient $client): void
+function envoyerParLaPorte(MockClient $client): void
 {
     app(Porte::class)->envoyer('essai', (new ServiceEssaiConnector)->withMockClient($client), new LireEssai, ['id']);
 }
@@ -96,6 +96,18 @@ test('l\'échantillon est transmis au domaine', function (): void {
     ), echantillon: 2);
 
     expect($rapport->colonnes()['c']['identiques'])->toBe(2);
+});
+
+test('--echantillon borne les clés comparées par la commande', function (): void {
+    lancerLeBancSur(new ComparableEssai(
+        [1 => ['c' => 'a1'], 2 => ['c' => 'a2'], 3 => ['c' => 'a3']],
+        [1 => ['c' => 'n1'], 2 => ['c' => 'n2'], 3 => ['c' => 'n3']],
+    ), ['--echantillon' => '2']);
+
+    $sortie = Artisan::output();
+
+    expect($sortie)->toContain('c · clé 2')
+        ->and($sortie)->not->toContain('c · clé 3');
 });
 
 test('les exemples sont plafonnés à --exemples par colonne, écarts tous comptés', function (): void {
@@ -182,7 +194,7 @@ test('la garde se lève après une exception : un appel suivant passe', function
     $client = new MockClient([MockResponse::make(['id' => '7'])]);
 
     comparerAuBanc(new ComparableQuiLeveEssai([1 => ['c' => 'a']], [], erreursDuCalcul: [1 => 'panne']));
-    porteAvecCeClient($client);
+    envoyerParLaPorte($client);
 
     $client->assertSentCount(1);
 });
@@ -195,7 +207,7 @@ test('sansAppels lève sa garde après une exception et relaie cette exception',
         throw new DomainException('panne du calcul');
     }))->toThrow(DomainException::class, 'panne du calcul');
 
-    porteAvecCeClient($client);
+    envoyerParLaPorte($client);
 
     $client->assertSentCount(1);
 });
@@ -204,7 +216,7 @@ test('sansAppels refuse tout envoi par une EchecAppelExterne, sans envoi', funct
     $client = new MockClient([MockResponse::make(['id' => '7'])]);
     $porte = app(Porte::class);
 
-    expect(fn () => $porte->sansAppels(fn () => porteAvecCeClient($client)))
+    expect(fn () => $porte->sansAppels(fn () => envoyerParLaPorte($client)))
         ->toThrow(function (EchecAppelExterne $echec): void {
             expect($echec->motif)->toBe('appel refusé pendant une comparaison')
                 ->and($echec->service)->toBe('essai')
@@ -220,7 +232,7 @@ test('deux sansAppels imbriqués gardent la garde jusqu\'à la sortie du premier
 
     expect(fn () => $porte->sansAppels(function () use ($porte, $client): void {
         $porte->sansAppels(fn (): null => null);
-        porteAvecCeClient($client);
+        envoyerParLaPorte($client);
     }))->toThrow(EchecAppelExterne::class);
 
     $client->assertNothingSent();
