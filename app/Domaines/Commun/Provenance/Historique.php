@@ -11,6 +11,9 @@ use LogicException;
 /**
  * Tient une table d'historique : une ligne par valeur, ouverte tant que `fin_le` est vide
  * (ADR-011, règle 3 de l'ADR-010).
+ *
+ * Une valeur inchangée se reconnaît par les casts du modèle : il en déclare un pour chaque
+ * colonne de valeurs non textuelle, sinon une valeur relue autrement compterait comme changée.
  */
 final class Historique
 {
@@ -76,7 +79,9 @@ final class Historique
      */
     private static function ligneOuverte(string $modele, array $cle): ?Model
     {
-        // Le verrou empêche deux écritures simultanées d'ouvrir chacune leur ligne.
+        // Sous MySQL, le verrou range à la suite deux écritures sur une même ligne ouverte. Il ne
+        // protège ni une clé sans ligne ouverte, ni PostgreSQL en READ COMMITTED : seul un index
+        // unique partiel (`WHERE fin_le IS NULL`) sur la table réelle empêcherait deux lignes ouvertes.
         $ouvertes = $modele::query()->where($cle)->whereNull('fin_le')->lockForUpdate()->get();
 
         if ($ouvertes->count() > 1) {
