@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Date;
 
 /**
  * Rattache une donnée qui porte un SIREN à l'entreprise de ce SIREN (ADR-011, règle 1 de
- * l'ADR-010). N'en crée ni n'en restaure aucune : un SIREN sans entreprise attend le lot 5.
+ * l'ADR-010). N'en crée ni n'en restaure aucune : un SIREN sans entreprise attend que le domaine
+ * identité la crée.
  */
 final class Rattachement
 {
@@ -31,9 +32,6 @@ final class Rattachement
     }
 
     /**
-     * Pour un parcours par clé (`chunkById`), retirer d'abord ce tri par `reorder()` : la reprise
-     * filtre sur `id` et sauterait une ligne d'`id` plus petit mais de date plus récente.
-     *
      * @return Builder<RattachementEnAttente> du plus ancien au plus récent
      */
     public static function enAttente(?string $domaine = null): Builder

@@ -83,6 +83,16 @@ test('le parcours ne saute aucune ligne quand chaque lot écrit la colonne qui s
         ->and(effectifsDesEntreprises())->toBe([1, 1, 1, 1, 1]);
 });
 
+test('le parcours ne saute aucune ligne quand la sélection reçue est déjà triée sur une autre colonne', function (): void {
+    $cles = Company::factory()->count(5)->sequence(fn ($suite) => ['siren' => '10000000'.$suite->index])
+        ->create(['effectifs' => 0])->modelKeys();
+    $tache = tacheParCle(fn () => Company::query()->orderByDesc('siren'));
+
+    expect(Artisan::call('essai:par-cle'))->toBe(0)
+        ->and($tache->lots)->toBe(array_chunk($cles, 2))
+        ->and(effectifsDesEntreprises())->toBe([1, 1, 1, 1, 1]);
+});
+
 test('un parcours terminé repart du début au passage suivant', function (): void {
     $cles = cinqEntreprisesSansEffectif();
     $tache = tacheParCle();
@@ -148,15 +158,22 @@ test('un échec compté sort en code 1 et garde le premier message', function ()
         ->and($tache->bilan()->premiereErreur)->toBe('première cause');
 
     Log::shouldHaveReceived('warning')->with('Tâche essai:echoue : échec', ['motif' => 'première cause', 'ligne' => 7])->once();
-    Log::shouldHaveReceived('warning')->with('Tâche essai:echoue : échec', ['motif' => 'seconde cause'])->once();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $message === 'Tâche essai:echoue : échec'
+        && $contexte['motif'] === 'seconde cause'
+        && $contexte['exception'] instanceof RuntimeException)->once();
 });
 
-test('une exception levée dans executer est comptée et sort en code 1', function (): void {
+test('une exception levée dans executer est comptée, journalisée avec sa trace, et sort en code 1', function (): void {
+    Log::spy();
     $tache = tacheEnregistree(new TacheQuiLeveEssai);
 
     expect(Artisan::call('essai:leve'))->toBe(1)
         ->and($tache->bilan()->echecs)->toBe(1)
         ->and($tache->bilan()->premiereErreur)->toBe('tout casse');
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $message === 'Tâche essai:leve : échec'
+        && $contexte['motif'] === 'tout casse'
+        && $contexte['exception'] instanceof RuntimeException)->once();
 });
 
 test('aucun échec sort en code 0', function (): void {
