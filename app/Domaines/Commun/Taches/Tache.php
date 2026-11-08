@@ -84,7 +84,8 @@ abstract class Tache extends Command
 
     /**
      * Une exception dans `$lot` laisse la position au dernier lot fini ; un parcours terminé
-     * efface la position, pour que le passage suivant reparte du début.
+     * efface la position, pour que le passage suivant reparte du début. Un `orWhere` de `$requete`
+     * se groupe dans une fermeture : sinon il échappe à la borne de clé et le parcours ne finit pas.
      *
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>  $requete
      * @param  Closure(Collection<int, \Illuminate\Database\Eloquent\Model>): void  $lot
