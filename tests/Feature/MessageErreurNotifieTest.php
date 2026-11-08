@@ -81,6 +81,22 @@ class MessageErreurNotifieTest extends TestCase
         $this->assertStringContainsString('tache:test (14:30) : Erreur (voir https://exemple.fr/a?[masqué]), puis abandon', $sortie);
     }
 
+    public function test_une_virgule_dans_les_parametres_n_arrete_pas_le_masque(): void
+    {
+        $sortie = $this->recapitulatif('failed', 'Refus de https://api.exemple.fr/v1?fields=a,b&api_token='.self::JETON.'.');
+
+        $this->assertStringNotContainsString(self::JETON, $sortie);
+        $this->assertStringContainsString('tache:test (14:30) : Refus de https://api.exemple.fr/v1?[masqué].', $sortie);
+    }
+
+    public function test_un_arobase_dans_les_parametres_d_une_url_sans_chemin_n_arrete_pas_le_masque(): void
+    {
+        $sortie = $this->recapitulatif('failed', 'Refus de https://api.exemple.fr?email=jean@dupont.fr&token='.self::JETON);
+
+        $this->assertStringNotContainsString(self::JETON, $sortie);
+        $this->assertStringContainsString('tache:test (14:30) : Refus de https://api.exemple.fr?[masqué]', $sortie);
+    }
+
     public function test_un_message_ordinaire_reste_lisible(): void
     {
         $sortie = $this->recapitulatif('failed', 'Connexion perdue (voir https://curl.se/libcurl/c/libcurl-errors.html)');
