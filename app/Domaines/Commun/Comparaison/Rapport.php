@@ -85,6 +85,10 @@ final class Rapport
 
     private function enChaine(bool|float|int|string|null $valeur): ?string
     {
-        return $valeur === null ? null : (string) $valeur;
+        return match (true) {
+            $valeur === null => null,
+            is_bool($valeur) => (string) (int) $valeur,
+            default => (string) $valeur,
+        };
     }
 }

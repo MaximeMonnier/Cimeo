@@ -78,6 +78,17 @@ test('null reste null : il diffère de la chaîne vide et égale null', function
         ->and($rapport->colonnes()['deux_nuls'])->toMatchArray(['identiques' => 1, 'differents' => 0]);
 });
 
+test('un booléen se compare comme le 0 ou le 1 lu en base', function (): void {
+    $rapport = comparerAuBanc(new ComparableEssai(
+        [1 => ['faux' => 0, 'vrai' => 1, 'ecart' => '']],
+        [1 => ['faux' => false, 'vrai' => true, 'ecart' => false]],
+    ));
+
+    expect($rapport->colonnes()['faux'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+        ->and($rapport->colonnes()['vrai'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+        ->and($rapport->colonnes()['ecart'])->toMatchArray(['identiques' => 0, 'differents' => 1]);
+});
+
 test('l\'échantillon est transmis au domaine', function (): void {
     $rapport = comparerAuBanc(new ComparableEssai(
         [1 => ['c' => 'a'], 2 => ['c' => 'a'], 3 => ['c' => 'a']],

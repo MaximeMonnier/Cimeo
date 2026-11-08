@@ -3,7 +3,8 @@
 namespace App\Domaines\Commun\Comparaison;
 
 /**
- * Ce qu'un domaine décrit pour comparer son nouveau code à l'ancien (ADR-011).
+ * Ce qu'un domaine décrit pour comparer son nouveau code à l'ancien (ADR-011). Les valeurs se
+ * comparent en chaîne : au domaine de les normaliser (`1.5` et `'1.50'` diffèrent).
  */
 interface Comparable
 {
