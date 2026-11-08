@@ -54,6 +54,22 @@ abstract class Tache extends Command
 
     abstract protected function executer(): void;
 
+    /**
+     * Chaîne dont `taches:enchainer` lance cette tâche ; `null` : hors de toute chaîne.
+     */
+    public function chaine(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * @return list<string> noms des commandes de la même chaîne qui doivent avoir réussi avant
+     */
+    public function apres(): array
+    {
+        return [];
+    }
+
     protected function traite(int $nombre = 1): void
     {
         $this->traites += $nombre;

@@ -1,11 +1,14 @@
 <?php
 
+use App\Domaines\Commun\Taches\Tache;
+
 /*
  * Règles de construction du code réécrit : ADR-010 de `DECISIONS.md`.
  *
- * Vérifie sur `app/Domaines/` le rangement (aucun appel à l'ancien code, fonctions interdites)
- * et les règles 1, 2 et 5. Les règles 3, 4 et 6 restent à la relecture et aux tests de chaque
- * domaine. Tant que `app/Domaines/` n'existe pas, la couche est vide et chaque test passe.
+ * Vérifie sur `app/Domaines/` le rangement (aucun appel à l'ancien code, fonctions interdites),
+ * les règles 1, 2 et 5, et que toute tâche d'un domaine passe par la pièce d'enchaînement
+ * (ADR-011). Les règles 3, 4 et 6 restent à la relecture et aux tests de chaque domaine. Tant
+ * que `app/Domaines/` n'existe pas, la couche est vide et chaque test passe.
  */
 
 $racine = dirname(__DIR__, 3);
@@ -149,6 +152,29 @@ test('règle 5 · aucun échec masqué', function () use ($racine, $domaines, $f
     sort($fautifs);
 
     expect($fautifs)->toBe([], "Échecs masqués dans app/Domaines/ :\n".implode("\n", $fautifs));
+});
+
+test('tâches · par la pièce d\'enchaînement', function () use ($domaines, $fichiersPhp): void {
+    $fautifs = [];
+
+    foreach (glob($domaines.'/*/Taches', GLOB_ONLYDIR) ?: [] as $dossier) {
+        if ($dossier === $domaines.'/Commun/Taches') {
+            continue;
+        }
+
+        foreach ($fichiersPhp($dossier) as $chemin) {
+            $relatif = substr($chemin, strlen($domaines) + 1, -strlen('.php'));
+            $classe = 'App\\Domaines\\'.str_replace('/', '\\', $relatif);
+
+            if (! is_subclass_of($classe, Tache::class)) {
+                $fautifs[] = $classe;
+            }
+        }
+    }
+
+    sort($fautifs);
+
+    expect($fautifs)->toBe([], "Classes de Taches/ qui n'étendent pas Tache :\n".implode("\n", $fautifs));
 });
 
 arch('rangement · fonctions interdites')
