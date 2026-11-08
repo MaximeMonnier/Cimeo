@@ -36,7 +36,7 @@ class CronDigestCommand extends Command
         // 1. Agréger ce qui a tourné dans les dernières 24h, par commande
         $runs = CronRun::where('ran_at', '>=', $since)->get()->groupBy('command');
 
-        $ok     = [];   // command => dernière heure
+        $ok = [];   // command => dernière heure
         $failed = [];   // command => dernière heure
         foreach ($runs as $command => $rows) {
             $last = $rows->sortByDesc('ran_at')->first();
@@ -74,6 +74,7 @@ class CronDigestCommand extends Command
 
         if ($this->option('dry-run')) {
             $this->warn('DRY-RUN : notification non envoyée.');
+
             return self::SUCCESS;
         }
 
@@ -86,27 +87,27 @@ class CronDigestCommand extends Command
     /**
      * @param  array<string, mixed>  $ok
      * @param  array<string, mixed>  $failed
-     * @param  list<string>          $missing
+     * @param  list<string>  $missing
      */
     private function buildMessage(array $ok, array $failed, array $missing): string
     {
         $lines = ['Cimeo - Recap crons (24h)', ''];
 
-        $lines[] = '✅ OK (' . count($ok) . ')'
-            . ($ok ? ' : ' . implode(', ', array_keys($ok)) : '');
+        $lines[] = '✅ OK ('.count($ok).')'
+            .($ok ? ' : '.implode(', ', array_keys($ok)) : '');
 
         if ($failed) {
             $items = [];
             foreach ($failed as $command => $time) {
-                $items[] = $command . ' (' . Carbon::parse($time)->format('H:i') . ')';
+                $items[] = $command.' ('.Carbon::parse($time)->format('H:i').')';
             }
-            $lines[] = '🔴 ECHECS (' . count($failed) . ') : ' . implode(', ', $items);
+            $lines[] = '🔴 ECHECS ('.count($failed).') : '.implode(', ', $items);
         } else {
             $lines[] = '🔴 ECHECS (0)';
         }
 
         if ($missing) {
-            $lines[] = '⚠️ NON EXECUTES (' . count($missing) . ') : ' . implode(', ', $missing);
+            $lines[] = '⚠️ NON EXECUTES ('.count($missing).') : '.implode(', ', $missing);
         }
 
         return implode("\n", $lines);
@@ -133,8 +134,8 @@ class CronDigestCommand extends Command
     private function wasDueWithin24h(object $event): bool
     {
         try {
-            $tz   = $event->timezone ?: config('app.timezone');
-            $now  = Carbon::now($tz);
+            $tz = $event->timezone ?: config('app.timezone');
+            $now = Carbon::now($tz);
             $prev = Carbon::instance((new CronExpression($event->expression))->getPreviousRunDate($now));
 
             return $prev->greaterThan($now->copy()->subDay());
