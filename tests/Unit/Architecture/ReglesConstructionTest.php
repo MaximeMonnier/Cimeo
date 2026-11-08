@@ -11,6 +11,25 @@
 $racine = dirname(__DIR__, 3);
 $domaines = $racine.'/app/Domaines';
 
+$fichiersPhp = static function (string $dossier): array {
+    if (! is_dir($dossier)) {
+        return [];
+    }
+
+    $chemins = [];
+    $fichiers = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dossier, FilesystemIterator::SKIP_DOTS)
+    );
+
+    foreach ($fichiers as $fichier) {
+        if (str_ends_with($fichier->getPathname(), '.php')) {
+            $chemins[] = $fichier->getPathname();
+        }
+    }
+
+    return $chemins;
+};
+
 arch('rangement · aucun appel à l\'ancien code')
     ->expect('App\Domaines')
     ->not->toUse([
@@ -35,6 +54,56 @@ arch('règle 2 · appels externes par AppelsExternes seul')
     ])
     ->ignoring('App\Domaines\Commun\AppelsExternes');
 
+test('règle 2 · aucun appel réseau direct', function () use ($racine, $domaines, $fichiersPhp): void {
+    $fonctionsReseau = [
+        'curl_init',
+        'curl_exec',
+        'curl_multi_init',
+        'curl_multi_exec',
+        'fsockopen',
+        'pfsockopen',
+        'stream_socket_client',
+        'get_headers',
+    ];
+    $avantUnNonAppel = [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW];
+    $fautifs = [];
+
+    foreach ($fichiersPhp($domaines) as $chemin) {
+        if (str_contains($chemin, '/Commun/AppelsExternes/')) {
+            continue;
+        }
+
+        $jetons = array_values(array_filter(
+            token_get_all((string) file_get_contents($chemin)),
+            fn (array|string $jeton): bool => ! is_array($jeton)
+                || ! in_array($jeton[0], [T_COMMENT, T_DOC_COMMENT, T_WHITESPACE], true)
+        ));
+
+        foreach ($jetons as $rang => $jeton) {
+            if (! is_array($jeton) || ! in_array($jeton[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)) {
+                continue;
+            }
+
+            $nom = strtolower(ltrim($jeton[1], '\\'));
+            $precedent = $jetons[$rang - 1] ?? null;
+            $suivant = $jetons[$rang + 1] ?? null;
+
+            $fonctionAppelee = in_array($nom, $fonctionsReseau, true)
+                && $suivant === '('
+                && ! (is_array($precedent) && in_array($precedent[0], $avantUnNonAppel, true));
+            $raccourciHttp = $nom === 'http' && is_array($suivant) && $suivant[0] === T_DOUBLE_COLON;
+
+            if ($fonctionAppelee || $raccourciHttp) {
+                $fautifs[] = substr($chemin, strlen($racine) + 1).':'.$jeton[2].' — '.$jeton[1];
+            }
+        }
+    }
+
+    sort($fautifs);
+
+    expect($fautifs)->toBe([], "Appels réseau directs dans app/Domaines/ :\n".implode("\n", $fautifs));
+});
+
 if (is_dir($domaines)) {
     foreach (scandir($domaines) as $domaine) {
         if (in_array($domaine, ['.', '..', 'Commun'], true) || ! is_dir($domaines.'/'.$domaine)) {
@@ -47,43 +116,33 @@ if (is_dir($domaines)) {
     }
 }
 
-test('règle 5 · aucun échec masqué', function () use ($racine, $domaines): void {
+test('règle 5 · aucun échec masqué', function () use ($racine, $domaines, $fichiersPhp): void {
     $fautifs = [];
 
-    if (is_dir($domaines)) {
-        $fichiers = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($domaines, FilesystemIterator::SKIP_DOTS)
-        );
+    foreach ($fichiersPhp($domaines) as $chemin) {
+        $code = '';
+        $silence = false;
 
-        foreach ($fichiers as $fichier) {
-            if (! str_ends_with($fichier->getPathname(), '.php')) {
+        foreach (token_get_all((string) file_get_contents($chemin)) as $jeton) {
+            if ($jeton === '@') {
+                $silence = true;
+            }
+
+            if (is_array($jeton) && in_array($jeton[0], [T_COMMENT, T_DOC_COMMENT], true)) {
                 continue;
             }
 
-            $code = '';
-            $silence = false;
+            $code .= is_array($jeton) ? $jeton[1] : $jeton;
+        }
 
-            foreach (token_get_all((string) file_get_contents($fichier->getPathname())) as $jeton) {
-                if ($jeton === '@') {
-                    $silence = true;
-                }
+        $relatif = substr($chemin, strlen($racine) + 1);
 
-                if (is_array($jeton) && in_array($jeton[0], [T_COMMENT, T_DOC_COMMENT], true)) {
-                    continue;
-                }
+        if ($silence) {
+            $fautifs[] = $relatif.' — opérateur @';
+        }
 
-                $code .= is_array($jeton) ? $jeton[1] : $jeton;
-            }
-
-            $relatif = substr($fichier->getPathname(), strlen($racine) + 1);
-
-            if ($silence) {
-                $fautifs[] = $relatif.' — opérateur @';
-            }
-
-            if (preg_match('/catch\s*\([^)]*\)\s*\{\s*\}/', $code) === 1) {
-                $fautifs[] = $relatif.' — catch vide';
-            }
+        if (preg_match('/catch\s*\([^)]*\)\s*\{\s*\}/', $code) === 1) {
+            $fautifs[] = $relatif.' — catch vide';
         }
     }
 
