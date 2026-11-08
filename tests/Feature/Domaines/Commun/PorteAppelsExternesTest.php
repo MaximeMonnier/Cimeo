@@ -67,18 +67,26 @@ test('un corps qui n\'est pas du JSON est mal formé', function (): void {
         });
 });
 
-test('un corps JSON qui n\'est ni objet ni liste est mal formé, même sans champ attendu', function (string $corps): void {
-    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make($corps)]), []))
+test('un corps JSON qui n\'est ni objet ni liste est mal formé', function (string $corps): void {
+    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make($corps)])))
         ->toThrow(function (EchecAppelExterne $echec): void {
             expect($echec->motif)->toBe('mal formée');
         });
-})->with(['"texte"', '12', 'null']);
+})->with(['"texte"', '12', '0', 'null']);
 
-test('sans champ attendu, un corps vide est rendu', function (): void {
-    $reponse = envoyerAuServiceEssai(new MockClient([MockResponse::make('', 200)]), []);
+test('un corps vide est mal formé', function (): void {
+    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make('')])))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        });
+});
 
-    expect($reponse->corps)->toBe([])
-        ->and($reponse->introuvable)->toBeFalse();
+test('un appel sans champ attendu est refusé sans envoi', function (): void {
+    $client = new MockClient([MockResponse::make(['id' => 1])]);
+
+    expect(fn () => envoyerAuServiceEssai($client, []))->toThrow(LogicException::class);
+
+    $client->assertNothingSent();
 });
 
 test('un 404 rend une réponse introuvable, en un seul envoi', function (): void {

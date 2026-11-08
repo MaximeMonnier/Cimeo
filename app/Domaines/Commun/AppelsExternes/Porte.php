@@ -31,7 +31,7 @@ final class Porte
     public function __construct(private readonly LimiteDebit $limite) {}
 
     /**
-     * @param  list<string>  $champsAttendus  champs du corps JSON, en notation pointée
+     * @param  non-empty-list<string>  $champsAttendus  champs du corps JSON, en notation pointée
      * @param  list<int>  $statutsIntrouvable
      *
      * @throws EchecAppelExterne
@@ -47,6 +47,10 @@ final class Porte
 
         if (! is_array($declaration)) {
             throw new LogicException("Service extérieur non déclaré : {$service}.");
+        }
+
+        if ($champsAttendus === []) {
+            throw new LogicException("Aucun champ attendu pour le service {$service} : la forme de la réponse ne serait pas contrôlée.");
         }
 
         if ($this->dejaPassee($requete)) {
@@ -169,7 +173,7 @@ final class Porte
             return null;
         }
 
-        return $champsAttendus === [] || Arr::has($corps, $champsAttendus) ? $corps : null;
+        return Arr::has($corps, $champsAttendus) ? $corps : null;
     }
 
     private function echec(string $service, ?int $statut, string $motif, ?Throwable $precedente = null): EchecAppelExterne
