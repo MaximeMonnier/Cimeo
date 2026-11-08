@@ -134,18 +134,19 @@ class CronDigestCommand extends Command
 
     /**
      * Le récapitulatif part sur un canal ntfy sans authentification. Une adresse garde son hôte et
-     * son chemin, perd ses paramètres (un jeton d'appel y passe) et ses identifiants. Une erreur
-     * SQL de Laravel garde sa cause, perd la connexion, la requête et ses valeurs : elles suivent
-     * « (Connection: » jusqu'à la fin (`QueryException::formatMessage()`), parenthèse fermante
-     * comprise sauf si l'écrivain a coupé le message. Appelé avant la coupure à LONGUEUR_ERREUR,
-     * qui casserait ces motifs.
+     * son chemin, perd ses paramètres (un jeton d'appel y passe) et ses identifiants, mais pas la
+     * ponctuation qui la suit. Une erreur SQL de Laravel perd la connexion, la requête et ses
+     * valeurs : elles suivent « (Connection: » jusqu'à la fin (`QueryException::formatMessage()`),
+     * parenthèse fermante comprise sauf si l'écrivain a coupé le message. Sa cause reste lisible,
+     * y compris la valeur qu'elle cite (« Duplicate entry '…' »), qui n'est pas un secret. Appelé
+     * avant la coupure à LONGUEUR_ERREUR, qui casserait ces motifs.
      */
     private function sansSecret(string $erreur): string
     {
         $sansSql = preg_replace('/ \(Connection: .*$/s', ' (requête SQL masquée)', $erreur);
 
         return preg_replace(
-            ['#\b([a-z][a-z0-9+.-]*://)[^/\s@]+@#i', '#\b([a-z][a-z0-9+.-]*://[^\s?]*)\?\S*#i'],
+            ['#\b([a-z][a-z0-9+.-]*://)[^/\s@]+@#i', '#\b([a-z][a-z0-9+.-]*://[^\s?]*)\?[^\s)\],;\'"]*#i'],
             ['$1[masqué]@', '$1?[masqué]'],
             $sansSql,
         );

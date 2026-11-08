@@ -73,6 +73,14 @@ class MessageErreurNotifieTest extends TestCase
         $this->assertStringContainsString('tache:test (14:30) : SQLSTATE[23000]: Integrity constraint violation (requête SQL masquée)', $sortie);
     }
 
+    public function test_le_masque_d_une_url_garde_la_ponctuation_qui_la_suit(): void
+    {
+        $sortie = $this->recapitulatif('failed', 'Erreur (voir https://exemple.fr/a?cle='.self::JETON.'), puis abandon');
+
+        $this->assertStringNotContainsString(self::JETON, $sortie);
+        $this->assertStringContainsString('tache:test (14:30) : Erreur (voir https://exemple.fr/a?[masqué]), puis abandon', $sortie);
+    }
+
     public function test_un_message_ordinaire_reste_lisible(): void
     {
         $sortie = $this->recapitulatif('failed', 'Connexion perdue (voir https://curl.se/libcurl/c/libcurl-errors.html)');
