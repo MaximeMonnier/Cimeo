@@ -452,7 +452,7 @@ Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionT
 propriétaires.\
 Empêche : R3, R21, R22, R37, R38.\
 Outillée par : source et date de chaque valeur ; rattachement d'une donnée à la bonne entreprise
-(lot 3, #341).
+(ADR-011).
 
 **Règle 2 · Réponse externe vérifiée.** Seul `App\Domaines\Commun\AppelsExternes` appelle un service
 externe ; rien ne s'écrit avant que la réponse soit réussie (statut) et de la forme attendue (champ
@@ -461,7 +461,7 @@ Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionT
 `règle 2 · appels externes par AppelsExternes seul`) ; test du domaine : une erreur ne change aucune
 ligne.\
 Empêche : R1, R86, R92.\
-Outillée par : appels externes, limites partagées et relances bornées (lot 3, #341).
+Outillée par : appels externes, limites partagées et relances bornées (ADR-011).
 
 **Règle 3 · Historique gardé.** Par défaut, aucune colonne n'a d'historique ; le domaine coche dans
 le tableau les seules colonnes utiles à la prédiction de vente (par exemple dirigeants, effectifs ;
@@ -471,17 +471,17 @@ et sa source ; une valeur qui change ferme l'ancienne ligne au lieu de l'écrase
 Vérification : relecture : toute colonne à `oui` a sa table ; test du domaine : une valeur changée
 garde l'ancienne, datée.\
 Empêche : R34.\
-Outillée par : source et date de chaque valeur (lot 3, #341).
+Outillée par : source et date de chaque valeur (ADR-011).
 
 **Règle 4 · Tâche qui reprend.** Toute tâche planifiée enregistre en base où elle en est (dernière
-clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du dernier jour
-couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
+clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du lendemain du
+dernier jour couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
 double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple existant :
 `saveCheckpoint()` et `resumeFrom()` de `app/Services/BodaccScanService.php`.\
 Vérification : relecture ; test du domaine : une tâche interrompue reprend sans perte ni double
 écriture.\
 Empêche : R8, R41, R90, #196.\
-Outillée par : enchaînement des tâches de nuit par dépendance (lot 3, #341).
+Outillée par : enchaînement des tâches de nuit par dépendance (ADR-011).
 
 **Règle 5 · Échec visible.** Un échec (exception, réponse externe refusée ou mal formée, ligne
 rejetée) est compté et enregistré ; une tâche qui finit avec des échecs sort en erreur, donc
@@ -490,8 +490,8 @@ récapitulatif quotidien ntfy (`monitor:cron-digest`) la signale ; aucun `catch`
 masque une erreur.\
 Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
 `règle 5 · aucun échec masqué`) ; test du domaine : un échec rend un code de sortie non nul.\
-Empêche : R17, R77, #304.\
-Outillée par : surveillance (lot 3, #341).
+Empêche : R17, R77.\
+Outillée par : surveillance (ADR-011).
 
 **Règle 6 · Une règle métier, un endroit.** Une règle métier vit dans le `Regles/` de son domaine ou
 dans `App\Support` ; si elle s'écrit aussi en SQL, un test de parité compare les deux, comme
@@ -530,3 +530,33 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 domaine (4 à 9) remplit d'abord ses lignes du tableau des propriétaires, puis écrit son code dans
 `app/Domaines/<Domaine>/` ; l'ancien code d'un domaine sort à sa bascule, et une exception sort
 quand un domaine reprend sa règle.
+
+---
+
+## ADR-011 · Pièces communes du code réécrit
+
+Date : 2026-11-07 · Statut : ⏳ décidée, construite par le lot 3 (`gh issue list --label lot:pieces-communes --state all --limit 200`)
+
+**Contexte.** L'ADR-010 renvoie à des pièces communes les règles qu'un domaine ne peut pas tenir seul (lignes « Outillée par »). Au cadrage du lot 3, le 2026-11-07, l'utilisateur a fixé que le lot ne corrige pas l'ancien code : il construit dans `app/Domaines/Commun/` les pièces dont les domaines réécrits (lots 4 à 9) se servent, et chaque réparation de l'ancien code va au lot qui réécrit ce code.
+
+**Décision.**
+- **Appels externes** (`App\Domaines\Commun\AppelsExternes\Porte`, règle 2). Un service se déclare dans `config/appels_externes.php` (envois par minute, nombre d'envois, pause de base) ; un service non déclaré est refusé. La porte ne garde aucune réponse en cache. Elle relance par la boucle de `send()` de Saloon (`tries`, `handleRetry`) les seules erreurs réseau, 429 et 5xx, jusqu'au nombre d'envois déclaré, après une pause qui double à chaque essai, ou après le `Retry-After` d'un 429 s'il est plus long, plafonné à 60 s. La limite de débit passe par `RateLimiter`, donc par le cache `database`, partagé entre `app`, `scheduler` et `queue` ; limite atteinte, la porte attend. Une réponse est rendue si son statut est réussi et si chaque champ attendu est présent ; un statut déclaré introuvable (404 par défaut) rend une réponse introuvable ; tout le reste lève `EchecAppelExterne`, jamais une valeur vide. Le client d'un service se range sous `AppelsExternes/<Service>/`, écrit par le lot qui en a besoin. La limite ne voit que les appels du code réécrit : tant que l'ancien code appelle le même service, le lot qui planifie un appel le cale hors des créneaux de l'ancien (`grep -n 'delay=' bootstrap/app.php`). Hors de la porte, le test d'architecture refuse aussi le raccourci `Http::` et les fonctions réseau natives (`curl_init`, `curl_exec`, `curl_multi_init`, `curl_multi_exec`, `fsockopen`, `pfsockopen`, `stream_socket_client`, `get_headers`) ; seule cette liste est vérifiée : `file_get_contents`, qui lit aussi des fichiers locaux, ne l'est pas.
+- **Tâches** (`App\Domaines\Commun\Taches\Tache`, règles 4 et 5). Toute classe du dossier `Taches/` d'un domaine étend `Tache` (test d'architecture `tâches · par la pièce d'enchaînement`). Une tâche garde où elle en est dans `taches_avancement` (dernière clé traitée ou dernier jour couvert) et repart de là ; `--depuis-le-debut` efface ce point. Elle parcourt par clé (`chunkById`), jamais par décalage, et un parcours terminé repart du début au passage suivant ; une fenêtre de jours part du lendemain du dernier jour couvert. Elle compte ses échecs, attrape et compte une exception, et sort avec le code 1 si elle a des échecs.
+- **Enchaînement** (`taches:enchainer {chaine}`). Une tâche nomme sa chaîne et les tâches qu'elle attend ; la commande les lance dans l'ordre des dépendances, refuse un cycle ou une dépendance hors de la chaîne sans rien lancer, ne lance pas une tâche dont une dépendance a échoué, et sort avec le code 1 au moindre échec. Une chaîne a un seul départ planifié dans `bootstrap/app.php`, à `->timezone('Europe/Paris')` et avec un verrou ; la première y entre avec la première tâche réécrite, au lot 4. Une seule chaîne planifiée tant que `cron_runs` nomme le passage d'une commande sans son argument : deux chaînes s'y confondraient. Les commandes de `app/Domaines/*/Taches` sont découvertes par `->withCommands()` de `bootstrap/app.php`.
+- **Surveillance** (règle 5). Chaque tâche lancée par une chaîne a sa ligne dans `cron_runs` : nom de la commande, stable et sans argument ; statut `success`, `failed` ou `ignored` (non lancée) ; durée ; traités ; échecs ; premier message d'erreur. Le récapitulatif quotidien (`monitor:cron-digest`) montre les échecs avec leur message et les tâches non lancées, à l'heure de Paris.
+- **Source et date** (`App\Domaines\Commun\Provenance\Provenance`, règle 1). Les colonnes qu'une même source écrit ensemble forment un groupe, qui porte `<groupe>_source` et `<groupe>_maj_le`. Une colonne qu'une source de complément peut remplir porte en plus `<colonne>_source` et `<colonne>_maj_le` ; le complément ne remplit qu'une valeur vide ; la source principale qui écrit une valeur reprend la colonne et vide ces deux colonnes ; une valeur vide de la source principale n'efface pas le complément. Groupes et compléments s'écrivent au tableau des propriétaires (ADR-010).
+- **Historique** (`App\Domaines\Commun\Provenance\Historique`, règle 3). Une table d'historique porte les colonnes de sa clé, ses valeurs, `source`, `debut_le` et `fin_le` (vide pour la valeur en cours). Une valeur inchangée n'écrit rien ; une valeur changée ferme la ligne ouverte et en ouvre une ; une date antérieure à la ligne ouverte est refusée.
+- **Rattachement** (`App\Domaines\Commun\Rattachement\Rattachement`, règle 1). Une donnée qui porte un SIREN va à l'entreprise de ce SIREN, retirée comprise (`withTrashed()`). Un SIREN mal formé (il faut neuf chiffres après retrait des espaces et une clé de Luhn juste ; `000000000` est refusé) lève `SirenInvalide`, que la tâche compte. Un SIREN sans entreprise est mis en attente dans `rattachements_en_attente`, une ligne par SIREN et par domaine, avec ses dates de première et de dernière vue ; la donnée attend, et le lot 5 (identité) crée ces entreprises. Aucune exception à l'ADR-010 : le code réécrit ne crée pas d'entreprise par l'ancien code.
+- **Banc de comparaison** (`domaines:comparer {domaine}`, `App\Domaines\Commun\Comparaison`). Un domaine décrit sa comparaison par le contrat `Comparable` et l'inscrit dans `config/comparaison.php`. Pour chaque clé de l'échantillon, l'état écrit par l'ancien code est lu ; les données sont préparées hors transaction, porte permise ; ce que le nouveau code écrirait est calculé dans une transaction courte, toujours annulée, porte refusée. Le banc compte les écarts par colonne, en montre quelques exemples et ne garde rien en base.
+- `config/appels_externes.php` et `config/comparaison.php` ne portent que des valeurs scalaires, des tableaux et des noms de classe (`deploy.sh` lance `config:cache`).
+
+**Alternatives écartées.**
+- Corriger aussi l'ancien code (contrôle INSEE et BODACC de `database/audit/brouillons/D13.md`, étape 1, décidé le 2026-11-03) : travail fait deux fois, l'ancien sortant à la bascule de son domaine.
+- Relances : une boucle propre à la porte, quand Saloon en a une ; `sendAndRetry()`, déprécié dans Saloon 4 ; les relances de Saloon sur toute erreur (un 400 ou un 404 se relanceraient).
+- Limite : une pause fixe par commande (`usleep`), propre à chaque process.
+- Enchaînement : chaque tâche garde son heure et vérifie au départ que ses dépendances ont réussi le jour même.
+- Source et date : deux colonnes par colonne (tables très larges) ; une table commune à toutes les valeurs (mal interrogeable).
+- Rattachement : créer l'entreprise par l'ancien synchroniseur, en exception à l'ADR-010 jusqu'au lot 5 ; créer une fiche réduite au SIREN (fiches sans nom à l'écran).
+- Banc : écrire dans des tables parallèles (deux jeux de tables à tenir) ; une transaction unique pour tout l'échantillon (lignes de prod verrouillées, compteurs de la limite annulés).
+
+**Conséquences.** Le lot 4 planifie la première chaîne, hors des crons SIRENE de l'ancien code, et inscrit sa comparaison ; le lot 5 crée les entreprises en attente et vide leur file ; chaque lot qui appelle un service le déclare et écrit son client ; les réparations que `database/audit/reparations.md` rangeait dans ces pièces sont rendues aux lots qui réécrivent leur code (2026-11-07).
