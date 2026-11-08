@@ -31,6 +31,9 @@ final class Rattachement
     }
 
     /**
+     * Pour un parcours par clé (`chunkById`), retirer d'abord ce tri par `reorder()` : la reprise
+     * filtre sur `id` et sauterait une ligne d'`id` plus petit mais de date plus récente.
+     *
      * @return Builder<RattachementEnAttente> du plus ancien au plus récent
      */
     public static function enAttente(?string $domaine = null): Builder
@@ -42,6 +45,7 @@ final class Rattachement
     }
 
     /**
+     * @param  string  $siren  tel que lu dans la file : neuf chiffres, sans espaces
      * @return int le nombre de lignes supprimées
      */
     public static function retirer(string $siren): int
