@@ -86,7 +86,38 @@ class CronDigestTest extends TestCase
         $sortie = $this->recapitulatif();
 
         $this->assertMatchesRegularExpression('/^✅ OK \(0\)$/m', $sortie);
-        $this->assertMatchesRegularExpression('/^🔴 ECHECS \(1\) : tache:mixte \(\d\d:\d\d\) : Premier essai raté$/m', $sortie);
+        $this->assertMatchesRegularExpression('/^🔴 ECHECS \(1\) : tache:mixte \(11:00\) : Premier essai raté$/m', $sortie);
+    }
+
+    public function test_plusieurs_echecs_montrent_l_heure_et_le_message_du_dernier(): void
+    {
+        $this->passage('tache:instable', 'failed', '12:00:00', 'Second échec');
+        $this->passage('tache:instable', 'failed', '10:00:00', 'Premier échec');
+
+        $this->assertMatchesRegularExpression('/^🔴 ECHECS \(1\) : tache:instable \(13:00\) : Second échec$/m', $this->recapitulatif());
+    }
+
+    public function test_un_echec_l_emporte_sur_une_tache_non_lancee(): void
+    {
+        $this->passage('tache:mixte', 'ignored', '12:00:00', 'dépendance en échec');
+        $this->passage('tache:mixte', 'failed', '10:00:00', 'Connexion perdue');
+
+        $sortie = $this->recapitulatif();
+
+        $this->assertMatchesRegularExpression('/^🔴 ECHECS \(1\) : tache:mixte \(11:00\) : Connexion perdue$/m', $sortie);
+        $this->assertStringNotContainsString('NON LANCEES', $sortie);
+    }
+
+    public function test_une_tache_non_lancee_et_reussie_reste_sous_non_lancees_avec_le_dernier_motif(): void
+    {
+        $this->passage('tache:mixte', 'ignored', '12:00:00', 'motif récent');
+        $this->passage('tache:mixte', 'success', '11:00:00');
+        $this->passage('tache:mixte', 'ignored', '10:00:00', 'motif ancien');
+
+        $sortie = $this->recapitulatif();
+
+        $this->assertMatchesRegularExpression('/^✅ OK \(0\)$/m', $sortie);
+        $this->assertMatchesRegularExpression('/^⏭️ NON LANCEES \(1\) : tache:mixte \(motif récent\)$/m', $sortie);
     }
 
     public function test_une_reussite_reste_sous_ok(): void
