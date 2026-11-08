@@ -121,7 +121,8 @@ test('les exemples sont plafonnés à --exemples par colonne, écarts tous compt
     expect($code)->toBe(0)
         ->and($sortie)->toContain('c · clé 1 : ancien « a1 », nouveau « n1 »')
         ->and($sortie)->toContain('c · clé 2 : ancien « a2 », nouveau « n2 »')
-        ->and($sortie)->not->toContain('c · clé 3');
+        ->and($sortie)->not->toContain('c · clé 3')
+        ->and($sortie)->toMatch('/\|\s*c\s*\|\s*0\s*\|\s*3\s*\|\s*0\s*\|\s*0\s*\|/');
 });
 
 test('un exemple garde la clé, l\'ancienne et la nouvelle valeur', function (): void {
@@ -140,7 +141,7 @@ test('la commande affiche le tableau par colonne et les clés en erreur', functi
         ->and($sortie)->toContain('différents')
         ->and($sortie)->toContain('absents de l\'ancien')
         ->and($sortie)->toContain('absents du nouveau')
-        ->and($sortie)->toContain('nom')
+        ->and($sortie)->toMatch('/\|\s*nom\s*\|\s*0\s*\|\s*1\s*\|\s*0\s*\|\s*0\s*\|/')
         ->and($sortie)->toContain('Clés en erreur : 0');
 });
 
@@ -238,15 +239,16 @@ test('deux sansAppels imbriqués gardent la garde jusqu\'à la sortie du premier
     $client->assertNothingSent();
 });
 
-test('une exception de preparer() ou de nouveau() compte la clé en erreur et passe à la suivante', function (): void {
+test('une exception de ancien(), preparer() ou nouveau() compte la clé en erreur et passe à la suivante', function (): void {
     $rapport = comparerAuBanc(new ComparableQuiLeveEssai(
-        [1 => ['c' => 'a'], 2 => ['c' => 'a'], 3 => ['c' => 'a']],
+        [1 => ['c' => 'a'], 2 => ['c' => 'a'], 3 => ['c' => 'a'], 4 => ['c' => 'a']],
         [3 => ['c' => 'a']],
+        erreursDeLecture: [4 => 'troisième panne'],
         erreursDePreparation: [1 => 'première panne'],
         erreursDuCalcul: [2 => 'seconde panne'],
     ));
 
-    expect($rapport->clesEnErreur())->toBe(2)
+    expect($rapport->clesEnErreur())->toBe(3)
         ->and($rapport->premiereErreur())->toBe('première panne')
         ->and($rapport->colonnes()['c']['identiques'])->toBe(1);
 });

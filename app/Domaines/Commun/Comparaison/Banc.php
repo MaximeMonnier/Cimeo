@@ -20,9 +20,8 @@ final class Banc
         $rapport = new Rapport($exemples);
 
         foreach ($comparable->cles($echantillon) as $cle) {
-            $ancien = $comparable->ancien($cle);
-
             try {
+                $ancien = $comparable->ancien($cle);
                 $prepare = $comparable->preparer($cle);
                 $nouveau = $this->calculerPuisAnnuler($comparable, $cle, $prepare);
             } catch (Throwable $erreur) {

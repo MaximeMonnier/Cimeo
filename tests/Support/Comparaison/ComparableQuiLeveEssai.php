@@ -7,16 +7,27 @@ use RuntimeException;
 class ComparableQuiLeveEssai extends ComparableEssai
 {
     /**
+     * @param  array<int|string, string>  $erreursDeLecture  message par clé
      * @param  array<int|string, string>  $erreursDePreparation  message par clé
      * @param  array<int|string, string>  $erreursDuCalcul  message par clé
      */
     public function __construct(
         array $anciens,
         array $nouveaux,
+        private readonly array $erreursDeLecture = [],
         private readonly array $erreursDePreparation = [],
         private readonly array $erreursDuCalcul = [],
     ) {
         parent::__construct($anciens, $nouveaux);
+    }
+
+    public function ancien(int|string $cle): array
+    {
+        if (isset($this->erreursDeLecture[$cle])) {
+            throw new RuntimeException($this->erreursDeLecture[$cle]);
+        }
+
+        return parent::ancien($cle);
     }
 
     public function preparer(int|string $cle): mixed

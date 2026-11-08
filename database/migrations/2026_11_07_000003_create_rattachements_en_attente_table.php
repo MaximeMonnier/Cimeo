@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * SIREN du code réécrit qui n'ont pas encore d'entreprise (ADR-011) : une ligne par SIREN et par
- * domaine, que le lot 5 (identité) videra en créant ces entreprises.
+ * domaine, que le domaine identité videra en créant ces entreprises.
  */
 return new class extends Migration
 {

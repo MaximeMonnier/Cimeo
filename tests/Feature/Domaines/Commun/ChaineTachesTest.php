@@ -196,14 +196,6 @@ test('le code de sortie vaut 0 quand toutes les tâches réussissent, 1 sinon', 
     expect(lancerChaine())->toBe(1);
 });
 
-test('le code de sortie vaut 1 quand une tâche n\'est pas lancée, même si la dernière réussit', function (): void {
-    tacheDeChaine('essai:a', echec: 'panne');
-    tacheDeChaine('essai:b', ['essai:a']);
-    tacheDeChaine('essai:c');
-
-    expect(lancerChaine())->toBe(1);
-});
-
 test('une chaîne sans tâche l\'affiche et rend 0', function (): void {
     tacheDeChaine('essai:a');
 

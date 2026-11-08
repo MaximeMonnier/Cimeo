@@ -85,6 +85,10 @@ abstract class Tache extends Command
         $this->echecs++;
         $this->premiereErreur ??= $message;
 
+        if ($motif instanceof Throwable) {
+            $contexte['exception'] = $motif;
+        }
+
         Log::warning("Tâche {$this->getName()} : échec", ['motif' => $message] + $contexte);
     }
 
@@ -99,6 +103,7 @@ abstract class Tache extends Command
     }
 
     /**
+     * Parcourt dans l'ordre de la clé, tri de `$requete` retiré : la reprise filtre sur la clé.
      * Une exception dans `$lot` laisse la position au dernier lot fini ; un parcours terminé
      * efface la position, pour que le passage suivant reparte du début. Un `orWhere` de `$requete`
      * se groupe dans une fermeture : sinon il échappe à la borne de clé et le parcours ne finit pas.
@@ -111,6 +116,7 @@ abstract class Tache extends Command
         $position = $this->position();
 
         (clone $requete)
+            ->reorder()
             ->when($position !== null, fn (Builder $suite): Builder => $suite->where($requete->getModel()->getKeyName(), '>', $position))
             ->chunkById($taille, function (Collection $lignes) use ($lot): void {
                 $lot($lignes);
