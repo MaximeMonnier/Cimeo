@@ -28,7 +28,29 @@ final class Porte
 
     private const PAUSE_MAX_MS = 60_000;
 
+    private bool $appelsRefuses = false;
+
     public function __construct(private readonly LimiteDebit $limite) {}
+
+    /**
+     * Pendant le calcul, tout envoi est refusé par une EchecAppelExterne, sans partir.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $calcul
+     * @return T
+     */
+    public function sansAppels(Closure $calcul): mixed
+    {
+        $avant = $this->appelsRefuses;
+        $this->appelsRefuses = true;
+
+        try {
+            return $calcul();
+        } finally {
+            $this->appelsRefuses = $avant;
+        }
+    }
 
     /**
      * @param  non-empty-list<string>  $champsAttendus  champs du corps JSON, en notation pointée
@@ -43,6 +65,10 @@ final class Porte
         array $champsAttendus,
         array $statutsIntrouvable = [404],
     ): ReponseExterne {
+        if ($this->appelsRefuses) {
+            throw $this->echec($service, null, 'appel refusé pendant une comparaison');
+        }
+
         $declaration = config("appels_externes.services.{$service}");
 
         if (! is_array($declaration)) {
