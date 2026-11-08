@@ -474,8 +474,8 @@ Empêche : R34.\
 Outillée par : source et date de chaque valeur (ADR-011).
 
 **Règle 4 · Tâche qui reprend.** Toute tâche planifiée enregistre en base où elle en est (dernière
-clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du dernier jour
-couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
+clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du lendemain du
+dernier jour couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
 double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple existant :
 `saveCheckpoint()` et `resumeFrom()` de `app/Services/BodaccScanService.php`.\
 Vérification : relecture ; test du domaine : une tâche interrompue reprend sans perte ni double
@@ -490,7 +490,7 @@ récapitulatif quotidien ntfy (`monitor:cron-digest`) la signale ; aucun `catch`
 masque une erreur.\
 Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
 `règle 5 · aucun échec masqué`) ; test du domaine : un échec rend un code de sortie non nul.\
-Empêche : R17, R77, #304.\
+Empêche : R17, R77.\
 Outillée par : surveillance (ADR-011).
 
 **Règle 6 · Une règle métier, un endroit.** Une règle métier vit dans le `Regles/` de son domaine ou
