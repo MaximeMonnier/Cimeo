@@ -76,6 +76,19 @@ test('une tâche dont la dépendance a échoué n\'est pas lancée', function ()
         ->and($ligne->echecs)->toBeNull();
 });
 
+test('une seule dépendance en échec suffit à ne pas lancer, et le motif ne nomme que les dépendances en échec', function (): void {
+    tacheDeChaine('essai:a', echec: 'panne');
+    tacheDeChaine('essai:b');
+    tacheDeChaine('essai:c', echec: 'panne');
+    tacheDeChaine('essai:d', ['essai:a', 'essai:b']);
+    tacheDeChaine('essai:e', ['essai:a', 'essai:b', 'essai:c']);
+
+    expect(lancerChaine())->toBe(1)
+        ->and(TacheDeChaineEssai::$lancees)->toBe(['essai:a', 'essai:b', 'essai:c'])
+        ->and(CronRun::query()->where('command', 'essai:d')->sole()->erreur)->toBe('non lancée : essai:a en échec')
+        ->and(CronRun::query()->where('command', 'essai:e')->sole()->erreur)->toBe('non lancée : essai:a, essai:c en échec');
+});
+
 test('une tâche non lancée empêche aussi celles qui l\'attendent', function (): void {
     tacheDeChaine('essai:a', echec: 'panne');
     tacheDeChaine('essai:b', ['essai:a']);
