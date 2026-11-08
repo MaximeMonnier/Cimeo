@@ -110,7 +110,7 @@ class CronDigestCommand extends Command
             $items = [];
             foreach ($failed as $command => $run) {
                 $items[] = $command.' ('.Carbon::parse($run->ran_at)->timezone('Europe/Paris')->format('H:i').')'
-                    .(filled($run->erreur) ? ' : '.Str::limit($run->erreur, self::LONGUEUR_ERREUR, '…') : '');
+                    .(filled($run->erreur) ? ' : '.Str::limit($this->sansSecret($run->erreur), self::LONGUEUR_ERREUR, '…') : '');
             }
             $lines[] = '🔴 ECHECS ('.count($failed).') : '.implode(', ', $items);
         } else {
@@ -120,7 +120,7 @@ class CronDigestCommand extends Command
         if ($ignored) {
             $items = [];
             foreach ($ignored as $command => $run) {
-                $items[] = $command.(filled($run->erreur) ? ' ('.$run->erreur.')' : '');
+                $items[] = $command.(filled($run->erreur) ? ' ('.$this->sansSecret($run->erreur).')' : '');
             }
             $lines[] = '⏭️ NON LANCEES ('.count($ignored).') : '.implode(', ', $items);
         }
@@ -130,6 +130,31 @@ class CronDigestCommand extends Command
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Le récapitulatif part sur un canal ntfy sans authentification. Une adresse garde son hôte et
+     * son chemin, perd ses paramètres (un jeton d'appel y passe) et ses identifiants. Les signes
+     * ) ] , ; ' " ` . qui la terminent, devant un blanc ou la fin du texte, restent ; un autre
+     * signe accolé (: ! >) part avec les paramètres. Une erreur SQL de Laravel perd la connexion,
+     * la requête et ses valeurs : elles suivent « (Connection: » jusqu'à la fin
+     * (`QueryException::formatMessage()`), parenthèse fermante comprise sauf si l'écrivain a coupé
+     * le message. Sa cause reste lisible, y compris la valeur qu'elle cite (« Duplicate entry
+     * '…' »), qui n'est pas un secret. Appelé avant la coupure à LONGUEUR_ERREUR, qui casserait
+     * ces motifs.
+     */
+    private function sansSecret(string $erreur): string
+    {
+        $sansSql = preg_replace('/ \(Connection: .*$/s', ' (requête SQL masquée)', $erreur);
+
+        return preg_replace(
+            [
+                '~\b([a-z][a-z0-9+.-]*://)[^/?#\s@]+@~i',
+                '~\b([a-z][a-z0-9+.-]*://[^\s?]*)\?\S*?(?=[)\],;\'"`.]*(?:\s|$))~i',
+            ],
+            ['$1[masqué]@', '$1?[masqué]'],
+            $sansSql,
+        );
     }
 
     private function commandName(string $raw): ?string
