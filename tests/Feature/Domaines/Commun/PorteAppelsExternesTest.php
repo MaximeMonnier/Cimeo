@@ -1,0 +1,316 @@
+<?php
+
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Commun\AppelsExternes\Porte;
+use App\Domaines\Commun\AppelsExternes\ReponseExterne;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Sleep;
+use Saloon\CachePlugin\Contracts\Cacheable;
+use Saloon\CachePlugin\Contracts\Driver;
+use Saloon\CachePlugin\Drivers\LaravelCacheDriver;
+use Saloon\CachePlugin\Traits\HasCaching;
+use Saloon\Exceptions\Request\FatalRequestException;
+use Saloon\Http\Faking\MockClient;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
+use Tests\Support\AppelsExternes\LireEssai;
+use Tests\Support\AppelsExternes\ServiceEssaiConnector;
+
+beforeEach(function (): void {
+    Carbon::setTestNow('2026-11-08 10:00:00');
+    Sleep::fake(syncWithCarbon: true);
+    config(['appels_externes.services.essai' => ['par_minute' => 1000, 'envois' => 3, 'pause_ms' => 100]]);
+});
+
+/**
+ * @param  list<string>  $champs
+ * @param  list<int>  $introuvables
+ */
+function envoyerAuServiceEssai(MockClient $client, array $champs = ['id'], array $introuvables = [404]): ReponseExterne
+{
+    return app(Porte::class)->envoyer('essai', (new ServiceEssaiConnector)->withMockClient($client), new LireEssai, $champs, $introuvables);
+}
+
+function coupureReseau(): MockResponse
+{
+    return MockResponse::make()->throw(
+        fn (PendingRequest $attente): FatalRequestException => new FatalRequestException(new RuntimeException('coupure'), $attente)
+    );
+}
+
+test('une réponse réussie avec chaque champ attendu est rendue', function (): void {
+    $client = new MockClient([MockResponse::make(['id' => 7, 'siege' => ['ville' => 'Lyon']])]);
+
+    $reponse = envoyerAuServiceEssai($client, ['id', 'siege.ville']);
+
+    expect($reponse->statut)->toBe(200)
+        ->and($reponse->corps)->toBe(['id' => 7, 'siege' => ['ville' => 'Lyon']])
+        ->and($reponse->introuvable)->toBeFalse();
+    $client->assertSentCount(1);
+});
+
+test('une réponse réussie sans un champ attendu est mal formée', function (): void {
+    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make(['autre' => 1])])))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée')
+                ->and($echec->statut)->toBe(200)
+                ->and($echec->service)->toBe('essai');
+        });
+});
+
+test('un corps qui n\'est pas du JSON est mal formé', function (): void {
+    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make('<html>panne</html>')])))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        });
+});
+
+test('un corps JSON qui n\'est ni objet ni liste est mal formé, même sans champ attendu', function (string $corps): void {
+    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make($corps)]), []))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        });
+})->with(['"texte"', '12', 'null']);
+
+test('sans champ attendu, un corps vide est rendu', function (): void {
+    $reponse = envoyerAuServiceEssai(new MockClient([MockResponse::make('', 200)]), []);
+
+    expect($reponse->corps)->toBe([])
+        ->and($reponse->introuvable)->toBeFalse();
+});
+
+test('un 404 rend une réponse introuvable, en un seul envoi', function (): void {
+    $client = new MockClient([MockResponse::make(['erreur' => 'absent'], 404)]);
+
+    $reponse = envoyerAuServiceEssai($client);
+
+    expect($reponse->introuvable)->toBeTrue()
+        ->and($reponse->statut)->toBe(404)
+        ->and($reponse->corps)->toBe([]);
+    $client->assertSentCount(1);
+    Sleep::assertNeverSlept();
+});
+
+test('les statuts introuvables se déclarent à l\'appel', function (): void {
+    $client = new MockClient([MockResponse::make([], 410)]);
+
+    expect(envoyerAuServiceEssai($client, introuvables: [404, 410])->introuvable)->toBeTrue();
+
+    expect(fn () => envoyerAuServiceEssai(new MockClient([MockResponse::make([], 404)]), introuvables: [410]))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('refusée');
+        });
+});
+
+test('un 400 est refusé, en un seul envoi', function (): void {
+    $client = new MockClient([MockResponse::make(['erreur' => 'mauvaise'], 400)]);
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('refusée')
+                ->and($echec->statut)->toBe(400);
+        });
+
+    $client->assertSentCount(1);
+    Sleep::assertNeverSlept();
+});
+
+test('un 503 puis un 200 rend la réponse au deuxième envoi, chaque essai passant par la limite', function (): void {
+    $client = new MockClient([MockResponse::make([], 503), MockResponse::make(['id' => 7])]);
+
+    expect(envoyerAuServiceEssai($client)->corps)->toBe(['id' => 7]);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
+    expect(RateLimiter::attempts('appels-externes:essai'))->toBe(2);
+});
+
+test('un 503 à chaque envoi échoue après exactement le nombre d\'envois déclaré, la pause doublant', function (): void {
+    $client = new MockClient([MockResponse::make([], 503), MockResponse::make([], 503), MockResponse::make([], 503)]);
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('refusée')
+                ->and($echec->statut)->toBe(503);
+        });
+
+    $client->assertSentCount(3);
+    Sleep::assertSequence([Sleep::for(100)->milliseconds(), Sleep::for(200)->milliseconds()]);
+});
+
+test('une erreur réseau à chaque envoi échoue après le nombre d\'envois déclaré', function (): void {
+    $envois = 0;
+    $client = new MockClient([LireEssai::class => function () use (&$envois): MockResponse {
+        $envois++;
+
+        return coupureReseau();
+    }]);
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('réseau')
+                ->and($echec->statut)->toBeNull()
+                ->and($echec->getPrevious())->toBeInstanceOf(FatalRequestException::class);
+        });
+
+    expect($envois)->toBe(3);
+    Sleep::assertSequence([Sleep::for(100)->milliseconds(), Sleep::for(200)->milliseconds()]);
+});
+
+test('un 429 attend le Retry-After avant le deuxième envoi', function (): void {
+    $client = new MockClient([MockResponse::make([], 429, ['Retry-After' => '5']), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(5)->seconds()]);
+});
+
+test('un Retry-After trop long est plafonné à 60 secondes', function (): void {
+    $client = new MockClient([MockResponse::make([], 429, ['Retry-After' => '600']), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    Sleep::assertSequence([Sleep::for(60)->seconds()]);
+});
+
+test('un Retry-After plus court que la pause ne l\'abrège pas', function (): void {
+    config(['appels_externes.services.essai.pause_ms' => 8000]);
+    $client = new MockClient([MockResponse::make([], 429, ['Retry-After' => '5']), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    Sleep::assertSequence([Sleep::for(8)->seconds()]);
+});
+
+test('un Retry-After sous forme de date est ignoré', function (): void {
+    $client = new MockClient([
+        MockResponse::make([], 429, ['Retry-After' => 'Wed, 21 Oct 2026 07:28:00 GMT']),
+        MockResponse::make(['id' => 7]),
+    ]);
+
+    envoyerAuServiceEssai($client);
+
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
+});
+
+test('une limite de 2 par minute fait attendre le troisième appel jusqu\'à la fin de la fenêtre', function (): void {
+    config(['appels_externes.services.essai.par_minute' => 2]);
+    $client = new MockClient([
+        MockResponse::make(['id' => 1]),
+        MockResponse::make(['id' => 2]),
+        MockResponse::make(['id' => 3]),
+    ]);
+    $envoisALaPause = null;
+    Sleep::whenFakingSleep(function () use ($client, &$envoisALaPause): void {
+        $envoisALaPause = count($client->getRecordedResponses());
+    });
+
+    envoyerAuServiceEssai($client);
+    envoyerAuServiceEssai($client);
+    envoyerAuServiceEssai($client);
+
+    expect($envoisALaPause)->toBe(2);
+    $client->assertSentCount(3);
+    Sleep::assertSequence([Sleep::for(60)->seconds()]);
+});
+
+test('deux appels sur le même connecteur passent chacun par la limite', function (): void {
+    $client = new MockClient([MockResponse::make(['id' => 1]), MockResponse::make(['id' => 2])]);
+    $connecteur = (new ServiceEssaiConnector)->withMockClient($client);
+    $porte = app(Porte::class);
+
+    $porte->envoyer('essai', $connecteur, new LireEssai, ['id']);
+    $porte->envoyer('essai', $connecteur, new LireEssai, ['id']);
+
+    expect(RateLimiter::attempts('appels-externes:essai'))->toBe(2);
+    $client->assertSentCount(2);
+});
+
+test('un service non déclaré est refusé sans envoi', function (): void {
+    $client = new MockClient([MockResponse::make(['id' => 1])]);
+
+    expect(fn () => app(Porte::class)->envoyer('inconnu', (new ServiceEssaiConnector)->withMockClient($client), new LireEssai, ['id']))
+        ->toThrow(LogicException::class);
+
+    $client->assertNothingSent();
+});
+
+test('une requête déjà passée par la porte est refusée sans envoi', function (): void {
+    $client = new MockClient([MockResponse::make(['id' => 1]), MockResponse::make(['id' => 2])]);
+    $connecteur = (new ServiceEssaiConnector)->withMockClient($client);
+    $requete = new LireEssai;
+    $porte = app(Porte::class);
+
+    $porte->envoyer('essai', $connecteur, $requete, ['id']);
+
+    expect(fn () => $porte->envoyer('essai', $connecteur, $requete, ['id']))
+        ->toThrow(LogicException::class);
+
+    $client->assertSentCount(1);
+});
+
+test('un connecteur à cache envoie à chaque appel', function (): void {
+    $client = new MockClient([MockResponse::make(['id' => 1]), MockResponse::make(['id' => 2])]);
+    $connecteur = (new ServiceEssaiConnector)->withMockClient($client);
+    $porte = app(Porte::class);
+
+    $premiere = $porte->envoyer('essai', $connecteur, new LireEssai, ['id']);
+    $seconde = $porte->envoyer('essai', $connecteur, new LireEssai, ['id']);
+
+    expect($premiere->corps)->toBe(['id' => 1])
+        ->and($seconde->corps)->toBe(['id' => 2]);
+});
+
+test('une requête à cache envoie à chaque appel', function (): void {
+    $creer = fn (): LireEssai => new class extends LireEssai implements Cacheable
+    {
+        use HasCaching;
+
+        public function resolveCacheDriver(): Driver
+        {
+            return new LaravelCacheDriver(app('cache')->store());
+        }
+
+        public function cacheExpiryInSeconds(): int
+        {
+            return 3600;
+        }
+    };
+    $client = new MockClient([MockResponse::make(['id' => 1]), MockResponse::make(['id' => 2])]);
+    $connecteur = (new ServiceEssaiConnector)->withMockClient($client);
+    $porte = app(Porte::class);
+
+    $premiere = $porte->envoyer('essai', $connecteur, $creer(), ['id']);
+    $seconde = $porte->envoyer('essai', $connecteur, $creer(), ['id']);
+
+    expect($premiere->corps)->toBe(['id' => 1])
+        ->and($seconde->corps)->toBe(['id' => 2]);
+});
+
+test('un échec est levé et journalisé, jamais rendu comme une valeur', function (MockResponse $reponse, ?int $statut, string $motif): void {
+    config(['appels_externes.services.essai.envois' => 1]);
+    Log::spy();
+
+    expect(fn () => envoyerAuServiceEssai(new MockClient([$reponse])))
+        ->toThrow(function (EchecAppelExterne $echec) use ($statut, $motif): void {
+            expect($echec->motif)->toBe($motif)
+                ->and($echec->statut)->toBe($statut);
+        });
+
+    Log::shouldHaveReceived('warning')->once()->with('Appel externe en échec', [
+        'service' => 'essai',
+        'statut' => $statut,
+        'motif' => $motif,
+    ]);
+})->with([
+    'refusée' => fn (): array => [MockResponse::make([], 500), 500, 'refusée'],
+    'mal formée' => fn (): array => [MockResponse::make(['autre' => 1]), 200, 'mal formée'],
+    'réseau' => fn (): array => [coupureReseau(), null, 'réseau'],
+]);
+
+test('la porte est unique dans un process', function (): void {
+    expect(app(Porte::class))->toBe(app(Porte::class));
+});
