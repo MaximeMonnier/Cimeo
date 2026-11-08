@@ -69,7 +69,7 @@ test('règle 2 · aucun appel réseau direct', function () use ($racine, $domain
     $fautifs = [];
 
     foreach ($fichiersPhp($domaines) as $chemin) {
-        if (str_contains($chemin, '/Commun/AppelsExternes/')) {
+        if (str_starts_with($chemin, $domaines.'/Commun/AppelsExternes/')) {
             continue;
         }
 

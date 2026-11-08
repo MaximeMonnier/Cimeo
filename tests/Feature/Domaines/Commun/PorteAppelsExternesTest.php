@@ -167,6 +167,15 @@ test('une erreur réseau à chaque envoi échoue après le nombre d\'envois déc
     Sleep::assertSequence([Sleep::for(100)->milliseconds(), Sleep::for(200)->milliseconds()]);
 });
 
+test('la pause qui double est plafonnée à 60 secondes', function (): void {
+    config(['appels_externes.services.essai.pause_ms' => 40000]);
+    $client = new MockClient([MockResponse::make([], 503), MockResponse::make([], 503), MockResponse::make([], 503)]);
+
+    expect(fn () => envoyerAuServiceEssai($client))->toThrow(EchecAppelExterne::class);
+
+    Sleep::assertSequence([Sleep::for(40)->seconds(), Sleep::for(60)->seconds()]);
+});
+
 test('un 429 attend le Retry-After avant le deuxième envoi', function (): void {
     $client = new MockClient([MockResponse::make([], 429, ['Retry-After' => '5']), MockResponse::make(['id' => 7])]);
 
