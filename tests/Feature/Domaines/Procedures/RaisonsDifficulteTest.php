@@ -35,9 +35,9 @@ function calculerLesRaisons(): void
     expect(Artisan::call('procedures:qualifier-entreprises'))->toBe(0);
 }
 
-test('« fraude » est écrite (R4)', function (): void {
+test('« fraude » est écrite, avec l\'extrait de 200 caractères autour du mot (R4)', function (): void {
     $entreprise = Company::factory()->create();
-    annonceAvecTexte($entreprise, 'Le tribunal relève une fraude du dirigeant.');
+    annonceAvecTexte($entreprise, str_repeat('x', 100).' fraude '.str_repeat('y', 200));
 
     calculerLesRaisons();
 
@@ -45,7 +45,8 @@ test('« fraude » est écrite (R4)', function (): void {
 
     expect($raison->reason)->toBe('fraud')
         ->and($raison->confidence)->toBe('0.75')
-        ->and($raison->source_type)->toBe('bodacc_annonce');
+        ->and($raison->source_type)->toBe('bodacc_annonce')
+        ->and($raison->source_excerpt)->toBe('...'.str_repeat('x', 59).' fraude '.str_repeat('y', 133).'...');
 });
 
 test('« défaillance d\'exploitation » est écrite, quelle que soit l\'apostrophe (R4)', function (): void {
