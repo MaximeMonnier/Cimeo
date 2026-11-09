@@ -19,8 +19,8 @@ final class BodaccPayload
     public static function record(array $fields): array
     {
         return [
-            'recordid'  => 'test-' . md5(serialize($fields)),
-            'fields'    => $fields,
+            'recordid' => 'test-'.md5(serialize($fields)),
+            'fields' => $fields,
             'datasetid' => 'annonces-commerciales',
         ];
     }
@@ -48,39 +48,39 @@ final class BodaccPayload
      * cession, l'acquéreur d'abord, le cédant ensuite. `extractSiren()` retient les 9 premiers
      * chiffres, donc l'ACHETEUR.
      *
-     * @param array<string, mixed> $overrides
+     * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
      */
     public static function champsCession(array $overrides = []): array
     {
         return $overrides + [
-            'cp'                         => '20000',
-            'id'                         => 'A20250251206',
-            'acte'                       => json_encode([
-                'descriptif'               => "Délai d'oppositions : 10 jours à compter de la publication au BODACC",
+            'cp' => '20000',
+            'id' => 'A20250251206',
+            'acte' => json_encode([
+                'descriptif' => "Délai d'oppositions : 10 jours à compter de la publication au BODACC",
                 'dateCommencementActivite' => '2025-11-13',
-                'vente'                    => ['categorieVente' => "Achat d'un fonds par une personne morale (insertion provisoire)"],
+                'vente' => ['categorieVente' => "Achat d'un fonds par une personne morale (insertion provisoire)"],
             ], JSON_UNESCAPED_UNICODE),
-            'ville'                      => 'Ajaccio',
-            'registre'                   => '442896270,442 896 270,853096303,853 096 303',
-            'tribunal'                   => "Greffe du Tribunal de Commerce d'Ajaccio",
-            'typeavis'                   => 'annonce',
-            'commercant'                 => 'PAQUEBOT, NO STRESS THAI SAS',
-            'familleavis'                => 'vente',
-            'dateparution'               => '2025-12-31',
-            'typeavis_lib'               => 'Avis initial',
-            'numeroannonce'              => 206,
-            'listepersonnes'             => json_encode(['personne' => [
-                'typePersonne'          => 'pm',
+            'ville' => 'Ajaccio',
+            'registre' => '442896270,442 896 270,853096303,853 096 303',
+            'tribunal' => "Greffe du Tribunal de Commerce d'Ajaccio",
+            'typeavis' => 'annonce',
+            'commercant' => 'PAQUEBOT, NO STRESS THAI SAS',
+            'familleavis' => 'vente',
+            'dateparution' => '2025-12-31',
+            'typeavis_lib' => 'Avis initial',
+            'numeroannonce' => 206,
+            'listepersonnes' => json_encode(['personne' => [
+                'typePersonne' => 'pm',
                 'numeroImmatriculation' => ['numeroIdentification' => '442 896 270', 'codeRCS' => 'RCS'],
-                'denomination'          => 'PAQUEBOT',
+                'denomination' => 'PAQUEBOT',
             ]], JSON_UNESCAPED_UNICODE),
-            'familleavis_lib'            => 'Ventes et cessions',
-            'publicationavis'            => 'A',
-            'numerodepartement'          => '2A',
-            'listeetablissements'        => json_encode(['etablissement' => [
+            'familleavis_lib' => 'Ventes et cessions',
+            'publicationavis' => 'A',
+            'numerodepartement' => '2A',
+            'listeetablissements' => json_encode(['etablissement' => [
                 'origineFonds' => 'Établissement secondaire acquis par achat au prix stipulé de 80000.00 euros',
-                'activite'     => 'restaurant',
+                'activite' => 'restaurant',
             ]], JSON_UNESCAPED_UNICODE),
         ];
     }
@@ -89,20 +89,20 @@ final class BodaccPayload
     public static function champsModification(array $overrides = []): array
     {
         return $overrides + [
-            'cp'                     => '01330',
-            'id'                     => 'B202500226',
-            'ville'                  => 'Villars-les-Dombes',
-            'registre'               => '518018734,518 018 734',
-            'tribunal'               => 'Greffe du Tribunal de Commerce de Bourg-en-Bresse',
-            'typeavis'               => 'annonce',
-            'commercant'             => 'GASQUEZ ALONSO, Priscillia',
-            'familleavis'            => 'modification',
-            'dateparution'           => '2025-01-31',
-            'typeavis_lib'           => 'Avis initial',
-            'numeroannonce'          => 6,
-            'familleavis_lib'        => 'Modifications diverses',
-            'publicationavis'        => 'B',
-            'numerodepartement'      => '01',
+            'cp' => '01330',
+            'id' => 'B202500226',
+            'ville' => 'Villars-les-Dombes',
+            'registre' => '518018734,518 018 734',
+            'tribunal' => 'Greffe du Tribunal de Commerce de Bourg-en-Bresse',
+            'typeavis' => 'annonce',
+            'commercant' => 'GASQUEZ ALONSO, Priscillia',
+            'familleavis' => 'modification',
+            'dateparution' => '2025-01-31',
+            'typeavis_lib' => 'Avis initial',
+            'numeroannonce' => 6,
+            'familleavis_lib' => 'Modifications diverses',
+            'publicationavis' => 'B',
+            'numerodepartement' => '01',
             'modificationsgenerales' => self::modificationsGenerales('Modification survenue sur le nom commercial.'),
         ];
     }
@@ -111,21 +111,21 @@ final class BodaccPayload
     public static function champsRadiation(array $overrides = []): array
     {
         return $overrides + [
-            'cp'                => '01190',
-            'id'                => 'B202500222',
-            'ville'             => 'Reyssouze',
-            'registre'          => '983260696,983 260 696',
-            'tribunal'          => 'Greffe du Tribunal de Commerce de Bourg-en-Bresse',
-            'typeavis'          => 'annonce',
-            'commercant'        => 'BOURDON, Thomas, Francois',
-            'familleavis'       => 'radiation',
-            'dateparution'      => '2025-01-31',
-            'typeavis_lib'      => 'Avis initial',
-            'numeroannonce'     => 2,
-            'familleavis_lib'   => 'Radiations',
-            'publicationavis'   => 'B',
+            'cp' => '01190',
+            'id' => 'B202500222',
+            'ville' => 'Reyssouze',
+            'registre' => '983260696,983 260 696',
+            'tribunal' => 'Greffe du Tribunal de Commerce de Bourg-en-Bresse',
+            'typeavis' => 'annonce',
+            'commercant' => 'BOURDON, Thomas, Francois',
+            'familleavis' => 'radiation',
+            'dateparution' => '2025-01-31',
+            'typeavis_lib' => 'Avis initial',
+            'numeroannonce' => 2,
+            'familleavis_lib' => 'Radiations',
+            'publicationavis' => 'B',
             'numerodepartement' => '01',
-            'radiationaurcs'    => json_encode(['dateCessationActivitePP' => '2024-12-31', 'commentaire' => 'Radiation']),
+            'radiationaurcs' => json_encode(['dateCessationActivitePP' => '2024-12-31', 'commentaire' => 'Radiation']),
         ];
     }
 

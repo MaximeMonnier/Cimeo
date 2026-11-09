@@ -15,7 +15,7 @@ class BodaccAnnouncement extends Model
         'announcement_type',
         'journal',
         'is_collective_procedure',
-        'category'
+        'category',
     ];
 
     protected $casts = [
