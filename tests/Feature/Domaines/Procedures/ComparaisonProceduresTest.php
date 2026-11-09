@@ -4,6 +4,7 @@ use App\Domaines\Commun\AppelsExternes\Bodacc\LireAnnoncesDuSiren;
 use App\Domaines\Commun\Comparaison\Banc;
 use App\Domaines\Commun\Comparaison\Rapport;
 use App\Domaines\Procedures\Comparaison\ComparaisonProcedures;
+use App\Domaines\Procedures\Regles\LectureAnnonce;
 use App\Models\BodaccAnnouncement;
 use App\Models\Company;
 use App\Models\ContactJudiciaire;
@@ -134,26 +135,42 @@ test('une cible close par une clôture publiée compte un écart sur is_target',
 test('la comparaison ne laisse aucune ligne en base ni en attente', function (): void {
     $entreprise = entrepriseComparee();
     $avant = Company::query()->findOrFail($entreprise->id)->getAttributes();
+    $publiee = jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-01-06', '2025-01-15', [
+        'id' => 'A1',
+        'jugement' => json_encode([
+            'nature' => "Jugement d'ouverture de liquidation judiciaire",
+            'date' => '2025-01-06',
+            'complementJugement' => 'Difficultés de trésorerie - Liquidateur : Maître Dupont',
+        ], JSON_UNESCAPED_UNICODE),
+    ]);
+    $annonceConnue = BodaccAnnouncement::query()->create([
+        'company_id' => $entreprise->id,
+        'siren' => $entreprise->siren,
+        'external_id' => LectureAnnonce::procedure($publiee['fields'])['external_id'],
+        'title' => 'Avis initial',
+    ]);
+    $annonceAvant = BodaccAnnouncement::query()->findOrFail($annonceConnue->id)->getAttributes();
     bodaccPublie([
-        jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-01-06', '2025-01-15', [
-            'id' => 'A1',
-            'jugement' => json_encode([
-                'nature' => "Jugement d'ouverture de liquidation judiciaire",
-                'date' => '2025-01-06',
-                'complementJugement' => 'Jugement prononçant la liquidation judiciaire, désignant liquidateur Maître Dupont.',
-            ], JSON_UNESCAPED_UNICODE),
-        ]),
+        $publiee,
         jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-02-03', '2025-02-10', [
             'id' => 'A2',
             'registre' => SIREN_SANS_ENTREPRISE.',732 829 320',
         ]),
     ]);
+    $contactsEcrits = 0;
+    ContactJudiciaire::created(function () use (&$contactsEcrits): void {
+        $contactsEcrits++;
+    });
 
-    $rapport = comparerLesProcedures();
+    $colonnes = comparerLesProcedures()->colonnes();
 
-    expect($rapport->colonnes()['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '2']])
-        ->and($rapport->colonnes()['is_target']['exemples'])->toBe([[$entreprise->id, '0', '1']])
-        ->and(BodaccAnnouncement::query()->count())->toBe(1)
+    expect($colonnes['bodacc_announcements'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+        ->and($colonnes['is_target']['exemples'])->toBe([[$entreprise->id, '0', '1']])
+        ->and($colonnes['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '1']])
+        ->and($colonnes['difficulty_reasons']['exemples'])->toBe([[$entreprise->id, '0', '1']])
+        ->and($contactsEcrits)->toBe(1)
+        ->and(BodaccAnnouncement::query()->count())->toBe(2)
+        ->and(BodaccAnnouncement::query()->findOrFail($annonceConnue->id)->getAttributes())->toBe($annonceAvant)
         ->and(ProcedureTimeline::withTrashed()->count())->toBe(0)
         ->and(DifficultyReason::withTrashed()->count())->toBe(0)
         ->and(ContactJudiciaire::query()->count())->toBe(0)
