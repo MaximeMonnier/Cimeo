@@ -52,6 +52,9 @@ class Company extends Model
         'health_status',
         'procedure_date',
         'procedure_type',
+        'procedure_etat',
+        'procedure_source',
+        'procedure_maj_le',
         'is_target',
         'last_synced_at',
         'source',
@@ -67,6 +70,7 @@ class Company extends Model
     protected $casts = [
         'creation_date' => 'date',
         'procedure_date' => 'date',
+        'procedure_maj_le' => 'datetime',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
         'latitude' => 'float',

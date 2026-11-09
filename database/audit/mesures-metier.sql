@@ -24,24 +24,30 @@
 --         app/Console/Commands/CalculateVendeurScoresCommand.php`) : ce sont les SIREN des
 --         acquéreurs ; ceux qui ont aussi une modification sur 24 mois sont retirés de la
 --         population vendeur.
---   État de procédure, lu par MD1, MC1 et MV1 : pour chaque entreprise, la dernière annonce (par `date`
---         puis `id`) de `bodacc_announcements` de la famille d'avis « Procédures collectives » (2e
---         segment de `content`) dont le jugement (3e segment, JSON) change l'état de la procédure ;
---         sa nature (`nature`) donne l'état : `cessee` (clôture pour insuffisance d'actif),
---         `close` (autre clôture, fin de procédure, rétractation sur tierce opposition, comptée comme
---         une fin), `sous_plan` (plan de sauvegarde ou de redressement arrêté ou modifié), sinon le
---         type de la procédure en cours, `liquidation`, `redressement`, `sauvegarde` (sortie de crise
---         comprise) ou `type_inconnu`. Ne changent pas l'état, et sont sautés : avis de dépôt,
---         plans de cession, sanctions, arrêts d'appel, désignation des organes, « autre jugement
---         prononçant ». Une entreprise sans annonce de ce genre en base n'a pas d'état. Le texte
---         décodé du JSON est en collation binaire (`utf8mb4_bin`) : chaque lettre accentuée des
---         motifs s'écrit `_`, la casse compte. Le bloc qui calcule l'état est le même dans MD1,
---         MC1 et MV1 : un changement de la règle se fait dans les trois. Limites connues, laissées au
---         lot 4 (#342) : une rétractation de prononcé (de liquidation, de redressement), qui
---         annule une conversion et non la procédure, compte aussi comme une fin (dev : 58
---         annonces) ; les plans de traitement de sortie de crise ne sont pas lus comme plans
---         (dev : 5 annonces) ; une entreprise dont les seules annonces de la famille sont sautées
---         (« Autre jugement et ordonnance », avis de dépôt) n'a pas d'état (`METIER.md`, § Cible).
+--   État de procédure, lu par MD1, MC1 et MV1 : même règle que `NatureJugement` et `EtatProcedure`
+--         (`app/Domaines/Procedures/Regles`, ADR-012). Pour chaque entreprise, la dernière annonce
+--         (par `date` puis `id`) de `bodacc_announcements` de la famille d'avis « Procédures
+--         collectives » (2e segment de `content`) dont le jugement (3e segment, JSON) change l'état
+--         donne l'état : `cessee` (clôture pour insuffisance d'actif ; `close` dans le code),
+--         `close` (autre clôture, fin de procédure, rétractation d'un jugement d'ouverture),
+--         `sous_plan` (plan de sauvegarde, de redressement, de continuation ou de sortie de crise,
+--         arrêté ou modifié), sinon le type de la procédure en cours, `liquidation`, `redressement`
+--         ou `sauvegarde` (sortie de crise comprise). Une nature générique (« Autre jugement et
+--         ordonnance », « Autres jugements et ordonnances », « Autre jugement prononçant », « Autre
+--         jugement d'ouverture ») se lit au début du complément du jugement, tirets et espaces de tête retirés ; un autre début est
+--         sans effet. Une rétractation d'un prononcé annule la conversion, pas la procédure :
+--         l'état est le type d'avant la dernière conversion, `type_inconnu` s'il n'y en a pas. Sont
+--         sans effet, et sautés : avis de dépôt, listes de créances, plans de cession, sanctions,
+--         arrêts d'appel, désignation des organes. Une entreprise dont les seules annonces de la
+--         famille sont sans effet est `type_inconnu` ; sans annonce de la famille, elle n'a pas
+--         d'état. Le texte décodé du JSON est en collation binaire (`utf8mb4_bin`) : il est mis en
+--         minuscules, et chaque lettre accentuée ou apostrophe des motifs s'écrit `.`. Le bloc qui
+--         calcule l'état est le même dans MD1, MC1 et MV1 : un changement de la règle se fait dans
+--         les trois et dans le code (`EtatProcedureSqlParityTest` les compare). Différences avec
+--         le code, sans aucun cas en dev (2026-11-09) : pour deux rétractations d'un prononcé
+--         séparées par une conversion, le SQL ne tient pas compte du type que rétablit la première ;
+--         un motif SQL accepte aussi une lettre sans accent ; le code retire les espaces autour de
+--         la nature, le SQL non.
 --   MD1 — entreprises non supprimées à SIREN non vide : total ; en procédure (procédure en cours),
 --         par type ; actives (`status = 'active'`) hors procédure (sans état, `close` ou
 --         `sous_plan`), dont celles qui ont au moins un exercice dans `financial_data` ; fragiles :
@@ -179,35 +185,69 @@ SELECT 'MD1' AS mesure, NOW() AS lu_utc, COUNT(*) AS entreprises,
        SUM(c.status = 'active' AND COALESCE(e.etat IN ('close', 'sous_plan'), 1) AND f.profit < 0) AS fragiles_perte,
        SUM(c.status = 'active' AND COALESCE(e.etat IN ('close', 'sous_plan'), 1) AND f.equity < 0) AS fragiles_capitaux_negatifs
 FROM companies c
-LEFT JOIN (SELECT r.company_id, r.etat
-           FROM (SELECT a.company_id,
-                        CASE
-                          WHEN a.famille_j LIKE 'Jugement de cl_ture%' AND a.nature LIKE '%insuffisance d%' THEN 'cessee'
-                          WHEN a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
-                               OR (a.nature LIKE 'Jugement mettant fin %' AND a.nature NOT LIKE '%ouvrant%') THEN 'close'
-                          WHEN a.nature LIKE 'Jugement arr_tant le plan de sauvegarde%'
-                               OR a.nature LIKE 'Jugement de plan de redressement%'
-                               OR (a.nature LIKE 'Jugement modifiant le plan de%' AND a.nature NOT LIKE '%cession%') THEN 'sous_plan'
-                          WHEN a.nature LIKE '%liquidation%' THEN 'liquidation'
-                          WHEN a.nature LIKE '%redressement%' THEN 'redressement'
-                          WHEN a.nature LIKE '%sauvegarde%' OR a.nature LIKE '%sortie de crise%' THEN 'sauvegarde'
-                          ELSE 'type_inconnu'
-                        END AS etat,
-                        ROW_NUMBER() OVER (PARTITION BY a.company_id ORDER BY a.date DESC, a.id DESC) AS rang
-                 FROM (SELECT x.id, x.company_id, x.date,
-                              JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.famille')) AS famille_j,
-                              JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')) AS nature
-                       FROM (SELECT b.id, b.company_id, b.date,
-                                    IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
-                                       SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
-                             FROM bodacc_announcements b
-                             WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a
-                 WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement pronon_ant%'
-                        OR a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
-                        OR a.nature LIKE '%plan de redressement%' OR a.nature LIKE '%plan de sauvegarde%'
-                        OR a.nature LIKE '%plan de continuation%' OR a.nature LIKE 'Jugement mettant fin %'
-                        OR a.nature LIKE 'Jugement de reprise %')
-                   AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement pronon_ant%') r
+LEFT JOIN (SELECT r.company_id,
+                  CASE
+                    WHEN r.sorte = 'fin_insuffisance' THEN 'cessee'
+                    WHEN r.sorte = 'fin' THEN 'close'
+                    WHEN r.sorte = 'plan' THEN 'sous_plan'
+                    WHEN r.sorte = 'retractation' THEN COALESCE(NULLIF(SUBSTRING(r.derniere_conversion, 10), ''), 'type_inconnu')
+                    WHEN r.sorte = 'sans_effet' THEN 'type_inconnu'
+                    ELSE r.type
+                  END AS etat
+           FROM (SELECT t.company_id, t.sorte, t.type,
+                        MAX(IF(t.sorte = 'conversion', CONCAT(LPAD(t.ordre, 9, '0'), COALESCE(t.type_avant, '')), NULL))
+                          OVER (PARTITION BY t.company_id ORDER BY t.ordre) AS derniere_conversion,
+                        ROW_NUMBER() OVER (PARTITION BY t.company_id ORDER BY t.sorte <> 'sans_effet' DESC, t.ordre DESC) AS rang
+                 FROM (SELECT o.company_id, o.sorte, o.type, o.ordre,
+                              SUBSTRING(MAX(IF(o.sorte IN ('ouverture', 'conversion', 'resolution', 'fin', 'fin_insuffisance'),
+                                               CONCAT(LPAD(o.ordre, 9, '0'), o.type), NULL))
+                                OVER (PARTITION BY o.company_id ORDER BY o.ordre ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 10) AS type_avant
+                       FROM (SELECT d.company_id, SUBSTRING_INDEX(d.effet, ' ', 1) AS sorte,
+                                    IF(LOCATE(' ', d.effet) > 0, SUBSTRING_INDEX(d.effet, ' ', -1), '') AS type,
+                                    ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.id) AS ordre
+                             FROM (SELECT a.id, a.company_id, a.date,
+                                          CASE
+                                            WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de (sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?|traitement de sortie de crise)$' THEN 'ouverture sauvegarde'
+                                            WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
+                                            WHEN a.nature REGEXP '^jugement d.(ouverture|extension) de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                            WHEN a.nature REGEXP '^jugement de reprise de la proc.dure de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                            WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de traitement de sortie de crise et ouvrant une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
+                                            WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de traitement de sortie de crise et ouvrant une proc.dure de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                            WHEN a.nature REGEXP '^jugement de conversion en liquidation judiciaire( de la proc.dure de sauvegarde)?$' THEN 'conversion liquidation'
+                                            WHEN a.nature REGEXP '^jugement de conversion en redressement judiciaire de la proc.dure de sauvegarde$' THEN 'conversion redressement'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de .+ et la liquidation judiciaire$' THEN 'resolution liquidation'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de .+ et le redressement judiciaire$' THEN 'resolution redressement'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de redressement$' THEN 'resolution redressement'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de sauvegarde$' THEN 'resolution sauvegarde'
+                                            WHEN a.nature REGEXP '^jugement de plan de (redressement|traitement de sortie de crise)$' THEN 'plan'
+                                            WHEN a.nature REGEXP '^jugement arr.tant le plan de sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?$' THEN 'plan'
+                                            WHEN a.nature REGEXP '^jugement modifiant le plan de (redressement|sauvegarde|continuation|traitement de sortie de crise)$' THEN 'plan'
+                                            WHEN a.nature REGEXP '^jugement de cl.ture pour insuffisance d.actif( et autorisant la reprise des poursuites individuelles)?$' THEN 'fin_insuffisance'
+                                            WHEN a.nature REGEXP '^jugement de cl.ture pour extinction du passif$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^jugement de cl.ture de la proc.dure de sauvegarde$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^autre jugement de cl.ture$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de (redressement judiciaire|sauvegarde)$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^r.tractation de jugement d.ouverture sur tierce opposition$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^r.tractation de prononc. de (liquidation|redressement) judiciaire sur tierce opposition$' THEN 'retractation'
+                                            WHEN a.nature REGEXP '^autre r.tractation sur tierce opposition$' THEN 'retractation'
+                                            WHEN a.nature NOT REGEXP '^(autre jugement et ordonnance|autres jugements et ordonnances|autre jugement pronon.ant|autre jugement d.ouverture)$' THEN 'sans_effet'
+                                            WHEN a.debut REGEXP '^(ouvre la proc.dure de redressement|jugement d.ouverture de redressement)' THEN 'ouverture redressement'
+                                            WHEN a.debut REGEXP '^ouvre la proc.dure de sauvegarde' THEN 'ouverture sauvegarde'
+                                            WHEN a.debut REGEXP '^(prononce la liquidation judiciaire|ouvre les op.rations de la liquidation|ouvre la liquidation judiciaire)' THEN 'ouverture liquidation'
+                                            WHEN a.debut REGEXP '^jugement pronon.ant la conversion en liquidation' THEN 'conversion liquidation'
+                                            WHEN a.debut REGEXP '^(arr.te un plan de redressement|rlj modification du plan)' THEN 'plan'
+                                            WHEN a.debut REGEXP '^cl.ture pour insuffisance d.actif' THEN 'fin_insuffisance'
+                                            WHEN a.debut REGEXP '^(cl.ture pour extinction du passif|cl.ture la proc.dure)' THEN 'fin'
+                                            ELSE 'sans_effet'
+                                          END AS effet
+                                   FROM (SELECT x.id, x.company_id, x.date,
+                                                LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')), '')) AS nature,
+                                                REGEXP_REPLACE(LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.complementJugement')), '')), '^[[:space:]-]+', '') AS debut
+                                         FROM (SELECT b.id, b.company_id, b.date,
+                                                      IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
+                                                         SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
+                                               FROM bodacc_announcements b
+                                               WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a) d) o) t) r
            WHERE r.rang = 1) e ON e.company_id = c.id
 LEFT JOIN (SELECT z.company_id, z.profit, z.equity
            FROM (SELECT fd.company_id, fd.profit, fd.equity,
@@ -225,35 +265,69 @@ SELECT 'MC1' AS mesure, NOW() AS lu_utc,
        SUM(c.is_target = 1 AND e.etat = 'sous_plan') AS code_sous_plan,
        SUM(c.is_target = 1 AND e.etat IS NULL) AS code_sans_jugement
 FROM companies c
-LEFT JOIN (SELECT r.company_id, r.etat
-           FROM (SELECT a.company_id,
-                        CASE
-                          WHEN a.famille_j LIKE 'Jugement de cl_ture%' AND a.nature LIKE '%insuffisance d%' THEN 'cessee'
-                          WHEN a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
-                               OR (a.nature LIKE 'Jugement mettant fin %' AND a.nature NOT LIKE '%ouvrant%') THEN 'close'
-                          WHEN a.nature LIKE 'Jugement arr_tant le plan de sauvegarde%'
-                               OR a.nature LIKE 'Jugement de plan de redressement%'
-                               OR (a.nature LIKE 'Jugement modifiant le plan de%' AND a.nature NOT LIKE '%cession%') THEN 'sous_plan'
-                          WHEN a.nature LIKE '%liquidation%' THEN 'liquidation'
-                          WHEN a.nature LIKE '%redressement%' THEN 'redressement'
-                          WHEN a.nature LIKE '%sauvegarde%' OR a.nature LIKE '%sortie de crise%' THEN 'sauvegarde'
-                          ELSE 'type_inconnu'
-                        END AS etat,
-                        ROW_NUMBER() OVER (PARTITION BY a.company_id ORDER BY a.date DESC, a.id DESC) AS rang
-                 FROM (SELECT x.id, x.company_id, x.date,
-                              JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.famille')) AS famille_j,
-                              JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')) AS nature
-                       FROM (SELECT b.id, b.company_id, b.date,
-                                    IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
-                                       SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
-                             FROM bodacc_announcements b
-                             WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a
-                 WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement pronon_ant%'
-                        OR a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
-                        OR a.nature LIKE '%plan de redressement%' OR a.nature LIKE '%plan de sauvegarde%'
-                        OR a.nature LIKE '%plan de continuation%' OR a.nature LIKE 'Jugement mettant fin %'
-                        OR a.nature LIKE 'Jugement de reprise %')
-                   AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement pronon_ant%') r
+LEFT JOIN (SELECT r.company_id,
+                  CASE
+                    WHEN r.sorte = 'fin_insuffisance' THEN 'cessee'
+                    WHEN r.sorte = 'fin' THEN 'close'
+                    WHEN r.sorte = 'plan' THEN 'sous_plan'
+                    WHEN r.sorte = 'retractation' THEN COALESCE(NULLIF(SUBSTRING(r.derniere_conversion, 10), ''), 'type_inconnu')
+                    WHEN r.sorte = 'sans_effet' THEN 'type_inconnu'
+                    ELSE r.type
+                  END AS etat
+           FROM (SELECT t.company_id, t.sorte, t.type,
+                        MAX(IF(t.sorte = 'conversion', CONCAT(LPAD(t.ordre, 9, '0'), COALESCE(t.type_avant, '')), NULL))
+                          OVER (PARTITION BY t.company_id ORDER BY t.ordre) AS derniere_conversion,
+                        ROW_NUMBER() OVER (PARTITION BY t.company_id ORDER BY t.sorte <> 'sans_effet' DESC, t.ordre DESC) AS rang
+                 FROM (SELECT o.company_id, o.sorte, o.type, o.ordre,
+                              SUBSTRING(MAX(IF(o.sorte IN ('ouverture', 'conversion', 'resolution', 'fin', 'fin_insuffisance'),
+                                               CONCAT(LPAD(o.ordre, 9, '0'), o.type), NULL))
+                                OVER (PARTITION BY o.company_id ORDER BY o.ordre ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 10) AS type_avant
+                       FROM (SELECT d.company_id, SUBSTRING_INDEX(d.effet, ' ', 1) AS sorte,
+                                    IF(LOCATE(' ', d.effet) > 0, SUBSTRING_INDEX(d.effet, ' ', -1), '') AS type,
+                                    ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.id) AS ordre
+                             FROM (SELECT a.id, a.company_id, a.date,
+                                          CASE
+                                            WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de (sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?|traitement de sortie de crise)$' THEN 'ouverture sauvegarde'
+                                            WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
+                                            WHEN a.nature REGEXP '^jugement d.(ouverture|extension) de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                            WHEN a.nature REGEXP '^jugement de reprise de la proc.dure de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                            WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de traitement de sortie de crise et ouvrant une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
+                                            WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de traitement de sortie de crise et ouvrant une proc.dure de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                            WHEN a.nature REGEXP '^jugement de conversion en liquidation judiciaire( de la proc.dure de sauvegarde)?$' THEN 'conversion liquidation'
+                                            WHEN a.nature REGEXP '^jugement de conversion en redressement judiciaire de la proc.dure de sauvegarde$' THEN 'conversion redressement'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de .+ et la liquidation judiciaire$' THEN 'resolution liquidation'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de .+ et le redressement judiciaire$' THEN 'resolution redressement'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de redressement$' THEN 'resolution redressement'
+                                            WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de sauvegarde$' THEN 'resolution sauvegarde'
+                                            WHEN a.nature REGEXP '^jugement de plan de (redressement|traitement de sortie de crise)$' THEN 'plan'
+                                            WHEN a.nature REGEXP '^jugement arr.tant le plan de sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?$' THEN 'plan'
+                                            WHEN a.nature REGEXP '^jugement modifiant le plan de (redressement|sauvegarde|continuation|traitement de sortie de crise)$' THEN 'plan'
+                                            WHEN a.nature REGEXP '^jugement de cl.ture pour insuffisance d.actif( et autorisant la reprise des poursuites individuelles)?$' THEN 'fin_insuffisance'
+                                            WHEN a.nature REGEXP '^jugement de cl.ture pour extinction du passif$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^jugement de cl.ture de la proc.dure de sauvegarde$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^autre jugement de cl.ture$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de (redressement judiciaire|sauvegarde)$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^r.tractation de jugement d.ouverture sur tierce opposition$' THEN 'fin'
+                                            WHEN a.nature REGEXP '^r.tractation de prononc. de (liquidation|redressement) judiciaire sur tierce opposition$' THEN 'retractation'
+                                            WHEN a.nature REGEXP '^autre r.tractation sur tierce opposition$' THEN 'retractation'
+                                            WHEN a.nature NOT REGEXP '^(autre jugement et ordonnance|autres jugements et ordonnances|autre jugement pronon.ant|autre jugement d.ouverture)$' THEN 'sans_effet'
+                                            WHEN a.debut REGEXP '^(ouvre la proc.dure de redressement|jugement d.ouverture de redressement)' THEN 'ouverture redressement'
+                                            WHEN a.debut REGEXP '^ouvre la proc.dure de sauvegarde' THEN 'ouverture sauvegarde'
+                                            WHEN a.debut REGEXP '^(prononce la liquidation judiciaire|ouvre les op.rations de la liquidation|ouvre la liquidation judiciaire)' THEN 'ouverture liquidation'
+                                            WHEN a.debut REGEXP '^jugement pronon.ant la conversion en liquidation' THEN 'conversion liquidation'
+                                            WHEN a.debut REGEXP '^(arr.te un plan de redressement|rlj modification du plan)' THEN 'plan'
+                                            WHEN a.debut REGEXP '^cl.ture pour insuffisance d.actif' THEN 'fin_insuffisance'
+                                            WHEN a.debut REGEXP '^(cl.ture pour extinction du passif|cl.ture la proc.dure)' THEN 'fin'
+                                            ELSE 'sans_effet'
+                                          END AS effet
+                                   FROM (SELECT x.id, x.company_id, x.date,
+                                                LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')), '')) AS nature,
+                                                REGEXP_REPLACE(LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.complementJugement')), '')), '^[[:space:]-]+', '') AS debut
+                                         FROM (SELECT b.id, b.company_id, b.date,
+                                                      IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
+                                                         SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
+                                               FROM bodacc_announcements b
+                                               WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a) d) o) t) r
            WHERE r.rang = 1) e ON e.company_id = c.id
 WHERE c.deleted_at IS NULL AND c.siren <> '';
 
@@ -288,35 +362,69 @@ FROM (SELECT COALESCE(s.categorie_juridique IN ('6521', '6534', '6536', '6539', 
       FROM sirene_entreprises s
       LEFT JOIN companies c ON c.siren = s.siren AND c.deleted_at IS NULL
       LEFT JOIN vendeur_potentiels vp ON vp.siren = s.siren AND vp.is_patrimonial = 0
-      LEFT JOIN (SELECT r.company_id, r.etat
-                 FROM (SELECT a.company_id,
-                              CASE
-                                WHEN a.famille_j LIKE 'Jugement de cl_ture%' AND a.nature LIKE '%insuffisance d%' THEN 'cessee'
-                                WHEN a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
-                                     OR (a.nature LIKE 'Jugement mettant fin %' AND a.nature NOT LIKE '%ouvrant%') THEN 'close'
-                                WHEN a.nature LIKE 'Jugement arr_tant le plan de sauvegarde%'
-                                     OR a.nature LIKE 'Jugement de plan de redressement%'
-                                     OR (a.nature LIKE 'Jugement modifiant le plan de%' AND a.nature NOT LIKE '%cession%') THEN 'sous_plan'
-                                WHEN a.nature LIKE '%liquidation%' THEN 'liquidation'
-                                WHEN a.nature LIKE '%redressement%' THEN 'redressement'
-                                WHEN a.nature LIKE '%sauvegarde%' OR a.nature LIKE '%sortie de crise%' THEN 'sauvegarde'
-                                ELSE 'type_inconnu'
-                              END AS etat,
-                              ROW_NUMBER() OVER (PARTITION BY a.company_id ORDER BY a.date DESC, a.id DESC) AS rang
-                       FROM (SELECT x.id, x.company_id, x.date,
-                                    JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.famille')) AS famille_j,
-                                    JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')) AS nature
-                             FROM (SELECT b.id, b.company_id, b.date,
-                                          IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
-                                             SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
-                                   FROM bodacc_announcements b
-                                   WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a
-                       WHERE (a.famille_j LIKE 'Jugement d_ouverture%' OR a.famille_j LIKE 'Jugement pronon_ant%'
-                              OR a.famille_j LIKE 'Jugement de cl_ture%' OR a.famille_j LIKE 'R_tractation%'
-                              OR a.nature LIKE '%plan de redressement%' OR a.nature LIKE '%plan de sauvegarde%'
-                              OR a.nature LIKE '%plan de continuation%' OR a.nature LIKE 'Jugement mettant fin %'
-                              OR a.nature LIKE 'Jugement de reprise %')
-                         AND a.nature NOT LIKE 'Jugement de d_signation%' AND a.nature NOT LIKE 'Autre jugement pronon_ant%') r
+      LEFT JOIN (SELECT r.company_id,
+                        CASE
+                          WHEN r.sorte = 'fin_insuffisance' THEN 'cessee'
+                          WHEN r.sorte = 'fin' THEN 'close'
+                          WHEN r.sorte = 'plan' THEN 'sous_plan'
+                          WHEN r.sorte = 'retractation' THEN COALESCE(NULLIF(SUBSTRING(r.derniere_conversion, 10), ''), 'type_inconnu')
+                          WHEN r.sorte = 'sans_effet' THEN 'type_inconnu'
+                          ELSE r.type
+                        END AS etat
+                 FROM (SELECT t.company_id, t.sorte, t.type,
+                              MAX(IF(t.sorte = 'conversion', CONCAT(LPAD(t.ordre, 9, '0'), COALESCE(t.type_avant, '')), NULL))
+                                OVER (PARTITION BY t.company_id ORDER BY t.ordre) AS derniere_conversion,
+                              ROW_NUMBER() OVER (PARTITION BY t.company_id ORDER BY t.sorte <> 'sans_effet' DESC, t.ordre DESC) AS rang
+                       FROM (SELECT o.company_id, o.sorte, o.type, o.ordre,
+                                    SUBSTRING(MAX(IF(o.sorte IN ('ouverture', 'conversion', 'resolution', 'fin', 'fin_insuffisance'),
+                                                     CONCAT(LPAD(o.ordre, 9, '0'), o.type), NULL))
+                                      OVER (PARTITION BY o.company_id ORDER BY o.ordre ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 10) AS type_avant
+                             FROM (SELECT d.company_id, SUBSTRING_INDEX(d.effet, ' ', 1) AS sorte,
+                                          IF(LOCATE(' ', d.effet) > 0, SUBSTRING_INDEX(d.effet, ' ', -1), '') AS type,
+                                          ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.id) AS ordre
+                                   FROM (SELECT a.id, a.company_id, a.date,
+                                                CASE
+                                                  WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de (sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?|traitement de sortie de crise)$' THEN 'ouverture sauvegarde'
+                                                  WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
+                                                  WHEN a.nature REGEXP '^jugement d.(ouverture|extension) de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                                  WHEN a.nature REGEXP '^jugement de reprise de la proc.dure de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                                  WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de traitement de sortie de crise et ouvrant une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
+                                                  WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de traitement de sortie de crise et ouvrant une proc.dure de liquidation judiciaire$' THEN 'ouverture liquidation'
+                                                  WHEN a.nature REGEXP '^jugement de conversion en liquidation judiciaire( de la proc.dure de sauvegarde)?$' THEN 'conversion liquidation'
+                                                  WHEN a.nature REGEXP '^jugement de conversion en redressement judiciaire de la proc.dure de sauvegarde$' THEN 'conversion redressement'
+                                                  WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de .+ et la liquidation judiciaire$' THEN 'resolution liquidation'
+                                                  WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de .+ et le redressement judiciaire$' THEN 'resolution redressement'
+                                                  WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de redressement$' THEN 'resolution redressement'
+                                                  WHEN a.nature REGEXP '^jugement pronon.ant la r.solution du plan de sauvegarde$' THEN 'resolution sauvegarde'
+                                                  WHEN a.nature REGEXP '^jugement de plan de (redressement|traitement de sortie de crise)$' THEN 'plan'
+                                                  WHEN a.nature REGEXP '^jugement arr.tant le plan de sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?$' THEN 'plan'
+                                                  WHEN a.nature REGEXP '^jugement modifiant le plan de (redressement|sauvegarde|continuation|traitement de sortie de crise)$' THEN 'plan'
+                                                  WHEN a.nature REGEXP '^jugement de cl.ture pour insuffisance d.actif( et autorisant la reprise des poursuites individuelles)?$' THEN 'fin_insuffisance'
+                                                  WHEN a.nature REGEXP '^jugement de cl.ture pour extinction du passif$' THEN 'fin'
+                                                  WHEN a.nature REGEXP '^jugement de cl.ture de la proc.dure de sauvegarde$' THEN 'fin'
+                                                  WHEN a.nature REGEXP '^autre jugement de cl.ture$' THEN 'fin'
+                                                  WHEN a.nature REGEXP '^jugement mettant fin . la proc.dure de (redressement judiciaire|sauvegarde)$' THEN 'fin'
+                                                  WHEN a.nature REGEXP '^r.tractation de jugement d.ouverture sur tierce opposition$' THEN 'fin'
+                                                  WHEN a.nature REGEXP '^r.tractation de prononc. de (liquidation|redressement) judiciaire sur tierce opposition$' THEN 'retractation'
+                                                  WHEN a.nature REGEXP '^autre r.tractation sur tierce opposition$' THEN 'retractation'
+                                                  WHEN a.nature NOT REGEXP '^(autre jugement et ordonnance|autres jugements et ordonnances|autre jugement pronon.ant|autre jugement d.ouverture)$' THEN 'sans_effet'
+                                                  WHEN a.debut REGEXP '^(ouvre la proc.dure de redressement|jugement d.ouverture de redressement)' THEN 'ouverture redressement'
+                                                  WHEN a.debut REGEXP '^ouvre la proc.dure de sauvegarde' THEN 'ouverture sauvegarde'
+                                                  WHEN a.debut REGEXP '^(prononce la liquidation judiciaire|ouvre les op.rations de la liquidation|ouvre la liquidation judiciaire)' THEN 'ouverture liquidation'
+                                                  WHEN a.debut REGEXP '^jugement pronon.ant la conversion en liquidation' THEN 'conversion liquidation'
+                                                  WHEN a.debut REGEXP '^(arr.te un plan de redressement|rlj modification du plan)' THEN 'plan'
+                                                  WHEN a.debut REGEXP '^cl.ture pour insuffisance d.actif' THEN 'fin_insuffisance'
+                                                  WHEN a.debut REGEXP '^(cl.ture pour extinction du passif|cl.ture la proc.dure)' THEN 'fin'
+                                                  ELSE 'sans_effet'
+                                                END AS effet
+                                         FROM (SELECT x.id, x.company_id, x.date,
+                                                      LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')), '')) AS nature,
+                                                      REGEXP_REPLACE(LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.complementJugement')), '')), '^[[:space:]-]+', '') AS debut
+                                               FROM (SELECT b.id, b.company_id, b.date,
+                                                            IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
+                                                               SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
+                                                     FROM bodacc_announcements b
+                                                     WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives') x) a) d) o) t) r
                  WHERE r.rang = 1) e ON e.company_id = c.id
       LEFT JOIN (SELECT z.company_id, z.revenue, z.profit, z.equity
                  FROM (SELECT fd.company_id, fd.revenue, fd.profit, fd.equity,

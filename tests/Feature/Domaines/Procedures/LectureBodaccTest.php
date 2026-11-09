@@ -165,7 +165,7 @@ test('un jour est lu sur toutes ses pages', function (): void {
         ->and($ligne->journal)->toBe('20250010')
         ->and($ligne->date->toDateString())->toBe('2025-01-15')
         ->and($ligne->is_collective_procedure)->toBeTrue()
-        ->and($ligne->category)->toBeNull()
+        ->and($ligne->category)->toBe('other')
         ->and(mb_strlen(BodaccAnnouncement::query()->where('annonce_id', 'A2025249')->sole()->tribunal))->toBe(255)
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A2025250')->sole()->date_jugement)->toBeNull();
 });
