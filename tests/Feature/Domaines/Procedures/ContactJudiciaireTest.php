@@ -82,14 +82,18 @@ test('le nom s\'arrête avant « En la personne de », et nom et désignation so
     $entreprise = Company::factory()->create();
     jugementAvecContact($entreprise, 'Liquidateur : SELARL SANS VIRGULE En la personne de Maître Paul TEST, 1 Rue de l\'Essai', ['date' => '2025-04-20']);
     jugementAvecContact($entreprise, 'Liquidateur : '.str_repeat('A', 1200), ['date' => '2025-05-20']);
+    jugementAvecContact($entreprise, 'Mandataire : SELARL PRISE prise en la personne de Maître Paul TEST 1 Rue de l\'Essai', ['date' => '2025-06-20']);
+    jugementAvecContact($entreprise, 'Administrateur : SELARL REPRESENTEE représentée par Maître Paul TEST 1 Rue de l\'Essai', ['date' => '2025-07-20']);
 
     extraireLesContacts();
 
     $contacts = $entreprise->contactsJudiciaires()->get();
 
-    expect($contacts[1]->nom)->toBe('SELARL SANS VIRGULE')
-        ->and(mb_strlen($contacts[0]->nom))->toBe(255)
-        ->and(mb_strlen($contacts[0]->designation))->toBe(1000);
+    expect($contacts[3]->nom)->toBe('SELARL SANS VIRGULE')
+        ->and(mb_strlen($contacts[2]->nom))->toBe(255)
+        ->and(mb_strlen($contacts[2]->designation))->toBe(1000)
+        ->and($contacts[1]->nom)->toBe('SELARL PRISE')
+        ->and($contacts[0]->nom)->toBe('SELARL REPRESENTEE');
 });
 
 test('un complément sans contact ne donne aucune ligne', function (): void {

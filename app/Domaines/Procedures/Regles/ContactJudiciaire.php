@@ -51,7 +51,7 @@ final class ContactJudiciaire
 
     private static function nom(string $designation): string
     {
-        $debut = preg_split('/,|en la personne de/iu', $designation, 2)[0];
+        $debut = preg_split('/,|\s+(?:prise?\s+)?en la personne de|\s+représentée? par/iu', $designation, 2)[0];
 
         return mb_substr(trim($debut), 0, self::LONGUEUR_NOM);
     }
