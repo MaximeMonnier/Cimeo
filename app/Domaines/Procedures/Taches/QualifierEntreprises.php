@@ -23,7 +23,7 @@ final class QualifierEntreprises extends Tache
      * `EtatEntreprise` en dernier : il pose `procedure_maj_le`, qui sort l'entreprise de la
      * sélection ; un calcul en panne avant lui laisse l'entreprise à recalculer.
      */
-    private const CALCULS = [ChronologieEntreprise::class, ContactsJudiciaires::class, RaisonsEntreprise::class, EtatEntreprise::class];
+    public const CALCULS = [ChronologieEntreprise::class, ContactsJudiciaires::class, RaisonsEntreprise::class, EtatEntreprise::class];
 
     protected $signature = 'procedures:qualifier-entreprises';
 
