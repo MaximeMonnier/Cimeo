@@ -11,6 +11,8 @@ return [
     | Valeurs scalaires seulement : deploy.sh lance config:cache.
     */
 
-    'services' => [],
+    'services' => [
+        'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
+    ],
 
 ];

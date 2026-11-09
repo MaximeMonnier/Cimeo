@@ -85,6 +85,52 @@ final class BodaccPayload
         ];
     }
 
+    /** @param array<string, mixed> $overrides */
+    public static function procedure(array $overrides = []): array
+    {
+        return self::record(self::champsProcedure($overrides));
+    }
+
+    /**
+     * Calqué sur une annonce réelle de la famille `collective` : `jugement` et `listepersonnes`
+     * sont des chaînes JSON dans le JSON, `numeroannonce` un entier.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    public static function champsProcedure(array $overrides = []): array
+    {
+        return $overrides + [
+            'cp' => '95210',
+            'id' => 'A202500101767',
+            'ville' => 'Saint-Gratien',
+            'parution' => '20250010',
+            'registre' => '552100554,552 100 554',
+            'jugement' => json_encode([
+                'type' => 'initial',
+                'famille' => "Jugement d'ouverture",
+                'nature' => "Jugement d'ouverture d'une procédure de liquidation judiciaire",
+                'date' => '2025-01-06',
+                'complementJugement' => 'Jugement prononçant la liquidation judiciaire',
+            ], JSON_UNESCAPED_UNICODE),
+            'tribunal' => 'Greffe du Tribunal de Commerce de Pontoise',
+            'typeavis' => 'annonce',
+            'commercant' => 'OPTIQUE DE LA GARE',
+            'familleavis' => 'collective',
+            'dateparution' => '2025-01-15',
+            'typeavis_lib' => 'Avis initial',
+            'numeroannonce' => 1767,
+            'listepersonnes' => json_encode(['personne' => [
+                'typePersonne' => 'pm',
+                'numeroImmatriculation' => ['numeroIdentification' => '552 100 554', 'codeRCS' => 'RCS'],
+                'denomination' => 'OPTIQUE DE LA GARE',
+            ]], JSON_UNESCAPED_UNICODE),
+            'familleavis_lib' => 'Procédures collectives',
+            'publicationavis' => 'A',
+            'numerodepartement' => '95',
+        ];
+    }
+
     /** @param array<string, mixed> $overrides @return array<string, mixed> */
     public static function champsModification(array $overrides = []): array
     {
