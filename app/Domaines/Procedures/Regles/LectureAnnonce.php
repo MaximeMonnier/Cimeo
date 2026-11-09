@@ -49,6 +49,11 @@ final class LectureAnnonce
         return $chiffres === '' ? null : substr($chiffres, 0, 9);
     }
 
+    public static function aNeufChiffres(?string $siren): bool
+    {
+        return $siren !== null && preg_match('/^\d{9}$/', $siren) === 1;
+    }
+
     /**
      * @param  array<string, mixed>  $champs
      * @return array<string, mixed> colonnes de `bodacc_announcements`, hors `siren`, `company_id` et `category`
@@ -201,9 +206,9 @@ final class LectureAnnonce
     private static function sirenAcheteur(array $acheteur): ?string
     {
         $numero = $acheteur['numeroImmatriculation']['numeroIdentification'] ?? null;
-        $siren = is_string($numero) ? (string) preg_replace('/\s+/', '', $numero) : '';
+        $siren = is_string($numero) ? (string) preg_replace('/\s+/', '', $numero) : null;
 
-        return preg_match('/^\d{9}$/', $siren) === 1 ? $siren : null;
+        return self::aNeufChiffres($siren) ? $siren : null;
     }
 
     /**
@@ -247,7 +252,7 @@ final class LectureAnnonce
 
     /**
      * @param  array<string, mixed>  $champs
-     * @return array<string, mixed> vide si le champ manque ou n'est pas du JSON : chaîne JSON dans le JSON
+     * @return array<string, mixed> le champ, chaîne JSON dans le JSON ou déjà décodé ; vide s'il manque ou ne se décode pas
      */
     private static function objet(array $champs, string $cle): array
     {

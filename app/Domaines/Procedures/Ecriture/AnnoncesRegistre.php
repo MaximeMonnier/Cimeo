@@ -20,7 +20,7 @@ final class AnnoncesRegistre
     {
         $colonnes = LectureAnnonce::registre($champs);
 
-        if ($colonnes['siren'] === null) {
+        if (! LectureAnnonce::aNeufChiffres($colonnes['siren'])) {
             return AnnoncesProcedures::SANS_SIREN;
         }
 
