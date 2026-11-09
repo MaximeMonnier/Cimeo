@@ -55,9 +55,9 @@ test('administrateur et mandataire sont extraits, avec leur annonce et la date d
         ->and($contacts[0]->date->toDateString())->toBe('2025-03-10');
 });
 
-test('le liquidateur est extrait, sans égard à la casse du rôle', function (): void {
+test('le liquidateur est extrait, sans égard à la casse du rôle ni au tiret qui le précède', function (): void {
     $entreprise = Company::factory()->create();
-    jugementAvecContact($entreprise, 'Prononce la liquidation judiciaire - LIQUIDATEUR judiciaire : SELARL LIQUIDATION ESSAI, 3 Rue du Test, 67000 STRASBOURG');
+    jugementAvecContact($entreprise, 'Prononce la liquidation judiciaire - - LIQUIDATEUR judiciaire : SELARL LIQUIDATION ESSAI, 3 Rue du Test, 67000 STRASBOURG');
 
     extraireLesContacts();
 

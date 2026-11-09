@@ -29,7 +29,7 @@ final class ContactJudiciaire
         $contacts = [];
 
         foreach (explode(' - ', (string) $complement) as $morceau) {
-            if (preg_match('/^(.+?)\s*:\s*(.+)$/su', trim($morceau), $parties) !== 1) {
+            if (preg_match('/^[\s-]*(.+?)\s*:\s*(.+)$/su', rtrim($morceau), $parties) !== 1) {
                 continue;
             }
 
