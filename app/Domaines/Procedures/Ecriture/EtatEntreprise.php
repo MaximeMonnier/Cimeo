@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Date;
  */
 final class EtatEntreprise
 {
+    public const SOURCE = 'bodacc';
+
     public static function calculer(Company $entreprise): void
     {
         $etat = EtatProcedure::calculer($entreprise->bodaccAnnouncements);
@@ -25,7 +27,7 @@ final class EtatEntreprise
             'procedure_etat' => $etat->valeur,
             'procedure_type' => $enProcedureOuSousPlan ? $etat->type : null,
             'procedure_date' => $enProcedureOuSousPlan ? $etat->date : null,
-        ], 'bodacc', Date::now());
+        ], self::SOURCE, Date::now());
     }
 
     private static function sante(Etat $etat): string

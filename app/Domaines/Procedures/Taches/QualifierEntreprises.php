@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Recalcule chaque entreprise dont une annonce de procédure a changé depuis son dernier calcul,
- * ou jamais calculée (ADR-012).
+ * jamais calculée, ou dont la dernière écriture vient d'une reprise (ADR-012).
  */
 final class QualifierEntreprises extends Tache
 {
@@ -42,6 +42,7 @@ final class QualifierEntreprises extends Tache
                 ->with('bodaccAnnouncements')
                 ->where(fn (Builder $requete): Builder => $requete
                     ->whereNull('procedure_maj_le')
+                    ->orWhere('procedure_source', '<>', EtatEntreprise::SOURCE)
                     ->orWhereHas('bodaccAnnouncements', fn (Builder $annonce): Builder => $annonce
                         ->whereColumn('bodacc_announcements.updated_at', '>', 'companies.procedure_maj_le'))),
             self::TAILLE_LOT,

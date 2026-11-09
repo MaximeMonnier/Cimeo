@@ -1,0 +1,87 @@
+<?php
+
+use App\Domaines\Commun\Provenance\Provenance;
+use App\Domaines\Commun\Taches\Bilan;
+use App\Models\BodaccAnnouncement;
+use App\Models\Company;
+use App\Models\TacheAvancement;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Date;
+
+uses(RefreshDatabase::class);
+
+const TACHE_QUALIFIER = 'procedures:qualifier-entreprises';
+
+beforeEach(function (): void {
+    Date::setTestNow('2026-11-08 09:00:00');
+});
+
+function ouvrirUneLiquidation(Company $entreprise): void
+{
+    BodaccAnnouncement::query()->create([
+        'company_id' => $entreprise->id,
+        'siren' => $entreprise->siren,
+        'external_id' => uniqid('qualifier-', true),
+        'famille_avis' => 'collective',
+        'is_collective_procedure' => true,
+        'date' => '2025-03-20',
+        'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
+    ]);
+}
+
+function bilanDeLaTache(): Bilan
+{
+    return Artisan::all()[TACHE_QUALIFIER]->bilan();
+}
+
+test('une entreprise écrite par une reprise est recalculée, même si ses annonces sont plus anciennes', function (): void {
+    $entreprise = Company::factory()->healthy()->create();
+    ouvrirUneLiquidation($entreprise);
+
+    Date::setTestNow('2026-11-08 10:00:00');
+    Provenance::ecrire($entreprise, 'procedure', ['health_status' => 'unknown'], 'reprise_lot4', Date::now());
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
+        ->and($entreprise->refresh()->is_target)->toBeTrue()
+        ->and($entreprise->health_status)->toBe('liquidation')
+        ->and($entreprise->procedure_source)->toBe('bodacc');
+});
+
+test('une entreprise retirée est calculée aussi', function (): void {
+    $entreprise = Company::factory()->create();
+    ouvrirUneLiquidation($entreprise);
+    $entreprise->delete();
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0);
+
+    $ligne = Company::withTrashed()->findOrFail($entreprise->id);
+
+    expect($ligne->is_target)->toBeTrue()
+        ->and($ligne->procedure_source)->toBe('bodacc');
+});
+
+test('un échec se voit au code de sortie, et le passage suivant reprend après le dernier lot fini', function (): void {
+    Company::factory()->count(205)->create();
+    $identifiants = Company::query()->orderBy('id')->pluck('id');
+    $panne = true;
+
+    Company::saving(function (Company $entreprise) use (&$panne, $identifiants): void {
+        if ($panne && $entreprise->id === $identifiants->last()) {
+            throw new RuntimeException('panne simulée');
+        }
+    });
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(1)
+        ->and(bilanDeLaTache()->echecs)->toBe(1)
+        ->and(bilanDeLaTache()->traites)->toBe(204)
+        ->and(TacheAvancement::query()->where('tache', TACHE_QUALIFIER)->value('position'))->toBe((string) $identifiants[199])
+        ->and(Company::query()->whereNull('procedure_maj_le')->pluck('id')->all())->toBe([$identifiants->last()]);
+
+    $panne = false;
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
+        ->and(bilanDeLaTache()->traites)->toBe(1)
+        ->and(Company::query()->whereNull('procedure_maj_le')->count())->toBe(0)
+        ->and(TacheAvancement::query()->where('tache', TACHE_QUALIFIER)->value('position'))->toBeNull();
+});
