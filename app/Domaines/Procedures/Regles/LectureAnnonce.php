@@ -13,7 +13,7 @@ final class LectureAnnonce
 
     /**
      * @param  array<string, mixed>  $champs
-     * @return string|null les neuf premiers chiffres du registre ; null : personne non inscrite
+     * @return string|null les neuf premiers caractères de la première valeur du registre, espaces retirés ; null : personne non inscrite
      */
     public static function siren(array $champs): ?string
     {
