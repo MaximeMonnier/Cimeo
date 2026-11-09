@@ -4,6 +4,7 @@ use App\Domaines\Commun\Provenance\Provenance;
 use App\Domaines\Commun\Taches\Bilan;
 use App\Models\BodaccAnnouncement;
 use App\Models\Company;
+use App\Models\ContactJudiciaire;
 use App\Models\ProcedureTimeline;
 use App\Models\TacheAvancement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -85,6 +86,43 @@ test('un échec se voit au code de sortie, et le passage suivant reprend après 
         ->and(bilanDeLaTache()->traites)->toBe(1)
         ->and(Company::query()->whereNull('procedure_maj_le')->count())->toBe(0)
         ->and(TacheAvancement::query()->where('tache', TACHE_QUALIFIER)->value('position'))->toBeNull();
+});
+
+test('une panne des contacts garde les anciens contacts et laisse l\'entreprise à recalculer', function (): void {
+    $entreprise = Company::factory()->create();
+    $annonce = BodaccAnnouncement::query()->create([
+        'company_id' => $entreprise->id,
+        'siren' => $entreprise->siren,
+        'external_id' => uniqid('qualifier-', true),
+        'famille_avis' => 'collective',
+        'is_collective_procedure' => true,
+        'date' => '2025-03-20',
+        'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
+        'complement_jugement' => 'Liquidateur : SELARL NOUVELLE, 1 Rue du Test',
+    ]);
+    $ancien = $entreprise->contactsJudiciaires()->create([
+        'bodacc_announcement_id' => $annonce->id,
+        'role' => 'liquidateur',
+        'nom' => 'SELARL ANCIENNE',
+        'designation' => 'SELARL ANCIENNE',
+        'date' => '2020-01-01',
+    ]);
+    $panne = true;
+
+    ContactJudiciaire::creating(function () use (&$panne): void {
+        if ($panne) {
+            throw new RuntimeException('panne simulée');
+        }
+    });
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(1)
+        ->and($entreprise->refresh()->procedure_maj_le)->toBeNull()
+        ->and($entreprise->contactsJudiciaires()->pluck('id')->all())->toBe([$ancien->id]);
+
+    $panne = false;
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
+        ->and($entreprise->contactsJudiciaires()->pluck('nom')->all())->toBe(['SELARL NOUVELLE']);
 });
 
 test('une panne de la chronologie garde les anciens événements et laisse l\'entreprise à recalculer', function (): void {

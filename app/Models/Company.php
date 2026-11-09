@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Company extends Model
@@ -111,6 +112,14 @@ class Company extends Model
     public function procedureTimeline()
     {
         return $this->hasMany(ProcedureTimeline::class);
+    }
+
+    /**
+     * Personnes nommées par les jugements, la plus récente d'abord
+     */
+    public function contactsJudiciaires(): HasMany
+    {
+        return $this->hasMany(ContactJudiciaire::class)->orderByDesc('date')->orderByDesc('id');
     }
 
     /**
