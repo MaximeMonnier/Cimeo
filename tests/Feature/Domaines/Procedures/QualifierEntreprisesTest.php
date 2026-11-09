@@ -5,6 +5,7 @@ use App\Domaines\Commun\Taches\Bilan;
 use App\Models\BodaccAnnouncement;
 use App\Models\Company;
 use App\Models\ContactJudiciaire;
+use App\Models\DifficultyReason;
 use App\Models\ProcedureTimeline;
 use App\Models\TacheAvancement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,7 +20,7 @@ beforeEach(function (): void {
     Date::setTestNow('2026-11-08 09:00:00');
 });
 
-function ouvrirUneLiquidation(Company $entreprise): void
+function ouvrirUneLiquidation(Company $entreprise, ?string $texte = null): void
 {
     BodaccAnnouncement::query()->create([
         'company_id' => $entreprise->id,
@@ -29,6 +30,7 @@ function ouvrirUneLiquidation(Company $entreprise): void
         'is_collective_procedure' => true,
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
+        'content' => $texte,
     ]);
 }
 
@@ -145,4 +147,26 @@ test('une panne de la chronologie garde les anciens événements et laisse l\'en
 
     expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
         ->and($entreprise->procedureTimeline()->pluck('event_type')->all())->toBe(['liquidation_judgment']);
+});
+
+test('une panne des raisons garde les anciennes raisons et laisse l\'entreprise à recalculer', function (): void {
+    $entreprise = Company::factory()->create();
+    ouvrirUneLiquidation($entreprise, 'Soupçon de fraude.');
+    $ancienne = $entreprise->difficultyReasons()->create(['reason' => 'other', 'source_type' => 'bodacc']);
+    $panne = true;
+
+    DifficultyReason::creating(function () use (&$panne): void {
+        if ($panne) {
+            throw new RuntimeException('panne simulée');
+        }
+    });
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(1)
+        ->and($entreprise->refresh()->procedure_maj_le)->toBeNull()
+        ->and($entreprise->difficultyReasons()->pluck('id')->all())->toBe([$ancienne->id]);
+
+    $panne = false;
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
+        ->and($entreprise->difficultyReasons()->pluck('reason')->all())->toBe(['fraud']);
 });

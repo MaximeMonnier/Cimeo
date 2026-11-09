@@ -18,12 +18,12 @@ class DifficultyReason extends Model
         'confidence',
         'source_type',
         'source_excerpt',
-        'detected_at',
+        'detected_date',
     ];
 
     protected $casts = [
         'confidence' => 'decimal:2',
-        'detected_at' => 'datetime',
+        'detected_date' => 'date',
     ];
 
     /**
