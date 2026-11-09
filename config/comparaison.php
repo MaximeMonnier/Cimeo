@@ -1,0 +1,13 @@
+<?php
+
+return [
+
+    /*
+    | Comparaisons lancées par `domaines:comparer` (ADR-011) : nom du domaine → nom de classe d'un
+    | App\Domaines\Commun\Comparaison\Comparable. Chaque lot de domaine y inscrit le sien.
+    | Noms de classe seulement : deploy.sh lance config:cache.
+    */
+
+    'domaines' => [],
+
+];

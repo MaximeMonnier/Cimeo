@@ -328,7 +328,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 
 | R | Sort | Domaine |
 |---|---|---|
-| R1 | faire | procédures, avec la réponse INSEE contrôlée par la pièce appels externes |
+| R1 | faire | procédures (lot 4) : annonces rendues aux entreprises existantes ou mises en attente par la pièce rattachement ; entreprises absentes : identité (lot 5), qui vide la file d'attente |
 | R2 | faire | procédures |
 | R3 | faire | procédures, avant le chantier du JSON brut |
 | R4 | faire | procédures |
@@ -342,9 +342,9 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R12 | refaite par la phase I | fiche entreprise (I2, #202) |
 | R13 | faire | procédures |
 | R14 | faire | procédures, avec #198 |
-| R15 | faire | surveillance |
-| R16 | faire | surveillance |
-| R17 | faire | surveillance |
+| R15 | faire | procédures (lot 4), sur la pièce tâches de nuit |
+| R16 | faire | page Admin, avec I0 (#200) |
+| R17 | faire | pièces communes (lot 3) pour le code réécrit : message d'échec gardé dans cron_runs ; les anciennes tâches sortent avec leur domaine |
 | R18 | faire | scores et prédiction |
 | R19 | faire | procédures, après les définitions du métier |
 | R20 | faire | procédures |
@@ -367,7 +367,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R37 | refaite par la phase I | fiche et filtres (I1, I2) |
 | R38 | faire | dirigeants et comptes, avec #193 |
 | R39 | faire | scores et prédiction (valorisation), avant le chantier de `financial_data` |
-| R40 | faire | appels externes (relances bornées), avant tout changement de `logs:purge` |
+| R40 | faire | dirigeants et comptes (lot 7, Annuaire des entreprises), sur la pièce appels externes (relances bornées), avant tout changement de `logs:purge` |
 | R41 | faire | scores et prédiction, sur la pièce tâches de nuit |
 | R42 | faire | scores et prédiction |
 | R43 | faire | scores et prédiction |
@@ -404,23 +404,23 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R74 | faire | scores et prédiction, après R69, donc après lui dans les sources secondaires, si le module est gardé (#200) |
 | R75 | faire | sources secondaires (presse), si le module est gardé (#200) |
 | R76 | faire | sources secondaires (presse), si le module est gardé (#200) |
-| R77 | faire | surveillance |
-| R78 | faire | appels externes |
+| R77 | faire | pièces communes (lot 3) : durée et nom stable pour le code réécrit, heure de Paris du récapitulatif pour toutes les tâches ; les anciennes tâches sortent avec leur domaine |
+| R78 | faire | sans objet pour le code réécrit : la porte ne garde aucune réponse en cache, les caches des anciens connecteurs sortent avec eux ; clés du limiteur de connexion : comptes utilisateur (ADR-002) |
 | R79 | sans objet | caches du module Cessions éteint par I4 (#204) |
-| R80 | faire | sécurité, avec la pièce appels externes |
-| R81 | faire | tâches de nuit |
-| R82 | faire | tâches de nuit (réparation, pas chantier B1) |
+| R80 | faire | dirigeants et comptes (lot 7, INPI), sécurité, sur la pièce appels externes |
+| R81 | faire | pièces communes (lot 3) : un nom stable par tâche pour le code réécrit ; verrou posé par le lot qui planifie la chaîne (lot 4, ADR-011) ; les anciennes passes homonymes sortent avec leur domaine |
+| R82 | faire | à placer : feuille de route #349, « À placer plus tard » (latent : table vide) |
 | R83 | faire | sécurité, à placer |
 | R84 | sans objet probablement | Entreprises actives éteint par I4 (#204), à vérifier avec I0 (#200) |
 | R85 | faire | identité (géographie) |
-| R86 | faire | appels externes |
+| R86 | faire | sources secondaires (lot 9, #357), sur la pièce appels externes |
 | R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 à R67 |
 | R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
 | R89 | faire | procédures, en dernier dans le domaine, après R21 (identité) |
 | R90 | faire | procédures, sur la pièce tâches de nuit |
 | R91 | faire | procédures, après les définitions du métier |
-| R92 | faire | appels externes, avec R1 |
+| R92 | faire | procédures (lot 4), sur la pièce appels externes, avec R1 ; l'ancien code n'est pas corrigé (2026-11-07) |
 
 - #296, module Vendeur figé : à corriger maintenant, avant la refonte, par son ticket déjà écrit ; l'ancien code doit marcher pour servir de point de comparaison (choix de l'utilisateur du 2026-11-02), avec le jour seuil de R56 et le nettoyage de `vendeur_potentiels_new` sur échec. La purge de `vendeur_scores` vient après.
 - #298, date de détection des raisons de difficulté : faite dans le domaine procédures, comme critère, sans correctif avant (choix de l'utilisateur du 2026-11-02).
-- #304, site inaccessible quand l'application redémarre sans nginx : hors de la base, ticket indépendant ; son alerte relève de la pièce surveillance.
+- #304, site inaccessible quand l'application redémarre sans nginx : hors de la base, ticket indépendant ; aucune pièce commune n'en construit l'alerte (ADR-011), à faire seulement si la panne revient (2026-10-26).

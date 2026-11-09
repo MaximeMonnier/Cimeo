@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withCommands(glob(__DIR__.'/../app/Domaines/*/Taches', GLOB_ONLYDIR) ?: [])
     ->withMiddleware(function (Middleware $middleware): void {
         // Faire confiance aux proxies (ngrok, nginx reverse proxy)
         // Seuls For (posé par nginx) et Proto (https) sont crus : Host, Port et Prefix viendraient du client.

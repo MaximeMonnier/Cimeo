@@ -23,8 +23,12 @@ seuil_mode_leger: 40
 taille_max_ticket: 100000                # limite levée le 02/11/2026 : le reformatage imposé par la CI dépasse 300
 labels_rattachement: lot:, phase:       # phase: + lettre de la famille de la refonte, en minuscule (phase:r, phase:s), ou phase:ia
 label_auto: plan:valide
-label_a_decouper: a-cadrer
+label_a_decouper: lot                    # ordre des lots : feuille de route, issue #349
 types_commit: feat, fix, refactor, perf, test, docs, chore, ci
+
+# Enchaînement : relevé le 07/11/2026 (défaut du plugin : 5 tickets, 240 min) ; 10 est le plafond du plugin
+enchainer_max_tickets: 10
+enchainer_duree_totale: 1440             # 24 h : en pratique, la limite par ticket (60 min) suffit
 
 # Fichiers de pilotage
 fichier_backlog: BACKLOG.md

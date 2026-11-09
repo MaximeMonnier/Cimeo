@@ -252,3 +252,311 @@ obligatoire (rejouée sans coupure, la commande élargirait des recherches voulu
 **Conséquences.** Un signet antérieur et non migré rétrécit en silence : compromis assumé, une passe
 qu'on peut relire coûte moins qu'un filtre faux à chaque lecture. La règle ne vaut que pour les
 filtres : une ligne stockée se recalcule depuis son code NAF (`naf:recompute-familles`).
+
+---
+
+## ADR-009 · Moteur de base : PostgreSQL avec pgvector
+
+Date : 2026-11-03 · Statut : ⏳ décidée, migration à faire après I4
+
+**Contexte.** La recherche par le sens (IA2 de `BACKLOG.md`) compare des empreintes numériques de
+textes, des vecteurs : il faut une base qui les range, les indexe et les filtre avec la liste de
+prospection. La base est MySQL 8.4 en dev, en prod et en CI
+(`grep -n -E 'image: (mysql|postgres|mariadb)' docker-compose.yml docker-compose.prod.yml .github/workflows/ci.yml`),
+sous Laravel 12 (`php artisan --version` : 12.70.1 le 2026-11-03). Textes candidats, en prod le 2026-10-20 :
+342 953 annonces `bodacc_announcements`, 1 535 articles `ma_news`, 1 497 024 lignes `bodacc_scan`
+(`database/audit/mesures-prod-2026-10-20.txt`). Longueurs mesurées en dev le 2026-11-03 par
+`SELECT COUNT(*), AVG(…), SUM(…)` sur `CHAR_LENGTH` des colonnes, lancé par `php artisan tinker` :
+titre et contenu des annonces, 693 caractères en moyenne, 231 millions pour 334 087 lignes ; titre
+et résumé des articles, 272 caractères en moyenne ; JSON brut de `bodacc_scan`, 2 812 caractères en
+moyenne sur les lignes `id <= 20000`, qui n'est pas un texte à vectoriser en entier. Contraintes de l'utilisateur (2026-11-03) : une API
+externe payante est acceptée selon la proposition, l'envoi de textes à un service tiers aussi,
+l'application tourne sur son VPS privé. Elle envoie déjà les articles de presse à Claude
+(`git grep -n "'model'" -- app/Http/Integrations/Claude`).
+
+**Décision.** PostgreSQL avec l'extension pgvector remplace MySQL. Les vecteurs sont calculés par
+une API externe, Voyage AI, appelée par le paquet officiel `laravel/ai`. Le choix se fait
+maintenant, la migration après l'extinction des anciennes pages (I4) et avant IA2 ; IA1 n'en
+dépend pas. D'ici là, tout code neuf ou modifié suit la règle Eloquent de `CLAUDE.md` (§ Code neuf
+ou modifié) : il ne contient plus de SQL propre à MySQL, mais le comportement peut encore changer
+d'un moteur à l'autre. Trois écarts connus : la collation `utf8mb4_unicode_ci`
+(`grep -n "'collation'" config/database.php`) compare sans tenir compte de la casse ni des accents,
+PostgreSQL en tient compte, et du code s'y appuie
+(`grep -n -i 'insensible' resources/js/components/carte/SavedSearches.tsx`) ; `upsert()` ignore
+`$uniqueBy` sous MySQL, PostgreSQL exige un index unique sur ces colonnes (`CLAUDE.md`, § Données) ;
+les `NULL` viennent en tête d'un tri croissant sous MySQL, en fin sous PostgreSQL. Un `whereRaw`
+propre à MySQL écrit pendant la refonte rejoint le périmètre de la migration.
+
+Sources, lues le 2026-11-03 :
+- Laravel 12 traduit les clauses vectorielles (`whereVectorSimilarTo`, `orderByVectorDistance`,
+  `selectVectorDistance`) pour PostgreSQL seulement : « Vector similarity clauses are currently only
+  supported on PostgreSQL connections using the `pgvector` extension »
+  (https://laravel.com/docs/12.x/queries). Constaté dans le code installé : seule la grammaire de
+  requête PostgreSQL les traduit (`grep -rln -i vector vendor/laravel/framework/src/Illuminate/Database/Query`).
+- Colonne `$table->vector(…)` et `Schema::ensureVectorExtensionExists()` ; index plein texte réglé
+  par langue sur PostgreSQL (`->language(…)`) (https://laravel.com/docs/12.x/migrations).
+- `laravel/ai` : embeddings par OpenAI, Gemini, Azure, Cohere, Mistral, Jina et VoyageAI, pas par
+  Anthropic ; « Vector queries are currently only supported on PostgreSQL » ; un `->index()` sur la
+  colonne crée un index HNSW en distance cosinus (https://laravel.com/docs/12.x/ai-sdk). Il demande
+  Laravel 12.62 ou plus (https://github.com/laravel/ai/blob/0.x/composer.json).
+- Anthropic : « Anthropic does not offer its own embedding model », recommande Voyage AI
+  (`voyage-4-large`, `voyage-4`, `voyage-4-lite`, multilingues, 1024 dimensions par défaut)
+  (https://platform.claude.com/docs/en/build-with-claude/embeddings).
+- Prix Voyage : 0,12 $, 0,06 $ et 0,02 $ par million de tokens (large, standard, lite), 200 millions
+  de tokens offerts (https://www.mongodb.com/docs/voyageai/management/billing/). À 4 caractères par
+  token (supposé, non mesuré), les annonces font environ 58 millions de tokens : un premier calcul
+  dans l'offre gratuite, ou 3,5 $ en `voyage-4`. Refuser l'usage des textes pour l'entraînement
+  demande un moyen de paiement enregistré
+  (https://www.mongodb.com/docs/atlas/tutorial/manage-organization-settings/).
+- pgvector 0.8 : index HNSW et IVFFlat ; filtre appliqué après le parcours de l'index, compensé par
+  les parcours itératifs (`hnsw.iterative_scan`) ; `vector` à `4*d+8` octets par ligne, `halfvec`
+  à `2*d+8`, soit environ 1,4 Go ou 0,7 Go pour 343 000 vecteurs de 1024 dimensions, index non
+  compris (calcul) ; image Docker `pgvector/pgvector` (https://github.com/pgvector/pgvector). Le
+  Schema builder installé ne crée que `vector(d)` (`grep -n -A4 'function typeVector' vendor/laravel/framework/src/Illuminate/Database/Schema/Grammars/PostgresGrammar.php`) :
+  `halfvec` demanderait du SQL brut, que la règle de `CLAUDE.md` écarte. La taille à retenir est
+  1,4 Go.
+- Plein texte français de PostgreSQL : configuration à `french_stem` et `unaccent`,
+  `to_tsvector('fr','Hôtels de la Mer')` donne `'hotel':1 'mer':4`
+  (https://www.postgresql.org/docs/current/unaccent.html). Le disque de prod (99 Go, dont 28 Go pour
+  MySQL le 2026-08-18 : commentaire du service `db` de `docker-compose.prod.yml`) absorbe les vecteurs ;
+  la mémoire du VPS n'est pas connue du dépôt et se mesure au ticket de migration.
+
+Tri des fichiers à SQL écrit à la main
+(`git grep -l -i -E 'DB::raw|selectRaw|whereRaw|orderByRaw|DB::statement|DB::select|insertOrIgnore|INSERT IGNORE|GROUP_CONCAT|JSON_EXTRACT|->upsert\(' -- app database/migrations`,
+47 fichiers le 2026-11-03). Lignes : `wc -l` des fichiers ; appels : lignes rendues par
+`git grep -c` du même motif.
+
+| case | fichiers | lignes | appels |
+|---|---|---|---|
+| réécrit par la refonte | 23 | 6215 | 101 |
+| éteint par la phase I | 12 | 7017 | 243 |
+| gardé | 12 | 2057 | 47 |
+
+- Réécrit par la refonte : le code qui alimente la base, réécrit domaine par domaine
+  (`audit-base.md`, § Synthèse pour B1). Commandes `BackfillEffectifsFromBodacc`,
+  `CalculateVendeurScores`, `ClassifyCessions`, `EnrichBodaccInpi`, `EnrichBodaccSirene`,
+  `EnrichCompaniesInpi`, `FixBodaccNaf`, `ImportDatainfogreffeChiffresCles`, `ImportDecpContracts`,
+  `ImportInpiComptes`, `ImportInpiFormalites`, `ImportSireneEtablissements`,
+  `ImportSireneUnitesLegales`, `RebuildVendeurPotentiels`, `RecomputeOpportunityLevels`,
+  `ReenrichCessionNaf`, `ResolveListingSirens`, `SyncVendeursToCompanies` ; services
+  `Bodacc/BodaccScanner`, `BodaccScanService`, `MaNews/MaNewsWatcherService` ; critères vendeur
+  `DissolutionAmiable`, `ListingDetected`. Incertains : `ClassifyCessions`, `ReenrichCessionNaf`,
+  `ResolveListingSirens` et `MaNewsWatcherService` alimentent des sources dont la réécriture reste
+  à trancher (`audit-base.md`, § Synthèse pour B1, « À trancher plus tard », #200).
+- Éteint par la phase I : prévision, pas constat. Le code des écrans que la phase I doit
+  remplacer : contrôleurs `Company/CompanyEnrichmentController`,
+  `ModuleCessions/{CessionsDetail,Comparaison,Entreprises,Stats}Controller`,
+  `ModuleVendeur/VendeurEnrichmentController` ; repositories `Analytics`, `Cessions`, `Company`,
+  `MaNews`, `Sirene`, `Vendeur`. I4 (#204) n'éteint nommément que Dashboards, Analytics, module
+  Cessions et Entreprises actives ; le sort des pages Vendeur se fixe en I0 (`BACKLOG.md`, § I0).
+  Ces repositories servent aussi des commandes et des services
+  (`git grep -n -E '(Analytics|Cessions|Company|MaNews|Sirene|Vendeur)Repository' -- app ':!app/Repository' ':!app/Http/Controllers'`),
+  que la refonte réécrit ou que I4 éteint avec leurs écrans (commandes `Warm*`).
+- Gardé : `PurgeEnrichmentLogsCommand` (`DATE_SUB`), `RecomputeNafFamillesCommand`,
+  `AdminStatusService`, `NafService` (`REGEXP` dans `toCanonical`), et 8 migrations
+  (`2025_12_07_192058`, `2026_03_03_100005`, `2026_03_04_100001`, `2026_03_25_000000`,
+  `2026_06_01_000002`, `2026_08_17_000001`, `2026_08_17_000002`, `2026_08_20_000001`). S'y ajoutent,
+  hors du motif, 7 migrations qui lisent `information_schema.statistics` ou `.tables`
+  (`git grep -l information_schema -- database/migrations` en rend 8, dont `2026_06_01_000002`,
+  déjà comptée).
+
+**Fichiers à migrer.** En plus de la case « gardé » :
+- Docker : `docker-compose.yml`, `docker-compose.prod.yml` (service `db`, variables `DB_*` de `app`
+  et de l'ancre `&worker-env`, phpMyAdmin), `docker/Dockerfile`, `docker/Dockerfile.prod`
+  (extension `pdo_mysql`), `docker/php/cimeo.ini` (commentaire) ;
+- déploiement et CI : `deploy.sh`, `.github/workflows/ci.yml` ;
+- configuration : `config/database.php` (connexions `mysql` et `testing`), `.env.example`,
+  `phpunit.xml` ;
+- base de test : `DB/00-create-testing-database.sql`, `tests/TestCase.php` et sa garde,
+  `tests/Unit/GardeBaseDeTestTest.php`, `tests/CLAUDE.md` § 1 ;
+- tests qui lisent le schéma ou comparent du SQL : `tests/Support/SchemaEnum.php`,
+  `tests/Feature/CompaniesSourceEnumTest.php`, `tests/Feature/NafSqlParityTest.php`,
+  `tests/Feature/Scoring/NiveauSqlParityTest.php`, `tests/Feature/Scoring/ScorersGoldenTest.php`,
+  `tests/Unit/Services/BodaccScanServiceTest.php` ;
+- front : `resources/js/components/carte/SavedSearches.tsx` (comparaison de noms alignée sur la
+  collation de MySQL) ;
+- données et sauvegardes : copie des tables de prod (outil à choisir au ticket), dumps et
+  restauration de `DEPLOY.md` ;
+- docs : `CLAUDE.md`, `DEPLOY.md`, `README.md`, `AMELIORATIONS.md`, `BACKLOG.md`, `audit-base.md`,
+  `database/audit/METHODE.md` (§ 11 lit `information_schema` et `INNODB_TABLES`).
+
+Liste de départ :
+`git grep -l -i mysql -- ':!app' ':!database/migrations' ':!database/audit' ':!resources' ':!DECISIONS.md'`
+(23 fichiers le 2026-11-03), plus `deploy.sh`, `.env.example` et `phpunit.xml`, qui citent les
+connexions sans le mot. Les requêtes `.sql` de `database/audit/` sont des preuves datées, lancées
+sur MySQL : elles restent telles quelles.
+
+**Alternatives écartées.**
+- Garder MySQL 8.4 et ajouter un moteur à côté (Meilisearch ou Typesense par Laravel Scout,
+  https://laravel.com/docs/12.x/scout) : aucune migration, mais deux systèmes à faire tourner et à
+  synchroniser, les filtres de la liste recopiés dans l'index, et les clauses vectorielles de
+  Laravel inutilisables. Typesense tient tout son index en mémoire
+  (https://typesense.org/docs/guide/system-requirements.html). À revoir si la migration se révèle
+  impossible sur le VPS.
+- MySQL 9.x : le type `VECTOR` existe, mais « `DISTANCE()` is available only for users of MySQL
+  HeatWave on OCI and MySQL AI; it is not included in MySQL Commercial or Community distributions »
+  (https://dev.mysql.com/doc/refman/9.7/en/vector-functions.html), et la colonne ne peut pas être
+  indexée (https://dev.mysql.com/doc/refman/9.5/en/vector.html). À revoir si l'édition Community
+  reçoit la distance et un index.
+- MariaDB 11.8 ou 12.3 : vecteurs et index HNSW, mais Laravel ne traduit pas ses fonctions
+  (`VEC_DISTANCE_COSINE`), qu'il faudrait écrire en SQL brut propre à un moteur, contre la règle de
+  `CLAUDE.md` ; l'index ne sert qu'avec `ORDER BY … LIMIT`, un filtre ajouté peut rendre moins de
+  lignes que demandé (https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-overview).
+  À revoir si Laravel le prend en charge.
+- Calculer les vecteurs sur le VPS (`bge-m3`, `multilingual-e5-large`, licence MIT,
+  https://huggingface.co/BAAI/bge-m3) : aucune vitesse sur processeur publiée, et l'API externe est
+  acceptée et presque gratuite à ce volume. À revoir si l'envoi des textes à un tiers est refusé.
+
+**Conséquences.** La migration se planifie par `/methode:plan-chapitre` après I4, en dev comme en
+prod. Son périmètre se remesure alors : ce que rendent les commandes du tri et de la liste de
+départ ci-dessus, relancées après I4, plus les fichiers à migrer ; elle est finie quand toute la
+suite de tests passe sur PostgreSQL. Jusque-là, la CI ne teste que MySQL : la portabilité du code
+neuf repose sur la règle de `CLAUDE.md` et sur la revue.
+
+---
+
+## ADR-010 · Règles de construction du code réécrit
+
+Date : 2026-11-06 · Statut : ⏳ décidée, à appliquer dès le premier code de app/Domaines/
+
+**Contexte.** L'audit de la base (`audit-base.md`, § Synthèse pour B1, « Constat d'ensemble ») attribue la plupart des 91 réparations à cinq défauts de construction répétés : (1) aucune donnée n'a de propriétaire, plusieurs sources écrivant les mêmes colonnes de `companies` sans règle de priorité ; (2) les réponses des services externes ne sont pas contrôlées, un refus étant lu comme une réponse vide ; (3) les tâches de nuit sont fragiles : lots sautés, fenêtre fixe qui perd les jours manqués, lignes jamais recalculées ; (4) une même règle est écrite plusieurs fois, différemment ; (5) code et tables morts, fichiers de 1800 à 2600 lignes. Les échecs, eux, restent silencieux. La voie choisie le 2026-11-02 réécrit domaine par domaine le code qui alimente la base, à côté de l'ancien : tests de ce que le domaine doit faire, nouveau code, comparaison avec l'ancien sur la prod, bascule, retrait de l'ancien. Cette décision fixe les règles que suit ce nouveau code. Le défaut (5) n'a pas de règle propre : la réécriture le règle d'elle-même, avec la règle « ni code mort » de `CLAUDE.md`.
+
+**Décision.** Rangement : `app/Domaines/<Domaine>/` (espace de noms `App\Domaines\<Domaine>`), un
+dossier par domaine : `Procedures`, `Identite`, `Dirigeants`, `Comptes`, `Effectifs`, `Scores` ; le
+dossier des sources secondaires est nommé par le lot 9. `app/Domaines/Commun/` reçoit les pièces du
+lot 3, dont `App\Domaines\Commun\AppelsExternes`. Dans un domaine : `Ecriture/` est le seul code qui
+écrit ses colonnes ; `Regles/` porte ses règles métier ; `Taches/` ses commandes planifiées, dont
+l'enregistrement auprès de Laravel (qui ne découvre que `app/Console/Commands`) est construit par la
+pièce d'enchaînement du lot 3. Le code réécrit lit et écrit par les modèles existants
+(`app/Models/`) et par `App\Support` ; il n'appelle pas l'ancien code (`App\Services`,
+`App\Repository`, `App\DTO`, `App\Console\Commands`, `App\Http\Controllers`, `App\Jobs`,
+`App\Listeners`). Les connecteurs existants des services externes (`App\Http\Integrations`) ne
+servent qu'à `App\Domaines\Commun\AppelsExternes`, qui peut s'appuyer sur eux (règle 2). Tests :
+`tests/Feature/Domaines/<Domaine>/` et `tests/Unit/Architecture/`. Vérifié par
+`tests/Unit/Architecture/ReglesConstructionTest.php` (tests `rangement · aucun appel à l'ancien code`
+et `rangement · fonctions interdites`).
+
+Exceptions à l'ancien code : une liste nommée ici, aujourd'hui `App\Services\NafService` seul :
+`CLAUDE.md` impose `NafService::toCanonical()` et `NafService::resolveFamilles()`, règles déjà
+uniques, que réécrire doublerait. Une exception s'ajoute à la liste avant d'entrer dans le code, et
+sort quand un domaine reprend la règle. `VendeurScorer::score()`, `CessionsRepository::scanYears()`
+et `CompanyRepository::getPlatformPresence()` servent les écrans et les scores, que reprennent le
+lot 8 et la phase I : pas d'exception pour eux.
+
+**Règle 1 · Une colonne, un propriétaire.** Un seul domaine écrit une colonne, par son `Ecriture/` ;
+une seule source par colonne ; une source de complément, au plus, peut remplir une valeur vide,
+jamais en remplacer une, et n'existe que si le tableau des propriétaires la nomme ; chaque valeur
+garde sa source et sa date.\
+Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
+`règle 1 · propriétaire des colonnes`) ; relecture : toute colonne écrite figure au tableau des
+propriétaires.\
+Empêche : R3, R21, R22, R37, R38.\
+Outillée par : source et date de chaque valeur ; rattachement d'une donnée à la bonne entreprise
+(ADR-011).
+
+**Règle 2 · Réponse externe vérifiée.** Seul `App\Domaines\Commun\AppelsExternes` appelle un service
+externe ; rien ne s'écrit avant que la réponse soit réussie (statut) et de la forme attendue (champ
+clé présent) ; une réponse refusée ou mal formée est un échec (règle 5), jamais une valeur vide.\
+Vérification : tests d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (tests
+`règle 2 · appels externes par AppelsExternes seul` et `règle 2 · aucun appel réseau direct`) ; test
+du domaine : une erreur ne change aucune ligne.\
+Empêche : R1, R86, R92.\
+Outillée par : appels externes, limites partagées et relances bornées (ADR-011).
+
+**Règle 3 · Historique gardé.** Par défaut, aucune colonne n'a d'historique ; le domaine coche dans
+le tableau les seules colonnes utiles à la prédiction de vente (par exemple dirigeants, effectifs ;
+les comptes sont déjà rangés par exercice). Une colonne cochée a sa table d'historique, propre au
+domaine : une ligne par valeur, avec sa date de début, sa date de fin (vide pour la valeur en cours)
+et sa source ; une valeur qui change ferme l'ancienne ligne au lieu de l'écraser.\
+Vérification : relecture : toute colonne à `oui` a sa table ; test du domaine : une valeur changée
+garde l'ancienne, datée.\
+Empêche : R34.\
+Outillée par : source et date de chaque valeur (ADR-011).
+
+**Règle 4 · Tâche qui reprend.** Toute tâche planifiée enregistre en base où elle en est (dernière
+clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du lendemain du
+dernier jour couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
+double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple existant :
+`saveCheckpoint()` et `resumeFrom()` de `app/Services/BodaccScanService.php`.\
+Vérification : relecture ; test du domaine : une tâche interrompue reprend sans perte ni double
+écriture.\
+Empêche : R8, R41, R90, #196.\
+Outillée par : enchaînement des tâches de nuit par dépendance (ADR-011).
+
+**Règle 5 · Échec visible.** Un échec (exception, réponse externe refusée ou mal formée, ligne
+rejetée) est compté et enregistré ; une tâche qui finit avec des échecs sort en erreur, donc
+`cron_runs` la marque en échec (`app/Listeners/RecordCronRun.php`, d'après le code de sortie) et le
+récapitulatif quotidien ntfy (`monitor:cron-digest`) la signale ; aucun `catch` vide, aucun `@` qui
+masque une erreur.\
+Vérification : test d'architecture `tests/Unit/Architecture/ReglesConstructionTest.php` (test
+`règle 5 · aucun échec masqué`) ; test du domaine : un échec rend un code de sortie non nul.\
+Empêche : R17, R77.\
+Outillée par : surveillance (ADR-011).
+
+**Règle 6 · Une règle métier, un endroit.** Une règle métier vit dans le `Regles/` de son domaine ou
+dans `App\Support` ; si elle s'écrit aussi en SQL, un test de parité compare les deux, comme
+`tests/Feature/NafSqlParityTest.php` et `tests/Feature/Scoring/NiveauSqlParityTest.php`.\
+Vérification : relecture ; test de parité.\
+Empêche : R16, R46, R53, R73.\
+Outillée par : aucune.
+
+### Propriétaires des colonnes
+
+Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les remplit (colonne en
+`table.colonne` ; complément `aucun` ou la source qui remplit une valeur vide ; historique `oui` ou
+`non`).
+
+| Colonne | Domaine propriétaire | Source | Complément | Historique |
+|---|---|---|---|---|
+
+**Alternatives écartées.**
+- Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
+  où rien ne sépare le neuf de l'ancien.
+- Exceptions : reprendre dès le lot 3 ces règles dans `app/Domaines/Commun/` (double l'ancien
+  pendant la transition).
+- Sources : une source strictement unique, sans complément ; plusieurs sources classées par rang ;
+  « la plus récente gagne ».
+- Historique : aucun historique avant le lot 8 (le passé perdu d'ici là ne se retrouve pas) ; tout
+  garder ; une table d'historique commune à toutes les données (valeurs en texte, mal
+  interrogeable) ; un historique dans les journaux.
+- Reprise : progression dans un fichier (`--resume` des commandes `ImportSirene*`), perdue au
+  redéploiement ; marquage `*_enriched_at` seul, qui ne recalcule jamais une ligne.
+- Échec visible : journaux seuls (personne ne les lit) ; un service externe de suivi des erreurs
+  (coût, données hors du VPS).
+- Tableau des propriétaires : un fichier par domaine dans son dossier (un conflit entre deux
+  domaines sur une même colonne ne se verrait pas).
+
+**Conséquences.** Le lot 3 construit les pièces nommées aux lignes « Outillée par » ; chaque lot de
+domaine (4 à 9) remplit d'abord ses lignes du tableau des propriétaires, puis écrit son code dans
+`app/Domaines/<Domaine>/` ; l'ancien code d'un domaine sort à sa bascule, et une exception sort
+quand un domaine reprend sa règle.
+
+---
+
+## ADR-011 · Pièces communes du code réécrit
+
+Date : 2026-11-07 · Statut : ⏳ décidée, construite par le lot 3 (`gh issue list --label lot:pieces-communes --state all --limit 200`)
+
+**Contexte.** L'ADR-010 renvoie à des pièces communes les règles qu'un domaine ne peut pas tenir seul (lignes « Outillée par »). Au cadrage du lot 3, le 2026-11-07, l'utilisateur a fixé que le lot ne corrige pas l'ancien code : il construit dans `app/Domaines/Commun/` les pièces dont les domaines réécrits (lots 4 à 9) se servent, et chaque réparation de l'ancien code va au lot qui réécrit ce code.
+
+**Décision.**
+- **Appels externes** (`App\Domaines\Commun\AppelsExternes\Porte`, règle 2). Un service se déclare dans `config/appels_externes.php` (envois par minute, nombre d'envois, pause de base) ; un service non déclaré est refusé. La porte ne garde aucune réponse en cache. Elle relance par la boucle de `send()` de Saloon (`tries`, `handleRetry`) les seules erreurs réseau, 429 et 5xx, jusqu'au nombre d'envois déclaré, après une pause qui double à chaque essai, ou après le `Retry-After` d'un 429 s'il est plus long, plafonné à 60 s. La limite de débit passe par `RateLimiter`, donc par le cache `database`, partagé entre `app`, `scheduler` et `queue` ; limite atteinte, la porte attend. Une réponse est rendue si son statut est réussi et si chaque champ attendu est présent ; un statut déclaré introuvable (404 par défaut) rend une réponse introuvable ; tout le reste lève `EchecAppelExterne`, jamais une valeur vide. Le client d'un service se range sous `AppelsExternes/<Service>/`, écrit par le lot qui en a besoin. La limite ne voit que les appels du code réécrit : tant que l'ancien code appelle le même service, le lot qui planifie un appel le cale hors des créneaux de l'ancien (`grep -n 'delay=' bootstrap/app.php`). Hors de la porte, le test d'architecture refuse aussi le raccourci `Http::` et les fonctions réseau natives (`curl_init`, `curl_exec`, `curl_multi_init`, `curl_multi_exec`, `fsockopen`, `pfsockopen`, `stream_socket_client`, `get_headers`) ; seule cette liste est vérifiée : `file_get_contents`, qui lit aussi des fichiers locaux, ne l'est pas.
+- **Tâches** (`App\Domaines\Commun\Taches\Tache`, règles 4 et 5). Toute classe du dossier `Taches/` d'un domaine étend `Tache` (test d'architecture `tâches · par la pièce d'enchaînement`). Une tâche garde où elle en est dans `taches_avancement` (dernière clé traitée ou dernier jour couvert) et repart de là ; `--depuis-le-debut` efface ce point. Elle parcourt par clé (`chunkById`), jamais par décalage, et un parcours terminé repart du début au passage suivant ; une fenêtre de jours part du lendemain du dernier jour couvert. Elle compte ses échecs, attrape et compte une exception, et sort avec le code 1 si elle a des échecs.
+- **Enchaînement** (`taches:enchainer {chaine}`). Une tâche nomme sa chaîne et les tâches qu'elle attend ; la commande les lance dans l'ordre des dépendances, refuse un cycle ou une dépendance hors de la chaîne sans rien lancer, ne lance pas une tâche dont une dépendance a échoué, et sort avec le code 1 au moindre échec. Une chaîne a un seul départ planifié dans `bootstrap/app.php`, à `->timezone('Europe/Paris')` et avec un verrou ; la première y entre avec la première tâche réécrite, au lot 4. Une seule chaîne planifiée tant que `cron_runs` nomme le passage d'une commande sans son argument : deux chaînes s'y confondraient. Les commandes de `app/Domaines/*/Taches` sont découvertes par `->withCommands()` de `bootstrap/app.php`.
+- **Surveillance** (règle 5). Chaque tâche lancée par une chaîne a sa ligne dans `cron_runs` : nom de la commande, stable et sans argument ; statut `success`, `failed` ou `ignored` (non lancée) ; durée ; traités ; échecs ; premier message d'erreur. Le récapitulatif quotidien (`monitor:cron-digest`) montre les échecs avec leur message et les tâches non lancées, à l'heure de Paris.
+- **Source et date** (`App\Domaines\Commun\Provenance\Provenance`, règle 1). Les colonnes qu'une même source écrit ensemble forment un groupe, qui porte `<groupe>_source` et `<groupe>_maj_le`. Une colonne qu'une source de complément peut remplir porte en plus `<colonne>_source` et `<colonne>_maj_le` ; le complément ne remplit qu'une valeur vide ; la source principale qui écrit une valeur reprend la colonne et vide ces deux colonnes ; une valeur vide de la source principale n'efface pas le complément. Groupes et compléments s'écrivent au tableau des propriétaires (ADR-010).
+- **Historique** (`App\Domaines\Commun\Provenance\Historique`, règle 3). Une table d'historique porte les colonnes de sa clé, ses valeurs, `source`, `debut_le` et `fin_le` (vide pour la valeur en cours). Une valeur inchangée n'écrit rien ; une valeur changée ferme la ligne ouverte et en ouvre une ; une date antérieure à la ligne ouverte est refusée.
+- **Rattachement** (`App\Domaines\Commun\Rattachement\Rattachement`, règle 1). Une donnée qui porte un SIREN va à l'entreprise de ce SIREN, retirée comprise (`withTrashed()`). Un SIREN mal formé (il faut neuf chiffres après retrait des espaces et une clé de Luhn juste ; `000000000` est refusé) lève `SirenInvalide`, que la tâche compte. Un SIREN sans entreprise est mis en attente dans `rattachements_en_attente`, une ligne par SIREN et par domaine, avec ses dates de première et de dernière vue ; la donnée attend, et le lot 5 (identité) crée ces entreprises. Aucune exception à l'ADR-010 : le code réécrit ne crée pas d'entreprise par l'ancien code.
+- **Banc de comparaison** (`domaines:comparer {domaine}`, `App\Domaines\Commun\Comparaison`). Un domaine décrit sa comparaison par le contrat `Comparable` et l'inscrit dans `config/comparaison.php`. Pour chaque clé de l'échantillon, l'état écrit par l'ancien code est lu ; les données sont préparées hors transaction, porte permise ; ce que le nouveau code écrirait est calculé dans une transaction courte, toujours annulée, porte refusée. Le banc compte les écarts par colonne, en montre quelques exemples et ne garde rien en base.
+- `config/appels_externes.php` et `config/comparaison.php` ne portent que des valeurs scalaires, des tableaux et des noms de classe (`deploy.sh` lance `config:cache`).
+
+**Alternatives écartées.**
+- Corriger aussi l'ancien code (contrôle INSEE et BODACC de `database/audit/brouillons/D13.md`, étape 1, décidé le 2026-11-03) : travail fait deux fois, l'ancien sortant à la bascule de son domaine.
+- Relances : une boucle propre à la porte, quand Saloon en a une ; `sendAndRetry()`, déprécié dans Saloon 4 ; les relances de Saloon sur toute erreur (un 400 ou un 404 se relanceraient).
+- Limite : une pause fixe par commande (`usleep`), propre à chaque process.
+- Enchaînement : chaque tâche garde son heure et vérifie au départ que ses dépendances ont réussi le jour même.
+- Source et date : deux colonnes par colonne (tables très larges) ; une table commune à toutes les valeurs (mal interrogeable).
+- Rattachement : créer l'entreprise par l'ancien synchroniseur, en exception à l'ADR-010 jusqu'au lot 5 ; créer une fiche réduite au SIREN (fiches sans nom à l'écran).
+- Banc : écrire dans des tables parallèles (deux jeux de tables à tenir) ; une transaction unique pour tout l'échantillon (lignes de prod verrouillées, compteurs de la limite annulés).
+
+**Conséquences.** Le lot 4 planifie la première chaîne, hors des crons SIRENE de l'ancien code, et inscrit sa comparaison ; le lot 5 crée les entreprises en attente et vide leur file ; chaque lot qui appelle un service le déclare et écrit son client ; les réparations que `database/audit/reparations.md` rangeait dans ces pièces sont rendues aux lots qui réécrivent leur code (2026-11-07).

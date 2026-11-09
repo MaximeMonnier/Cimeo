@@ -26,6 +26,31 @@ La vérification complète, ce sont les tests puis les lignes de « Lint PHP » 
 
 ## Invariants
 
+### Code neuf ou modifié
+
+Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s'y plie quand on le touche.
+
+- Requêtes par Eloquent (modèles, relations, scopes). `DB::table()` ou SQL brut (`DB::raw`, `*Raw`,
+  `DB::statement`) seulement si Eloquent ne peut pas l'exprimer, avec un commentaire qui dit
+  pourquoi ; jamais de fonction propre à MySQL (`JSON_EXTRACT`, `GROUP_CONCAT`, `INSERT IGNORE`…) :
+  le moteur changera (#323). Schéma par le `Schema` builder des migrations.
+- Pas de requête dans une boucle : relations chargées par `with()`.
+- Entrée HTTP validée par une `FormRequest` ; contrôleur mince, règle métier dans un service ou une
+  action, écrite une seule fois.
+- `env()` seulement dans `config/`.
+- Types PHP sur paramètres, retours et propriétés ; TypeScript sans `any`.
+- Code livré avec ses tests ; ni code mort, ni code commenté, ni `TODO` laissé.
+- Code réécrit, rangé dans `app/Domaines/` : il suit les règles de l'ADR-010 (`DECISIONS.md`) ; un diff qui le touche se relit contre leurs lignes « Vérification ».
+
+### Découpage d'un lot
+
+- Une brique (composant, fonction) que deux tickets écrivent naît dans un ticket préalable dont
+  ils dépendent ; son `## Fichiers` liste chaque copie remplacée.
+- Fichier grossi par plusieurs tickets : taille finale estimée, découpé au-delà de 400
+  lignes.
+- Doublon hors de `## Fichiers` : supervisé, l'extraire ; enchaîné, une ligne « doublon » dans
+  `AMELIORATIONS.md`, reprise au plan suivant.
+
 ### Architecture
 
 - Données de page : props Inertia, rechargement partiel par `router.visit(…, { only })` ; une prop
@@ -141,13 +166,12 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 ## Où trouver le reste
 
 - `DECISIONS.md` : décisions d'architecture et alternatives écartées.
-- `BACKLOG.md` : plan de refonte.
+- `METIER.md` : définitions du métier (difficulté, cible, vendeur, vente) ; une règle qui les applique s'écrit d'après elles.
+- Issue #349 : feuille de route, les lots dans l'ordre (label `lot`) ; `BACKLOG.md` : plan de refonte.
 - `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
 - `.claude/methode.md` : configuration du plugin `methode` pour Cimeo (branches, vérifications,
   labels) ; `.claude/revue-invariants.md` : règles de revue propres à Cimeo.
-- Plugin `methode` : `/methode:ticket` mène une issue jusqu'à la PR mergée dans preprod,
-  `/methode:plan-chapitre` découpe un lot en tickets, l'agent `methode:revue` relit un diff avant push.
 
 Ce fichier n'est ni un changelog ni une description de features.
