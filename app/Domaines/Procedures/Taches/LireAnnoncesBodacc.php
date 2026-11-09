@@ -135,7 +135,7 @@ final class LireAnnoncesBodacc extends Tache
     }
 
     /**
-     * @param  array{nhits: int, records: list<mixed>}  $premierePage
+     * @param  array<array-key, mixed>  $premierePage
      * @return array<string, array<string, mixed>> par identifiant d'enregistrement
      *
      * @throws EchecAppelExterne
@@ -152,7 +152,7 @@ final class LireAnnoncesBodacc extends Tache
     }
 
     /**
-     * @return array{nhits: int, records: list<mixed>}
+     * @return array<array-key, mixed>
      *
      * @throws EchecAppelExterne
      */
@@ -162,19 +162,13 @@ final class LireAnnoncesBodacc extends Tache
     }
 
     /**
-     * @return array{nhits: int, records: list<mixed>, facet_groups?: mixed}
+     * @return array<array-key, mixed>
      *
      * @throws EchecAppelExterne
      */
     private function envoyer(LireAnnoncesDuJour $requete): array
     {
-        $corps = $this->porte->envoyer('bodacc', $this->connecteur, $requete, ['nhits', 'records'])->corps;
-
-        if (! is_int($corps['nhits']) || ! is_array($corps['records'])) {
-            throw new EchecAppelExterne('bodacc', null, 'mal formée');
-        }
-
-        return $corps;
+        return $this->porte->envoyer('bodacc', $this->connecteur, $requete, ['nhits', 'records'])->corps;
     }
 
     /**
