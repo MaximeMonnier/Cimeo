@@ -134,6 +134,7 @@ function bilanLecture(): Bilan
 test('un jour est lu sur toutes ses pages', function (): void {
     poserDernierJourCouvert('2026-11-06');
     $annonces = array_map(annonceBodacc(...), range(1, 250));
+    $annonces[248] = annonceBodacc(249, ['tribunal' => str_repeat('é', 300)]);
     $annonces[249] = annonceBodacc(250, ['jugement' => json_encode(['nature' => 'Jugement 250', 'date' => '1er juin 2016'])]);
     $requetes = bodaccSimule(fn (array $parametres): MockResponse => pageDemandee($annonces, $parametres));
 
@@ -165,6 +166,7 @@ test('un jour est lu sur toutes ses pages', function (): void {
         ->and($ligne->date->toDateString())->toBe('2025-01-15')
         ->and($ligne->is_collective_procedure)->toBeTrue()
         ->and($ligne->category)->toBeNull()
+        ->and(mb_strlen(BodaccAnnouncement::query()->where('annonce_id', 'A2025249')->sole()->tribunal))->toBe(255)
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A2025250')->sole()->date_jugement)->toBeNull();
 });
 
@@ -356,15 +358,21 @@ test('une même annonce lue deux fois donne une ligne, inchangée', function ():
 test('external_id reste le calcul de l\'ancien code', function (): void {
     poserDernierJourCouvert('2026-11-06');
     $champs = BodaccPayload::champsProcedure();
-    bodaccSimule(fn (array $parametres): MockResponse => pageDemandee([BodaccPayload::record($champs)], $parametres));
+    $champsLongs = BodaccPayload::champsProcedure(['id' => 'LONG', 'listepersonnes' => str_repeat('é', 40000)]);
+    bodaccSimule(fn (array $parametres): MockResponse => pageDemandee([BodaccPayload::record($champs), BodaccPayload::record($champsLongs)], $parametres));
 
     Artisan::call(LECTURE_BODACC);
 
     $contenu = implode(' | ', [$champs['typeavis_lib'], $champs['familleavis_lib'], $champs['jugement'], $champs['listepersonnes']]);
-    $ligne = BodaccAnnouncement::query()->sole();
+    $contenuLong = implode(' | ', [$champsLongs['typeavis_lib'], $champsLongs['familleavis_lib'], $champsLongs['jugement'], $champsLongs['listepersonnes']]);
+    $ligne = BodaccAnnouncement::query()->where('annonce_id', 'A202500101767')->sole();
+    $ligneLongue = BodaccAnnouncement::query()->where('annonce_id', 'LONG')->sole();
 
     expect($ligne->external_id)->toBe(md5($champs['typeavis'].$champs['dateparution'].$contenu))
-        ->and($ligne->content)->toBe($contenu);
+        ->and($ligne->content)->toBe($contenu)
+        ->and($ligneLongue->external_id)->toBe(md5($champsLongs['typeavis'].$champsLongs['dateparution'].$contenuLong))
+        ->and(strlen($ligneLongue->content))->toBeLessThanOrEqual(65535)
+        ->and(mb_check_encoding($ligneLongue->content, 'UTF-8'))->toBeTrue();
 });
 
 test('une copie de l\'annonce chez une autre entreprise n\'est pas modifiée', function (): void {
@@ -395,12 +403,16 @@ test('une entreprise créée ensuite reçoit ses annonces et sort de la file', f
     bodaccSimule(fn (array $parametres): MockResponse => pageDemandee([
         annonceBodacc(1),
         annonceBodacc(2, ['registre' => SIREN_PROCEDURE_AUTRE]),
+        annonceBodacc(3, ['registre' => '443061841']),
     ], $parametres));
     Artisan::call(LECTURE_BODACC);
     $entreprise = Company::factory()->create(['siren' => SIREN_PROCEDURE]);
+    $retiree = Company::factory()->create(['siren' => '443061841']);
+    $retiree->delete();
 
     expect(Artisan::call('procedures:rattacher-annonces'))->toBe(0)
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A20251')->sole()->company_id)->toBe($entreprise->id)
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A20252')->sole()->company_id)->toBeNull()
+        ->and(BodaccAnnouncement::query()->where('annonce_id', 'A20253')->sole()->company_id)->toBe($retiree->id)
         ->and(RattachementEnAttente::query()->pluck('siren')->all())->toBe([SIREN_PROCEDURE_AUTRE]);
 });
