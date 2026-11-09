@@ -2,6 +2,8 @@
 
 namespace App\Domaines\Procedures\Ecriture;
 
+use App\Domaines\Commun\Rattachement\Rattachement;
+use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Procedures\Regles\LectureAnnonce;
 use App\Models\BodaccScan;
 use Illuminate\Support\Arr;
@@ -15,14 +17,18 @@ final class AnnoncesRegistre
     /**
      * @param  array<string, mixed>  $champs  les champs d'une annonce des familles `modification`, `radiation` ou `vente`
      * @return AnnoncesProcedures::ECRITE|AnnoncesProcedures::SANS_SIREN
+     *
+     * @throws SirenInvalide
      */
     public static function ecrire(array $champs): string
     {
         $colonnes = LectureAnnonce::registre($champs);
 
-        if (! LectureAnnonce::aNeufChiffres($colonnes['siren'])) {
+        if ($colonnes['siren'] === null) {
             return AnnoncesProcedures::SANS_SIREN;
         }
+
+        Rattachement::valider($colonnes['siren']);
 
         $ligne = self::ligneDeLAnnonce($colonnes) ?? self::ligneDeLAncienScan($colonnes) ?? new BodaccScan;
 

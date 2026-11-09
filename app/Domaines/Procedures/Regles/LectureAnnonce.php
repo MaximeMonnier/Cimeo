@@ -49,11 +49,6 @@ final class LectureAnnonce
         return $chiffres === '' ? null : substr($chiffres, 0, 9);
     }
 
-    public static function aNeufChiffres(?string $siren): bool
-    {
-        return $siren !== null && preg_match('/^\d{9}$/', $siren) === 1;
-    }
-
     /**
      * @param  array<string, mixed>  $champs
      * @return array<string, mixed> colonnes de `bodacc_announcements`, hors `siren`, `company_id` et `category`
@@ -206,9 +201,9 @@ final class LectureAnnonce
     private static function sirenAcheteur(array $acheteur): ?string
     {
         $numero = $acheteur['numeroImmatriculation']['numeroIdentification'] ?? null;
-        $siren = is_string($numero) ? (string) preg_replace('/\s+/', '', $numero) : null;
+        $siren = is_string($numero) ? (string) preg_replace('/\s+/', '', $numero) : '';
 
-        return self::aNeufChiffres($siren) ? $siren : null;
+        return preg_match('/^\d{9}$/', $siren) === 1 ? $siren : null;
     }
 
     /**
