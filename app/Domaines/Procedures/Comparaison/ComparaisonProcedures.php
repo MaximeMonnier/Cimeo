@@ -14,7 +14,8 @@ use App\Models\Company;
 /**
  * Compare, entreprise par entreprise, ce que l'ancien code a écrit à ce que le nouveau écrirait
  * d'après toutes les annonces de procédure publiées (ADR-011, ADR-012). `procedure_type` n'est
- * pas comparé : l'ancien code y met le libellé du type d'avis.
+ * pas comparé : l'ancien code y met le libellé du type d'avis. La lecture n'a pas la borne du
+ * 2022-01-01 de la tâche de nuit : un écart dû à une annonce plus ancienne n'existera pas après la bascule.
  */
 final class ComparaisonProcedures implements Comparable
 {
