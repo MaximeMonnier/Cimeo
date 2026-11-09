@@ -380,21 +380,23 @@ test('une copie de l\'annonce chez une autre entreprise n\'est pas modifiée', f
     $autre = Company::factory()->create(['siren' => SIREN_PROCEDURE_AUTRE]);
     $champs = BodaccPayload::champsProcedure();
     $contenu = implode(' | ', [$champs['typeavis_lib'], $champs['familleavis_lib'], $champs['jugement'], $champs['listepersonnes']]);
-    $copie = BodaccAnnouncement::query()->create([
-        'company_id' => $autre->id,
-        'external_id' => md5($champs['typeavis'].$champs['dateparution'].$contenu),
-        'title' => 'copie',
-    ]);
+    $externalId = md5($champs['typeavis'].$champs['dateparution'].$contenu);
+    $copie = BodaccAnnouncement::query()->create(['company_id' => $autre->id, 'external_id' => $externalId, 'title' => 'copie']);
+    $enAttente = BodaccAnnouncement::query()->create(['siren' => '443061841', 'external_id' => $externalId, 'title' => 'en attente']);
     poserDernierJourCouvert('2026-11-06');
     bodaccSimule(fn (array $parametres): MockResponse => pageDemandee([BodaccPayload::record($champs)], $parametres));
 
     Artisan::call(LECTURE_BODACC);
 
     $copie->refresh();
+    $enAttente->refresh();
 
     expect($copie->title)->toBe('copie')
         ->and($copie->siren)->toBeNull()
         ->and($copie->company_id)->toBe($autre->id)
+        ->and($enAttente->title)->toBe('en attente')
+        ->and($enAttente->siren)->toBe('443061841')
+        ->and($enAttente->company_id)->toBeNull()
         ->and(BodaccAnnouncement::query()->where('company_id', $entreprise->id)->sole()->title)->toBe('annonce');
 });
 

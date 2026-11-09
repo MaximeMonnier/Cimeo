@@ -37,8 +37,8 @@ final class AnnoncesProcedures
 
         $ligne = BodaccAnnouncement::query()
             ->where('external_id', $procedure['external_id'])
-            ->where(function (Builder $requete) use ($entrepriseId): void {
-                $requete->whereNull('company_id')
+            ->where(function (Builder $requete) use ($entrepriseId, $siren): void {
+                $requete->where(fn (Builder $enAttente): Builder => $enAttente->whereNull('company_id')->where('siren', $siren))
                     ->when($entrepriseId !== null, fn (Builder $suite): Builder => $suite->orWhere('company_id', $entrepriseId));
             })
             ->orderBy('id')
