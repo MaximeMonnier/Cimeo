@@ -23,6 +23,7 @@ class BodaccScan extends Model
         'type_annonce',
         'sous_type',
         'date_publication',
+        'annonce_id',
         'numero_annonce',
         'tribunal',
         'code_naf',

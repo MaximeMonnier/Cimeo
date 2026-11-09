@@ -11,6 +11,26 @@ final class LectureAnnonce
 
     private const LONGUEUR_TEXT_OCTETS = 65535;
 
+    private const CLES_GARDEES_AU_REGISTRE = [
+        'id',
+        'numeroannonce',
+        'modificationsgenerales',
+        'commercant',
+        'denomination',
+        'nomprenom',
+        'acte',
+        'listepersonnes',
+        'listeprecedentproprietaire',
+        'typeavis',
+        'typeavis_lib',
+        'familleavis_lib',
+        'registre',
+        'listeetablissements',
+        'activiteprincipaleetablissement',
+    ];
+
+    private const PRIX_PLAFOND = 500_000_000;
+
     /**
      * @param  array<string, mixed>  $champs
      * @return string|null les neuf premiers caractères de la première valeur du registre, espaces retirés ; null : personne non inscrite
@@ -38,7 +58,7 @@ final class LectureAnnonce
         $type = self::texte($champs, 'typeavis') ?? 'Inconnu';
         $parution = self::texte($champs, 'dateparution');
         $contenu = self::contenu($champs);
-        $jugement = self::jugement($champs);
+        $jugement = self::objet($champs, 'jugement');
 
         return [
             'external_id' => md5($type.($parution ?? 'N/A').$contenu),
@@ -56,6 +76,157 @@ final class LectureAnnonce
             'date_jugement' => self::dateIso(self::texte($jugement, 'date')),
             'complement_jugement' => self::enOctets(self::texte($jugement, 'complementJugement')),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     * @return array<string, mixed> colonnes BODACC de `bodacc_scan` ; `siren` et `raison_sociale` peuvent être nuls
+     */
+    public static function registre(array $champs): array
+    {
+        $famille = self::texte($champs, 'familleavis');
+        $parution = self::texte($champs, 'dateparution');
+        $annee = substr((string) $parution, 0, 4);
+
+        return [
+            'siren' => self::siren($champs),
+            'type_annonce' => $famille === 'vente' ? 'cession_fonds' : $famille,
+            'annonce_id' => self::coupe(self::texte($champs, 'id'), 20),
+            'numero_annonce' => self::coupe(self::texte($champs, 'numeroannonce'), 50),
+            'sous_type' => self::coupe(self::texte($champs, 'typeavis'), 100),
+            'date_publication' => $parution,
+            'tribunal' => self::coupe(self::texte($champs, 'tribunal'), 150),
+            'raison_sociale' => self::nom($champs),
+            'adresse_siege' => self::coupe(self::adresse($champs), 500),
+            'code_postal' => self::codePostal($champs),
+            'scan_year' => (int) $annee,
+            'source' => "bodacc_{$annee}",
+            'bodacc_raw' => ['fields' => array_intersect_key($champs, array_flip(self::CLES_GARDEES_AU_REGISTRE))],
+        ] + ($famille === 'vente' ? self::vente($champs) : []);
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     */
+    private static function nom(array $champs): ?string
+    {
+        $personne = self::premierePersonne($champs);
+        $nomEtPrenom = (self::texte($personne, 'nom') ?? self::texte($personne, 'nomUsage') ?? '').' '.(self::texte($personne, 'prenom') ?? '');
+
+        foreach ([self::texte($personne, 'denomination'), $nomEtPrenom, self::texte($champs, 'commercant')] as $nom) {
+            if ($nom !== null && trim($nom) !== '') {
+                return self::coupe(trim($nom), 255);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     */
+    private static function adresse(array $champs): ?string
+    {
+        $morceaux = array_filter(array_map(
+            fn (string $cle): ?string => self::texte($champs, $cle),
+            ['numerovoie', 'typevoie', 'nomvoie', 'cp', 'ville'],
+        ));
+
+        return $morceaux !== [] ? implode(' ', $morceaux) : self::texte($champs, 'adresseSiegeSocial');
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     */
+    private static function codePostal(array $champs): ?string
+    {
+        $cp = self::texte($champs, 'cp');
+
+        if (! empty($cp)) {
+            return substr((string) preg_replace('/\D/', '', $cp), 0, 5) ?: null;
+        }
+
+        $adresse = self::texte($champs, 'adresseSiegeSocial') ?? self::texte($champs, 'ville') ?? '';
+
+        return preg_match('/\b(\d{5})\b/', $adresse, $trouve) === 1 ? $trouve[1] : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     * @return array{prix_cession: int|null, siren_acheteur: string|null, nom_acheteur: string|null, categorie_vente: string|null}
+     */
+    private static function vente(array $champs): array
+    {
+        $acheteur = self::premierePersonne($champs);
+        $sirenAcheteur = self::sirenAcheteur($acheteur);
+        $categorie = self::objet($champs, 'acte')['vente']['categorieVente'] ?? null;
+
+        return [
+            'prix_cession' => self::prixCession($champs),
+            'siren_acheteur' => $sirenAcheteur,
+            'nom_acheteur' => $sirenAcheteur === null ? null : self::nomAcheteur($acheteur),
+            'categorie_vente' => is_string($categorie) && $categorie !== '' ? self::coupe($categorie, 150) : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     */
+    private static function prixCession(array $champs): ?int
+    {
+        $etablissement = self::objet($champs, 'listeetablissements')['etablissement'] ?? null;
+
+        if (! is_array($etablissement)) {
+            return null;
+        }
+
+        $origines = isset($etablissement['origineFonds']) ? [$etablissement['origineFonds']] : array_column($etablissement, 'origineFonds');
+
+        foreach ($origines as $origine) {
+            if (is_string($origine) && preg_match('/([\d][\d\s]*(?:[,\.]\d+)?)\s*(?:euro|EUR|€)/i', $origine, $trouve) === 1) {
+                $prix = (int) round((float) str_replace(',', '.', (string) preg_replace('/\s/', '', $trouve[1])));
+
+                if ($prix > 0 && $prix < self::PRIX_PLAFOND) {
+                    return $prix;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $acheteur
+     */
+    private static function sirenAcheteur(array $acheteur): ?string
+    {
+        $numero = $acheteur['numeroImmatriculation']['numeroIdentification'] ?? null;
+        $siren = is_string($numero) ? (string) preg_replace('/\s+/', '', $numero) : '';
+
+        return preg_match('/^\d{9}$/', $siren) === 1 ? $siren : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $acheteur
+     */
+    private static function nomAcheteur(array $acheteur): ?string
+    {
+        $nom = self::texte($acheteur, 'denomination')
+            ?? trim((self::texte($acheteur, 'prenom') ?? '').' '.(self::texte($acheteur, 'nom') ?? ''));
+
+        return $nom === '' ? null : self::coupe($nom, 255);
+    }
+
+    /**
+     * @param  array<string, mixed>  $champs
+     * @return array<string, mixed> la première personne de `listepersonnes` ; vide : aucune
+     */
+    private static function premierePersonne(array $champs): array
+    {
+        $personne = self::objet($champs, 'listepersonnes')['personne'] ?? null;
+        $premiere = is_array($personne) ? ($personne[0] ?? $personne) : null;
+
+        return is_array($premiere) ? $premiere : [];
     }
 
     /**
@@ -78,11 +249,12 @@ final class LectureAnnonce
      * @param  array<string, mixed>  $champs
      * @return array<string, mixed> vide si le champ manque ou n'est pas du JSON : chaîne JSON dans le JSON
      */
-    private static function jugement(array $champs): array
+    private static function objet(array $champs, string $cle): array
     {
-        $jugement = is_string($champs['jugement'] ?? null) ? json_decode($champs['jugement'], true) : null;
+        $valeur = $champs[$cle] ?? null;
+        $objet = is_string($valeur) ? json_decode($valeur, true) : $valeur;
 
-        return is_array($jugement) ? $jugement : [];
+        return is_array($objet) ? $objet : [];
     }
 
     /**
