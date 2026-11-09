@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Domaines\Procedures\Taches;
+
+use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Procedures\Ecriture\EtatEntreprise;
+use App\Models\Company;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * Recalcule chaque entreprise dont une annonce de procédure a changé depuis son dernier calcul,
+ * ou jamais calculée (ADR-012).
+ */
+final class QualifierEntreprises extends Tache
+{
+    private const TAILLE_LOT = 200;
+
+    private const CALCULS = [EtatEntreprise::class];
+
+    protected $signature = 'procedures:qualifier-entreprises';
+
+    protected $description = 'Calcule l\'état de procédure et les cibles des entreprises dont une annonce a changé';
+
+    public function chaine(): ?string
+    {
+        return 'procedures';
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:rattacher-annonces'];
+    }
+
+    protected function executer(): void
+    {
+        $this->parcourirParCle(
+            Company::withTrashed()
+                ->with('bodaccAnnouncements')
+                ->where(fn (Builder $requete): Builder => $requete
+                    ->whereNull('procedure_maj_le')
+                    ->orWhereHas('bodaccAnnouncements', fn (Builder $annonce): Builder => $annonce
+                        ->whereColumn('bodacc_announcements.updated_at', '>', 'companies.procedure_maj_le'))),
+            self::TAILLE_LOT,
+            function (Collection $entreprises): void {
+                foreach ($entreprises as $entreprise) {
+                    foreach (self::CALCULS as $calcul) {
+                        $calcul::calculer($entreprise);
+                    }
+
+                    $this->traite();
+                }
+            },
+        );
+    }
+}

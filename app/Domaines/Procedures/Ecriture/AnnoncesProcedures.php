@@ -5,6 +5,7 @@ namespace App\Domaines\Procedures\Ecriture;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Procedures\Regles\LectureAnnonce;
+use App\Domaines\Procedures\Regles\NatureJugement;
 use App\Models\BodaccAnnouncement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
@@ -44,7 +45,9 @@ final class AnnoncesProcedures
             ->orderBy('id')
             ->first() ?? new BodaccAnnouncement;
 
-        $ligne->fill($procedure + ['siren' => $siren, 'company_id' => $entrepriseId])->save();
+        $effet = NatureJugement::effet($procedure['nature_jugement'], $procedure['complement_jugement']);
+
+        $ligne->fill($procedure + ['siren' => $siren, 'company_id' => $entrepriseId, 'category' => $effet->categorie()])->save();
 
         return self::ECRITE;
     }
