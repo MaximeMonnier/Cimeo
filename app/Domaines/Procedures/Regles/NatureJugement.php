@@ -92,7 +92,7 @@ final class NatureJugement
         return new Effet(Effet::SANS_EFFET);
     }
 
-    private static function normaliser(?string $texte): string
+    public static function normaliser(?string $texte): string
     {
         return trim(str_replace('’', "'", mb_strtolower((string) $texte)));
     }
