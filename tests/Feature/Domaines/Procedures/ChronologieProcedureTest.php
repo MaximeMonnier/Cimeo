@@ -96,9 +96,15 @@ test('un dépôt de l\'état des créances, ou une annonce d\'une autre famille,
     expect(typesDeLaChronologie($entreprise))->toBe([]);
 });
 
-test('un événement est lié à son annonce, d\'où se lisent tribunal et numéro (R14)', function (): void {
+test('un événement est lié à son annonce, d\'où se lisent tribunal et numéro (R14), la dernière pour un jugement republié', function (): void {
     $entreprise = Company::factory()->create();
-    $annonce = jugementDeChronologie($entreprise, '2025-01-10', "Jugement d'ouverture de liquidation judiciaire", [
+    jugementDeChronologie($entreprise, '2025-01-10', "Jugement d'ouverture de liquidation judiciaire", [
+        'date_jugement' => '2025-01-05',
+        'tribunal' => 'Tribunal à rectifier',
+        'numero_annonce' => '1233',
+    ]);
+    $annonce = jugementDeChronologie($entreprise, '2025-01-24', "Jugement d'ouverture de liquidation judiciaire", [
+        'date_jugement' => '2025-01-05',
         'tribunal' => 'Tribunal de commerce de Strasbourg',
         'numero_annonce' => '1234',
     ]);

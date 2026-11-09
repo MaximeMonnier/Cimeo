@@ -28,16 +28,19 @@ final class Chronologie
                 continue;
             }
 
-            $evenements[] = [
+            $date = EtatProcedure::dateDuJugement($annonce);
+
+            // Un jugement republié (rectificatif) reste un événement, lié à sa dernière annonce.
+            $evenements[$type.'|'.$date?->toDateString()] = [
                 'event_type' => $type,
-                'event_date' => EtatProcedure::dateDuJugement($annonce),
+                'event_date' => $date,
                 'details' => $annonce->nature_jugement,
                 'source' => self::SOURCE,
                 'bodacc_announcement_id' => $annonce->id,
             ];
         }
 
-        return $evenements;
+        return array_values($evenements);
     }
 
     /**
