@@ -34,8 +34,7 @@
 --         arrêté ou modifié), sinon le type de la procédure en cours, `liquidation`, `redressement`
 --         ou `sauvegarde` (sortie de crise comprise). Une nature générique (« Autre jugement et
 --         ordonnance », « Autres jugements et ordonnances », « Autre jugement prononçant », « Autre
---         jugement d'ouverture ») se lit au
---         début du complément du jugement, tirets et espaces de tête retirés ; un autre début est
+--         jugement d'ouverture ») se lit au début du complément du jugement, tirets et espaces de tête retirés ; un autre début est
 --         sans effet. Une rétractation d'un prononcé annule la conversion, pas la procédure :
 --         l'état est le type d'avant la dernière conversion, `type_inconnu` s'il n'y en a pas. Sont
 --         sans effet, et sautés : avis de dépôt, listes de créances, plans de cession, sanctions,
