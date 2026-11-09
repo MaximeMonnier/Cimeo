@@ -15,11 +15,20 @@ class BodaccAnnouncement extends Model
         'announcement_type',
         'journal',
         'is_collective_procedure',
-        'category'
+        'category',
+        'siren',
+        'annonce_id',
+        'numero_annonce',
+        'famille_avis',
+        'nature_jugement',
+        'date_jugement',
+        'tribunal',
+        'complement_jugement',
     ];
 
     protected $casts = [
         'date' => 'date',
+        'date_jugement' => 'date',
         'is_collective_procedure' => 'boolean',
     ];
 }
