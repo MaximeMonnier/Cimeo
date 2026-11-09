@@ -43,7 +43,9 @@
 --         d'état. Le texte décodé du JSON est en collation binaire (`utf8mb4_bin`) : il est mis en
 --         minuscules, et chaque lettre accentuée ou apostrophe des motifs s'écrit `.`. Le bloc qui
 --         calcule l'état est le même dans MD1, MC1 et MV1 : un changement de la règle se fait dans
---         les trois et dans le code.
+--         les trois et dans le code (`EtatProcedureSqlParityTest` les compare). Seule différence
+--         avec le code, sans aucun cas en dev (2026-11-09) : pour deux rétractations d'un prononcé
+--         séparées par une conversion, le SQL ne tient pas compte du type que rétablit la première.
 --   MD1 — entreprises non supprimées à SIREN non vide : total ; en procédure (procédure en cours),
 --         par type ; actives (`status = 'active'`) hors procédure (sans état, `close` ou
 --         `sous_plan`), dont celles qui ont au moins un exercice dans `financial_data` ; fragiles :
