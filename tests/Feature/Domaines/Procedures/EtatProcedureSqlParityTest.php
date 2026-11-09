@@ -10,8 +10,7 @@ use Tests\Support\NaturesJugement;
 
 /*
  * Règle 6 de l'ADR-010 : l'état de procédure s'écrit aussi en SQL, dans le bloc « État de
- * procédure » de `database/audit/mesures-metier.sql`. Seule différence admise, écrite dans son
- * en-tête : deux rétractations d'un prononcé séparées par une conversion.
+ * procédure » de `database/audit/mesures-metier.sql`. Différences admises : celles de son en-tête.
  */
 
 uses(RefreshDatabase::class);

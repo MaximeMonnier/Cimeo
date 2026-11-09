@@ -33,7 +33,8 @@
 --         `sous_plan` (plan de sauvegarde, de redressement, de continuation ou de sortie de crise,
 --         arrêté ou modifié), sinon le type de la procédure en cours, `liquidation`, `redressement`
 --         ou `sauvegarde` (sortie de crise comprise). Une nature générique (« Autre jugement et
---         ordonnance », « Autre jugement prononçant », « Autre jugement d'ouverture ») se lit au
+--         ordonnance », « Autres jugements et ordonnances », « Autre jugement prononçant », « Autre
+--         jugement d'ouverture ») se lit au
 --         début du complément du jugement, tirets et espaces de tête retirés ; un autre début est
 --         sans effet. Une rétractation d'un prononcé annule la conversion, pas la procédure :
 --         l'état est le type d'avant la dernière conversion, `type_inconnu` s'il n'y en a pas. Sont
@@ -43,9 +44,11 @@
 --         d'état. Le texte décodé du JSON est en collation binaire (`utf8mb4_bin`) : il est mis en
 --         minuscules, et chaque lettre accentuée ou apostrophe des motifs s'écrit `.`. Le bloc qui
 --         calcule l'état est le même dans MD1, MC1 et MV1 : un changement de la règle se fait dans
---         les trois et dans le code (`EtatProcedureSqlParityTest` les compare). Seule différence
---         avec le code, sans aucun cas en dev (2026-11-09) : pour deux rétractations d'un prononcé
---         séparées par une conversion, le SQL ne tient pas compte du type que rétablit la première.
+--         les trois et dans le code (`EtatProcedureSqlParityTest` les compare). Différences avec
+--         le code, sans aucun cas en dev (2026-11-09) : pour deux rétractations d'un prononcé
+--         séparées par une conversion, le SQL ne tient pas compte du type que rétablit la première ;
+--         un motif SQL accepte aussi une lettre sans accent ; le code retire les espaces autour de
+--         la nature, le SQL non.
 --   MD1 — entreprises non supprimées à SIREN non vide : total ; en procédure (procédure en cours),
 --         par type ; actives (`status = 'active'`) hors procédure (sans état, `close` ou
 --         `sous_plan`), dont celles qui ont au moins un exercice dans `financial_data` ; fragiles :
