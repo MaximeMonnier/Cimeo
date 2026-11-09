@@ -3,6 +3,7 @@
 namespace App\Domaines\Procedures\Taches;
 
 use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Procedures\Ecriture\ChronologieEntreprise;
 use App\Domaines\Procedures\Ecriture\EtatEntreprise;
 use App\Models\Company;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,11 +17,15 @@ final class QualifierEntreprises extends Tache
 {
     private const TAILLE_LOT = 200;
 
-    private const CALCULS = [EtatEntreprise::class];
+    /**
+     * `EtatEntreprise` en dernier : il pose `procedure_maj_le`, qui sort l'entreprise de la
+     * sélection ; un calcul en panne avant lui laisse l'entreprise à recalculer.
+     */
+    private const CALCULS = [ChronologieEntreprise::class, EtatEntreprise::class];
 
     protected $signature = 'procedures:qualifier-entreprises';
 
-    protected $description = 'Calcule l\'état de procédure et les cibles des entreprises dont une annonce a changé';
+    protected $description = 'Calcule l\'état de procédure, les cibles et la chronologie des entreprises dont une annonce a changé';
 
     public function chaine(): ?string
     {

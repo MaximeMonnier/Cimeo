@@ -4,6 +4,7 @@ use App\Domaines\Commun\Provenance\Provenance;
 use App\Domaines\Commun\Taches\Bilan;
 use App\Models\BodaccAnnouncement;
 use App\Models\Company;
+use App\Models\ProcedureTimeline;
 use App\Models\TacheAvancement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -84,4 +85,26 @@ test('un échec se voit au code de sortie, et le passage suivant reprend après 
         ->and(bilanDeLaTache()->traites)->toBe(1)
         ->and(Company::query()->whereNull('procedure_maj_le')->count())->toBe(0)
         ->and(TacheAvancement::query()->where('tache', TACHE_QUALIFIER)->value('position'))->toBeNull();
+});
+
+test('une panne de la chronologie garde les anciens événements et laisse l\'entreprise à recalculer', function (): void {
+    $entreprise = Company::factory()->create();
+    ouvrirUneLiquidation($entreprise);
+    $ancien = $entreprise->procedureTimeline()->create(['event_type' => 'other', 'event_date' => '2020-01-01', 'source' => 'boamp']);
+    $panne = true;
+
+    ProcedureTimeline::creating(function () use (&$panne): void {
+        if ($panne) {
+            throw new RuntimeException('panne simulée');
+        }
+    });
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(1)
+        ->and($entreprise->refresh()->procedure_maj_le)->toBeNull()
+        ->and($entreprise->procedureTimeline()->pluck('id')->all())->toBe([$ancien->id]);
+
+    $panne = false;
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
+        ->and($entreprise->procedureTimeline()->pluck('event_type')->all())->toBe(['liquidation_judgment']);
 });

@@ -19,6 +19,7 @@ class ProcedureTimeline extends Model
         'event_date',
         'details',
         'source',
+        'bodacc_announcement_id',
     ];
 
     protected $casts = [
@@ -31,5 +32,13 @@ class ProcedureTimeline extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * L'annonce du jugement, d'où se lisent tribunal et numéro
+     */
+    public function annonce(): BelongsTo
+    {
+        return $this->belongsTo(BodaccAnnouncement::class, 'bodacc_announcement_id');
     }
 }
