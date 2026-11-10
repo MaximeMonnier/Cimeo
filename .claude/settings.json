@@ -89,7 +89,7 @@
     "bgIsolation": "none"
   },
   "enabledPlugins": {
-    "methode@maxime-outils": true,
+    "kickster@maxime-outils": true,
     "stripe@claude-plugins-official": false,
     "laravel-boost@claude-plugins-official": false,
     "github@claude-plugins-official": false
@@ -98,7 +98,7 @@
     "maxime-outils": {
       "source": {
         "source": "github",
-        "repo": "MaximeMonnier/claude-methode"
+        "repo": "MaximeMonnier/kickster"
       }
     }
   }

@@ -407,7 +407,7 @@ sur MySQL : elles restent telles quelles.
   https://huggingface.co/BAAI/bge-m3) : aucune vitesse sur processeur publiée, et l'API externe est
   acceptée et presque gratuite à ce volume. À revoir si l'envoi des textes à un tiers est refusé.
 
-**Conséquences.** La migration se planifie par `/methode:plan-chapitre` après I4, en dev comme en
+**Conséquences.** La migration se planifie par `/kickster:plan-chapitre` après I4, en dev comme en
 prod. Son périmètre se remesure alors : ce que rendent les commandes du tri et de la liste de
 départ ci-dessus, relancées après I4, plus les fichiers à migrer ; elle est finie quand toute la
 suite de tests passe sur PostgreSQL. Jusque-là, la CI ne teste que MySQL : la portabilité du code

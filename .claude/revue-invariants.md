@@ -1,7 +1,7 @@
 # Invariants de revue
 
 <!--
-Règles de revue propres à Cimeo, hors CLAUDE.md. L'agent methode:revue lit ce fichier après
+Règles de revue propres à Cimeo, hors CLAUDE.md. L'agent kickster:revue lit ce fichier après
 CLAUDE.md ; un invariant violé par le diff est 🔴 et rend « NE PAS POUSSER ».
 Une puce par invariant, avec son origine et la commande qui le vérifie.
 -->
