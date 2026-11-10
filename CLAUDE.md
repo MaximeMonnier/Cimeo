@@ -160,7 +160,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
    défaut qui bloque un ticket planifié : proposer à l'utilisateur une issue immédiate, à la place
    de la ligne.
 4. Séparer le vérifié (commande lancée, sortie montrée) du supposé.
-5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/methode:ticket`, où le « go » ou le
+5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/kickster:ticket`, où le « go » ou le
    label `plan:valide` vaut accord pour les commits de la branche.
 
 ## Où trouver le reste
@@ -171,7 +171,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 - `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
-- `.claude/methode.md` : configuration du plugin `methode` pour Cimeo (branches, vérifications,
+- `.claude/kickster.md` : configuration du plugin `kickster` pour Cimeo (branches, vérifications,
   labels) ; `.claude/revue-invariants.md` : règles de revue propres à Cimeo.
 
 Ce fichier n'est ni un changelog ni une description de features.
