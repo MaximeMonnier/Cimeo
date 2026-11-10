@@ -81,7 +81,11 @@ final class RaisonsDifficulte
     {
         $raisons = [];
 
-        foreach (EtatProcedure::annoncesDeLaFamille($annonces) as $annonce) {
+        // Une annonce sans date passe après les autres : la raison prend la date de la première annonce datée.
+        $annoncesTriees = EtatProcedure::annoncesDeLaFamille($annonces)
+            ->sortBy(fn (BodaccAnnouncement $annonce): bool => $annonce->date === null);
+
+        foreach ($annoncesTriees as $annonce) {
             $texte = (string) $annonce->content;
             $texteCompare = NatureJugement::normaliser($texte);
 
@@ -116,7 +120,7 @@ final class RaisonsDifficulte
     {
         foreach (self::CONFIANCES as $groupe => $confiance) {
             foreach ($mots[$groupe] as $mot) {
-                if (str_contains($texteCompare, $mot)) {
+                if (preg_match(self::motif($mot), $texteCompare) === 1) {
                     return [$mot, $confiance];
                 }
             }
@@ -125,9 +129,19 @@ final class RaisonsDifficulte
         return null;
     }
 
+    /**
+     * Le mot entier, pluriel permis : le contenu porte aussi des noms, et « Fraudet » n'est pas une fraude.
+     */
+    private static function motif(string $mot): string
+    {
+        return '/(?<!\p{L})'.preg_quote($mot, '/').'s?(?!\p{L})/iu';
+    }
+
     private static function extrait(string $texte, string $mot): string
     {
-        $position = (int) mb_stripos(str_replace('’', "'", $texte), $mot);
+        $sansApostropheCourbe = str_replace('’', "'", $texte);
+        preg_match(self::motif($mot), $sansApostropheCourbe, $trouve, PREG_OFFSET_CAPTURE);
+        $position = mb_strlen(substr($sansApostropheCourbe, 0, $trouve[0][1] ?? 0));
         $debut = max(0, $position - self::MARGE_AVANT_LE_MOT);
         $extrait = trim((string) preg_replace('/\s+/u', ' ', mb_substr($texte, $debut, self::LONGUEUR_EXTRAIT)));
 

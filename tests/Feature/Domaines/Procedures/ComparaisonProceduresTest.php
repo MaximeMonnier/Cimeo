@@ -51,6 +51,7 @@ function entrepriseComparee(array $attributs = []): Company
         'siren' => $entreprise->siren,
         'external_id' => "ancienne-{$entreprise->id}",
         'title' => 'Avis initial',
+        'is_collective_procedure' => true,
     ]);
 
     return $entreprise;
@@ -96,15 +97,31 @@ function comparerLesProcedures(): Rapport
     return app(Banc::class)->comparer(app(ComparaisonProcedures::class), 1000, 5);
 }
 
-test('l\'échantillon est pris parmi les entreprises à annonces, ni retirées ni sans SIREN', function (): void {
+test('l\'échantillon est pris parmi les entreprises à annonces de procédure, ni retirées ni sans SIREN', function (): void {
     $retenue = entrepriseComparee();
     entrepriseComparee(['siren' => SIREN_SANS_ENTREPRISE])->delete();
     entrepriseComparee(['siren' => '']);
-    Company::factory()->create(['siren' => '443061841']);
+    $sansProcedure = Company::factory()->create(['siren' => '443061841']);
+    BodaccAnnouncement::query()->create([
+        'company_id' => $sansProcedure->id,
+        'siren' => $sansProcedure->siren,
+        'external_id' => 'hors-procedure',
+        'title' => 'Avis initial',
+        'is_collective_procedure' => false,
+    ]);
+    $familleSansDrapeau = Company::factory()->create(['siren' => '356000000']);
+    BodaccAnnouncement::query()->create([
+        'company_id' => $familleSansDrapeau->id,
+        'siren' => $familleSansDrapeau->siren,
+        'external_id' => 'famille-sans-drapeau',
+        'title' => 'Avis initial',
+        'content' => 'Avis initial | Procédures collectives | {}',
+        'is_collective_procedure' => false,
+    ]);
 
     $comparaison = app(ComparaisonProcedures::class);
 
-    expect($comparaison->cles(10))->toBe([$retenue->id]);
+    expect($comparaison->cles(10))->toEqualCanonicalizing([$retenue->id, $familleSansDrapeau->id]);
 
     entrepriseComparee(['siren' => '542065479']);
 
@@ -128,8 +145,76 @@ test('une cible close par une clôture publiée compte un écart sur is_target',
         ->and($colonnes['is_target']['exemples'])->toBe([[$entreprise->id, '1', '0']])
         ->and($colonnes['health_status']['exemples'])->toBe([[$entreprise->id, 'liquidation', 'unknown']])
         ->and($colonnes['procedure_date']['exemples'])->toBe([[$entreprise->id, '2025-01-06', null]])
-        ->and($colonnes['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '3']])
+        ->and($colonnes['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '2']])
         ->and($colonnes['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '2']]);
+});
+
+test('une annonce de procédure que le nouveau code ne retrouve pas compte un écart, une ligne hors procédure ne compte pas', function (): void {
+    $entreprise = entrepriseComparee();
+    BodaccAnnouncement::query()->create([
+        'company_id' => $entreprise->id,
+        'siren' => $entreprise->siren,
+        'external_id' => 'hors-procedure',
+        'title' => 'Avis initial',
+        'is_collective_procedure' => false,
+    ]);
+    bodaccPublie([]);
+
+    expect(comparerLesProcedures()->colonnes()['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '0']]);
+});
+
+test('avant 2022, seules comptent les annonces déjà en base, même chez une autre entreprise, comme après la bascule', function (): void {
+    $ouverture = jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2018-03-05', '2018-03-15');
+    $entreprise = entrepriseComparee(['is_target' => true, 'health_status' => 'liquidation', 'procedure_date' => '2018-03-05']);
+    $sansSiren = Company::factory()->create(['siren' => '']);
+    BodaccAnnouncement::query()->create([
+        'company_id' => $sansSiren->id,
+        'siren' => $sansSiren->siren,
+        'external_id' => LectureAnnonce::procedure($ouverture['fields'])['external_id'],
+        'title' => 'Avis initial',
+        'is_collective_procedure' => true,
+    ]);
+    bodaccPublie([
+        $ouverture,
+        jugementPublie("Jugement de clôture pour insuffisance d'actif", '2019-06-03', '2019-06-12'),
+    ]);
+
+    $colonnes = comparerLesProcedures()->colonnes();
+
+    expect($colonnes['is_target'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+        ->and($colonnes['bodacc_announcements'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+        ->and($colonnes['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '1']]);
+});
+
+test('une annonce au SIREN invalide est écartée et comptée, sans mettre l\'entreprise en erreur', function (): void {
+    $entreprise = entrepriseComparee();
+    bodaccPublie([
+        jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-01-06', '2025-01-15'),
+        jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-02-03', '2025-02-10', ['registre' => '123456789']),
+    ]);
+
+    $rapport = comparerLesProcedures();
+
+    expect($rapport->clesEnErreur())->toBe(0)
+        ->and($rapport->colonnes()['annonces_siren_invalide']['exemples'])->toBe([[$entreprise->id, '0', '1']])
+        ->and($rapport->colonnes()['bodacc_announcements'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+        ->and($rapport->colonnes()['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '1']]);
+});
+
+test('deux annonces du même jour s\'écrivent dans l\'ordre de la tâche de nuit, quel que soit l\'ordre de lecture', function (): void {
+    $entreprise = entrepriseComparee();
+    $ouverture = jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-01-06', '2025-01-15', ['numeroannonce' => 5]);
+    $cloture = jugementPublie("Jugement de clôture pour insuffisance d'actif", '2025-01-07', '2025-01-15', ['numeroannonce' => 9]);
+    bodaccPublie([$ouverture, $cloture]);
+
+    $premiereLecture = comparerLesProcedures()->colonnes()['is_target'];
+
+    MockClient::destroyGlobal();
+    bodaccPublie([$cloture, $ouverture]);
+
+    expect(comparerLesProcedures()->colonnes()['is_target'])->toBe($premiereLecture)
+        ->and($premiereLecture)->toMatchArray(['identiques' => 0, 'differents' => 1])
+        ->and($premiereLecture['exemples'])->toBe([[$entreprise->id, '0', '1']]);
 });
 
 test('la comparaison ne laisse aucune ligne en base ni en attente', function (): void {
@@ -148,6 +233,7 @@ test('la comparaison ne laisse aucune ligne en base ni en attente', function ():
         'siren' => $entreprise->siren,
         'external_id' => LectureAnnonce::procedure($publiee['fields'])['external_id'],
         'title' => 'Avis initial',
+        'is_collective_procedure' => true,
     ]);
     $annonceAvant = BodaccAnnouncement::query()->findOrFail($annonceConnue->id)->getAttributes();
     bodaccPublie([
@@ -164,7 +250,7 @@ test('la comparaison ne laisse aucune ligne en base ni en attente', function ():
 
     $colonnes = comparerLesProcedures()->colonnes();
 
-    expect($colonnes['bodacc_announcements'])->toMatchArray(['identiques' => 1, 'differents' => 0])
+    expect($colonnes['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '2', '1']])
         ->and($colonnes['is_target']['exemples'])->toBe([[$entreprise->id, '0', '1']])
         ->and($colonnes['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '1']])
         ->and($colonnes['difficulty_reasons']['exemples'])->toBe([[$entreprise->id, '0', '1']])
@@ -196,7 +282,7 @@ test('plus de 100 annonces d\'un SIREN se lisent sur deux pages (R13)', function
             'sort' => 'dateparution',
         ])
         ->and($rapport->clesEnErreur())->toBe(0)
-        ->and($rapport->colonnes()['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '106']]);
+        ->and($rapport->colonnes()['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '105']]);
 });
 
 test('une réponse refusée ou incomplète du BODACC met la clé en erreur, sans écriture', function (): void {
