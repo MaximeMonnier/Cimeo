@@ -1,7 +1,7 @@
 ---
-# Configuration du plugin methode pour Cimeo (Laravel, Inertia, Docker Compose).
+# Configuration du plugin kickster pour Cimeo (Laravel, Inertia, Docker Compose).
 # Une clé par ligne, « clé: valeur » ; un commentaire commence par « espace + # ».
-methode_version: 1                      # version du format de ce fichier, ne pas changer
+kickster_version: 1                     # version du format de ce fichier, ne pas changer
 
 # Branches
 branche_integration: preprod
