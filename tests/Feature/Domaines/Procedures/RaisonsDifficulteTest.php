@@ -6,6 +6,7 @@ use App\Models\DifficultyReason;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Tests\Support\SchemaEnum;
 
 uses(RefreshDatabase::class);
 
@@ -51,7 +52,7 @@ test('« fraude » est écrite, avec l\'extrait de 200 caractères autour du mot
 
 test('« défaillance d\'exploitation » est écrite, quelle que soit l\'apostrophe (R4)', function (): void {
     $entreprise = Company::factory()->create();
-    annonceAvecTexte($entreprise, 'Procédure ouverte pour défaillance d’exploitation constatée.');
+    annonceAvecTexte($entreprise, str_repeat('é', 99).'’ défaillance d’exploitation '.str_repeat('y', 200));
 
     calculerLesRaisons();
 
@@ -59,7 +60,49 @@ test('« défaillance d\'exploitation » est écrite, quelle que soit l\'apostro
 
     expect($raison->reason)->toBe('operational_failure')
         ->and($raison->confidence)->toBe('0.95')
-        ->and($raison->source_excerpt)->toBe('Procédure ouverte pour défaillance d’exploitation constatée.');
+        ->and($raison->source_excerpt)->toBe('...'.str_repeat('é', 58).'’ défaillance d’exploitation '.str_repeat('y', 113).'...');
+});
+
+test('les tests lisent toutes les valeurs permises de la raison dans les migrations', function (): void {
+    expect(SchemaEnum::values('difficulty_reasons', 'reason'))
+        ->toContain('insolvency', 'other', 'operational_failure', 'fraud');
+});
+
+test('une phrase exacte l\'emporte sur un mot de la même raison, dans la même annonce', function (): void {
+    $entreprise = Company::factory()->create();
+    annonceAvecTexte($entreprise, 'Endettement ancien, puis surendettement constaté.');
+
+    calculerLesRaisons();
+
+    $raison = $entreprise->difficultyReasons()->sole();
+
+    expect($raison->reason)->toBe('debt_burden')
+        ->and($raison->confidence)->toBe('0.95');
+});
+
+test('un mot n\'est trouvé qu\'entier, pluriel permis : pas dans un nom propre', function (): void {
+    $entreprise = Company::factory()->create();
+    annonceAvecTexte($entreprise, 'Société FRAUDET, gérant M. Fraudeau, plan de désendettement.');
+    $pluriel = Company::factory()->create();
+    annonceAvecTexte($pluriel, 'Plusieurs fraudes établies.');
+
+    calculerLesRaisons();
+
+    expect($entreprise->difficultyReasons()->count())->toBe(0)
+        ->and($pluriel->difficultyReasons()->sole()->reason)->toBe('fraud');
+});
+
+test('une annonce sans date de parution ne prend pas la place de la première annonce datée', function (): void {
+    $entreprise = Company::factory()->create();
+    annonceAvecTexte($entreprise, 'Fraude ancienne.', ['date' => null, 'date_jugement' => '2024-01-05']);
+    annonceAvecTexte($entreprise, 'Soupçon de fraude.', ['date' => '2025-02-10']);
+
+    calculerLesRaisons();
+
+    $raison = $entreprise->difficultyReasons()->sole();
+
+    expect($raison->detected_date->toDateString())->toBe('2025-02-10')
+        ->and($raison->source_excerpt)->toBe('Soupçon de fraude.');
 });
 
 test('« cessation des paiements » seule ne donne aucune raison (R7)', function (): void {
