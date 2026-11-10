@@ -18,7 +18,7 @@ final class LireAnnoncesBodacc extends Tache
 {
     private const FAMILLES = ['collective'];
 
-    private const PREMIER_JOUR = '2022-01-01';
+    public const PREMIER_JOUR = '2022-01-01';
 
     private const JOURS_PAR_PASSAGE = 365;
 
