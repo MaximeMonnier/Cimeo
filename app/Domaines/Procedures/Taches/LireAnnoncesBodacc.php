@@ -9,14 +9,18 @@ use App\Domaines\Commun\AppelsExternes\Porte;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Procedures\Ecriture\AnnoncesProcedures;
+use App\Domaines\Procedures\Ecriture\AnnoncesRegistre;
 use Carbon\CarbonImmutable;
 
 /**
- * Lit le BODACC jour par jour et range chaque annonce chez son entreprise (ADR-012).
+ * Lit le BODACC jour par jour : les procédures collectives vont chez leur entreprise, les autres
+ * annonces au registre (ADR-012). Un jour n'est couvert que lu pour toutes ses familles.
  */
 final class LireAnnoncesBodacc extends Tache
 {
-    private const FAMILLES = ['collective'];
+    private const FAMILLE_PROCEDURES = 'collective';
+
+    private const FAMILLES = [self::FAMILLE_PROCEDURES, 'modification', 'radiation', 'vente'];
 
     public const PREMIER_JOUR = '2022-01-01';
 
@@ -30,7 +34,7 @@ final class LireAnnoncesBodacc extends Tache
 
     protected $signature = 'procedures:lire-annonces-bodacc';
 
-    protected $description = 'Lit les procédures collectives du BODACC, du lendemain du dernier jour couvert à la veille';
+    protected $description = 'Lit les procédures, modifications, radiations et ventes du BODACC, du lendemain du dernier jour couvert à la veille';
 
     private BodaccConnecteur $connecteur;
 
@@ -71,7 +75,7 @@ final class LireAnnoncesBodacc extends Tache
                     return;
                 }
 
-                $this->ecrireAnnonces($annonces);
+                $this->ecrireAnnonces($annonces, $famille);
             }
 
             $this->jourCouvert($jour);
@@ -208,11 +212,11 @@ final class LireAnnoncesBodacc extends Tache
     /**
      * @param  list<array<string, mixed>>  $annonces
      */
-    private function ecrireAnnonces(array $annonces): void
+    private function ecrireAnnonces(array $annonces, string $famille): void
     {
         foreach ($annonces as $champs) {
             try {
-                $resultat = AnnoncesProcedures::ecrire($champs);
+                $resultat = $famille === self::FAMILLE_PROCEDURES ? AnnoncesProcedures::ecrire($champs) : AnnoncesRegistre::ecrire($champs);
             } catch (SirenInvalide $erreur) {
                 $this->echec($erreur, ['annonce' => $champs['id'] ?? null]);
 

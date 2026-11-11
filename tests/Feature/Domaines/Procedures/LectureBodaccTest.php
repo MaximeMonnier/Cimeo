@@ -32,6 +32,8 @@ afterEach(function (): void {
 });
 
 /**
+ * Seule la famille `collective` répond et se compte : les autres sont vides (`AnnoncesRegistreTest`).
+ *
  * @param  Closure(array<string, mixed>): MockResponse  $reponse
  * @return ArrayObject<int, array<string, mixed>> les paramètres de chaque requête reçue
  */
@@ -42,6 +44,11 @@ function bodaccSimule(Closure $reponse): ArrayObject
     MockClient::global([
         LireAnnoncesDuJour::class => function (PendingRequest $attente) use ($reponse, $requetes): MockResponse {
             $parametres = $attente->query()->all();
+
+            if ($parametres['refine.familleavis'] !== 'collective') {
+                return pageBodacc(0);
+            }
+
             $requetes->append($parametres);
 
             return $reponse($parametres);
@@ -262,6 +269,23 @@ test('une lecture incomplète est un échec et le jour reste à couvrir', functi
         ->and(dernierJourCouvert())->toBe('2026-11-06')
         ->and(BodaccAnnouncement::query()->count())->toBe(0)
         ->and(bilanLecture()->premiereErreur)->toContain('100 annonces distinctes lues pour 150');
+});
+
+test('un jour n\'est couvert que lu pour ses quatre familles', function (): void {
+    poserDernierJourCouvert('2026-11-06');
+    $familles = new ArrayObject;
+    MockClient::global([
+        LireAnnoncesDuJour::class => function (PendingRequest $attente) use ($familles): MockResponse {
+            $famille = $attente->query()->get('refine.familleavis');
+            $familles->append($famille);
+
+            return $famille === 'vente' ? MockResponse::make(['erreur' => 'panne'], 500) : pageBodacc(0);
+        },
+    ]);
+
+    expect(Artisan::call(LECTURE_BODACC))->toBe(1)
+        ->and(array_values(array_unique($familles->getArrayCopy())))->toBe(['collective', 'modification', 'radiation', 'vente'])
+        ->and(dernierJourCouvert())->toBe('2026-11-06');
 });
 
 test('la lecture reprend au lendemain du dernier jour couvert', function (): void {
