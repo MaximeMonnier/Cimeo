@@ -220,25 +220,6 @@ test('bodacc_raw ne garde que les clés lues', function (): void {
         ]);
 });
 
-test('une ligne de l\'ancien scan sans annonce_id est retrouvée par l\'unique actuel, pas doublée', function (): void {
-    $ancienne = BodaccScan::factory()->create([
-        'annonce_id' => null,
-        'siren' => '518018734',
-        'type_annonce' => 'modification',
-        'date_publication' => '2025-01-31',
-        'scan_year' => 2025,
-        'numero_annonce' => 'B',
-    ]);
-
-    AnnoncesRegistre::ecrire(BodaccPayload::champsModification());
-
-    $ancienne->refresh();
-
-    expect(BodaccScan::query()->count())->toBe(1)
-        ->and($ancienne->annonce_id)->toBe('B202500226')
-        ->and($ancienne->numero_annonce)->toBe('6');
-});
-
 test('un jour de modifications au-dessus de 10000 annonces est relu par département', function (): void {
     $sansRegistre = fn (string $prefixe): array => array_map(
         fn (int $rang): array => ['recordid' => "{$prefixe}-{$rang}", 'fields' => ['id' => "{$prefixe}{$rang}", 'familleavis' => 'modification']],

@@ -7,12 +7,10 @@ use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Procedures\Regles\LectureAnnonce;
 use App\Domaines\Procedures\Regles\NatureJugement;
 use App\Models\BodaccAnnouncement;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 
 /**
- * Seul code du domaine qui écrit les colonnes de `bodacc_announcements` (règle 1 de l'ADR-010),
- * hors de la reprise de la bascule (`Taches/RepriseAnnoncesProcedures`).
+ * Seul code du domaine qui écrit les colonnes de `bodacc_announcements` (règle 1 de l'ADR-010).
  */
 final class AnnoncesProcedures
 {
@@ -37,14 +35,9 @@ final class AnnoncesProcedures
         $entrepriseId = Rattachement::entreprise($siren, 'procedures')?->id;
         $procedure = LectureAnnonce::procedure($champs);
 
-        $ligne = BodaccAnnouncement::query()
-            ->where('external_id', $procedure['external_id'])
-            ->where(function (Builder $requete) use ($entrepriseId, $siren): void {
-                $requete->where(fn (Builder $enAttente): Builder => $enAttente->whereNull('company_id')->where('siren', $siren))
-                    ->when($entrepriseId !== null, fn (Builder $suite): Builder => $suite->orWhere('company_id', $entrepriseId));
-            })
-            ->orderBy('id')
-            ->first() ?? new BodaccAnnouncement;
+        // `external_id` est unique (ADR-012) : la ligne de même identifiant est cette annonce, à
+        // quelque SIREN qu'elle ait été écrite ; en créer une autre serait refusé par la base.
+        $ligne = BodaccAnnouncement::query()->where('external_id', $procedure['external_id'])->first() ?? new BodaccAnnouncement;
 
         $effet = NatureJugement::effet($procedure['nature_jugement'], $procedure['complement_jugement']);
 

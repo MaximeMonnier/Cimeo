@@ -399,29 +399,24 @@ test('external_id reste le calcul de l\'ancien code', function (): void {
         ->and(mb_check_encoding($ligneLongue->content, 'UTF-8'))->toBeTrue();
 });
 
-test('une copie de l\'annonce chez une autre entreprise n\'est pas modifiée', function (): void {
+test('une annonce déjà écrite chez une autre entreprise passe à celle de son SIREN, sans doublon', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_PROCEDURE]);
     $autre = Company::factory()->create(['siren' => SIREN_PROCEDURE_AUTRE]);
     $champs = BodaccPayload::champsProcedure();
     $contenu = implode(' | ', [$champs['typeavis_lib'], $champs['familleavis_lib'], $champs['jugement'], $champs['listepersonnes']]);
     $externalId = md5($champs['typeavis'].$champs['dateparution'].$contenu);
-    $copie = BodaccAnnouncement::query()->create(['company_id' => $autre->id, 'external_id' => $externalId, 'title' => 'copie']);
-    $enAttente = BodaccAnnouncement::query()->create(['siren' => '443061841', 'external_id' => $externalId, 'title' => 'en attente']);
+    $ancienne = BodaccAnnouncement::query()->create(['company_id' => $autre->id, 'siren' => SIREN_PROCEDURE_AUTRE, 'external_id' => $externalId, 'title' => 'ancienne']);
     poserDernierJourCouvert('2026-11-06');
     bodaccSimule(fn (array $parametres): MockResponse => pageDemandee([BodaccPayload::record($champs)], $parametres));
 
-    Artisan::call(LECTURE_BODACC);
+    expect(Artisan::call(LECTURE_BODACC))->toBe(0);
 
-    $copie->refresh();
-    $enAttente->refresh();
-
-    expect($copie->title)->toBe('copie')
-        ->and($copie->siren)->toBeNull()
-        ->and($copie->company_id)->toBe($autre->id)
-        ->and($enAttente->title)->toBe('en attente')
-        ->and($enAttente->siren)->toBe('443061841')
-        ->and($enAttente->company_id)->toBeNull()
-        ->and(BodaccAnnouncement::query()->where('company_id', $entreprise->id)->sole()->title)->toBe('annonce');
+    expect(BodaccAnnouncement::query()->sole()->only(['id', 'company_id', 'siren', 'title']))->toBe([
+        'id' => $ancienne->id,
+        'company_id' => $entreprise->id,
+        'siren' => SIREN_PROCEDURE,
+        'title' => 'annonce',
+    ]);
 });
 
 test('une entreprise créée ensuite reçoit ses annonces et sort de la file', function (): void {

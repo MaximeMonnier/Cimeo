@@ -9,8 +9,7 @@ use App\Models\Company;
 use Illuminate\Support\Facades\Date;
 
 /**
- * Seul code du domaine qui écrit l'état de procédure de `companies` (règle 1 de l'ADR-010),
- * hors de la reprise de la bascule (`Taches/RepriseEtatsSansProcedure`).
+ * Seul code du domaine qui écrit l'état de procédure de `companies` (règle 1 de l'ADR-010).
  * Les annonces de l'entreprise sont chargées par l'appelant.
  */
 final class EtatEntreprise
