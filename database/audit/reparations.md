@@ -4,7 +4,7 @@ Correctifs de code et reprises de données que les audits D1c à D1g relèvent, 
 structure (B1, #199). Chaque fiche d'`audit-base.md` y renvoie par `R<n>`. Décision du
 2026-10-22 : aucune réparation ni création d'issue avant la fin des audits, urgences comprises ;
 le tri, l'ordre et la création se décident avec la synthèse D1h (#293), par
-`/methode:plan-chapitre`. Les défauts et leurs preuves sont dans `database/audit/preuves/` ;
+`/kickster:plan-chapitre`. Les défauts et leurs preuves sont dans `database/audit/preuves/` ;
 brouillons d'issues déjà écrits pour R1 à R3, et leur relecture : `database/audit/brouillons/`.
 
 Gravité : **cassé** (une fonction ne marche pas, les données s'abîment chaque jour), **faux**
@@ -173,7 +173,7 @@ sont la file de `scoring:calculate` avant sa passe de 22:00 UTC, qui en a noté 
 et 27 plus anciennes (fiche `opportunity_scores`, Couverture) ; (d) le critère d'âge du score
 vendeur ne vaut pas « 30 points sur 100 », comme le disent la fiche `company_officers`
 (Fiabilité), ses preuves (Q9) et la trouvaille pour D1c de la section D1d, mais 30 des 115 points
-de base, ramenés à 100, soit environ 26 points (commentaire du code : `AMELIORATIONS.md`) —
+de base, ramenés à 100, soit environ 26 points (commentaire du code : lot 8, #346) —
 `database/audit/preuves/opportunity_scores.md`, Q5 et Q7 ;
 `database/audit/complement-scores-relecture-prod.txt` (M22a) ;
 `sed -n 74,75p app/Services/Scoring/VendeurScorer.php` et le maximum de chaque critère de base
@@ -324,7 +324,7 @@ n'est pas stable : en dev le 2026-10-31, elle n'est plus cible, chaque synchroni
 
 ## Décisions de la synthèse
 
-Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécriture domaine par domaine du code qui alimente la base, à côté de l'ancien, avec des tests (`audit-base.md`, § Synthèse pour B1). Une réparation n'est donc plus un ticket à elle seule : elle devient un critère d'acceptation du domaine qui la porte, ou tombe avec l'écran que la phase I remplace. Ordre des domaines : définitions du métier, règles d'architecture, pièces communes (appels externes, tâches de nuit, surveillance), procédures, identité, dirigeants et comptes (après l'étude des sources), scores et prédiction, sources secondaires. Dans un domaine, l'ordre entre réparations est celui de la colonne « Ordre » de leur section ; une dépendance écrite entre deux réparations, dans cette colonne ou dans la colonne « Domaine » ci-dessous, l'emporte sur l'ordre des domaines : la réparation attend celle dont elle dépend, quel que soit son domaine. Toute réparation qui réécrit des lignes existantes (reprise de données : R1, R3, R9, R10, R19, R20, R21, R26, R36, R38, R89 et R91, mais aussi d'autres, comme R22, R23, R63 et R65) suit la règle commune de la synthèse (remesure sur la prod, sauvegarde récente, essai en dev). Les comptes utilisateur (R57, R58, R60) attendent la décision ADR-002 de `DECISIONS.md`. Les tickets se créent par `/methode:plan-chapitre`, en partant des brouillons de `database/audit/brouillons/`.
+Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécriture domaine par domaine du code qui alimente la base, à côté de l'ancien, avec des tests (`audit-base.md`, § Synthèse pour B1). Une réparation n'est donc plus un ticket à elle seule : elle devient un critère d'acceptation du domaine qui la porte, ou tombe avec l'écran que la phase I remplace. Ordre des domaines : définitions du métier, règles d'architecture, pièces communes (appels externes, tâches de nuit, surveillance), procédures, identité, dirigeants et comptes (après l'étude des sources), scores et prédiction, sources secondaires. Dans un domaine, l'ordre entre réparations est celui de la colonne « Ordre » de leur section ; une dépendance écrite entre deux réparations, dans cette colonne ou dans la colonne « Domaine » ci-dessous, l'emporte sur l'ordre des domaines : la réparation attend celle dont elle dépend, quel que soit son domaine. Toute réparation qui réécrit des lignes existantes (reprise de données : R1, R3, R9, R10, R19, R20, R21, R26, R36, R38, R89 et R91, mais aussi d'autres, comme R22, R23, R63 et R65) suit la règle commune de la synthèse (remesure sur la prod, sauvegarde récente, essai en dev). Les comptes utilisateur (R57, R58, R60) attendent la décision ADR-002 de `DECISIONS.md`. Les tickets se créent par `/kickster:plan-chapitre`, en partant des brouillons de `database/audit/brouillons/`.
 
 | R | Sort | Domaine |
 |---|---|---|

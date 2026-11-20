@@ -52,9 +52,11 @@ final class Rattachement
     }
 
     /**
+     * @return string le SIREN sans espaces
+     *
      * @throws SirenInvalide
      */
-    private static function valider(string $siren): string
+    public static function valider(string $siren): string
     {
         $sansEspaces = (string) preg_replace('/\s+/', '', $siren);
 

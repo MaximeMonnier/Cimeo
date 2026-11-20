@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Company extends Model
@@ -52,6 +53,9 @@ class Company extends Model
         'health_status',
         'procedure_date',
         'procedure_type',
+        'procedure_etat',
+        'procedure_source',
+        'procedure_maj_le',
         'is_target',
         'last_synced_at',
         'source',
@@ -67,6 +71,7 @@ class Company extends Model
     protected $casts = [
         'creation_date' => 'date',
         'procedure_date' => 'date',
+        'procedure_maj_le' => 'datetime',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
         'latitude' => 'float',
@@ -107,6 +112,14 @@ class Company extends Model
     public function procedureTimeline()
     {
         return $this->hasMany(ProcedureTimeline::class);
+    }
+
+    /**
+     * Personnes nommées par les jugements, la plus récente d'abord
+     */
+    public function contactsJudiciaires(): HasMany
+    {
+        return $this->hasMany(ContactJudiciaire::class)->orderByDesc('date')->orderByDesc('id');
     }
 
     /**

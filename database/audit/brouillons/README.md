@@ -1,16 +1,16 @@
 # Brouillons de l'audit D1c (#288)
 
 Décision de l'utilisateur du 2026-10-22 : aucune réparation ni création d'issue avant la fin des
-audits D1d à D1f ; tout se décide avec la synthèse D1h (#293), par `/methode:plan-chapitre`. Ces
+audits D1d à D1f ; tout se décide avec la synthèse D1h (#293), par `/kickster:plan-chapitre`. Ces
 fichiers gardent le travail déjà fait pour qu'il soit repris tel quel, sans recommencer.
 
 | Fichier | Contenu |
 |---|---|
 | `D12.md`, `D13.md`, `D14.md` | Brouillons d'issues pour R2, R1 et R3 de `../reparations.md`, au gabarit de la méthode ; faits et critères vérifiés le 2026-10-22 sur dev. Numéros provisoires, non publiés. |
 | `relecture-fiches-d1c.md` | Relecture neutre des fiches D1c (2026-10-21) : erreurs corrigées dans `audit-base.md`, ce que casse chaque chantier B1 (§ 3), rattachements et liste des tickets (§ 4). |
-| ce fichier, § suivant | Relecture des trois brouillons par l'agent `methode:revue-plan` (2026-10-22), à appliquer avant publication. |
+| ce fichier, § suivant | Relecture des trois brouillons par l'agent `kickster:revue-plan` (2026-10-22), à appliquer avant publication. |
 
-## Relecture des brouillons (methode:revue-plan, 2026-10-22)
+## Relecture des brouillons (kickster:revue-plan, 2026-10-22)
 
 Tous les critères des brouillons échouent aujourd'hui comme il le faut ; aucun doublon avec #194,
 #196, #298. À corriger avant publication :
@@ -38,7 +38,7 @@ Tous les critères des brouillons échouent aujourd'hui comme il le faut ; aucun
    autres à décider.
 7. **R3 incomplète** : le vrai numéro d'annonce (défaut (10) de `bodacc_scan`) n'est porté par
    aucun brouillon : créer R3 bis, ou couper R3 dans `../reparations.md`.
-8. **Préviens-moi** : `.claude/methode.md` veut qu'une action en production soit lancée par
+8. **Préviens-moi** : `.claude/kickster.md` veut qu'une action en production soit lancée par
    l'utilisateur lui-même, et que le déploiement passe par la PR preprod → main mergée par lui :
    écrire « lancée par toi » et ajouter ce merge dans « À la fin ».
 9. **D12, critère 1** : il vise un commentaire ; viser le code :

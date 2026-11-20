@@ -8,6 +8,8 @@ return [
     | Noms de classe seulement : deploy.sh lance config:cache.
     */
 
-    'domaines' => [],
+    'domaines' => [
+        'procedures' => \App\Domaines\Procedures\Comparaison\ComparaisonProcedures::class,
+    ],
 
 ];

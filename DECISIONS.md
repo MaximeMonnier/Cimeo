@@ -407,7 +407,7 @@ sur MySQL : elles restent telles quelles.
   https://huggingface.co/BAAI/bge-m3) : aucune vitesse sur processeur publiée, et l'API externe est
   acceptée et presque gratuite à ce volume. À revoir si l'envoi des textes à un tiers est refusé.
 
-**Conséquences.** La migration se planifie par `/methode:plan-chapitre` après I4, en dev comme en
+**Conséquences.** La migration se planifie par `/kickster:plan-chapitre` après I4, en dev comme en
 prod. Son périmètre se remesure alors : ce que rendent les commandes du tri et de la liste de
 départ ci-dessus, relancées après I4, plus les fichiers à migrer ; elle est finie quand toute la
 suite de tests passe sur PostgreSQL. Jusque-là, la CI ne teste que MySQL : la portabilité du code
@@ -508,6 +508,65 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 
 | Colonne | Domaine propriétaire | Source | Complément | Historique |
 |---|---|---|---|---|
+| `companies.is_target` | procédures | BODACC | aucun | non |
+| `companies.procedure_etat` | procédures | BODACC | aucun | non |
+| `companies.procedure_type` | procédures | BODACC | aucun | non |
+| `companies.procedure_date` | procédures | BODACC | aucun | non |
+| `companies.health_status` | procédures (jusqu'au lot 8) | BODACC | aucun | non |
+| `companies.procedure_source` | procédures | groupe `procedure` | aucun | non |
+| `companies.procedure_maj_le` | procédures | groupe `procedure` | aucun | non |
+| `bodacc_announcements.company_id` | procédures | rattachement par SIREN | aucun | non |
+| `bodacc_announcements.siren` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.external_id` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.title` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.announcement_type` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.journal` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.is_collective_procedure` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.category` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.content` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.date` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.annonce_id` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.numero_annonce` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.famille_avis` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.nature_jugement` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.date_jugement` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.tribunal` | procédures | BODACC | aucun | non |
+| `bodacc_announcements.complement_jugement` | procédures | BODACC | aucun | non |
+| `bodacc_scan.siren` | procédures | BODACC | aucun | non |
+| `bodacc_scan.annonce_id` | procédures | BODACC | aucun | non |
+| `bodacc_scan.raison_sociale` | procédures | BODACC | SIRENE (ancien `enrichWithSirene()`, jusqu'au lot 5) | non |
+| `bodacc_scan.type_annonce` | procédures | BODACC | aucun | non |
+| `bodacc_scan.sous_type` | procédures | BODACC | aucun | non |
+| `bodacc_scan.date_publication` | procédures | BODACC | aucun | non |
+| `bodacc_scan.numero_annonce` | procédures | BODACC | aucun | non |
+| `bodacc_scan.tribunal` | procédures | BODACC | aucun | non |
+| `bodacc_scan.adresse_siege` | procédures | BODACC | aucun | non |
+| `bodacc_scan.code_postal` | procédures | BODACC | aucun | non |
+| `bodacc_scan.prix_cession` | procédures | BODACC | aucun | non |
+| `bodacc_scan.siren_acheteur` | procédures | BODACC | aucun | non |
+| `bodacc_scan.nom_acheteur` | procédures | BODACC | aucun | non |
+| `bodacc_scan.categorie_vente` | procédures | BODACC | aucun | non |
+| `bodacc_scan.scan_year` | procédures | BODACC | aucun | non |
+| `bodacc_scan.source` | procédures | BODACC | aucun | non |
+| `bodacc_scan.bodacc_raw` | procédures | BODACC | aucun | non |
+| `procedure_timeline.company_id` | procédures | BODACC | aucun | non |
+| `procedure_timeline.event_type` | procédures | BODACC | aucun | non |
+| `procedure_timeline.event_date` | procédures | BODACC | aucun | non |
+| `procedure_timeline.details` | procédures | BODACC | aucun | non |
+| `procedure_timeline.source` | procédures | BODACC | aucun | non |
+| `procedure_timeline.bodacc_announcement_id` | procédures | BODACC | aucun | non |
+| `difficulty_reasons.company_id` | procédures | BODACC | aucun | non |
+| `difficulty_reasons.reason` | procédures | BODACC | aucun | non |
+| `difficulty_reasons.confidence` | procédures | BODACC | aucun | non |
+| `difficulty_reasons.source_type` | procédures | BODACC | aucun | non |
+| `difficulty_reasons.source_excerpt` | procédures | BODACC | aucun | non |
+| `difficulty_reasons.detected_date` | procédures | BODACC | aucun | non |
+| `contacts_judiciaires.company_id` | procédures | BODACC | aucun | non |
+| `contacts_judiciaires.role` | procédures | BODACC | aucun | non |
+| `contacts_judiciaires.nom` | procédures | BODACC | aucun | non |
+| `contacts_judiciaires.designation` | procédures | BODACC | aucun | non |
+| `contacts_judiciaires.date` | procédures | BODACC | aucun | non |
+| `contacts_judiciaires.bodacc_announcement_id` | procédures | BODACC | aucun | non |
 
 **Alternatives écartées.**
 - Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
@@ -560,3 +619,34 @@ Date : 2026-11-07 · Statut : ⏳ décidée, construite par le lot 3 (`gh issue 
 - Banc : écrire dans des tables parallèles (deux jeux de tables à tenir) ; une transaction unique pour tout l'échantillon (lignes de prod verrouillées, compteurs de la limite annulés).
 
 **Conséquences.** Le lot 4 planifie la première chaîne, hors des crons SIRENE de l'ancien code, et inscrit sa comparaison ; le lot 5 crée les entreprises en attente et vide leur file ; chaque lot qui appelle un service le déclare et écrit son client ; les réparations que `database/audit/reparations.md` rangeait dans ces pièces sont rendues aux lots qui réécrivent leur code (2026-11-07).
+
+---
+
+## ADR-012 · Domaine des procédures collectives
+
+Date : 2026-11-08 · Statut : ⏳ décidée, construite par le lot 4 (`gh issue list --label lot:procedures --state all --limit 200`)
+
+**Contexte.** L'audit (`audit-base.md`, § Population A) mesure qu'en 2026-09 l'app ne montre chez leur entreprise que 22.1 % des procédures collectives publiées, garde pour cibles des entreprises dont la procédure est close, et reconnaît la procédure aux mots du texte. Le lot 4 réécrit dans `app/Domaines/Procedures/` la lecture du BODACC et ce qui s'en déduit, selon l'ADR-010 et sur les pièces de l'ADR-011. Choix de l'utilisateur au découpage (2026-11-08) : rattrapage depuis le 2022-01-01 ; toutes les modifications et radiations gardées ; une raison de difficulté datée de la parution de l'annonce qui la révèle ; une procédure sans jugement qui en fixe le type est en cours, de type inconnu, et l'entreprise est cible.
+
+**Décision.**
+- **Lecture.** Une tâche lit le BODACC (API opendatasoft v1, `records/1.0/search`, jeu `annonces-commerciales`) jour par jour et famille par famille (`familleavis` : `collective`, `modification`, `radiation`, `vente`), sans INSEE ni mot-clé, du lendemain du dernier jour couvert à la veille, au plus 365 jours par passage, à partir du 2022-01-01. Un jour au-dessus de 10000 résultats, plafond d'une requête, se relit par département (`numerodepartement`) ; une tranche encore au-dessus est un échec et le jour reste non couvert. Une annonce sans SIREN (personne non inscrite) n'est pas écrite et n'est pas un échec : elle est comptée à part. Service `bodacc` de `config/appels_externes.php` : 60 envois par minute, 3 envois, pause de 1000 ms.
+- **Procédures.** `bodacc_announcements` garde une ligne par annonce de la famille `collective`, clé `external_id`, calculée comme l'ancien code (`md5` du type d'avis, de la date de parution et du contenu), unique après la reprise du lot. Colonnes ajoutées : `siren`, `annonce_id` (champ `id` de l'annonce), `numero_annonce` (`numeroannonce`), `famille_avis`, `nature_jugement`, `date_jugement`, `tribunal`, `complement_jugement` ; `company_id` devient nullable : une annonce d'un SIREN sans entreprise garde son SIREN, `company_id` vide, et le SIREN attend par `Rattachement` ; elle reçoit son `company_id` quand l'entreprise existe. `content` garde le format de l'ancien code, que la fiche lit.
+- **Registre.** `bodacc_scan` reçoit les annonces des familles `modification`, `radiation` et `vente`, avec ses seules colonnes BODACC ; `scan_year` vaut l'année de parution, `source` `bodacc_<année>`. Colonne ajoutée `annonce_id` (champ `id` de l'annonce), unique à la bascule à la place de `(siren, type_annonce, date_publication, scan_year)`. `numero_annonce` reçoit `numeroannonce`. `bodacc_raw` ne garde que les clés que lisent encore les lecteurs actuels : `id`, `numeroannonce`, `modificationsgenerales`, `commercant`, `denomination`, `nomprenom`, `acte`, `listepersonnes`, `listeprecedentproprietaire`, `typeavis`, `typeavis_lib`, `familleavis_lib`, `registre`, `listeetablissements`, `activiteprincipaleetablissement`, sous l'enveloppe `fields` ; l'extraction en colonnes et le vidage restent le chantier B1 de la table, après le retrait de ces lecteurs (lot 8, I4).
+- **Noms du registre.** `bodacc_scan.raison_sociale` a pour source le BODACC (dénomination, ou nom et prénoms, de `listepersonnes`, sinon `commercant`) ; complément : le nom SIRENE que l'ancien `enrichWithSirene()` pose dans une valeur vide. Le nouvel écrivain n'efface jamais un nom par une valeur vide. Exception jusqu'au lot 5 : ce complément ne porte pas encore `raison_sociale_source` ni `raison_sociale_maj_le`. Les colonnes SIRENE et INPI de `bodacc_scan` relèvent des lots 5 et 7 et restent écrites par l'ancien enrichissement jusque-là.
+- **État de procédure.** Règle de la mesure MD1 (`database/audit/mesures-metier.sql`, en-tête « État de procédure »), écrite dans `App\Domaines\Procedures\Regles` : la dernière annonce de la famille `collective` dont le jugement change l'état donne l'état. Une nature générique (« Autre jugement et ordonnance », « Autre jugement prononçant ») se lit au début du complément du jugement (« Ouvre la procédure de redressement », « Prononce la liquidation judiciaire »…). Une rétractation d'un prononcé annule la conversion, pas la procédure ; un plan de traitement de sortie de crise est un plan ; une entreprise dont les seules annonces de la famille ne changent pas l'état est en procédure de type inconnu. Colonnes de `companies` : `is_target` (en procédure) ; `procedure_etat` (`en_cours`, `sous_plan`, `close`, vide sans procédure) ; `procedure_type` (`sauvegarde`, `redressement`, `liquidation`, `inconnu`, gardé sous plan, vide si close ou sans procédure) ; `procedure_date` (date du jugement qui fixe l'état, vide si close ou sans procédure) ; `health_status` (`liquidation`, `judicial_recovery`, `collective_procedure` pour sauvegarde et type inconnu, `in_difficulty` sous plan, `unknown` close ou sans procédure ; jamais `healthy`) ; groupe de provenance `procedure` (`procedure_source`, `procedure_maj_le`), écrit par `Provenance::ecrire()`. `health_status` a pour propriétaire le domaine procédures jusqu'au lot 8, qui y ajoute les comptes (niveau fragile, `METIER.md`).
+- **Recalcul.** La tâche `QualifierEntreprises` parcourt par clé les entreprises dont une annonce de procédure a changé (`updated_at`) après leur `procedure_maj_le`, qui n'en ont pas, ou dont la dernière écriture vient d'une reprise (`procedure_source` différent de `bodacc`) : annonce nouvelle, annonce rattachée après coup, premier passage, reprise des états. `procedure_maj_le` est le moment de l'écriture. Elle applique une liste de calculs : état, chronologie et contact, raisons de difficulté.
+- **Chronologie et contact.** `procedure_timeline` est reconstruite par entreprise, un événement par jugement, son type tiré de la nature ; colonne ajoutée `bodacc_announcement_id`, d'où se lisent tribunal et numéro. Table nouvelle `contacts_judiciaires` : une ligne par personne que nomme une annonce (rôle, nom, désignation, annonce, date) ; le contact en cours est celui de la dernière annonce qui en nomme un.
+- **Raisons de difficulté.** Recalculées par entreprise depuis ses annonces de procédure ; `detected_date` est la date de parution de l'annonce qui révèle la raison ; « cessation des paiements », qui définit la procédure, ne donne plus `insolvency`.
+- **Provenance des annonces.** Une ligne d'annonce est une donnée publiée : sa source est le BODACC et sa date celle de la parution ; `bodacc_announcements` et `bodacc_scan` n'ont pas de groupe `_source` / `_maj_le`. `procedure_timeline` et `contacts_judiciaires` renvoient à leur annonce ; `difficulty_reasons` garde l'extrait et la date de parution de l'annonce qui révèle la raison.
+- **Aucune entreprise créée** (ADR-011) : de la bascule au lot 5, une procédure d'un SIREN inconnu attend dans `rattachements_en_attente`, domaine `procedures`.
+- **Ordre de fin de lot**, celui de #342 : comparaison sur la prod, bascule en deux livraisons (arrêt de l'ancien code et reprises, puis index uniques et chaîne de nuit), retrait de l'ancien code. Entre les deux livraisons, le BODACC n'est pas lu ; le rattrapage remplit ensuite les jours manqués. Tribunal et numéro des annonces d'avant 2022, absents du contenu gardé, ne sont pas relus.
+- **Réparations.** R10 passe au domaine identité (colonnes SIRENE de `bodacc_scan`) ; R3 est tenu par cette décision et par la reprise des noms et numéros d'annonce ; R13 est sans objet (plus de lecture par SIREN plafonnée) ; R89 ne dépend plus de R21 (aucun appel INSEE) ; R27 est sans objet pour ce domaine, qui ne crée pas d'entreprise.
+
+**Alternatives écartées.**
+- Lecture : par SIREN (plafond de 50 annonces, R13 ; un appel par entreprise) ; par mot-clé (troncature, R2) ; par mois (plafond de 10000, #297).
+- Annonces sans entreprise : une table d'attente à part (deux tables à tenir) ; les jeter et relire le BODACC à la création de l'entreprise (appels en plus, passé perdu au-delà de la fenêtre).
+- Registre : garder l'unique `(siren, type_annonce, date_publication, scan_year)` (deux annonces d'un SIREN le même jour se fondent) ; garder le JSON entier (environ 4 fois plus de lignes à garder) ; extraire tout de suite les clés en colonnes (réécrire les lecteurs que le lot 8 et I4 remplacent).
+- État : un ENUM `health_status` nouveau (lecteurs des scores et des écrans à changer avant le lot 8) ; les mots du texte (R19, R91).
+- Recalcul : une tâche par calcul (trois positions à tenir pour la même entreprise) ; un passage complet chaque nuit.
+
+**Conséquences.** Le lot 4 écrit `app/Domaines/Procedures/` et les colonnes ci-dessus ; le lot 5 crée les entreprises en attente, puis `RattacherAnnonces` leur rend leurs annonces ; le lot 8 reprend `health_status` ; le chantier B1 du JSON brut de `bodacc_scan` attend le retrait de ses lecteurs.
