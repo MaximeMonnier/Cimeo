@@ -2,8 +2,8 @@
 
 namespace App\DTO\Company;
 
-use App\DTO\Insee\InseeDto;
 use App\DTO\Bodacc\BodaccDto;
+use App\DTO\Insee\InseeDto;
 
 class CompanyDto
 {
@@ -22,8 +22,7 @@ class CompanyDto
         public ?string $postalCode = null,
         public ?string $city = null,
         public ?string $nafCode = null,
-    ) {
-    }
+    ) {}
 
     public static function from(InseeDto $insee, BodaccDto $bodacc): self
     {
