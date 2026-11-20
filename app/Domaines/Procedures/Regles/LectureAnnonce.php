@@ -106,11 +106,12 @@ final class LectureAnnonce
     }
 
     /**
-     * Le complément porte le numéro du dossier au greffe : « N° RG : 25/00014 », « RG 25/00972 », « RG n° 658/18 ».
+     * Le complément porte le numéro du dossier au greffe : « N° RG : 25/00014 », « RG 25/00972 »,
+     * « RG n° 658/18 », « RG N° 658/18 », « R.G. 25/00014 », « RG : n° 25/1 », en toute casse.
      */
     public static function numeroRg(?string $complement): ?string
     {
-        return $complement !== null && preg_match('/\bRG\b\s*(?:n\s*°\s*)?:?\s*(\d+\/\d+)/u', $complement, $trouve) === 1 ? $trouve[1] : null;
+        return $complement !== null && preg_match('/\bR\.?G\b\.?\s*:?\s*(?:n\s*[°o]\.?\s*)?:?\s*(\d+\/\d+)/iu', $complement, $trouve) === 1 ? $trouve[1] : null;
     }
 
     /**

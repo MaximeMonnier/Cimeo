@@ -35,9 +35,10 @@ class CompanyEnrichmentController extends Controller
                 'detected_date' => $reason->detected_date,
             ]);
 
-        // Tribunal et numéro se lisent sur l'annonce de chaque événement (ADR-012).
+        // Tribunal et numéro se lisent sur l'annonce de chaque événement (ADR-012) ; seules ces
+        // deux colonnes sont chargées, pas le texte complet de l'annonce.
         $procedureTimeline = $company->procedureTimeline()
-            ->with('annonce')
+            ->with('annonce:id,tribunal,complement_jugement')
             ->orderBy('event_date', 'desc')
             ->get()
             ->map(fn (ProcedureTimeline $event): array => [
