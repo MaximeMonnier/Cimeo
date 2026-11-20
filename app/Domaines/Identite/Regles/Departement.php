@@ -25,7 +25,8 @@ final class Departement
     ];
 
     /**
-     * Le code commune décide ; sans lui, le code postal.
+     * Le code commune décide ; sans lui, le code postal. Limite du repli : Saint-Barthélemy et
+     * Saint-Martin ont des codes postaux en 971xx, lus `971` sans leur code commune.
      */
     public static function de(?string $codeCommune, ?string $codePostal): ?string
     {
