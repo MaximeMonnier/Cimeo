@@ -14,9 +14,8 @@ use Tests\TestCase;
  */
 class CacheKeysCentralisationTest extends TestCase
 {
-    /** Connecteurs : leurs constantes portent un token OAuth, pas une donnée de page. */
+    /** Connecteur : ses constantes portent un token OAuth, pas une donnée de page. */
     private const EXEMPTS = [
-        'app/Http/Integrations/Dila/DilaConnector.php',
         'app/Http/Integrations/Inpi/InpiConnector.php',
     ];
 

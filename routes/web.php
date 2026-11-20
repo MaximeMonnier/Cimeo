@@ -64,7 +64,6 @@ Route::middleware('auth')->group(function () {
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
     require __DIR__.'/insee.php';
-    require __DIR__.'/bodacc.php';
     require __DIR__.'/company.php';
     require __DIR__.'/module_cessions.php';
     require __DIR__.'/module_vendeur.php';
