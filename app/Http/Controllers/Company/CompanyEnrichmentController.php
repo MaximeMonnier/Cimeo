@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers\Company;
 
+use App\Domaines\Procedures\Regles\LectureAnnonce;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
-use App\Services\ProcedureTimelineService;
+use App\Models\ProcedureTimeline;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -15,10 +16,6 @@ class CompanyEnrichmentController extends Controller
 {
     use ApiResponds;
 
-    public function __construct(
-        protected ProcedureTimelineService $timelineService
-    ) {}
-
     /**
      * Récupère toutes les données enrichies d'une entreprise
      */
@@ -26,11 +23,6 @@ class CompanyEnrichmentController extends Controller
     {
         abort_unless(auth()->check(), 403);
 
-        // Texte brut des annonces BODACC pour extraction de tribunal/numéro
-        $bodaccText = $company->bodaccAnnouncements()
-            ->whereNotNull('content')
-            ->orderBy('date', 'desc')
-            ->value('content') ?? '';
         $difficultyReasons = $company->difficultyReasons()
             ->orderBy('confidence', 'desc')
             ->get()
@@ -43,19 +35,18 @@ class CompanyEnrichmentController extends Controller
                 'detected_date' => $reason->detected_date,
             ]);
 
-        $courtName = $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null;
-        $caseNumber = $bodaccText ? $this->timelineService->extractCaseNumber($bodaccText) : null;
-
+        // Tribunal et numéro se lisent sur l'annonce de chaque événement (ADR-012).
         $procedureTimeline = $company->procedureTimeline()
+            ->with('annonce')
             ->orderBy('event_date', 'desc')
             ->get()
-            ->map(fn ($event) => [
+            ->map(fn (ProcedureTimeline $event): array => [
                 'id' => $event->id,
                 'event_type' => $event->event_type,
                 'event_date' => $event->event_date,
-                'description' => $event->details, // mappé depuis 'details'
-                'court_name' => $courtName,
-                'case_number' => $caseNumber,
+                'description' => $event->details,
+                'court_name' => $event->annonce?->tribunal,
+                'case_number' => LectureAnnonce::numeroRg($event->annonce?->complement_jugement),
             ]);
 
         $financialData = $company->financialData()

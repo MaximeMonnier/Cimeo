@@ -106,6 +106,14 @@ final class LectureAnnonce
     }
 
     /**
+     * Le complément porte le numéro du dossier au greffe sous « N° RG : 25/00014 » ; espaces et deux-points varient.
+     */
+    public static function numeroRg(?string $complement): ?string
+    {
+        return $complement !== null && preg_match('/N\s*°\s*RG\s*:?\s*(\d+\/\d+)/u', $complement, $trouve) === 1 ? $trouve[1] : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $champs
      */
     private static function nom(array $champs): ?string
