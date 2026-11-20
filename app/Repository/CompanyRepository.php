@@ -6,7 +6,6 @@ use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Models\Favorite;
 use App\Models\ScanHistory;
-use App\Services\Company\CompanyQualifier;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
@@ -19,7 +18,6 @@ use Illuminate\Support\Facades\DB;
 class CompanyRepository
 {
     public function __construct(
-        protected CompanyQualifier $qualifier,
         protected NafService $nafService,
     ) {}
 
@@ -595,11 +593,13 @@ class CompanyRepository
         ];
     }
 
-    // Pipeline BODACC
+    // Synchronisation INSEE
 
+    /**
+     * N'écrit que l'identité : annonces et état de procédure relèvent du domaine procédures (ADR-012).
+     */
     public function upsertFromDto(CompanyDto $dto): Company
     {
-        // 1. Sauvegarde de l'entreprise
         $company = Company::withTrashed()->updateOrCreate(
             ['siren' => $dto->siren],
             [
@@ -621,42 +621,6 @@ class CompanyRepository
         if ($company->trashed()) {
             $company->restore();
         }
-
-        // 2. Sauvegarde des annonces BODACC — uniquement les procédures collectives
-        foreach ($dto->annonces as $annonce) {
-            // Qualifier l'annonce avant de décider de la stocker
-            $announcementQualification = $this->qualifier->qualifyAnnouncement(
-                $annonce->type,
-                $annonce->content,
-                $annonce->typeLib,
-                $annonce->familleLib
-            );
-
-            // Ignorer les annonces non pertinentes (modifications, immatriculations, ventes…)
-            if (! $announcementQualification['is_collective_procedure']) {
-                continue;
-            }
-
-            // Génération d'un external_id unique basé sur les données de l'annonce
-            $externalId = md5($annonce->type.$annonce->date.$annonce->content);
-
-            $company->bodaccAnnouncements()->updateOrCreate(
-                ['external_id' => $externalId],
-                [
-                    'title' => $annonce->type,
-                    'content' => $annonce->content,
-                    'date' => $annonce->date,
-                    'announcement_type' => $annonce->type,
-                    'journal' => $annonce->journal,
-                    'is_collective_procedure' => $announcementQualification['is_collective_procedure'],
-                    'category' => $announcementQualification['category'],
-                ]
-            );
-        }
-
-        // 3. Qualifier l'entreprise globalement
-        $qualification = $this->qualifier->qualifyFromBodacc($dto->bodaccData);
-        $this->qualifier->updateCompanyStatus($company, $qualification);
 
         return $company->fresh(['bodaccAnnouncements' => fn ($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
     }

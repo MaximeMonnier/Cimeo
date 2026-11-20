@@ -14,7 +14,7 @@ class CompanySynchronizer
 
     public function sync(string $siren): Company
     {
-        // 1. Fetch APIs (INSEE + BODACC)
+        // 1. Fetch API (INSEE)
         $dto = $this->aggregator->fetch($siren);
 
         // 2. Save in DB

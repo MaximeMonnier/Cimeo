@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Integrations\Bodacc\GetBodaccAnnouncements;
 use App\Http\Integrations\Insee\GetInseeSirene;
 use App\Models\Company;
 use App\Models\User;
@@ -52,11 +51,11 @@ class IdentiteInseeTest extends TestCase
         ];
     }
 
+    /** Seul l'INSEE est simulé : un appel au BODACC, que la synchronisation ne fait plus (ADR-012), lèverait une erreur. */
     private function simulerApis(MockResponse $insee): void
     {
         MockClient::global([
             GetInseeSirene::class => $insee,
-            GetBodaccAnnouncements::class => MockResponse::make(['results' => []], 200),
         ]);
     }
 

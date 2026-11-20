@@ -105,16 +105,16 @@ class CompanyLookupController extends Controller
         }
 
         // Créer un enregistrement minimal immédiatement (évite le 404 sur /entreprise/{siren})
-        // Le job asynchrone enrichira les autres champs sans écraser source='manual'
+        // Le job asynchrone enrichira les autres champs sans écraser source='manual'.
+        // État de procédure et cible : valeurs par défaut de la table, relues pour la réponse ; le
+        // domaine procédures les pose ensuite (ADR-012).
         $company = Company::create([
             'siren' => $siren,
             'name' => 'SIREN '.$siren.' (synchronisation en cours…)',
             'source' => 'manual',
-            'health_status' => 'unknown',
-            'is_target' => false,
-        ]);
+        ])->refresh();
 
-        // Synchronisation complète depuis SIRENE + BODACC (job asynchrone)
+        // Synchronisation de l'identité depuis SIRENE (job asynchrone)
         SyncCompanyJob::dispatch($siren);
 
         return $this->apiSuccess([

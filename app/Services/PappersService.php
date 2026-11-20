@@ -201,20 +201,7 @@ class PappersService
             $updates++;
         }
 
-        if (isset($data['procedure_collective']) && $data['procedure_collective'] === true) {
-            $company->health_status = 'in_difficulty';
-
-            if (isset($data['dernier_traitement']['date_effet'])) {
-                $company->procedure_date = $data['dernier_traitement']['date_effet'];
-            }
-
-            if (isset($data['dernier_traitement']['type'])) {
-                $company->procedure_type = $data['dernier_traitement']['type'];
-            }
-
-            $updates++;
-        }
-
+        // L'état de procédure n'est pas lu ici : il appartient au domaine procédures (ADR-012).
         if ($updates > 0) {
             $company->save();
         }

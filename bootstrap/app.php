@@ -215,50 +215,6 @@ return Application::configure(basePath: dirname(__DIR__))
         }
 
         // ========================
-        // SCAN BODACC — 11:00
-        // ========================
-        $schedule->command('bodacc:scan')
-            ->dailyAt('11:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:scan FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:scan COMPLETED at '.now()));
-
-        // ========================
-        // SCAN BODACC ANNÉE COURANTE (table bodacc_scan) — 21:00
-        // ========================
-        // ⚠️ `bodacc:scan` (11:00) et `bodacc:scan-year` alimentent DEUX tables différentes :
-        //     - bodacc:scan       → companies + bodacc_announcements  (Module Reprise)
-        //     - bodacc:scan-year  → bodacc_scan                        (Modules Vendeur + Cessions)
-        // Faute de cron sur la seconde, `bodacc_scan` s'était figée au 31/12/2025 : l'année 2026
-        // n'avait jamais été scannée, gelant la couche Vendeurs de la carte et tout le Module
-        // Cessions.
-        // `--resume` reprend sur les checkpoints `bodacc_scan_jobs` → un run interrompu repart
-        // où il s'était arrêté ; une année déjà complète se termine en quelques secondes.
-        // Placé à 21:00 pour alimenter la chaîne vendeur de 00:30 (scores) / 00:45 (rebuild).
-        //
-        // ⚠️ `--refresh=2` n'est PAS un réglage de confort : sans lui ce cron devient un no-op
-        // silencieux dès que l'année en cours est marquée `done` une première fois. `--resume`
-        // saute tout job `done` (BodaccScanService, garde `status === 'done'`), et seul `--force`
-        // les rouvre — mais il remet le checkpoint à zéro, donc rescanne l'année entière (~44 h).
-        // Constaté le 17/08/2026 : les jobs 2026 sont passés `done` le 14/08 à 10h31, et les runs
-        // des nuits suivantes sont remontés « success » en ayant scanné ZÉRO page — `bodacc_scan`
-        // figée au 13/08, couche Vendeurs de la carte et Module Cessions gelés avec elle. Même
-        // panne que le gel au 31/12/2025 décrit plus haut, un cran plus bas.
-        // `--refresh=2` repasse sur le mois courant et le précédent (le précédent pour rattraper
-        // les publications tardives après un changement de mois), sans toucher au checkpoint de
-        // l'année. Mesuré : 23 pages / 21 s pour bodacc_a sur un mois.
-        // ========================
-        $schedule->command('bodacc:scan-year '.date('Y').' --resume --refresh=2')
-            ->dailyAt('21:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(180) // 3 h de verrou pour 11 min 32 s mesurées
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:scan-year FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:scan-year COMPLETED at '.now()));
-
-        // ========================
         // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
         // ========================
         // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
@@ -397,28 +353,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->onFailure(fn () => \Log::error('🔴 enrich:annuaire --targets-only FAILED at '.now()))
                 ->onSuccess(fn () => \Log::info('✅ enrich:annuaire --targets-only COMPLETED at '.now()));
         }
-
-        // ========================
-        // TIMELINE PROCÉDURES — 13:00
-        // ========================
-        $schedule->command('enrich:boamp')
-            ->dailyAt('13:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(120)
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 enrich:boamp FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ enrich:boamp COMPLETED at '.now()));
-
-        // ========================
-        // ENRICHISSEMENT LEGIFRANCE — 14:00
-        // ========================
-        $schedule->command('enrich:legifrance')
-            ->dailyAt('14:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 enrich:legifrance FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ enrich:legifrance COMPLETED at '.now()));
 
         // ========================
         // RÉCAP CRONS (monitoring ntfy) — 20:00

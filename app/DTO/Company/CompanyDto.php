@@ -2,7 +2,6 @@
 
 namespace App\DTO\Company;
 
-use App\DTO\Bodacc\BodaccDto;
 use App\DTO\Insee\InseeDto;
 
 class CompanyDto
@@ -17,14 +16,12 @@ class CompanyDto
         public ?string $address,
         public ?string $status,
         public ?string $apeLabel,
-        public array $annonces = [],
-        public ?BodaccDto $bodaccData = null,
         public ?string $postalCode = null,
         public ?string $city = null,
         public ?string $nafCode = null,
     ) {}
 
-    public static function from(InseeDto $insee, BodaccDto $bodacc): self
+    public static function from(InseeDto $insee): self
     {
         return new self(
             siren: $insee->siren,
@@ -36,8 +33,6 @@ class CompanyDto
             address: $insee->address,
             status: $insee->status,
             apeLabel: $insee->apeLabel,
-            annonces: $bodacc->announcements,
-            bodaccData: $bodacc,
             postalCode: $insee->postalCode,
             city: $insee->city,
             nafCode: $insee->nafCode,
