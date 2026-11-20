@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Integrations\Bodacc\GetBodaccAnnouncements;
 use App\Http\Integrations\Insee\GetInseeSirene;
 use App\Models\Company;
 use App\Models\User;
@@ -52,11 +51,11 @@ class IdentiteInseeTest extends TestCase
         ];
     }
 
+    /** Seul l'INSEE est simulé : un appel au BODACC, que la synchronisation ne fait plus (ADR-012), lèverait une erreur. */
     private function simulerApis(MockResponse $insee): void
     {
         MockClient::global([
             GetInseeSirene::class => $insee,
-            GetBodaccAnnouncements::class => MockResponse::make(['results' => []], 200),
         ]);
     }
 
@@ -82,6 +81,19 @@ class IdentiteInseeTest extends TestCase
         // Défaut corrigé par D5 (#192).
         $this->assertDatabaseHas('companies', ['siren' => '']);
         $this->assertDatabaseMissing('companies', ['siren' => '552100554']);
+    }
+
+    public function test_ajouter_un_siren_rend_l_etat_par_defaut_de_la_table(): void
+    {
+        Queue::fake();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->postJson('/api/lookup/add', ['siren' => '552100554']);
+
+        // L'état de procédure n'est plus posé à l'ajout (ADR-012) : la réponse relit les valeurs par défaut.
+        $response->assertOk()
+            ->assertJsonPath('company.health_status', 'unknown')
+            ->assertJsonPath('company.is_target', false);
     }
 
     public function test_re_ajouter_un_siren_supprime_echoue_aujourd_hui(): void

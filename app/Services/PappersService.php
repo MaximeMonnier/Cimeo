@@ -36,7 +36,7 @@ class PappersService
 
     public function __construct()
     {
-        $this->connector = new PappersConnector();
+        $this->connector = new PappersConnector;
     }
 
     protected function getEnrichmentSourceType(): string
@@ -50,36 +50,40 @@ class PappersService
     public function enrichCompany(Company $company, int $maxRetries = 3): bool
     {
         $startTime = microtime(true);
-        $stats     = ['added' => 0, 'updated' => 0];
+        $stats = ['added' => 0, 'updated' => 0];
 
         if (empty($company->siren) || strlen($company->siren) !== 9) {
             $this->logEnrichment($company, 'failed', 0, 0, 0, 'Invalid or missing SIREN', $startTime);
+
             return false;
         }
 
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             try {
-                $request  = new GetCompanyRequest($company->siren);
+                $request = new GetCompanyRequest($company->siren);
                 $response = $this->connector->send($request);
 
-                if (!$response->successful()) {
+                if (! $response->successful()) {
                     $errorMsg = "API error: {$response->status()}";
 
                     if ($response->status() >= 500 || $response->status() === 429) {
                         if ($attempt < $maxRetries) {
                             usleep($attempt * 1000000); // 1s, 2s, 3s
+
                             continue;
                         }
                     }
 
                     $this->logEnrichment($company, 'failed', 0, 0, 0, $errorMsg, $startTime);
+
                     return false;
                 }
 
                 $data = $response->json();
 
-                if (empty($data) || !isset($data['siren'])) {
+                if (empty($data) || ! isset($data['siren'])) {
                     $this->logEnrichment($company, 'failed', 0, 0, 0, "No data found for SIREN {$company->siren}", $startTime);
+
                     return false;
                 }
 
@@ -113,16 +117,18 @@ class PappersService
                         'error' => $e->getMessage(),
                     ]);
                     usleep($attempt * 1000000);
+
                     continue;
                 }
 
                 Log::error("Pappers enrichment failed for {$company->siren}", [
-                    'error'    => $e->getMessage(),
-                    'trace'    => $e->getTraceAsString(),
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
                     'attempts' => $attempt,
                 ]);
 
                 $this->logEnrichment($company, 'failed', 0, 0, 0, $lastError, $startTime);
+
                 return false;
             }
         }
@@ -137,7 +143,7 @@ class PappersService
     {
         $updates = 0;
 
-        if (isset($data['nom_entreprise']) && !empty($data['nom_entreprise'])) {
+        if (isset($data['nom_entreprise']) && ! empty($data['nom_entreprise'])) {
             $company->name = $data['nom_entreprise'];
             $updates++;
         }
@@ -195,20 +201,7 @@ class PappersService
             $updates++;
         }
 
-        if (isset($data['procedure_collective']) && $data['procedure_collective'] === true) {
-            $company->health_status = 'in_difficulty';
-
-            if (isset($data['dernier_traitement']['date_effet'])) {
-                $company->procedure_date = $data['dernier_traitement']['date_effet'];
-            }
-
-            if (isset($data['dernier_traitement']['type'])) {
-                $company->procedure_type = $data['dernier_traitement']['type'];
-            }
-
-            $updates++;
-        }
-
+        // L'état de procédure n'est pas lu ici : il appartient au domaine procédures (ADR-012).
         if ($updates > 0) {
             $company->save();
         }
@@ -232,21 +225,21 @@ class PappersService
                 continue;
             }
 
-            $type     = isset($rep['personne_morale']) && $rep['personne_morale'] === true ? 'pm' : 'pp';
+            $type = isset($rep['personne_morale']) && $rep['personne_morale'] === true ? 'pm' : 'pp';
             $roleType = $this->determineRoleType($rep['qualite'] ?? 'Dirigeant');
 
             $officerData = [
-                'company_id'       => $company->id,
-                'name'             => $rep['nom_complet'] ?? ($rep['prenom'] . ' ' . $rep['nom']),
-                'role'             => $rep['qualite'] ?? 'Dirigeant',
-                'role_type'        => $roleType,
-                'type'             => $type,
+                'company_id' => $company->id,
+                'name' => $rep['nom_complet'] ?? ($rep['prenom'].' '.$rep['nom']),
+                'role' => $rep['qualite'] ?? 'Dirigeant',
+                'role_type' => $roleType,
+                'type' => $type,
                 'appointment_date' => $rep['date_prise_de_poste'] ?? null,
-                'removal_date'     => $rep['date_fin_de_poste'] ?? null,
-                'nationality'      => $rep['nationalite'] ?? null,
-                'birth_date'       => $rep['date_de_naissance'] ?? null,
-                'is_active'        => empty($rep['date_fin_de_poste']),
-                'source'           => 'pappers',
+                'removal_date' => $rep['date_fin_de_poste'] ?? null,
+                'nationality' => $rep['nationalite'] ?? null,
+                'birth_date' => $rep['date_de_naissance'] ?? null,
+                'is_active' => empty($rep['date_fin_de_poste']),
+                'source' => 'pappers',
             ];
 
             if (isset($rep['adresse_ligne_1'])) {
@@ -303,36 +296,36 @@ class PappersService
             }
 
             $financialData = [
-                'company_id'      => $company->id,
-                'fiscal_year'     => $finance['annee'] ?? null,
+                'company_id' => $company->id,
+                'fiscal_year' => $finance['annee'] ?? null,
                 'fiscal_year_end' => $finance['date_cloture_exercice'] ?? null,
-                'revenue'         => $finance['chiffre_affaires'] ?? null,
-                'gross_profit'    => $finance['resultat_exploitation'] ?? null,
-                'gross_result'    => $finance['resultat_courant_avant_impots'] ?? null,
-                'profit'          => $finance['resultat'] ?? null,
-                'ebitda'          => $finance['excedent_brut_exploitation'] ?? null,
-                'total_assets'    => $finance['total_actif'] ?? null,
+                'revenue' => $finance['chiffre_affaires'] ?? null,
+                'gross_profit' => $finance['resultat_exploitation'] ?? null,
+                'gross_result' => $finance['resultat_courant_avant_impots'] ?? null,
+                'profit' => $finance['resultat'] ?? null,
+                'ebitda' => $finance['excedent_brut_exploitation'] ?? null,
+                'total_assets' => $finance['total_actif'] ?? null,
                 'total_liabilities' => $finance['total_passif'] ?? null,
-                'equity'          => $finance['capitaux_propres'] ?? null,
-                'employees'       => $finance['effectif'] ?? null,
-                'source'          => 'pappers',
+                'equity' => $finance['capitaux_propres'] ?? null,
+                'employees' => $finance['effectif'] ?? null,
+                'source' => 'pappers',
             ];
 
             // Ratio d'endettement : total_passif / total_actif
             // Guard > 0 explicite pour éviter toute division par zéro
             $totalActif = $finance['total_actif'] ?? 0;
-            if ($totalActif > 0 && !empty($finance['total_passif'])) {
+            if ($totalActif > 0 && ! empty($finance['total_passif'])) {
                 $financialData['debt_ratio'] = round(($finance['total_passif'] / $totalActif) * 100, 2);
             }
 
             // Ratio de solvabilité : capitaux_propres / total_actif
-            if ($totalActif > 0 && !empty($finance['capitaux_propres'])) {
+            if ($totalActif > 0 && ! empty($finance['capitaux_propres'])) {
                 $financialData['solvency_ratio'] = round(($finance['capitaux_propres'] / $totalActif) * 100, 2);
             }
 
             // Ratio de rentabilité : resultat / chiffre_affaires
             $ca = $finance['chiffre_affaires'] ?? 0;
-            if ($ca > 0 && !empty($finance['resultat'])) {
+            if ($ca > 0 && ! empty($finance['resultat'])) {
                 $financialData['profitability_ratio'] = round(($finance['resultat'] / $ca) * 100, 2);
             }
 
@@ -354,7 +347,7 @@ class PappersService
      */
     public function enrichCompanies(iterable $companies, int $delayMs = 500): array
     {
-        $stats   = ['total' => 0, 'success' => 0, 'failed' => 0];
+        $stats = ['total' => 0, 'success' => 0, 'failed' => 0];
         $counter = 0;
 
         foreach ($companies as $company) {
