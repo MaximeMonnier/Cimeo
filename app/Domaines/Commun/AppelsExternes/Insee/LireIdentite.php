@@ -34,6 +34,12 @@ final class LireIdentite
         }
 
         $uniteLegale = $unite->corps['uniteLegale'];
+
+        // Une autre unité (SIREN doublon, rendu par redirection vers celui qui le remplace) n'est
+        // pas celle demandée : son identité ne s'écrit pas sous ce SIREN.
+        if ($uniteLegale['siren'] !== $siren) {
+            return null;
+        }
         $nic = $uniteLegale['periodesUniteLegale'][0]['nicSiegeUniteLegale'] ?? null;
 
         return [
@@ -53,6 +59,6 @@ final class LireIdentite
     {
         $siege = $porte->envoyer(self::SERVICE, $connecteur, new LireEtablissement($siret), [LireEtablissement::CHAMP_ATTENDU], self::STATUTS_INTROUVABLE);
 
-        return $siege->introuvable ? null : $siege->corps['etablissement'];
+        return $siege->introuvable || $siege->corps['etablissement']['siret'] !== $siret ? null : $siege->corps['etablissement'];
     }
 }

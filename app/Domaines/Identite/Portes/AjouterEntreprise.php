@@ -3,6 +3,7 @@
 namespace App\Domaines\Identite\Portes;
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
 use App\Models\Company;
 
 /**
@@ -11,8 +12,6 @@ use App\Models\Company;
  */
 final class AjouterEntreprise
 {
-    private const SOURCE_AJOUT = 'manual';
-
     public function __construct(private readonly EntrepriseDuSiren $entrepriseDuSiren) {}
 
     /**
@@ -22,19 +21,10 @@ final class AjouterEntreprise
      */
     public function ajouter(string $siren): ?Company
     {
-        $entreprise = $this->entrepriseDuSiren->obtenirOuCreer($siren, self::SOURCE_AJOUT);
+        $entreprise = $this->entrepriseDuSiren->obtenirOuCreer($siren, IdentiteEntreprise::SOURCE_AJOUT);
 
-        if ($entreprise === null) {
-            return null;
-        }
-
-        if ($entreprise->trashed()) {
-            $entreprise->restore();
-        }
-
-        if ($entreprise->getAttribute('source') !== self::SOURCE_AJOUT) {
-            $entreprise->setAttribute('source', self::SOURCE_AJOUT);
-            $entreprise->save();
+        if ($entreprise !== null) {
+            IdentiteEntreprise::ajouterAuSuivi($entreprise);
         }
 
         return $entreprise;

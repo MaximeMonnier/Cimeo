@@ -16,6 +16,9 @@ final class IdentiteSirene
 {
     private const DATE_MIN = '1900-01-02';
 
+    /** Fuseau des dates de l'INSEE ; l'app tourne en UTC. */
+    private const FUSEAU = 'Europe/Paris';
+
     private const NOMENCLATURE_LIBELLES = 'NAFRev2';
 
     private const VARIABLES_NOM = ['denominationUniteLegale', 'prenomUsuelUniteLegale', 'nomUsageUniteLegale', 'nomUniteLegale'];
@@ -164,7 +167,7 @@ final class IdentiteSirene
     {
         $jour = self::date($date);
 
-        return $jour !== null && $jour >= self::DATE_MIN && $jour <= $le->toDateString() ? $jour : null;
+        return $jour !== null && $jour >= self::DATE_MIN && $jour <= $le->copy()->setTimezone(self::FUSEAU)->toDateString() ? $jour : null;
     }
 
     /**

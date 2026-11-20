@@ -159,6 +159,30 @@ test('une date de création avant 1900-01-02 ou après le jour de l\'écriture e
     'date impossible' => ['2025-02-30', null],
 ]);
 
+test('le jour de l\'écriture se lit à l\'heure de Paris', function (): void {
+    Date::setTestNow('2026-11-21 23:30:00');
+
+    expect(colonnesLues(['dateCreationUniteLegale' => '2026-11-22'])['creation_date'])->toBe('2026-11-22');
+});
+
+test('une réponse pour un autre SIREN donne null, sans rien écrire', function (): void {
+    MockClient::global([LireUniteLegale::class => MockResponse::make(InseePayload::uniteLegale(['siren' => '732829320']))]);
+
+    expect(entrepriseLue())->toBeNull()
+        ->and(Company::withTrashed()->count())->toBe(0);
+});
+
+test('un siège rendu pour un autre SIRET laisse créer l\'entreprise, sans adresse', function (): void {
+    $siegeAutre = InseePayload::etablissement();
+    $siegeAutre['etablissement']['siret'] = InseePayload::SIREN.'00020';
+    MockClient::global([
+        LireUniteLegale::class => MockResponse::make(InseePayload::uniteLegale()),
+        LireEtablissement::class => MockResponse::make($siegeAutre),
+    ]);
+
+    expect(entrepriseLue()->only(['name', 'address']))->toBe(['name' => 'EPICERIE DU PORT', 'address' => null]);
+});
+
 test('une entreprise fermée est `closed`, datée du début de sa période fermée', function (): void {
     inseeRepond(periode: ['etatAdministratifUniteLegale' => 'C', 'dateDebut' => '2024-06-30']);
 

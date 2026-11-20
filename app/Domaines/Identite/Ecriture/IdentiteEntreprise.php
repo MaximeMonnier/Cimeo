@@ -7,14 +7,18 @@ use App\Models\Company;
 use Carbon\CarbonInterface;
 
 /**
- * Seul code qui écrit l'identité de `companies` (règle 1 de l'ADR-010, ADR-013), seule règle de
- * création d'une entreprise. Une mise à jour ne restaure jamais une entreprise retirée.
+ * Seul code qui écrit l'identité de `companies`, sa source et son retrait (règle 1 de l'ADR-010,
+ * ADR-013), seule règle de création d'une entreprise. Une mise à jour ne restaure jamais une
+ * entreprise retirée.
  */
 final class IdentiteEntreprise
 {
     public const GROUPE = 'identite';
 
     public const SOURCE = 'sirene';
+
+    /** `companies.source` d'une entreprise ajoutée au suivi par l'utilisateur. */
+    public const SOURCE_AJOUT = 'manual';
 
     /**
      * @param  string  $siren  neuf chiffres, déjà validé
@@ -38,5 +42,20 @@ final class IdentiteEntreprise
     public static function mettreAJour(Company $entreprise, array $colonnes, CarbonInterface $le): void
     {
         Provenance::ecrire($entreprise, self::GROUPE, $colonnes, self::SOURCE, $le);
+    }
+
+    /**
+     * Ajout au suivi par l'utilisateur : seule écriture qui restaure une entreprise retirée.
+     */
+    public static function ajouterAuSuivi(Company $entreprise): void
+    {
+        if ($entreprise->trashed()) {
+            $entreprise->restore();
+        }
+
+        if ($entreprise->getAttribute('source') !== self::SOURCE_AJOUT) {
+            $entreprise->setAttribute('source', self::SOURCE_AJOUT);
+            $entreprise->save();
+        }
     }
 }
