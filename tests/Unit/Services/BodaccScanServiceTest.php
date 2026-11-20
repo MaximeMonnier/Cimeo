@@ -30,8 +30,11 @@ class BodaccScanServiceTest extends TestCase
     use RefreshDatabase;
 
     private BodaccScanService $service;
+
     private MockInterface $bodaccConnector;
+
     private MockInterface $inseeService;
+
     private MockInterface $inseeConnector;
 
     protected function setUp(): void
@@ -39,16 +42,16 @@ class BodaccScanServiceTest extends TestCase
         parent::setUp();
 
         $this->bodaccConnector = Mockery::mock(BodaccScanConnector::class);
-        $this->inseeService    = Mockery::mock(InseeService::class);
-        $this->inseeConnector  = Mockery::mock(InseeConnector::class);
+        $this->inseeService = Mockery::mock(InseeService::class);
+        $this->inseeConnector = Mockery::mock(InseeConnector::class);
 
         $this->service = new BodaccScanService(
             bodaccConnector: $this->bodaccConnector,
-            inseeService:    $this->inseeService,
-            inseeConnector:  $this->inseeConnector,
+            inseeService: $this->inseeService,
+            inseeConnector: $this->inseeConnector,
             // Pas de mock : NafService ne lit que la config, le mocker masquerait le format réel.
-            naf:             new \App\Services\NafService(),
-            rowsPerPage:     10
+            naf: new \App\Services\NafService,
+            rowsPerPage: 10
         );
     }
 
@@ -203,8 +206,8 @@ class BodaccScanServiceTest extends TestCase
         $this->service->upsertAnnonce($this->parsed('123456789', 'cession_fonds', '2025-01-15'));
 
         $this->assertDatabaseHas('bodacc_scan', [
-            'siren'            => '123456789',
-            'type_annonce'     => 'cession_fonds',
+            'siren' => '123456789',
+            'type_annonce' => 'cession_fonds',
             'date_publication' => '2025-01-15',
         ]);
     }
@@ -249,10 +252,10 @@ class BodaccScanServiceTest extends TestCase
     public static function checkpoints(): array
     {
         return [
-            'rien de fait'          => [0, 1, 1],
+            'rien de fait' => [0, 1, 1],
             'mois 1 page 5 traitee' => [1005, 1, 6],
-            'mois 2 a demarrer'     => [2000, 2, 1],
-            'mois 12 page 3'        => [12003, 12, 4],
+            'mois 2 a demarrer' => [2000, 2, 1],
+            'mois 12 page 3' => [12003, 12, 4],
         ];
     }
 
@@ -284,8 +287,8 @@ class BodaccScanServiceTest extends TestCase
         $this->service->saveCheckpoint('bodacc_b_modif', 7, 3);
 
         $this->assertDatabaseHas('bodacc_scan_jobs', [
-            'scan_year'           => 2025,
-            'type_annonce'        => 'bodacc_b_modif',
+            'scan_year' => 2025,
+            'type_annonce' => 'bodacc_b_modif',
             'last_page_processed' => 7003,
         ]);
     }
@@ -406,20 +409,20 @@ class BodaccScanServiceTest extends TestCase
     private function parsed(string $siren, string $typeAnnonce, string $datePublication, int $scanYear = 2025): array
     {
         return [
-            'siren'            => $siren,
-            'type_annonce'     => $typeAnnonce,
+            'siren' => $siren,
+            'type_annonce' => $typeAnnonce,
             'date_publication' => $datePublication,
-            'scan_year'        => $scanYear,
-            'source'           => 'bodacc_' . $scanYear,
+            'scan_year' => $scanYear,
+            'source' => 'bodacc_'.$scanYear,
         ];
     }
 
     private function job(string $type, string $status, int $lastPage): void
     {
         BodaccScanJob::create([
-            'scan_year'           => 2025,
-            'type_annonce'        => $type,
-            'status'              => $status,
+            'scan_year' => 2025,
+            'type_annonce' => $type,
+            'status' => $status,
             'last_page_processed' => $lastPage,
         ]);
     }
@@ -435,10 +438,10 @@ class BodaccScanServiceTest extends TestCase
         $response->shouldReceive('status')->andReturn($statut);
         $response->shouldReceive('json')->andReturn($statut === 200 ? [
             'uniteLegale' => [
-                'siren'                       => $siren,
+                'siren' => $siren,
                 'trancheEffectifsUniteLegale' => '21',
-                'dateCreationUniteLegale'     => '2018-01-01',
-                'periodesUniteLegale'         => [[
+                'dateCreationUniteLegale' => '2018-01-01',
+                'periodesUniteLegale' => [[
                     'activitePrincipaleUniteLegale' => '47.11Z',
                     'categorieJuridiqueUniteLegale' => '5499',
                 ]],
@@ -446,15 +449,15 @@ class BodaccScanServiceTest extends TestCase
         ] : ['message' => 'erreur', 'http_status_code' => $statut]);
 
         $this->inseeService->shouldReceive('fetch')->once()->with($siren)->andReturn(new InseeDto(
-            siren:        $siren,
-            name:         'FAKE SA',
-            activity:     '47.11Z',
-            effectifs:    10,
-            categorie:    null,
+            siren: $siren,
+            name: 'FAKE SA',
+            activity: '47.11Z',
+            effectifs: 10,
+            categorie: null,
             creationDate: '2018-01-01',
-            address:      null,
-            status:       'O',
-            apeLabel:     null,
+            address: null,
+            status: 'O',
+            apeLabel: null,
         ));
 
         $this->inseeConnector->shouldReceive('send')->once()->andReturn($response);

@@ -44,7 +44,7 @@ class HealthCriterion implements CriterionInterface
 
     protected function getStatusLabel(string $status): string
     {
-        return match($status) {
+        return match ($status) {
             'judicial_recovery' => 'Redressement judiciaire ⭐ (Sauvable)',
             'collective_procedure' => 'Procédure collective',
             'in_difficulty' => 'En difficulté',

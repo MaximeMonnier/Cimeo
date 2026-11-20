@@ -6,7 +6,6 @@ use App\Http\Integrations\Bodacc\BodaccScanConnector;
 use App\Http\Integrations\Bodacc\GetBodaccScanPage;
 use App\Http\Integrations\Insee\GetInseeSirene;
 use App\Http\Integrations\Insee\InseeConnector;
-use App\Models\BodaccScan2025;
 use App\Models\BodaccScan;
 use App\Models\BodaccScanJob;
 use App\Services\Insee\InseeService;
@@ -27,26 +26,26 @@ class BodaccScanService
      * `collective` est géré par `BodaccScanner`.
      */
     public const SCAN_TYPES = [
-        'bodacc_a'       => 'vente',
+        'bodacc_a' => 'vente',
         'bodacc_b_modif' => 'modification',
-        'bodacc_b_rad'   => 'radiation',
+        'bodacc_b_rad' => 'radiation',
     ];
 
     /** familleavis API (code) → valeur enum type_annonce en base (bodacc_scan_2025) */
     public const FAMILLE_TO_ENUM = [
-        'vente'        => 'cession_fonds',
+        'vente' => 'cession_fonds',
         'modification' => 'modification',
-        'radiation'    => 'radiation',
+        'radiation' => 'radiation',
     ];
 
     private int $currentYear = 0;
 
     public function __construct(
         protected BodaccScanConnector $bodaccConnector,
-        protected InseeService        $inseeService,
-        protected InseeConnector      $inseeConnector,
-        protected NafService          $naf,
-        protected int                 $rowsPerPage = 100
+        protected InseeService $inseeService,
+        protected InseeConnector $inseeConnector,
+        protected NafService $naf,
+        protected int $rowsPerPage = 100
     ) {}
 
     // API publique
@@ -60,24 +59,24 @@ class BodaccScanService
      *
      * Checkpoint encodé `month * 1000 + page` (1001 = janvier p.1, 3000 = mars terminé).
      *
-     * @param  callable|null $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors, int $month, int $created, int $updated)
-     * @param  int|null      $onlyMonth   Si défini (1-12), ne scanne que ce mois (ignore le checkpoint de départ)
+     * @param  callable|null  $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors, int $month, int $created, int $updated)
+     * @param  int|null  $onlyMonth  Si défini (1-12), ne scanne que ce mois (ignore le checkpoint de départ)
      * @return array{total_processed: int, total_created: int, total_updated: int, total_errors: int, year: int, type: string}
      */
     public function scanYear(
-        int      $year,
-        string   $type = 'all',
-        bool     $dryRun = false,
+        int $year,
+        string $type = 'all',
+        bool $dryRun = false,
         ?callable $onProgress = null,
-        ?int     $onlyMonth = null
+        ?int $onlyMonth = null
     ): array {
         $this->currentYear = $year;
 
-        $scanTypes      = $type === 'all' ? array_keys(self::SCAN_TYPES) : [$type];
+        $scanTypes = $type === 'all' ? array_keys(self::SCAN_TYPES) : [$type];
         $totalProcessed = 0;
-        $totalCreated   = 0;
-        $totalUpdated   = 0;
-        $totalErrors    = 0;
+        $totalCreated = 0;
+        $totalUpdated = 0;
+        $totalErrors = 0;
 
         foreach ($scanTypes as $scanType) {
             $job = $this->ensureJobRecord($scanType);
@@ -88,6 +87,7 @@ class BodaccScanService
                 if ($onProgress) {
                     $onProgress($scanType, 0, 0, 0, 0, 0, 0, 0);
                 }
+
                 continue;
             }
 
@@ -98,23 +98,23 @@ class BodaccScanService
             // quotidien de rafraîchir les derniers mois d'une année déjà `done` sans détruire son
             // état de reprise — voir `BodaccScanYearCommand`, option `--refresh`.
             $snapshot = $onlyMonth === null ? null : [
-                'status'              => $job->status,
+                'status' => $job->status,
                 'last_page_processed' => $job->last_page_processed,
-                'total_pages'         => $job->total_pages,
+                'total_pages' => $job->total_pages,
                 'total_records_found' => $job->total_records_found,
-                'started_at'          => $job->started_at,
-                'completed_at'        => $job->completed_at,
-                'error_message'       => $job->error_message,
+                'started_at' => $job->started_at,
+                'completed_at' => $job->completed_at,
+                'error_message' => $job->error_message,
             ];
 
             ['month' => $startMonth, 'page' => $startPage] = $this->resumeFrom($scanType);
 
             // Si un mois spécifique est demandé, ignorer le checkpoint de départ
             $loopStart = $onlyMonth ?? $startMonth;
-            $loopEnd   = $onlyMonth ?? 12;
+            $loopEnd = $onlyMonth ?? 12;
 
             $job->update([
-                'status'     => 'running',
+                'status' => 'running',
                 'started_at' => $job->started_at ?? now(),
             ]);
 
@@ -124,12 +124,12 @@ class BodaccScanService
                     $dateMax = date('Y-m-t', mktime(0, 0, 0, $month, 1, $year));
 
                     // Reprendre depuis le checkpoint seulement si pas de mois forcé
-                    $page       = ($onlyMonth === null && $month === $startMonth) ? $startPage : 1;
+                    $page = ($onlyMonth === null && $month === $startMonth) ? $startPage : 1;
                     $totalPages = null;
 
                     do {
-                        $result     = $this->fetchBodaccPage($scanType, $page, $dateMin, $dateMax);
-                        $records    = $result['records'];
+                        $result = $this->fetchBodaccPage($scanType, $page, $dateMin, $dateMax);
+                        $records = $result['records'];
                         $totalPages = $result['total_pages'];
 
                         // Mise à jour cumulative des totaux du job (première page de chaque mois)
@@ -139,9 +139,9 @@ class BodaccScanService
                         }
 
                         $pageProcessed = 0;
-                        $pageErrors    = 0;
-                        $pageCreated   = 0;
-                        $pageUpdated   = 0;
+                        $pageErrors = 0;
+                        $pageCreated = 0;
+                        $pageUpdated = 0;
 
                         foreach ($records as $record) {
                             try {
@@ -150,7 +150,7 @@ class BodaccScanService
                                     continue;
                                 }
 
-                                if (!$dryRun) {
+                                if (! $dryRun) {
                                     $wasCreated = $this->upsertAnnonce($parsed);
                                     if ($wasCreated) {
                                         $pageCreated++;
@@ -168,7 +168,7 @@ class BodaccScanService
                                 $totalErrors++;
                                 Log::warning('BodaccScan: erreur parse record', [
                                     'record' => $record['recordid'] ?? 'unknown',
-                                    'error'  => $e->getMessage(),
+                                    'error' => $e->getMessage(),
                                 ]);
                             }
                         }
@@ -182,24 +182,24 @@ class BodaccScanService
                         $page++;
 
                         // Rate limit : 500ms entre chaque requête BODACC
-                        if ($page <= ($totalPages ?? 0) && !empty($records)) {
+                        if ($page <= ($totalPages ?? 0) && ! empty($records)) {
                             usleep(500_000);
                         }
 
-                    } while ($page <= ($totalPages ?? 0) && !empty($records));
+                    } while ($page <= ($totalPages ?? 0) && ! empty($records));
 
                     // Checkpoint : mois terminé → pointer vers mois suivant
                     $this->saveCheckpoint($scanType, $month + 1, 0);
 
                     Log::info("BodaccScan: mois {$month}/{$year} terminé pour {$scanType}", [
                         'total_processed' => $totalProcessed,
-                        'created'         => $totalCreated,
-                        'updated'         => $totalUpdated,
+                        'created' => $totalCreated,
+                        'updated' => $totalUpdated,
                     ]);
                 }
 
                 // Marquer comme terminé seulement si on a scanné toute l'année
-                if (!$dryRun && $onlyMonth === null) {
+                if (! $dryRun && $onlyMonth === null) {
                     $job->update(['status' => 'done', 'completed_at' => now(), 'error_message' => null]);
                 }
 
@@ -208,7 +208,7 @@ class BodaccScanService
                 // du scan intégral, pas celui d'une passe de rafraîchissement. L'erreur est loggée.
                 if ($onlyMonth === null) {
                     $job->update([
-                        'status'        => 'failed',
+                        'status' => 'failed',
                         'error_message' => $e->getMessage(),
                     ]);
                 }
@@ -231,11 +231,11 @@ class BodaccScanService
 
         return [
             'total_processed' => $totalProcessed,
-            'total_created'   => $totalCreated,
-            'total_updated'   => $totalUpdated,
-            'total_errors'    => $totalErrors,
-            'year'            => $year,
-            'type'            => $type,
+            'total_created' => $totalCreated,
+            'total_updated' => $totalUpdated,
+            'total_errors' => $totalErrors,
+            'year' => $year,
+            'type' => $type,
         ];
     }
 
@@ -245,67 +245,68 @@ class BodaccScanService
      * Retry automatique : 3 tentatives avec backoff exponentiel.
      *
      * @return array{records: array, nhits: int, total_pages: int, page: int}
+     *
      * @throws \RuntimeException après 3 échecs
      */
     public function fetchBodaccPage(
         string $type,
-        int    $page,
+        int $page,
         string $dateMin,
         string $dateMax
     ): array {
-        $familleAvis  = self::SCAN_TYPES[$type] ?? null;
-        $start        = ($page - 1) * $this->rowsPerPage;
+        $familleAvis = self::SCAN_TYPES[$type] ?? null;
+        $start = ($page - 1) * $this->rowsPerPage;
         $lastException = null;
 
         for ($attempt = 1; $attempt <= 3; $attempt++) {
             try {
-                $request  = new GetBodaccScanPage(
-                    dateMin:    $dateMin,
-                    dateMax:    $dateMax,
+                $request = new GetBodaccScanPage(
+                    dateMin: $dateMin,
+                    dateMax: $dateMax,
                     familleAvis: $familleAvis,
-                    rows:       $this->rowsPerPage,
-                    start:      $start
+                    rows: $this->rowsPerPage,
+                    start: $start
                 );
 
                 $response = $this->bodaccConnector->send($request);
-                $data     = $response->json();
+                $data = $response->json();
 
-                $nhits      = (int) ($data['nhits'] ?? 0);
-                $records    = $data['records'] ?? [];
+                $nhits = (int) ($data['nhits'] ?? 0);
+                $records = $data['records'] ?? [];
                 $totalPages = $nhits > 0 ? (int) ceil($nhits / $this->rowsPerPage) : 0;
 
                 // Log systématique pour déboguer les réponses vides
-                Log::info("BodaccScan API", [
-                    'type'         => $type,
-                    'familleavis'  => $familleAvis,
-                    'page'         => $page,
-                    'start'        => $start,
-                    'nhits'        => $nhits,
-                    'total_pages'  => $totalPages,
-                    'records'      => count($records),
-                    'http_status'  => $response->status(),
+                Log::info('BodaccScan API', [
+                    'type' => $type,
+                    'familleavis' => $familleAvis,
+                    'page' => $page,
+                    'start' => $start,
+                    'nhits' => $nhits,
+                    'total_pages' => $totalPages,
+                    'records' => count($records),
+                    'http_status' => $response->status(),
                 ]);
 
                 // Quand nhits=0, logger les premiers champs de réponse pour diagnostic
                 if ($nhits === 0 && $page === 1) {
                     Log::warning("BodaccScan: 0 résultats pour {$type}/{$dateMin}/{$dateMax}", [
                         'response_keys' => array_keys($data),
-                        'raw_excerpt'   => substr(json_encode($data), 0, 500),
+                        'raw_excerpt' => substr(json_encode($data), 0, 500),
                     ]);
                 }
 
                 return [
-                    'records'     => $records,
-                    'nhits'       => $nhits,
+                    'records' => $records,
+                    'nhits' => $nhits,
                     'total_pages' => $totalPages,
-                    'page'        => $page,
+                    'page' => $page,
                 ];
 
             } catch (\Throwable $e) {
                 $lastException = $e;
                 Log::warning("BodaccScan: tentative {$attempt}/3 échouée", [
-                    'type'  => $type,
-                    'page'  => $page,
+                    'type' => $type,
+                    'page' => $page,
                     'error' => $e->getMessage(),
                 ]);
 
@@ -326,8 +327,8 @@ class BodaccScanService
      * Parse un enregistrement brut BODACC vers le format bodacc_scan.
      * Retourne null si le SIREN est absent ou le type non reconnu.
      *
-     * @param  array $raw  Enregistrement brut (un élément de records[])
-     * @return array|null  Tableau prêt pour upsertAnnonce, ou null si invalide
+     * @param  array  $raw  Enregistrement brut (un élément de records[])
+     * @return array|null Tableau prêt pour upsertAnnonce, ou null si invalide
      */
     public function parseAnnonce(array $raw): ?array
     {
@@ -354,32 +355,32 @@ class BodaccScanService
             : [null, null, null, null];
 
         return [
-            'siren'                    => $siren,
-            'raison_sociale'           => $this->truncate($fields['denomination'] ?? $fields['nomprenom'] ?? null, 255),
-            'type_annonce'             => $typeAnnonce,
-            'sous_type'                => $this->truncate($fields['typeavis'] ?? null, 100),
-            'date_publication'         => $datePublication,
-            'numero_annonce'           => $this->truncate($fields['publicationavis'] ?? $fields['numeroannonce'] ?? null, 50),
-            'tribunal'                 => $this->truncate($fields['tribunal'] ?? $fields['nomgreffe'] ?? null, 150),
+            'siren' => $siren,
+            'raison_sociale' => $this->truncate($fields['denomination'] ?? $fields['nomprenom'] ?? null, 255),
+            'type_annonce' => $typeAnnonce,
+            'sous_type' => $this->truncate($fields['typeavis'] ?? null, 100),
+            'date_publication' => $datePublication,
+            'numero_annonce' => $this->truncate($fields['publicationavis'] ?? $fields['numeroannonce'] ?? null, 50),
+            'tribunal' => $this->truncate($fields['tribunal'] ?? $fields['nomgreffe'] ?? null, 150),
             // Format canonique pointé, comme partout ailleurs — ce scan tourne chaque nuit,
             // c'est lui qui ferait réapparaître le format mixte.
             // ⚠️ `truncate` conservé PAR-DESSUS : `code_naf` est un `varchar(6)` et le mode strict
             //    rejette (ne tronque pas) une valeur plus longue. `toCanonical()` rend inchangée
             //    toute chaîne qui n'est pas un code — un « NON RENSEIGNÉ » venu du BODACC ferait
             //    donc échouer le scan de la nuit au lieu d'être stocké tronqué.
-            'code_naf'                 => $this->truncate($this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null), 6),
-            'tranche_effectif'         => $this->truncate($fields['trancheeffectif'] ?? null, 10),
-            'adresse_siege'            => $this->truncate($this->buildAdresse($fields), 500),
-            'code_postal'              => $this->extractCodePostal($fields),
-            'forme_juridique'          => $this->truncate($fields['categoriejuridique'] ?? null, 100),
+            'code_naf' => $this->truncate($this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null), 6),
+            'tranche_effectif' => $this->truncate($fields['trancheeffectif'] ?? null, 10),
+            'adresse_siege' => $this->truncate($this->buildAdresse($fields), 500),
+            'code_postal' => $this->extractCodePostal($fields),
+            'forme_juridique' => $this->truncate($fields['categoriejuridique'] ?? null, 100),
             'date_creation_entreprise' => $fields['datecreationunitelegale'] ?? null,
-            'bodacc_raw'               => $raw,
-            'scan_year'                => $this->currentYear ?: 2025,
-            'source'                   => 'bodacc_' . ($this->currentYear ?: 2025),
-            'prix_cession'             => $prixCession,
-            'siren_acheteur'           => $sirenAcheteur,
-            'nom_acheteur'             => $nomAcheteur,
-            'categorie_vente'          => $categorieVente,
+            'bodacc_raw' => $raw,
+            'scan_year' => $this->currentYear ?: 2025,
+            'source' => 'bodacc_'.($this->currentYear ?: 2025),
+            'prix_cession' => $prixCession,
+            'siren_acheteur' => $sirenAcheteur,
+            'nom_acheteur' => $nomAcheteur,
+            'categorie_vente' => $categorieVente,
         ];
     }
 
@@ -393,10 +394,10 @@ class BodaccScanService
     {
         $record = BodaccScan::updateOrCreate(
             [
-                'siren'            => $parsed['siren'],
-                'type_annonce'     => $parsed['type_annonce'],
+                'siren' => $parsed['siren'],
+                'type_annonce' => $parsed['type_annonce'],
                 'date_publication' => $parsed['date_publication'],
-                'scan_year'        => $parsed['scan_year'] ?? ($this->currentYear ?: 2025),
+                'scan_year' => $parsed['scan_year'] ?? ($this->currentYear ?: 2025),
             ],
             $parsed
         );
@@ -408,20 +409,20 @@ class BodaccScanService
      * Enrichit les enregistrements `bodacc_scan` d'un SIREN via l'API INSEE (SIRENE).
      * Idempotent : aucun appel API si `enriched_at` est déjà renseigné.
      *
-     * @param int $year Année à cibler, ignorée si $allYears.
+     * @param  int  $year  Année à cibler, ignorée si $allYears.
      */
     public function enrichWithSirene(string $siren, int $year = 0, bool $allYears = false): void
     {
-        if (!$allYears) {
+        if (! $allYears) {
             $year = $year ?: ($this->currentYear ?: 2025);
         }
 
         // Pas d'appel si toutes les lignes concernées sont déjà enrichies
         $checkQuery = BodaccScan::where('siren', $siren)->whereNull('enriched_at');
-        if (!$allYears) {
+        if (! $allYears) {
             $checkQuery->where('scan_year', $year);
         }
-        if (!$checkQuery->exists()) {
+        if (! $checkQuery->exists()) {
             return;
         }
 
@@ -431,8 +432,8 @@ class BodaccScanService
 
             // Appel raw via InseeConnector pour sirene_raw (servi du cache 24h si InseeService a déjà appelé)
             $rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
-            $raw         = $rawResponse->json();
-            $httpStatus  = $rawResponse->status();
+            $raw = $rawResponse->json();
+            $httpStatus = $rawResponse->status();
 
             // ⚠️ Ne JAMAIS marquer enriched_at sur une erreur transitoire (429 rate-limit, 5xx).
             // bodacc:enrich-sirene ne re-traite QUE whereNull('enriched_at') : une ligne marquée
@@ -440,14 +441,15 @@ class BodaccScanService
             // Seuls 200 (données réelles) et 404 (SIREN définitivement absent) sont des réponses finales.
             if ($httpStatus !== 200 && $httpStatus !== 404) {
                 Log::warning("BodaccScan: SIRENE HTTP {$httpStatus} pour {$siren} — non marqué enriched_at (sera re-tenté)", [
-                    'siren'  => $siren,
+                    'siren' => $siren,
                     'status' => $httpStatus,
                 ]);
+
                 return;
             }
 
             $uniteLegale = $raw['uniteLegale'] ?? [];
-            $periode     = $uniteLegale['periodesUniteLegale'][0] ?? [];
+            $periode = $uniteLegale['periodesUniteLegale'][0] ?? [];
 
             $denomination = $this->truncate(
                 $periode['denominationUniteLegale']
@@ -457,28 +459,28 @@ class BodaccScanService
             );
 
             $updateQuery = BodaccScan::where('siren', $siren)->whereNull('enriched_at');
-            if (!$allYears) {
+            if (! $allYears) {
                 $updateQuery->where('scan_year', $year);
             }
 
             $updateQuery->update([
-                'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
-                    'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
+                'raison_sociale' => \Illuminate\Support\Facades\DB::raw(
+                    'COALESCE(raison_sociale, '.\Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '').')'
                 ),
                 // `truncate` conservé par-dessus `toCanonical()` — cf. `parseAnnonce()` : varchar(6)
                 // + mode strict, une valeur non-code plus longue ferait échouer l'enrichissement.
-                'code_naf'                 => $this->truncate($this->naf->toCanonical(
+                'code_naf' => $this->truncate($this->naf->toCanonical(
                     $periode['activitePrincipaleUniteLegale'] ?? $dto->activity
                 ), 6),
-                'tranche_effectif'         => $uniteLegale['trancheEffectifsUniteLegale']
+                'tranche_effectif' => $uniteLegale['trancheEffectifsUniteLegale']
                                               ?? ($dto->effectifs !== null ? (string) $dto->effectifs : null),
-                'forme_juridique'          => $this->truncate(
+                'forme_juridique' => $this->truncate(
                     $periode['categorieJuridiqueUniteLegale'] ?? null,
                     100
                 ),
                 'date_creation_entreprise' => $uniteLegale['dateCreationUniteLegale'] ?? $dto->creationDate,
-                'sirene_raw'               => json_encode($raw),
-                'enriched_at'              => now(),
+                'sirene_raw' => json_encode($raw),
+                'enriched_at' => now(),
             ]);
 
         } catch (\Throwable $e) {
@@ -492,8 +494,8 @@ class BodaccScanService
      * Persiste le checkpoint dans `bodacc_scan_jobs` — encodage `month * 1000 + page`
      * (2005 = février p.5 en cours ; 3000 = mars à démarrer depuis p.1).
      *
-     * @param int $month Mois courant (1-12), ou mois suivant si $page = 0 (mois terminé)
-     * @param int $page  Page traitée dans ce mois (0 = démarrage du mois)
+     * @param  int  $month  Mois courant (1-12), ou mois suivant si $page = 0 (mois terminé)
+     * @param  int  $page  Page traitée dans ce mois (0 = démarrage du mois)
      */
     public function saveCheckpoint(string $type, int $month, int $page): void
     {
@@ -515,13 +517,13 @@ class BodaccScanService
             ->whereNotIn('status', ['done'])
             ->first();
 
-        if (!$job || (int) $job->last_page_processed === 0) {
+        if (! $job || (int) $job->last_page_processed === 0) {
             return ['month' => 1, 'page' => 1];
         }
 
-        $encoded   = (int) $job->last_page_processed;
-        $month     = intdiv($encoded, 1000);
-        $lastPage  = $encoded % 1000;
+        $encoded = (int) $job->last_page_processed;
+        $month = intdiv($encoded, 1000);
+        $lastPage = $encoded % 1000;
 
         if ($lastPage === 0) {
             // Mois $month à démarrer depuis le début
@@ -543,7 +545,7 @@ class BodaccScanService
                 ->where('type_annonce', $scanType)
                 ->first();
 
-            if (!$job || $job->status !== 'done') {
+            if (! $job || $job->status !== 'done') {
                 return false;
             }
         }
@@ -564,13 +566,14 @@ class BodaccScanService
     private function extractSiren(array $fields): ?string
     {
         foreach (['siren', 'registre', 'numeroImmatriculation'] as $field) {
-            if (!empty($fields[$field])) {
+            if (! empty($fields[$field])) {
                 $digits = preg_replace('/[^0-9]/', '', (string) $fields[$field]);
                 if (strlen($digits) >= 9) {
                     return substr($digits, 0, 9);
                 }
             }
         }
+
         return null;
     }
 
@@ -578,13 +581,13 @@ class BodaccScanService
     {
         $parts = array_filter([
             $fields['numerovoie'] ?? null,
-            $fields['typevoie']   ?? null,
-            $fields['nomvoie']    ?? null,
-            $fields['cp']         ?? null,
-            $fields['ville']      ?? null,
+            $fields['typevoie'] ?? null,
+            $fields['nomvoie'] ?? null,
+            $fields['cp'] ?? null,
+            $fields['ville'] ?? null,
         ]);
 
-        if (!empty($parts)) {
+        if (! empty($parts)) {
             return implode(' ', $parts);
         }
 
@@ -593,7 +596,7 @@ class BodaccScanService
 
     private function extractCodePostal(array $fields): ?string
     {
-        if (!empty($fields['cp'])) {
+        if (! empty($fields['cp'])) {
             return substr(preg_replace('/[^0-9]/', '', $fields['cp']), 0, 5) ?: null;
         }
 
@@ -611,20 +614,21 @@ class BodaccScanService
         if ($value === null) {
             return null;
         }
+
         return mb_strlen($value) > $maxLength ? mb_substr($value, 0, $maxLength) : $value;
     }
 
     /**
      * Extrait le prix, l'acquéreur et la catégorie de vente depuis fields BODACC.
      *
-     * @return array{int|null, string|null, string|null, string|null}  [prix, siren_acheteur, nom_acheteur, categorie_vente]
+     * @return array{int|null, string|null, string|null, string|null} [prix, siren_acheteur, nom_acheteur, categorie_vente]
      */
     private function extractCessionData(array $fields): array
     {
-        $prix            = null;
-        $sirenAcheteur   = null;
-        $nomAcheteur     = null;
-        $categorieVente  = null;
+        $prix = null;
+        $sirenAcheteur = null;
+        $nomAcheteur = null;
+        $categorieVente = null;
 
         // Catégorie de vente depuis acte.vente
         $acte = $fields['acte'] ?? null;
@@ -651,13 +655,13 @@ class BodaccScanService
                     : (is_array($etab) ? array_column($etab, 'origineFonds') : []);
 
                 foreach ($origines as $texte) {
-                    if (!is_string($texte)) {
+                    if (! is_string($texte)) {
                         continue;
                     }
                     if (preg_match('/([\d][\d\s]*(?:[,\.]\d+)?)\s*(?:euro|EUR|€)/i', $texte, $m)) {
                         $clean = preg_replace('/\s/', '', $m[1]);
                         $clean = str_replace(',', '.', $clean);
-                        $val   = (int) round((float) $clean);
+                        $val = (int) round((float) $clean);
                         if ($val > 0 && $val < 500_000_000) {
                             $prix = $val;
                             break;
@@ -684,9 +688,9 @@ class BodaccScanService
                     $siren = preg_replace('/\s+/', '', $sirenRaw);
                     if (preg_match('/^\d{9}$/', $siren)) {
                         $sirenAcheteur = $siren;
-                        $nomAcheteur   = $this->truncate(
+                        $nomAcheteur = $this->truncate(
                             $personne['denomination']
-                                ?? trim(($personne['prenom'] ?? '') . ' ' . ($personne['nom'] ?? ''))
+                                ?? trim(($personne['prenom'] ?? '').' '.($personne['nom'] ?? ''))
                                 ?: null,
                             255
                         );

@@ -29,7 +29,7 @@ class CacheKeysCentralisationTest extends TestCase
                 // Premier argument de Cache::remember/forget/put/get/has : un littéral de
                 // chaîne signifie que la clé est déclarée ici plutôt que dans CacheKeys.
                 if (preg_match('/Cache::(remember|forget|put|get|has|pull|add)\s*\(\s*[\'"]/', $ligne)) {
-                    $fautifs[] = $this->cheminRelatif($fichier) . ':' . ($numero + 1) . ' — ' . trim($ligne);
+                    $fautifs[] = $this->cheminRelatif($fichier).':'.($numero + 1).' — '.trim($ligne);
                 }
             }
         }
