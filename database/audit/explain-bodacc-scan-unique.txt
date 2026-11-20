@@ -1,0 +1,32 @@
+EXPLAIN des lectures de bodacc_scan par siren et type_annonce, avant et après la migration
+2026_11_08_000008 (H8, #393). Base de dev, 1 451 769 lignes, 2026-11-20.
+Avant : unique bodacc_scan_siren_type_annonce_date_publication_scan_year_unique.
+Après : index simple bodacc_scan_siren_type_annonce_date_publication_scan_year_index, mêmes colonnes.
+Après la migration : ANALYZE TABLE bodacc_scan.
+
+Lectures (SIREN 005520242, présent en dev) :
+E1 VendeurRepository::getDissolutionDetail
+   SELECT * FROM bodacc_scan WHERE siren = '005520242' AND type_annonce = 'modification' AND date_publication >= '2023-11-20' ORDER BY date_publication DESC LIMIT 1
+E2 VendeurRepository::getVendeurDetail
+   SELECT m.siren, m.date_publication FROM bodacc_scan AS m LEFT JOIN companies AS c ON c.siren = m.siren AND c.deleted_at IS NULL WHERE m.siren = '005520242' AND m.type_annonce = 'modification' ORDER BY m.date_publication DESC
+E3 VendeurRepository::getFallbackDetail
+   SELECT siren FROM bodacc_scan WHERE siren = '005520242' ORDER BY date_publication DESC LIMIT 1
+E4 CessionsRepository::getSignaux, jointure m des modifications
+   SELECT COUNT(DISTINCT c.siren), COUNT(DISTINCT CASE WHEN m.siren IS NOT NULL THEN c.siren END) FROM (SELECT c.siren, c.date_publication AS date_cession FROM bodacc_scan c WHERE c.type_annonce = 'cession_fonds' AND c.scan_year = 2025 AND c.date_publication IS NOT NULL) c LEFT JOIN bodacc_scan m ON m.siren = c.siren AND m.type_annonce = 'modification' AND m.date_publication < c.date_cession AND m.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+E5 RebuildVendeurPotentielsCommand, lecture des modifications
+   SELECT m.siren FROM bodacc_scan AS m LEFT JOIN (SELECT DISTINCT siren AS cs FROM bodacc_scan WHERE type_annonce = 'cession_fonds' AND scan_year IN (2024, 2025) AND siren IS NOT NULL AND siren != '') cessed ON cessed.cs = m.siren WHERE m.type_annonce = 'modification' AND m.scan_year IN (2024, 2025, 2026) AND m.date_publication >= '2024-11-20' AND m.siren IS NOT NULL AND m.siren != '' AND cessed.cs IS NULL GROUP BY m.siren
+
+lecture	table	avant : key	type	key_len	rows	Extra	après : key	type	key_len	rows	Extra
+E1	bodacc_scan	…_scan_year_unique	range	40	1	Using index condition; Backward index scan	…_scan_year_index	range	40	1	Using index condition; Backward index scan
+E2	m	…_scan_year_unique	ref	37	2	Backward index scan; Using index	…_scan_year_index	ref	37	2	Backward index scan; Using index
+E3	bodacc_scan	…_scan_year_unique	ref	36	2	Using index; Using filesort	…_scan_year_index	ref	36	2	Using index; Using filesort
+E4	c	bodacc_scan_year_type_idx	ref	3	81474	NULL	bodacc_scan_year_type_idx	ref	3	81474	NULL
+E4	m	…_scan_year_unique	ref	37	1	Using where; Using index	bodacc_scan_2025_siren_index	ref	36	1	Using where
+E5	m	…_scan_year_unique	range	36	634351	Using where; Using index	…_scan_year_index	range	36	634351	Using where; Using index
+E5	derived	bodacc_scan_year_type_siren_idx	range	39	170940	Using where; Using index; Using temporary	bodacc_scan_year_type_siren_idx	range	39	170940	Using where; Using index; Using temporary
+
+Conclusion : toutes les lectures se servaient de l'unique ; l'index simple sur ses colonnes le
+remplace. E1, E2, E3 et E5 gardent le même plan. E4 passe à l'index du SIREN seul, sans
+couverture : même résultat (40303 cessions, 1834 avec signal), 0,61 s contre 0,29 s en forçant
+l'index simple (`SHOW PROFILES`, à chaud, second passage). Calcul gardé 30 min en cache, écran
+du module Cessions qu'éteint I4 (#204) : laissé.
