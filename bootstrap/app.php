@@ -215,6 +215,21 @@ return Application::configure(basePath: dirname(__DIR__))
         }
 
         // ========================
+        // CHAÎNE DES PROCÉDURES — 21:00
+        // ========================
+        // Chaîne du domaine procédures (ADR-012) : lit le BODACC de la veille, rattache les annonces,
+        // requalifie les entreprises ; chaque tâche a sa ligne dans `cron_runs`. Lit le BODACC seul,
+        // sans appel INSEE. Verrou de 12 h pour les passages de rattrapage (365 jours, environ
+        // 4 h 30). Remplit `bodacc_scan` avant l'enrichissement SIRENE de 23:30.
+        $schedule->command('taches:enchainer procedures')
+            ->dailyAt('21:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(720)
+            ->runInBackground()
+            ->onFailure(fn () => \Log::error('🔴 taches:enchainer procedures FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ taches:enchainer procedures COMPLETED at '.now()));
+
+        // ========================
         // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
         // ========================
         // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
