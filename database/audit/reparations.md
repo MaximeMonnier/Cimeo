@@ -416,7 +416,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R86 | faire | sources secondaires (lot 9, #357), sur la pièce appels externes |
 | R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 à R67 |
 | R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
-| R89 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R89 | faite par le lot 4 pour la relecture du BODACC | procédures (lot 4, `lot:procedures`) ; synchronisation des SIREN absents de `companies` : identité (lot 5, après R21), qui vide la file d'attente |
 | R90 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R91 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R92 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
