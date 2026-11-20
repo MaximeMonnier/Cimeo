@@ -1,12 +1,14 @@
 <?php
 
 use App\Domaines\Commun\Rattachement\Rattachement;
+use App\Domaines\Procedures\Ecriture\AnnoncesProcedures;
 use App\Models\BodaccAnnouncement;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Tests\Support\BodaccPayload;
 
 uses(RefreshDatabase::class);
 
@@ -169,6 +171,8 @@ test('un texte mal encodé est réparé et son external_id recalculé', function
     $mele = $libelles.mb_convert_encoding(mb_substr($juste, mb_strlen($libelles)), 'UTF-8', 'ISO-8859-1');
     $annonceMelee = annonceAncienne($entreprise, $mele, '2026-06-12');
     $irreparable = annonceAncienne($entreprise, contenuAncien(REPRISE_SIREN, ['nature' => 'Jugement prononçant Ã  tort']), '2026-06-13');
+    $nomJuste = contenuAncien(REPRISE_SIREN, ['nature' => "Président : OMAVAÏ\u{00A0}; né(e) SABRIÉ\u{00A0}» 20\u{00A0}°C"]);
+    $annonceJuste = annonceAncienne($entreprise, $nomJuste, '2026-06-14');
 
     expect($abime)->toContain('ProcÃ©dures')
         ->and($mele)->toContain('Procédures collectives')->toContain('prononÃ§ant')
@@ -180,6 +184,7 @@ test('un texte mal encodé est réparé et son external_id recalculé', function
         ->and($annonceMelee->nature_jugement)->toBe("Jugement d'ouverture de liquidation judiciaire")
         ->and($annonceMelee->category)->toBe('liquidation')
         ->and($irreparable->refresh()->nature_jugement)->toBe('Jugement prononçant Ã  tort')
+        ->and($annonceJuste->refresh()->content)->toBe($nomJuste)
         ->and(Artisan::output())->toContain('encodage_non_repare : 1');
 });
 
@@ -277,6 +282,9 @@ test('une relance des trois reprises ne change rien', function (): void {
     annonceAncienne($vide, contenuAncien(REPRISE_SIREN_SANS_ENTREPRISE), '2026-06-12');
     annonceAncienne($entreprise, mb_convert_encoding(contenuAncien(REPRISE_SIREN), 'UTF-8', 'ISO-8859-1'), '2026-06-13');
     ligneAncienneDuRegistre([], ['raison_sociale' => '']);
+    // Une annonce écrite par le nouveau code se relit à l'identique : même external_id, mêmes colonnes.
+    AnnoncesProcedures::ecrire(BodaccPayload::champsProcedure(['registre' => REPRISE_SIREN]));
+    $duNouveauCode = BodaccAnnouncement::query()->whereNotNull('annonce_id')->sole()->getAttributes();
 
     $toutes = ['procedures:reprendre-annonces', 'procedures:reprendre-registre', 'procedures:reprendre-etats'];
     $etat = fn (): array => [
@@ -298,5 +306,6 @@ test('une relance des trois reprises ne change rien', function (): void {
             ->and(Artisan::output())->toContain('traités : 0');
     }
 
-    expect($etat())->toEqual($apresLaPremiere);
+    expect($etat())->toEqual($apresLaPremiere)
+        ->and(BodaccAnnouncement::query()->whereNotNull('annonce_id')->sole()->getAttributes())->toEqual($duNouveauCode);
 });

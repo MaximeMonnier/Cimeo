@@ -39,6 +39,9 @@ final class RepriseAnnoncesProcedures extends Tache
 
     private const LONGUEUR_FAMILLE = 20;
 
+    /** Latin-1 accentué, Œ œ Ÿ, tirets et guillemets typographiques (U+2013 à U+2026), €. */
+    private const CARACTERES_REPARES = '/^[\x{00A0}-\x{00FF}\x{0152}\x{0153}\x{0178}\x{2013}-\x{2026}\x{20AC}]+$/u';
+
     private const MOIS = [
         'janvier' => 1, 'février' => 2, 'fevrier' => 2, 'mars' => 3, 'avril' => 4, 'mai' => 5, 'juin' => 6,
         'juillet' => 7, 'août' => 8, 'aout' => 8, 'septembre' => 9, 'octobre' => 10, 'novembre' => 11,
@@ -283,14 +286,18 @@ final class RepriseAnnoncesProcedures extends Tache
     /**
      * Texte encodé deux fois (« procÃ©dure »), en entier ou par endroits : chaque suite d'au moins
      * deux caractères de U+0080 à U+00FF est relue comme des octets UTF-8, et remplacée seulement
-     * si elle en forme de valides. Un accent juste (« é », un seul caractère) n'est jamais touché.
+     * si elle en forme de valides et ne donne que ce qu'un double encodage du français produit
+     * (`CARACTERES_REPARES`). Un accent juste (« é ») n'est jamais touché, ni une majuscule
+     * accentuée suivie d'une espace insécable (« OMAVAÏ ; »), qui forme aussi un UTF-8 valide.
      */
     public static function reparerLEncodage(string $texte): string
     {
         return (string) preg_replace_callback('/[\x{0080}-\x{00FF}]{2,}/u', function (array $suite): string {
             $octets = mb_convert_encoding($suite[0], 'ISO-8859-1', 'UTF-8');
 
-            return mb_check_encoding($octets, 'UTF-8') ? $octets : $suite[0];
+            return mb_check_encoding($octets, 'UTF-8') && preg_match(self::CARACTERES_REPARES, $octets) === 1
+                ? $octets
+                : $suite[0];
         }, $texte);
     }
 
