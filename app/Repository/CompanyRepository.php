@@ -6,7 +6,6 @@ use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Models\Favorite;
 use App\Models\ScanHistory;
-use App\Services\Company\CompanyQualifier;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
@@ -19,10 +18,8 @@ use Illuminate\Support\Facades\DB;
 class CompanyRepository
 {
     public function __construct(
-        protected CompanyQualifier $qualifier,
         protected NafService $nafService,
-    ) {
-    }
+    ) {}
 
     public function getTopOpportunities(int $limit = 10): Collection
     {
@@ -76,23 +73,23 @@ class CompanyRepository
                 ->take(5)
                 ->get(['id', 'started_at', 'sirens_detected', 'companies_synced', 'status'])
                 ->map(fn ($scan) => [
-                    'id'                     => $scan->id,
-                    'created_at'             => $scan->started_at,
-                    'total_siren_detected'   => $scan->sirens_detected,
+                    'id' => $scan->id,
+                    'created_at' => $scan->started_at,
+                    'total_siren_detected' => $scan->sirens_detected,
                     'companies_synchronized' => $scan->companies_synced,
-                    'status'                 => $scan->status,
+                    'status' => $scan->status,
                 ]);
 
             return [
-                'total_companies'  => (int) ($row->total_companies ?? 0),
-                'total_targets'    => (int) ($row->total_targets ?? 0),
-                'total_scored'     => (int) ($row->total_scored ?? 0),
+                'total_companies' => (int) ($row->total_companies ?? 0),
+                'total_targets' => (int) ($row->total_targets ?? 0),
+                'total_scored' => (int) ($row->total_scored ?? 0),
                 'total_valuations' => (int) ($row->total_valuations ?? 0),
-                'avg_score'        => $scoreRow->avg_score ?? 0,
-                'excellent_count'  => (int) ($scoreRow->excellent_count ?? 0),
-                'good_count'       => (int) ($scoreRow->good_count ?? 0),
-                'liquidations'     => (int) ($row->liquidations ?? 0),
-                'recent_scans'     => $recentScans,
+                'avg_score' => $scoreRow->avg_score ?? 0,
+                'excellent_count' => (int) ($scoreRow->excellent_count ?? 0),
+                'good_count' => (int) ($scoreRow->good_count ?? 0),
+                'liquidations' => (int) ($row->liquidations ?? 0),
+                'recent_scans' => $recentScans,
             ];
         });
     }
@@ -106,16 +103,16 @@ class CompanyRepository
         return Cache::remember(CacheKeys::DASHBOARD_TOP_OPPORTUNITIES, CacheKeys::DASHBOARD_TTL, function () {
             return $this->getTopOpportunities(10)
                 ->map(fn ($c) => [
-                    'id'                => $c->id,
-                    'siren'             => $c->siren,
-                    'name'              => $c->name,
-                    'city'              => $c->city,
-                    'naf_code'          => $c->naf_code,
-                    'ape_label'         => $c->ape_label,
-                    'effectifs'         => $c->effectifs,
+                    'id' => $c->id,
+                    'siren' => $c->siren,
+                    'name' => $c->name,
+                    'city' => $c->city,
+                    'naf_code' => $c->naf_code,
+                    'ape_label' => $c->ape_label,
+                    'effectifs' => $c->effectifs,
                     'opportunity_score' => $c->opportunityScore ? [
-                        'score'       => $c->opportunityScore->score,
-                        'level'       => $c->opportunityScore->level,
+                        'score' => $c->opportunityScore->score,
+                        'level' => $c->opportunityScore->level,
                         'level_label' => $c->opportunityScore->level_label,
                     ] : null,
                 ])
@@ -139,7 +136,7 @@ class CompanyRepository
     public function getDistinctDepartments(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
         return Company::query()
-            ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
+            ->when($onlyScoredCompanies, fn ($q) => $q->whereHas('opportunityScore'))
             ->whereNotNull('postal_code')
             ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
             ->distinct()
@@ -161,10 +158,10 @@ class CompanyRepository
     {
         $query = Company::query();
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
             if ($search !== '') {
-                $query->where(fn($q) => $q
+                $query->where(fn ($q) => $q
                     ->where('name', 'LIKE', "%{$search}%")
                     ->orWhere('siren', 'LIKE', "%{$search}%")
                     ->orWhere('activity', 'LIKE', "%{$search}%")
@@ -175,7 +172,7 @@ class CompanyRepository
             }
         }
 
-        if (!empty($filters['health_status'])) {
+        if (! empty($filters['health_status'])) {
             $query->whereIn('health_status', (array) $filters['health_status']);
         }
 
@@ -185,19 +182,19 @@ class CompanyRepository
 
         // ⚠️ On normalise la SAISIE, jamais la colonne : un `REPLACE(naf_code,…)` dans le OR
         // suffit à faire renoncer MySQL à l'index.
-        if (!empty($filters['naf_search'])) {
+        if (! empty($filters['naf_search'])) {
             $naf = $this->nafService->toCanonical($filters['naf_search']);
 
             if ($naf !== null) {
-                $query->where('naf_code', 'LIKE', addcslashes($naf, '\\%_') . '%');
+                $query->where('naf_code', 'LIKE', addcslashes($naf, '\\%_').'%');
             }
         }
 
-        if (!empty($filters['departments'])) {
+        if (! empty($filters['departments'])) {
             $depts = (array) $filters['departments'];
             $query->where(function ($q) use ($depts) {
                 foreach ($depts as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
+                    $q->orWhere('postal_code', 'LIKE', $dept.'%');
                 }
             });
         }
@@ -211,8 +208,8 @@ class CompanyRepository
         }
 
         $allowedSort = ['name', 'city', 'effectifs', 'created_at'];
-        $sortBy      = in_array($sortBy, $allowedSort, true) ? $sortBy : 'name';
-        $sortOrder   = $sortOrder === 'desc' ? 'desc' : 'asc';
+        $sortBy = in_array($sortBy, $allowedSort, true) ? $sortBy : 'name';
+        $sortOrder = $sortOrder === 'desc' ? 'desc' : 'asc';
 
         // Pousser les noms non-diffusables ([ND], [NON-DIFFUSIBLE], tout [xxx], vide/null) en fin de liste.
         // Le CASE WHEN force un filesort MySQL — augmenter le sort_buffer_size de session pour éviter
@@ -259,29 +256,29 @@ class CompanyRepository
         }
 
         if ($this->hasValidNumericFilter($filters, 'score_min')) {
-            $query->whereHas('opportunityScore', fn($q) => $q->where('score', '>=', $filters['score_min']));
+            $query->whereHas('opportunityScore', fn ($q) => $q->where('score', '>=', $filters['score_min']));
         }
 
         if ($this->hasValidNumericFilter($filters, 'score_max')) {
-            $query->whereHas('opportunityScore', fn($q) => $q->where('score', '<=', $filters['score_max']));
+            $query->whereHas('opportunityScore', fn ($q) => $q->where('score', '<=', $filters['score_max']));
         }
 
-        if (!empty($filters['level'])) {
+        if (! empty($filters['level'])) {
             $levels = (array) $filters['level'];
-            $query->whereHas('opportunityScore', fn($q) => $q->whereIn('level', $levels));
+            $query->whereHas('opportunityScore', fn ($q) => $q->whereIn('level', $levels));
         }
 
-        if (!empty($filters['naf_search'])) {
+        if (! empty($filters['naf_search'])) {
             // Accepte un code unique (string) OU plusieurs codes (array) — OR de LIKE pour chaque code.
             $nafs = array_filter(array_map(
                 fn ($n) => $this->nafService->toCanonical($n),
                 (array) $filters['naf_search']
             ));
 
-            if (!empty($nafs)) {
+            if (! empty($nafs)) {
                 $query->where(function ($q) use ($nafs) {
                     foreach ($nafs as $naf) {
-                        $q->orWhere('naf_code', 'LIKE', addcslashes($naf, '\\%_') . '%');
+                        $q->orWhere('naf_code', 'LIKE', addcslashes($naf, '\\%_').'%');
                     }
                 });
             }
@@ -290,18 +287,18 @@ class CompanyRepository
         // Filtre par famille NAF (carte d'accueil) — même expression que getCarteOpportunites
         // (NafService::buildFamilleSQL) → la table reste cohérente avec les cercles de la carte.
         // Accepte une famille unique (string) OU plusieurs familles (array) → IN().
-        if (!empty($filters['famille'])) {
+        if (! empty($filters['famille'])) {
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
-            $familles   = array_values((array) $filters['famille']);
-            $ph         = implode(',', array_fill(0, count($familles), '?'));
+            $familles = array_values((array) $filters['famille']);
+            $ph = implode(',', array_fill(0, count($familles), '?'));
             $query->whereRaw("({$familleSql}) IN ({$ph})", $familles);
         }
 
-        if (!empty($filters['departments'])) {
+        if (! empty($filters['departments'])) {
             $depts = (array) $filters['departments'];
             $query->where(function ($q) use ($depts) {
                 foreach ($depts as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
+                    $q->orWhere('postal_code', 'LIKE', $dept.'%');
                 }
             });
         }
@@ -362,16 +359,16 @@ class CompanyRepository
             });
         }
 
-        if (!empty($filters['health_status'])) {
+        if (! empty($filters['health_status'])) {
             $query->whereIn('health_status', (array) $filters['health_status']);
         }
 
         if ($this->hasValidNumericFilter($filters, 'valuation_min')) {
-            $query->whereHas('valuation', fn($q) => $q->where('valuation_median', '>=', $filters['valuation_min']));
+            $query->whereHas('valuation', fn ($q) => $q->where('valuation_median', '>=', $filters['valuation_min']));
         }
 
         if ($this->hasValidNumericFilter($filters, 'valuation_max')) {
-            $query->whereHas('valuation', fn($q) => $q->where('valuation_median', '<=', $filters['valuation_max']));
+            $query->whereHas('valuation', fn ($q) => $q->where('valuation_median', '<=', $filters['valuation_max']));
         }
 
         if (($filters['has_valuation'] ?? null) === 'true') {
@@ -386,27 +383,27 @@ class CompanyRepository
             $query->whereHas('publicContracts');
         }
 
-        if (!empty($filters['procedure_freshness'])) {
+        if (! empty($filters['procedure_freshness'])) {
             $cutoff = match ($filters['procedure_freshness']) {
                 '3months' => now()->subMonths(3),
                 '6months' => now()->subMonths(6),
-                '1year'   => now()->subYear(),
-                default   => null,
+                '1year' => now()->subYear(),
+                default => null,
             };
             if ($cutoff) {
                 $query->where('procedure_date', '>=', $cutoff);
             }
         }
 
-        if (!empty($filters['favorites_only']) && $filters['favorites_only'] === 'true' && !empty($filters['_visitor_id'])) {
+        if (! empty($filters['favorites_only']) && $filters['favorites_only'] === 'true' && ! empty($filters['_visitor_id'])) {
             $visitorId = $filters['_visitor_id'];
-            $query->whereHas('favorites', fn($q) => $q->where('session_id', $visitorId));
+            $query->whereHas('favorites', fn ($q) => $q->where('session_id', $visitorId));
         }
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
             if ($search !== '') {
-                $query->where(fn($q) => $q
+                $query->where(fn ($q) => $q
                     ->where('name', 'LIKE', "%{$search}%")
                     ->orWhere('siren', 'LIKE', "%{$search}%")
                     ->orWhere('city', 'LIKE', "%{$search}%")
@@ -443,15 +440,15 @@ class CompanyRepository
         if ($sortBy === 'score') {
             if ($includeUnscored) {
                 $query->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                      ->orderByRaw('opportunity_scores.score IS NULL') // non scorées toujours en fin
-                      ->orderBy('opportunity_scores.score', $sortOrder)
-                      ->orderBy('companies.siren')
-                      ->select('companies.*');
+                    ->orderByRaw('opportunity_scores.score IS NULL') // non scorées toujours en fin
+                    ->orderBy('opportunity_scores.score', $sortOrder)
+                    ->orderBy('companies.siren')
+                    ->select('companies.*');
             } else {
                 $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                      ->orderBy('opportunity_scores.score', $sortOrder)
-                      ->orderBy('companies.siren')
-                      ->select('companies.*');
+                    ->orderBy('opportunity_scores.score', $sortOrder)
+                    ->orderBy('companies.siren')
+                    ->select('companies.*');
             }
         } elseif ($sortBy === 'valuation') {
             // Valorisation absente sur ~44 % des reprises (15 671 / 35 253) : poussée en fin dans
@@ -460,10 +457,10 @@ class CompanyRepository
             //    (`CarteController::sortValue`) : y déroger — un `COALESCE(…, -1)` par exemple —
             //    désynchronise le k-way merge et fait réapparaître des doublons entre les pages.
             $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
-                  ->orderByRaw('company_valuations.valuation_median IS NULL asc')
-                  ->orderBy('company_valuations.valuation_median', $sortOrder)
-                  ->orderBy('companies.siren')
-                  ->select('companies.*');
+                ->orderByRaw('company_valuations.valuation_median IS NULL asc')
+                ->orderBy('company_valuations.valuation_median', $sortOrder)
+                ->orderBy('companies.siren')
+                ->select('companies.*');
         } elseif ($sortBy === 'effectifs') {
             // `0` vaut « non renseigné » sur ce stock (19 327 / 35 253) au même titre que NULL — le
             // front affiche « — » dans les deux cas. Les deux sont donc poussés en fin dans les DEUX
@@ -477,8 +474,8 @@ class CompanyRepository
                 '(companies.effectifs IS NULL OR companies.effectifs = 0 OR companies.effectifs > ?) asc',
                 [TrancheEffectif::maxPlausible()]
             )
-                  ->orderBy('companies.effectifs', $sortOrder)
-                  ->orderBy('companies.siren');
+                ->orderBy('companies.effectifs', $sortOrder)
+                ->orderBy('companies.siren');
         } elseif ($sortBy === 'famille') {
             // Tri sur la FAMILLE NAF (libellé affiché), pas sur le code : trier sur `naf_code`
             // classerait « 01.11Z » avant « 62.01Z » sans rapport avec l'ordre alphabétique des
@@ -489,28 +486,28 @@ class CompanyRepository
             //    autres passent par orderBy(), que Laravel valide. On normalise donc ici plutôt que
             //    de dépendre de la validation de chaque appelant (aujourd'hui correcte, mais un
             //    futur appelant qui l'oublierait ouvrirait une injection).
-            $dir        = strtolower($sortOrder) === 'asc' ? 'asc' : 'desc';
+            $dir = strtolower($sortOrder) === 'asc' ? 'asc' : 'desc';
             // `emit: 'label'` — le tri porte sur le libellé AFFICHÉ. Trier sur le slug
             // classerait « commerce_alimentaire » avant « commerce_distribution », alors que
             // l'utilisateur lit « Commerce & Distribution » puis « Commerce alimentaire ».
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', 'label');
             $query->orderByRaw("({$familleSql}) {$dir}")
-                  ->orderBy('companies.siren');
+                ->orderBy('companies.siren');
         } elseif (in_array($sortBy, ['name', 'city'], true)) {
             // Colonnes texte : valeurs inexploitables TOUJOURS en fin, quel que soit le sens —
             // vides ET non diffusibles ([ND], [NON-DIFFUSIBLE]…). Sinon un tri ascendant ouvre sur
             // une page de « — » ([ précède A en ASCII). Même convention que `getPaginatedCompanies()`.
             $query->orderByRaw("(companies.{$sortBy} IS NULL OR companies.{$sortBy} = '' OR companies.{$sortBy} LIKE '[%') asc")
-                  ->orderBy($sortBy, $sortOrder)
-                  ->orderBy('companies.siren');
+                ->orderBy($sortBy, $sortOrder)
+                ->orderBy('companies.siren');
         } else {
             $query->orderBy($sortBy, $sortOrder)
-                  ->orderBy('companies.siren');
+                ->orderBy('companies.siren');
         }
 
         $companies = $query->paginate($perPage);
 
-        if (!empty($filters['_visitor_id'])) {
+        if (! empty($filters['_visitor_id'])) {
             $currentPageCompanyIds = $companies->getCollection()->pluck('id');
 
             $favorites = Favorite::where('session_id', $filters['_visitor_id'])
@@ -520,8 +517,9 @@ class CompanyRepository
 
             $companies->getCollection()->transform(function ($company) use ($favorites) {
                 $fav = $favorites->get($company->id);
-                $company->is_favorite = !is_null($fav);
+                $company->is_favorite = ! is_null($fav);
                 $company->favorite_note = $fav?->notes;
+
                 return $company;
             });
         }
@@ -531,6 +529,7 @@ class CompanyRepository
             $planSet = array_flip((array) $filters['plan_cession_sirens']);
             $companies->getCollection()->transform(function ($company) use ($planSet) {
                 $company->has_plan_cession = isset($planSet[$company->siren]);
+
                 return $company;
             });
         }
@@ -580,25 +579,27 @@ class CompanyRepository
         ");
 
         return [
-            'total'               => (int) ($row->total ?? 0),
-            'by_level'            => [
+            'total' => (int) ($row->total ?? 0),
+            'by_level' => [
                 'excellent' => (int) ($scoreRow->excellent ?? 0),
-                'good'      => (int) ($scoreRow->good ?? 0),
-                'medium'    => (int) ($scoreRow->medium ?? 0),
-                'low'       => (int) ($scoreRow->low ?? 0),
+                'good' => (int) ($scoreRow->good ?? 0),
+                'medium' => (int) ($scoreRow->medium ?? 0),
+                'low' => (int) ($scoreRow->low ?? 0),
             ],
-            'with_valuation'      => (int) ($row->with_valuation ?? 0),
+            'with_valuation' => (int) ($row->with_valuation ?? 0),
             'with_financial_data' => (int) ($row->with_financial_data ?? 0),
-            'avg_score'           => round((float) ($scoreRow->avg_score ?? 0), 1),
-            'recent_3months'      => (int) ($row->recent_3months ?? 0),
+            'avg_score' => round((float) ($scoreRow->avg_score ?? 0), 1),
+            'recent_3months' => (int) ($row->recent_3months ?? 0),
         ];
     }
 
-    // Pipeline BODACC
+    // Synchronisation INSEE
 
+    /**
+     * N'écrit que l'identité : annonces et état de procédure relèvent du domaine procédures (ADR-012).
+     */
     public function upsertFromDto(CompanyDto $dto): Company
     {
-        // 1. Sauvegarde de l'entreprise
         $company = Company::withTrashed()->updateOrCreate(
             ['siren' => $dto->siren],
             [
@@ -621,43 +622,7 @@ class CompanyRepository
             $company->restore();
         }
 
-        // 2. Sauvegarde des annonces BODACC — uniquement les procédures collectives
-        foreach ($dto->annonces as $annonce) {
-            // Qualifier l'annonce avant de décider de la stocker
-            $announcementQualification = $this->qualifier->qualifyAnnouncement(
-                $annonce->type,
-                $annonce->content,
-                $annonce->typeLib,
-                $annonce->familleLib
-            );
-
-            // Ignorer les annonces non pertinentes (modifications, immatriculations, ventes…)
-            if (!$announcementQualification['is_collective_procedure']) {
-                continue;
-            }
-
-            // Génération d'un external_id unique basé sur les données de l'annonce
-            $externalId = md5($annonce->type . $annonce->date . $annonce->content);
-
-            $company->bodaccAnnouncements()->updateOrCreate(
-                ['external_id' => $externalId],
-                [
-                    'title' => $annonce->type,
-                    'content' => $annonce->content,
-                    'date' => $annonce->date,
-                    'announcement_type' => $annonce->type,
-                    'journal' => $annonce->journal,
-                    'is_collective_procedure' => $announcementQualification['is_collective_procedure'],
-                    'category' => $announcementQualification['category'],
-                ]
-            );
-        }
-
-        // 3. Qualifier l'entreprise globalement
-        $qualification = $this->qualifier->qualifyFromBodacc($dto->bodaccData);
-        $this->qualifier->updateCompanyStatus($company, $qualification);
-
-        return $company->fresh(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
+        return $company->fresh(['bodaccAnnouncements' => fn ($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
     }
 
     /**
@@ -799,11 +764,11 @@ class CompanyRepository
         return [
             // Un vendeur potentiel n'a pas toujours de ligne `companies` : la présence est vraie
             // dès qu'UNE des trois sondes répond.
-            'is_known'           => $row !== null || $isVendeur || $hasListing,
-            'in_companies'       => $row !== null,
-            'name'               => $row->name ?? null,
-            'is_target'          => (bool) ($row->is_target ?? false),
-            'is_vendeur'         => $isVendeur,
+            'is_known' => $row !== null || $isVendeur || $hasListing,
+            'in_companies' => $row !== null,
+            'name' => $row->name ?? null,
+            'is_target' => (bool) ($row->is_target ?? false),
+            'is_vendeur' => $isVendeur,
             'has_active_listing' => $hasListing,
         ];
     }

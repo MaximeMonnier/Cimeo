@@ -36,13 +36,13 @@ class SyncVendeursToCompaniesCommand extends Command
     protected $description = 'Crée les companies manquantes depuis bodacc_scan (vendeurs potentiels ou acquéreurs, sans API)';
 
     /**
-     * Réglages par population. `health_status` : 'healthy' est une affirmation qu'on ne peut pas
-     * faire sur un acquéreur (on ignore son état) → 'unknown'. `source` distincte pour pouvoir
-     * identifier / purger les lignes créées par cette passe.
+     * Réglages par population. `source` distincte pour pouvoir identifier / purger les lignes
+     * créées par cette passe. `health_status` n'est pas posé : il appartient au domaine procédures
+     * (ADR-012), la valeur par défaut de la table vaut `unknown`.
      */
     private const TYPES = [
-        'modification' => ['health_status' => 'healthy', 'source' => 'bodacc_sync',         'score' => true],
-        'cession_fonds' => ['health_status' => 'unknown', 'source' => 'bodacc_sync_cession', 'score' => false],
+        'modification' => ['source' => 'bodacc_sync',         'score' => true],
+        'cession_fonds' => ['source' => 'bodacc_sync_cession', 'score' => false],
     ];
 
     public function handle(VendeurScorer $vendeurScorer, NafService $naf): int
@@ -69,7 +69,7 @@ class SyncVendeursToCompaniesCommand extends Command
 
         $this->info("📦 Synchronisation bodacc_scan ({$type}) → companies");
         $this->info('   Fenêtre : '.($cutoff !== null ? "{$months} mois (depuis {$cutoff})" : 'toutes dates'));
-        $this->info("   health_status appliqué : {$config['health_status']} · source : {$config['source']}");
+        $this->info("   source : {$config['source']}");
         $this->newLine();
 
         // Compter les SIRENs à créer
@@ -149,7 +149,7 @@ class SyncVendeursToCompaniesCommand extends Command
                 $inserted = DB::statement("
                     INSERT IGNORE INTO companies
                         (siren, name, naf_code, legal_form, creation_date, address, postal_code,
-                         capital, health_status, is_target, source, last_synced_at, created_at, updated_at)
+                         capital, is_target, source, last_synced_at, created_at, updated_at)
                     SELECT
                         b.siren,
                         MAX(b.raison_sociale)                                        AS name,
@@ -159,7 +159,6 @@ class SyncVendeursToCompaniesCommand extends Command
                         MAX(b.adresse_siege)                                         AS address,
                         MAX(b.code_postal)                                           AS postal_code,
                         MAX(b.capital_social)                                        AS capital,
-                        '{$config['health_status']}'                                 AS health_status,
                         0                                                            AS is_target,
                         '{$config['source']}'                                        AS source,
                         NOW()                                                        AS last_synced_at,

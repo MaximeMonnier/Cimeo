@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Integrations\Bodacc\GetBodaccAnnouncements;
 use App\Http\Integrations\Insee\GetInseeSirene;
 use App\Models\Company;
 use App\Repository\CompanyRepository;
@@ -51,9 +50,9 @@ class EffectifsTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('tranchesInsee')]
     public function test_la_tranche_insee_devient_aujourd_hui_l_effectif(?string $tranche, int $attendu): void
     {
+        // Seul l'INSEE est simulé : la synchronisation n'appelle plus le BODACC (ADR-012).
         MockClient::global([
             GetInseeSirene::class => MockResponse::make($this->reponseInsee('552100554', $tranche), 200),
-            GetBodaccAnnouncements::class => MockResponse::make(['results' => []], 200),
         ]);
 
         app(CompanySynchronizer::class)->sync('552100554');

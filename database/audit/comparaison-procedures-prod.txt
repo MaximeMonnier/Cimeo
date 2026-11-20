@@ -1,0 +1,42 @@
++-------------------------+------------+------------+---------------------+--------------------+
+| colonne                 | identiques | différents | absents de l'ancien | absents du nouveau |
++-------------------------+------------+------------+---------------------+--------------------+
+| is_target               | 1065       | 935        | 0                   | 0                  |
+| health_status           | 876        | 1124       | 0                   | 0                  |
+| procedure_date          | 1          | 1999       | 0                   | 0                  |
+| bodacc_announcements    | 938        | 1062       | 0                   | 0                  |
+| procedure_timeline      | 747        | 1253       | 0                   | 0                  |
+| difficulty_reasons      | 291        | 1709       | 0                   | 0                  |
+| annonces_siren_invalide | 2000       | 0          | 0                   | 0                  |
++-------------------------+------------+------------+---------------------+--------------------+
+is_target · clé 11975 : ancien « 1 », nouveau « 0 »
+is_target · clé 3407 : ancien « 1 », nouveau « 0 »
+is_target · clé 14310 : ancien « 1 », nouveau « 0 »
+is_target · clé 347843 : ancien « 1 », nouveau « 0 »
+is_target · clé 2390 : ancien « 1 », nouveau « 0 »
+health_status · clé 11975 : ancien « liquidation », nouveau « unknown »
+health_status · clé 3407 : ancien « liquidation », nouveau « unknown »
+health_status · clé 14310 : ancien « liquidation », nouveau « unknown »
+health_status · clé 347843 : ancien « judicial_recovery », nouveau « in_difficulty »
+health_status · clé 2390 : ancien « liquidation », nouveau « unknown »
+procedure_date · clé 11975 : ancien « 2019-09-19 », nouveau null
+procedure_date · clé 3407 : ancien « 2025-01-14 », nouveau null
+procedure_date · clé 9912 : ancien « 2025-12-09 », nouveau « 2025-12-04 »
+procedure_date · clé 9303 : ancien « 2025-12-12 », nouveau « 2025-11-26 »
+procedure_date · clé 42655 : ancien « 2026-06-11 », nouveau « 2026-05-26 »
+bodacc_announcements · clé 11975 : ancien « 5 », nouveau « 6 »
+bodacc_announcements · clé 3407 : ancien « 3 », nouveau « 5 »
+bodacc_announcements · clé 9912 : ancien « 1 », nouveau « 2 »
+bodacc_announcements · clé 14310 : ancien « 1 », nouveau « 0 »
+bodacc_announcements · clé 347843 : ancien « 2 », nouveau « 3 »
+procedure_timeline · clé 11975 : ancien « 6 », nouveau « 4 »
+procedure_timeline · clé 42655 : ancien « 1 », nouveau « 2 »
+procedure_timeline · clé 14310 : ancien « 1 », nouveau « 0 »
+procedure_timeline · clé 347843 : ancien « 3 », nouveau « 2 »
+procedure_timeline · clé 2390 : ancien « 3 », nouveau « 2 »
+difficulty_reasons · clé 11975 : ancien « 2 », nouveau « 0 »
+difficulty_reasons · clé 3407 : ancien « 2 », nouveau « 0 »
+difficulty_reasons · clé 9912 : ancien « 1 », nouveau « 0 »
+difficulty_reasons · clé 9303 : ancien « 1 », nouveau « 0 »
+difficulty_reasons · clé 14310 : ancien « 1 », nouveau « 0 »
+Clés en erreur : 0

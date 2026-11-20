@@ -36,15 +36,16 @@ class CompanyLookupController extends Controller
             ],
         ], [
             'q.required' => 'Veuillez saisir un SIREN ou un nom.',
-            'q.regex'    => 'Format invalide. Saisissez un SIREN (9 chiffres) ou un nom d\'entreprise.',
-            'q.min'      => 'La recherche doit contenir au moins 2 caractères.',
-            'q.max'      => 'La recherche ne peut pas dépasser 60 caractères.',
+            'q.regex' => 'Format invalide. Saisissez un SIREN (9 chiffres) ou un nom d\'entreprise.',
+            'q.min' => 'La recherche doit contenir au moins 2 caractères.',
+            'q.max' => 'La recherche ne peut pas dépasser 60 caractères.',
         ]);
 
         // Rate limiting : 30 recherches / minute par IP
-        $key = 'lookup:' . $request->ip();
+        $key = 'lookup:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 30)) {
             $seconds = RateLimiter::availableIn($key);
+
             return $this->apiError("Trop de recherches. Réessayez dans {$seconds} secondes.", 429);
         }
         RateLimiter::hit($key, 60);
@@ -75,13 +76,14 @@ class CompanyLookupController extends Controller
             'siren' => ['required', 'string', 'regex:/^\d{9}$/'],
         ], [
             'siren.required' => 'Le SIREN est obligatoire.',
-            'siren.regex'    => 'Le SIREN doit contenir exactement 9 chiffres.',
+            'siren.regex' => 'Le SIREN doit contenir exactement 9 chiffres.',
         ]);
 
         // Rate limiting : 10 ajouts / minute par IP
-        $key = 'lookup_add:' . $request->ip();
+        $key = 'lookup_add:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {
             $seconds = RateLimiter::availableIn($key);
+
             return $this->apiError("Trop de requêtes. Réessayez dans {$seconds} secondes.", 429);
         }
         RateLimiter::hit($key, 60);
@@ -95,29 +97,30 @@ class CompanyLookupController extends Controller
             if ($existing->source !== 'manual') {
                 $existing->update(['source' => 'manual']);
             }
+
             return $this->apiSuccess([
                 'already_exists' => true,
-                'company'        => $this->formatCompany($existing),
+                'company' => $this->formatCompany($existing),
             ]);
         }
 
         // Créer un enregistrement minimal immédiatement (évite le 404 sur /entreprise/{siren})
-        // Le job asynchrone enrichira les autres champs sans écraser source='manual'
+        // Le job asynchrone enrichira les autres champs sans écraser source='manual'.
+        // État de procédure et cible : valeurs par défaut de la table, relues pour la réponse ; le
+        // domaine procédures les pose ensuite (ADR-012).
         $company = Company::create([
-            'siren'         => $siren,
-            'name'          => 'SIREN ' . $siren . ' (synchronisation en cours…)',
-            'source'        => 'manual',
-            'health_status' => 'unknown',
-            'is_target'     => false,
-        ]);
+            'siren' => $siren,
+            'name' => 'SIREN '.$siren.' (synchronisation en cours…)',
+            'source' => 'manual',
+        ])->refresh();
 
-        // Synchronisation complète depuis SIRENE + BODACC (job asynchrone)
+        // Synchronisation de l'identité depuis SIRENE (job asynchrone)
         SyncCompanyJob::dispatch($siren);
 
         return $this->apiSuccess([
-            'queued'  => true,
-            'in_db'   => true,
-            'siren'   => $siren,
+            'queued' => true,
+            'in_db' => true,
+            'siren' => $siren,
             'company' => $this->formatCompany($company),
         ], 'Entreprise ajoutée au suivi. Elle sera disponible dans quelques instants.');
     }
@@ -131,8 +134,8 @@ class CompanyLookupController extends Controller
 
         if ($company) {
             return $this->apiSuccess([
-                'type'    => 'siren',
-                'source'  => 'local',
+                'type' => 'siren',
+                'source' => 'local',
                 'results' => [$this->formatCompany($company)],
             ]);
         }
@@ -142,15 +145,15 @@ class CompanyLookupController extends Controller
 
         if ($apiData) {
             return $this->apiSuccess([
-                'type'    => 'siren',
-                'source'  => 'annuaire',
+                'type' => 'siren',
+                'source' => 'annuaire',
                 'results' => [$apiData],
             ]);
         }
 
         return $this->apiSuccess([
-            'type'    => 'siren',
-            'source'  => 'not_found',
+            'type' => 'siren',
+            'source' => 'not_found',
             'results' => [],
         ], "Aucune entreprise trouvée pour le SIREN {$siren}.");
     }
@@ -164,9 +167,9 @@ class CompanyLookupController extends Controller
             ->get();
 
         return $this->apiSuccess([
-            'type'    => 'name',
-            'source'  => 'local',
-            'results' => $companies->map(fn($c) => $this->formatCompany($c))->values(),
+            'type' => 'name',
+            'source' => 'local',
+            'results' => $companies->map(fn ($c) => $this->formatCompany($c))->values(),
         ]);
     }
 
@@ -181,17 +184,17 @@ class CompanyLookupController extends Controller
         $siege = $r['siege'] ?? [];
 
         return [
-            'siren'             => $siren,
-            'name'              => $r['nom_complet'] ?? $r['nom_raison_sociale'] ?? 'Nom inconnu',
-            'naf_code'          => $siege['activite_principale'] ?? $r['activite_principale'] ?? null,
-            'city'              => $siege['libelle_commune'] ?? null,
-            'health_status'     => $r['etat_administratif'] === 'A' ? 'healthy' : 'unknown',
-            'is_target'         => false,
-            'source'            => 'annuaire',
-            'in_db'             => false,
-            'effectifs'         => $this->trancheToEffectifs($r['tranche_effectif_salarie'] ?? null),
+            'siren' => $siren,
+            'name' => $r['nom_complet'] ?? $r['nom_raison_sociale'] ?? 'Nom inconnu',
+            'naf_code' => $siege['activite_principale'] ?? $r['activite_principale'] ?? null,
+            'city' => $siege['libelle_commune'] ?? null,
+            'health_status' => $r['etat_administratif'] === 'A' ? 'healthy' : 'unknown',
+            'is_target' => false,
+            'source' => 'annuaire',
+            'in_db' => false,
+            'effectifs' => $this->trancheToEffectifs($r['tranche_effectif_salarie'] ?? null),
             'opportunity_score' => null,
-            'valuation'         => null,
+            'valuation' => null,
         ];
     }
 
@@ -201,21 +204,21 @@ class CompanyLookupController extends Controller
     private function trancheToEffectifs(?string $code): ?int
     {
         return match ($code) {
-            '00'    => 0,
-            '01'    => 1,
-            '02'    => 4,
-            '03'    => 7,
-            '11'    => 15,
-            '12'    => 35,
-            '21'    => 75,
-            '22'    => 150,
-            '31'    => 225,
-            '32'    => 375,
-            '41'    => 750,
-            '42'    => 1500,
-            '51'    => 3000,
-            '52'    => 7500,
-            '53'    => 10000,
+            '00' => 0,
+            '01' => 1,
+            '02' => 4,
+            '03' => 7,
+            '11' => 15,
+            '12' => 35,
+            '21' => 75,
+            '22' => 150,
+            '31' => 225,
+            '32' => 375,
+            '41' => 750,
+            '42' => 1500,
+            '51' => 3000,
+            '52' => 7500,
+            '53' => 10000,
             default => null,
         };
     }
@@ -223,25 +226,25 @@ class CompanyLookupController extends Controller
     private function formatCompany(Company $company): array
     {
         return [
-            'id'            => $company->id,
-            'siren'         => $company->siren,
-            'name'          => $company->name,
-            'city'          => $company->city,
-            'naf_code'      => $company->naf_code,
-            'ape_label'     => $company->ape_label,
+            'id' => $company->id,
+            'siren' => $company->siren,
+            'name' => $company->name,
+            'city' => $company->city,
+            'naf_code' => $company->naf_code,
+            'ape_label' => $company->ape_label,
             'health_status' => $company->health_status,
-            'is_target'     => $company->is_target,
-            'effectifs'     => $company->effectifs,
-            'source'        => $company->source ?? 'bodacc',
-            'in_db'         => true,
+            'is_target' => $company->is_target,
+            'effectifs' => $company->effectifs,
+            'source' => $company->source ?? 'bodacc',
+            'in_db' => true,
             'opportunity_score' => $company->opportunityScore ? [
-                'score'      => $company->opportunityScore->score,
-                'level'      => $company->opportunityScore->level,
+                'score' => $company->opportunityScore->score,
+                'level' => $company->opportunityScore->level,
                 'confidence' => $company->opportunityScore->confidence,
             ] : null,
             'valuation' => $company->valuation ? [
                 'valuation_median' => $company->valuation->valuation_median,
-                'confidence'       => $company->valuation->confidence,
+                'confidence' => $company->valuation->confidence,
             ] : null,
         ];
     }
