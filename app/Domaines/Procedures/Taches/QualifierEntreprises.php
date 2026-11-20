@@ -10,10 +10,12 @@ use App\Domaines\Procedures\Ecriture\RaisonsEntreprise;
 use App\Models\Company;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Throwable;
 
 /**
  * Recalcule chaque entreprise dont une annonce de procédure a changé depuis son dernier calcul,
- * jamais calculée, ou dont la dernière écriture vient d'une reprise (ADR-012).
+ * jamais calculée, ou dont la dernière écriture vient d'une reprise (ADR-012). Une entreprise en
+ * échec est comptée et laissée à recalculer, sans arrêter les suivantes (règle 5 de l'ADR-010).
  */
 final class QualifierEntreprises extends Tache
 {
@@ -55,8 +57,14 @@ final class QualifierEntreprises extends Tache
             self::TAILLE_LOT,
             function (Collection $entreprises): void {
                 foreach ($entreprises as $entreprise) {
-                    foreach (self::CALCULS as $calcul) {
-                        $calcul::calculer($entreprise);
+                    try {
+                        foreach (self::CALCULS as $calcul) {
+                            $calcul::calculer($entreprise);
+                        }
+                    } catch (Throwable $erreur) {
+                        $this->echec($erreur, ['entreprise' => $entreprise->id]);
+
+                        continue;
                     }
 
                     $this->traite();

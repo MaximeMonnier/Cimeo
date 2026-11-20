@@ -65,22 +65,23 @@ test('une entreprise retirée est calculée aussi', function (): void {
         ->and($ligne->procedure_source)->toBe('bodacc');
 });
 
-test('un échec se voit au code de sortie, et le passage suivant reprend après le dernier lot fini', function (): void {
+test('une entreprise en échec est comptée sans arrêter les suivantes, et le passage suivant la reprend', function (): void {
     Company::factory()->count(205)->create();
     $identifiants = Company::query()->orderBy('id')->pluck('id');
     $panne = true;
 
     Company::saving(function (Company $entreprise) use (&$panne, $identifiants): void {
-        if ($panne && $entreprise->id === $identifiants->last()) {
+        if ($panne && $entreprise->id === $identifiants[10]) {
             throw new RuntimeException('panne simulée');
         }
     });
 
     expect(Artisan::call(TACHE_QUALIFIER))->toBe(1)
         ->and(bilanDeLaTache()->echecs)->toBe(1)
+        ->and(bilanDeLaTache()->premiereErreur)->toBe('panne simulée')
         ->and(bilanDeLaTache()->traites)->toBe(204)
-        ->and(TacheAvancement::query()->where('tache', TACHE_QUALIFIER)->value('position'))->toBe((string) $identifiants[199])
-        ->and(Company::query()->whereNull('procedure_maj_le')->pluck('id')->all())->toBe([$identifiants->last()]);
+        ->and(TacheAvancement::query()->where('tache', TACHE_QUALIFIER)->value('position'))->toBeNull()
+        ->and(Company::query()->whereNull('procedure_maj_le')->pluck('id')->all())->toBe([$identifiants[10]]);
 
     $panne = false;
 
