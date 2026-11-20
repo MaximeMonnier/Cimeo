@@ -13,6 +13,7 @@ return [
 
     'services' => [
         'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
+        'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
     ],
 
 ];

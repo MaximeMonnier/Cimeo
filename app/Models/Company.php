@@ -59,6 +59,14 @@ class Company extends Model
         'is_target',
         'last_synced_at',
         'source',
+        // Identité SIRENE (ADR-013)
+        'naf_nomenclature',
+        'diffusion',
+        'fermee_le',
+        'code_commune',
+        'departement',
+        'identite_source',
+        'identite_maj_le',
         // Colonnes INPI
         'forme_juridique_inpi',
         'nb_etablissements',
@@ -74,6 +82,8 @@ class Company extends Model
         'procedure_maj_le' => 'datetime',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
+        'fermee_le' => 'date',
+        'identite_maj_le' => 'datetime',
         'latitude' => 'float',
         'longitude' => 'float',
         // Casts INPI

@@ -1,10 +1,11 @@
 // Coordonnées des préfectures de département (ville principale, pas centroïde géographique).
 //
 // Source factorisée — utilisée par GeographicMap (Analytics / Module Vendeur) et par la carte
-// d'accueil (HomeMap). Couvre la métropole (01-95), la Corse ("20") et les DOM (971-976).
+// d'accueil (HomeMap). Couvre la métropole (01-95), la Corse ("20"), les DOM (971-976) et les
+// collectivités d'outre-mer (977, 978, 984, 986-988).
 //
 // ⚠️ Clés alignées sur la garde DOM-TOM SQL : la Corse est agrégée
-// sous "20" (2 caractères) et les DOM sous 3 caractères ("971"…"976"). Ne pas utiliser "2A"/"2B".
+// sous "20" (2 caractères) et l'outre-mer sous 3 caractères ("971"…"988"). Ne pas utiliser "2A"/"2B".
 
 export interface DepartmentCoordinate {
     lat: number;
@@ -115,4 +116,15 @@ export const departmentCoordinates: Record<string, DepartmentCoordinate> = {
     '974': { lat: -20.882, lng: 55.45, name: 'La Réunion' },
     '975': { lat: 46.778, lng: -56.177, name: 'Saint-Pierre-et-Miquelon' },
     '976': { lat: -12.78, lng: 45.228, name: 'Mayotte' },
+    // Collectivités d'outre-mer (3 caractères)
+    '977': { lat: 17.9, lng: -62.833, name: 'Saint-Barthélemy' },
+    '978': { lat: 18.075, lng: -63.06, name: 'Saint-Martin' },
+    '984': {
+        lat: -49.35,
+        lng: 70.217,
+        name: 'Terres australes et antarctiques françaises',
+    },
+    '986': { lat: -13.282, lng: -176.176, name: 'Wallis-et-Futuna' },
+    '987': { lat: -17.535, lng: -149.569, name: 'Polynésie française' },
+    '988': { lat: -22.276, lng: 166.458, name: 'Nouvelle-Calédonie' },
 };
