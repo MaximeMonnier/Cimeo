@@ -83,6 +83,19 @@ class IdentiteInseeTest extends TestCase
         $this->assertDatabaseMissing('companies', ['siren' => '552100554']);
     }
 
+    public function test_ajouter_un_siren_rend_l_etat_par_defaut_de_la_table(): void
+    {
+        Queue::fake();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->postJson('/api/lookup/add', ['siren' => '552100554']);
+
+        // L'état de procédure n'est plus posé à l'ajout (ADR-012) : la réponse relit les valeurs par défaut.
+        $response->assertOk()
+            ->assertJsonPath('company.health_status', 'unknown')
+            ->assertJsonPath('company.is_target', false);
+    }
+
     public function test_re_ajouter_un_siren_supprime_echoue_aujourd_hui(): void
     {
         Queue::fake();
