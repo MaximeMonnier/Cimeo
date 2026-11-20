@@ -85,8 +85,8 @@ docker compose exec app php artisan valuation:calculate --no-interaction
 ## Pipeline de données
 
 ```
-BODACC → BodaccScanner → CompanySynchronizer (SIRENE) → CompanyQualifier (health_status)
-   → companies → enrichissement (Annuaire / Legifrance / INPI / Pappers / DECP)
+BODACC → taches:enchainer procedures (lecture, rattachement, requalification : health_status, is_target)
+   → companies → enrichissement (Annuaire / INPI / Pappers / DECP)
    → scoring:calculate (0-100) → valuation:calculate → Interface (carte, modules)
 ```
 
