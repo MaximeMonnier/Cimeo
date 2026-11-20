@@ -6,8 +6,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Modèle multi-années pour la table bodacc_scan.
- * Sans global scope — utilisé pour les requêtes comparaison N vs N-1.
+ * Registre des annonces BODACC hors procédures, toutes années (ADR-012). Colonnes BODACC écrites
+ * par `AnnoncesRegistre` (domaine des procédures) ; colonnes SIRENE par
+ * `BodaccScanService::enrichWithSirene()`, jusqu'à la réécriture de l'identité (lot 5).
  */
 class BodaccScan extends Model
 {

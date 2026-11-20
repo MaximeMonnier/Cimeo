@@ -55,33 +55,6 @@ interface Service {
     last_call: LastCall | null;
 }
 
-interface ScanJob {
-    id: number;
-    scan_year: number;
-    type_annonce: string;
-    status: 'pending' | 'running' | 'done' | 'failed';
-    last_page_processed: number | null;
-    total_pages: number | null;
-    total_records_found: number | null;
-    started_at: string | null;
-    completed_at: string | null;
-    error_message: string | null;
-    updated_at: string | null;
-}
-
-interface ScanHistory {
-    id: number;
-    days_scanned: number;
-    sirens_detected: number;
-    companies_synced: number;
-    targets_identified: number;
-    errors: number;
-    status: string;
-    error_message: string | null;
-    started_at: string | null;
-    completed_at: string | null;
-}
-
 interface EnrichmentError {
     source_type: string;
     error_message: string;
@@ -129,8 +102,6 @@ interface CoverageGroup {
 interface AdminStatus {
     services: Service[];
     recent_errors: EnrichmentError[];
-    scan_jobs: ScanJob[];
-    scan_history: ScanHistory[];
     db_stats: DbStat[];
     coverage: {
         module_reprise: CoverageGroup;
@@ -142,12 +113,6 @@ interface AdminStatus {
 }
 
 // Helpers
-
-const SCAN_TYPE_LABELS: Record<string, string> = {
-    bodacc_a: 'BODACC A — Cessions',
-    bodacc_b_modif: 'BODACC B — Modifications',
-    bodacc_b_rad: 'BODACC B — Radiations',
-};
 
 function fmt(n: number): string {
     return n.toLocaleString('fr-FR');
@@ -179,44 +144,6 @@ function StatusDot({ ok, size = 'sm' }: { ok: boolean; size?: 'sm' | 'md' }) {
     );
 }
 
-function ScanStatusBadge({ status }: { status: ScanJob['status'] }) {
-    const cfg = {
-        pending: { cls: 'bg-gray-100 text-gray-700', label: 'En attente' },
-        running: { cls: 'bg-blue-100 text-blue-700', label: 'En cours…' },
-        done: { cls: 'bg-green-100 text-green-700', label: 'Terminé' },
-        failed: { cls: 'bg-red-100 text-red-700', label: 'Erreur' },
-    }[status] ?? { cls: 'bg-gray-100 text-gray-600', label: status };
-
-    return (
-        <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cfg.cls}`}
-        >
-            {cfg.label}
-        </span>
-    );
-}
-
-function ScanProgress({ job }: { job: ScanJob }) {
-    if (!job.total_pages || job.total_pages === 0) return null;
-    const pct = Math.min(
-        100,
-        Math.round(((job.last_page_processed ?? 0) / job.total_pages) * 100),
-    );
-    return (
-        <div className="mt-1 flex items-center gap-2">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                <div
-                    className={`h-full rounded-full transition-all ${job.status === 'done' ? 'bg-green-500' : job.status === 'failed' ? 'bg-red-500' : 'bg-blue-500'}`}
-                    style={{ width: `${pct}%` }}
-                />
-            </div>
-            <span className="w-10 text-right text-[10px] text-muted-foreground tabular-nums">
-                {pct}%
-            </span>
-        </div>
-    );
-}
-
 // Page
 
 export default function Admin() {
@@ -224,9 +151,10 @@ export default function Admin() {
     const [loading, setLoading] = useState(true);
     const [loadedAt, setLoadedAt] = useState<Date | null>(null);
 
-    const fetchStatus = () => {
-        setLoading(true);
-        fetch('/api/admin/status')
+    // L'état ne change que dans les rappels de la requête : l'effet du premier rendu n'écrit
+    // rien de façon synchrone (`loading` part déjà à vrai).
+    const chargerStatut = () => {
+        fetch('/api/admin/status', { headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
                 setData(d);
@@ -235,8 +163,13 @@ export default function Admin() {
             .finally(() => setLoading(false));
     };
 
+    const actualiser = () => {
+        setLoading(true);
+        chargerStatut();
+    };
+
     useEffect(() => {
-        fetchStatus();
+        chargerStatut();
     }, []);
 
     return (
@@ -255,12 +188,12 @@ export default function Admin() {
                             </span>
                         </div>
                         <p className="text-sm text-muted-foreground">
-                            État des services, scans, enrichissements et
-                            infrastructure de la plateforme.
+                            État des services, enrichissements et infrastructure
+                            de la plateforme.
                         </p>
                     </div>
                     <button
-                        onClick={fetchStatus}
+                        onClick={actualiser}
                         disabled={loading}
                         className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
                     >
@@ -528,197 +461,7 @@ export default function Admin() {
                         </Card>
 
                         {/* ══════════════════════════════════════════════════════
-                            SECTION 3 — Scans BODACC (jobs)
-                        ══════════════════════════════════════════════════════ */}
-                        <Card>
-                            <CardHeader className="pb-3">
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <Layers className="h-4 w-4 text-primary" />
-                                    Jobs de scan BODACC
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                {data.scan_jobs.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground italic">
-                                        Aucun job enregistré.
-                                    </p>
-                                ) : (
-                                    <div className="space-y-2">
-                                        {data.scan_jobs.map((job) => (
-                                            <div
-                                                key={job.id}
-                                                className="rounded-lg border px-4 py-3"
-                                            >
-                                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <span className="rounded bg-muted px-2 py-0.5 text-xs font-bold tabular-nums">
-                                                            {job.scan_year}
-                                                        </span>
-                                                        <span className="text-sm font-medium">
-                                                            {SCAN_TYPE_LABELS[
-                                                                job.type_annonce
-                                                            ] ??
-                                                                job.type_annonce}
-                                                        </span>
-                                                        <ScanStatusBadge
-                                                            status={job.status}
-                                                        />
-                                                    </div>
-                                                    <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                                                        {job.total_records_found !==
-                                                            null && (
-                                                            <span>
-                                                                {fmt(
-                                                                    job.total_records_found,
-                                                                )}{' '}
-                                                                annonces
-                                                            </span>
-                                                        )}
-                                                        {job.total_pages !==
-                                                            null && (
-                                                            <span>
-                                                                p.{' '}
-                                                                {job.last_page_processed ??
-                                                                    0}
-                                                                /
-                                                                {
-                                                                    job.total_pages
-                                                                }
-                                                            </span>
-                                                        )}
-                                                        <span>
-                                                            {formatDate(
-                                                                job.completed_at ??
-                                                                    job.updated_at,
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                                <ScanProgress job={job} />
-                                                {job.error_message && (
-                                                    <div className="mt-2 rounded border border-red-200 bg-red-50 px-2.5 py-1.5 font-mono text-[10px] text-red-700">
-                                                        {job.error_message}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-
-                        {/* ══════════════════════════════════════════════════════
-                            SECTION 4 — Historique scans Module Reprise
-                        ══════════════════════════════════════════════════════ */}
-                        <Card>
-                            <CardHeader className="pb-3">
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <RefreshCw className="h-4 w-4 text-primary" />
-                                    Derniers scans BODACC — Module Reprise
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                {data.scan_history.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground italic">
-                                        Aucun scan enregistré.
-                                    </p>
-                                ) : (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm">
-                                            <thead>
-                                                <tr className="border-b text-left text-xs text-muted-foreground">
-                                                    <th className="py-2 pr-4 font-medium">
-                                                        Date
-                                                    </th>
-                                                    <th className="py-2 pr-4 font-medium">
-                                                        Statut
-                                                    </th>
-                                                    <th className="py-2 pr-4 text-right font-medium">
-                                                        SIRENs
-                                                    </th>
-                                                    <th className="py-2 pr-4 text-right font-medium">
-                                                        Synchro
-                                                    </th>
-                                                    <th className="py-2 pr-4 text-right font-medium">
-                                                        Cibles
-                                                    </th>
-                                                    <th className="py-2 pr-4 text-right font-medium">
-                                                        Erreurs
-                                                    </th>
-                                                    <th className="py-2 text-right font-medium">
-                                                        Jours
-                                                    </th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {data.scan_history.map((h) => (
-                                                    <tr
-                                                        key={h.id}
-                                                        className="border-b last:border-0 hover:bg-muted/30"
-                                                    >
-                                                        <td className="py-2 pr-4 text-xs text-muted-foreground">
-                                                            {formatDate(
-                                                                h.started_at,
-                                                            )}
-                                                        </td>
-                                                        <td className="py-2 pr-4">
-                                                            <span
-                                                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                                    h.status ===
-                                                                    'success'
-                                                                        ? 'bg-green-100 text-green-700'
-                                                                        : 'bg-red-100 text-red-700'
-                                                                }`}
-                                                            >
-                                                                {h.status ===
-                                                                'success' ? (
-                                                                    <CheckCircle2 className="h-2.5 w-2.5" />
-                                                                ) : (
-                                                                    <XCircle className="h-2.5 w-2.5" />
-                                                                )}
-                                                                {h.status}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-2 pr-4 text-right tabular-nums">
-                                                            {fmt(
-                                                                h.sirens_detected,
-                                                            )}
-                                                        </td>
-                                                        <td className="py-2 pr-4 text-right tabular-nums">
-                                                            {fmt(
-                                                                h.companies_synced,
-                                                            )}
-                                                        </td>
-                                                        <td className="py-2 pr-4 text-right tabular-nums">
-                                                            {fmt(
-                                                                h.targets_identified,
-                                                            )}
-                                                        </td>
-                                                        <td className="py-2 pr-4 text-right tabular-nums">
-                                                            <span
-                                                                className={
-                                                                    h.errors > 0
-                                                                        ? 'font-semibold text-red-600'
-                                                                        : 'text-muted-foreground'
-                                                                }
-                                                            >
-                                                                {h.errors}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-2 text-right text-muted-foreground tabular-nums">
-                                                            {h.days_scanned}j
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-
-                        {/* ══════════════════════════════════════════════════════
-                            SECTION 5 — Erreurs récentes d'enrichissement
+                            SECTION 3 — Erreurs récentes d'enrichissement
                         ══════════════════════════════════════════════════════ */}
                         <Card>
                             <CardHeader className="pb-3">
@@ -777,7 +520,7 @@ export default function Admin() {
                         </Card>
 
                         {/* ══════════════════════════════════════════════════════
-                            SECTION 6 — Stats base de données
+                            SECTION 4 — Stats base de données
                         ══════════════════════════════════════════════════════ */}
                         <Card>
                             <CardHeader className="pb-3">
@@ -809,7 +552,7 @@ export default function Admin() {
                         </Card>
 
                         {/* ══════════════════════════════════════════════════════
-                            SECTION 7 — Couverture des données
+                            SECTION 5 — Couverture des données
                         ══════════════════════════════════════════════════════ */}
                         <Card>
                             <CardHeader className="pb-3">
@@ -927,7 +670,7 @@ export default function Admin() {
                         </Card>
 
                         {/* ══════════════════════════════════════════════════════
-                            SECTION 8 — Crons configurés
+                            SECTION 6 — Crons configurés
                         ══════════════════════════════════════════════════════ */}
                         <Card>
                             <CardHeader className="pb-3">

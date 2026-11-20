@@ -78,6 +78,11 @@ docker compose exec app php artisan scoring:calculate
 docker compose exec app php artisan valuation:calculate --no-interaction
 ```
 
+> Sur une base neuve, la chaîne des procédures ne crée aucune entreprise : les procédures d'un SIREN
+> absent de `companies` attendent dans `rattachements_en_attente` la réécriture de l'identité
+> (lot 5, #343). D'ici là, une entreprise naît de `bodacc:sync-vendeurs`, de la recherche par SIREN
+> ou de la fiche `/entreprise/{siren}`.
+
 > Tâches planifiées : `docker compose exec app php artisan schedule:list`.
 
 ---
@@ -86,7 +91,7 @@ docker compose exec app php artisan valuation:calculate --no-interaction
 
 ```
 BODACC → taches:enchainer procedures (lecture, rattachement, requalification : health_status, is_target)
-   → companies → enrichissement (Annuaire / INPI / Pappers / DECP)
+   → companies existantes (SIREN absents : rattachements_en_attente, lot 5) → enrichissement (Annuaire / INPI / Pappers / DECP)
    → scoring:calculate (0-100) → valuation:calculate → Interface (carte, modules)
 ```
 

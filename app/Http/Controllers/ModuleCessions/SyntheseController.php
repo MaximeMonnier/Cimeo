@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\ModuleCessions;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Controller;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +23,7 @@ class SyntheseController extends Controller
     use ApiResponds;
 
     /** Années acceptées (0 = toutes années confondues). */
-    // ⚠️ Plus de liste figée : `bodacc:scan-year <année courante>` alimente l'année en cours
+    // ⚠️ Plus de liste figée : `taches:enchainer procedures` alimente l'année en cours
     //    → source de vérité unique dans CessionsRepository::selectableYears().
 
     public function __construct(private CessionsRepository $repository) {}

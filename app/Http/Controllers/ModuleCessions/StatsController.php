@@ -5,8 +5,6 @@ namespace App\Http\Controllers\ModuleCessions;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
-use App\Models\BodaccScanJob;
-use App\Models\ScanHistory;
 use App\Repository\CessionsRepository;
 use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
@@ -243,14 +241,6 @@ class StatsController extends Controller
                 ? $intersectionQuery->distinct()->count('c.id')
                 : $intersectionQuery->count();
 
-            // 5. Scan history & status
-            $lastScanDate = ScanHistory::latest()->value('created_at');
-            $statusQuery = BodaccScanJob::orderByDesc('scan_year')->orderBy('type_annonce');
-            if (! $allYears) {
-                $statusQuery->where('scan_year', $year);
-            }
-            $scanStatus = $statusQuery->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
-
             return [
                 'module_reprise' => [
                     'total_companies' => (int) ($c->total ?? 0),
@@ -262,7 +252,6 @@ class StatsController extends Controller
                     'good' => (int) ($s->good ?? 0),
                     'medium' => (int) ($s->medium ?? 0),
                     'low' => (int) ($s->low ?? 0),
-                    'last_scan_date' => $lastScanDate ? (string) $lastScanDate : null,
                     'inpi_enriched' => (int) ($c->inpi_enriched ?? 0),
                 ],
                 'module_cessions' => [
@@ -286,27 +275,7 @@ class StatsController extends Controller
                         ? date('Y-m-d', strtotime((string) $derniereMAJ))
                         : null,
                 ],
-                'scan_status' => $scanStatus,
             ];
         });
-    }
-
-    /**
-     * État des jobs de scan BODACC — toutes années confondues.
-     * Utilisé pour les barres de progression multi-années.
-     *
-     * GET /api/module-cessions/scan-jobs
-     */
-    public function scanJobs(): JsonResponse
-    {
-        $jobs = BodaccScanJob::orderBy('scan_year', 'desc')
-            ->orderBy('type_annonce')
-            ->get([
-                'id', 'scan_year', 'type_annonce', 'status',
-                'last_page_processed', 'total_pages', 'total_records_found',
-                'started_at', 'completed_at', 'error_message', 'updated_at',
-            ]);
-
-        return $this->apiSuccess(['data' => $jobs]);
     }
 }

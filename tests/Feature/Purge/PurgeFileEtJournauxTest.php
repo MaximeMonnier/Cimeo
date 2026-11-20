@@ -60,8 +60,8 @@ class PurgeFileEtJournauxTest extends TestCase
 
     public function test_la_purge_retire_les_journaux_de_plus_de_trois_mois(): void
     {
-        $ancien = CronRun::create(['command' => 'bodacc:scan', 'status' => 'success', 'ran_at' => now()->subMonths(4)]);
-        $recent = CronRun::create(['command' => 'bodacc:scan', 'status' => 'success', 'ran_at' => now()->subMonth()]);
+        $ancien = CronRun::create(['command' => 'taches:enchainer procedures', 'status' => 'success', 'ran_at' => now()->subMonths(4)]);
+        $recent = CronRun::create(['command' => 'taches:enchainer procedures', 'status' => 'success', 'ran_at' => now()->subMonth()]);
 
         $this->artisan('model:prune', ['--model' => [CronRun::class]])->assertSuccessful();
 

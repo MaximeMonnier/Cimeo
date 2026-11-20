@@ -15,9 +15,12 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
 
 ## Entreprise en difficulté
 
-### Aujourd'hui dans le code
+### Dans le code avant le lot 4
 
-> Écrit avant le lot 4 (#342). Depuis, l'état de procédure et la cible se calculent dans `app/Domaines/Procedures/` (ADR-012 de `DECISIONS.md`) ; les écarts levés sont dits plus bas.
+> Écrit avant le lot 4 (#342) : cette section décrit l'ancien code, supprimé depuis. L'état de
+> procédure et la cible se calculent désormais dans `app/Domaines/Procedures/` (ADR-012 de
+> `DECISIONS.md`) ; les écarts levés sont dits plus bas. Une commande de preuve qui vise un fichier
+> supprimé se relance sur le dernier commit qui le portait : `git grep -n <motif> 444a9fd -- <fichier>`.
 
 - Aucune règle ne définit « en difficulté » : la notion se lit dans `companies.health_status`, un
   ENUM à six valeurs, `healthy`, `in_difficulty`, `collective_procedure`, `judicial_recovery`,
@@ -170,9 +173,12 @@ Validée par l'utilisateur le 2026-11-03.
 
 ## Cible
 
-### Aujourd'hui dans le code
+### Dans le code avant le lot 4
 
-> Écrit avant le lot 4 (#342). Depuis, l'état de procédure et la cible se calculent dans `app/Domaines/Procedures/` (ADR-012 de `DECISIONS.md`) ; les écarts levés sont dits plus bas.
+> Écrit avant le lot 4 (#342) : cette section décrit l'ancien code, supprimé depuis. L'état de
+> procédure et la cible se calculent désormais dans `app/Domaines/Procedures/` (ADR-012 de
+> `DECISIONS.md`) ; les écarts levés sont dits plus bas. Une commande de preuve qui vise un fichier
+> supprimé se relance sur le dernier commit qui le portait : `git grep -n <motif> 444a9fd -- <fichier>`.
 
 - Une cible est une ligne de `companies` à `is_target = 1`. Seul `CompanyQualifier` l'écrit à
   vrai ; `bodacc:sync-vendeurs` et la recherche par SIREN créent des lignes à 0 —
