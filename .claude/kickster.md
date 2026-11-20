@@ -24,6 +24,7 @@ taille_max_ticket: 100000                # limite levée le 02/11/2026 : le refo
 labels_rattachement: lot:, phase:       # phase: + lettre de la famille de la refonte, en minuscule (phase:r, phase:s), ou phase:ia
 label_auto: plan:valide
 label_a_decouper: lot                    # ordre des lots : feuille de route, issue #349
+label_en_attente: en-attente             # posé par décision, avec retrait de plan:valide
 types_commit: feat, fix, refactor, perf, test, docs, chore, ci
 
 # Enchaînement : relevé le 07/11/2026 (défaut du plugin : 5 tickets, 240 min) ; 10 est le plafond du plugin
@@ -33,7 +34,7 @@ enchainer_duree_totale: 1440             # 24 h : en pratique, la limite par tic
 # Fichiers de pilotage
 fichier_backlog: BACKLOG.md
 fichier_decisions: DECISIONS.md
-fichier_ameliorations: AMELIORATIONS.md
+feuille_de_route: 349
 
 # Déploiement : interdit à Claude, repris dans le deny
 script_deploiement: ./deploy.sh
