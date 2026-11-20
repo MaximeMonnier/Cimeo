@@ -16,8 +16,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * Reprend les annonces de procédure écrites par l'ancien code (H7, #392 ; ADR-012) : colonnes
  * tirées du contenu, puis chaque annonce rendue à l'entreprise de son SIREN, sans copie ni doublon.
- * Deux parcours, le second après le premier : il compare des `external_id` déjà recalculés.
- * Hors de toute chaîne : lancée une fois, à la main, à la bascule.
+ * Deux parcours de toute la table, le second après le premier : il compare des `external_id` déjà
+ * recalculés. Une ligne déjà reprise se relit à l'identique et n'est pas réécrite : une relance,
+ * après une réparation améliorée, ne change que ce qu'elle répare. Hors de toute chaîne : lancée à
+ * la main, à la bascule.
  */
 final class RepriseAnnoncesProcedures extends Tache
 {
@@ -53,16 +55,20 @@ final class RepriseAnnoncesProcedures extends Tache
     /** @var list<int> */
     private array $entreprisesSansSiren = [];
 
+    /** @var array<string, true> */
+    private array $sirensEnAttente = [];
+
     protected function executer(): void
     {
-        $this->comptes = array_fill_keys(['dates_non_lues', 'rendues', 'en_attente', 'copies', 'doublons', 'partagees', 'sans_siren'], 0);
+        $this->comptes = array_fill_keys(['dates_non_lues', 'encodage_non_repare', 'rendues', 'en_attente', 'copies', 'doublons', 'partagees', 'sans_siren'], 0);
+        $this->sirensEnAttente = [];
         $this->entreprisesSansSiren = Company::withTrashed()
             ->where(fn (Builder $requete): Builder => $requete->where('siren', '')->orWhereNull('siren'))
             ->pluck('id')
             ->all();
 
         $this->parcourirParCle(
-            BodaccAnnouncement::query()->whereNull('famille_avis')->whereNotNull('content'),
+            BodaccAnnouncement::query()->whereNotNull('content'),
             self::TAILLE_LOT,
             fn (EloquentCollection $annonces) => DB::transaction(fn () => $annonces->each($this->lireLeContenu(...))),
         );
@@ -89,6 +95,10 @@ final class RepriseAnnoncesProcedures extends Tache
 
         if (is_string($dateEcrite) && $dateEcrite !== '' && $dateJugement === null) {
             $this->comptes['dates_non_lues']++;
+        }
+
+        if (str_contains($contenu, 'Ã')) {
+            $this->comptes['encodage_non_repare']++;
         }
 
         $annonce->fill([
@@ -190,7 +200,7 @@ final class RepriseAnnoncesProcedures extends Tache
             return false;
         }
 
-        $entrepriseId = $entreprises->get($siren) ?? Rattachement::entreprise($siren, 'procedures')?->id;
+        $entrepriseId = $entreprises->get($siren) ?? $this->rattacher($siren);
         $annonce->company_id = $entrepriseId;
         $annonce->siren = $siren;
         $this->comptes[$entrepriseId === null ? 'en_attente' : 'rendues']++;
@@ -247,27 +257,41 @@ final class RepriseAnnoncesProcedures extends Tache
         return true;
     }
 
+    /**
+     * Un SIREN déjà mis en attente par ce passage ne se recherche plus.
+     */
+    private function rattacher(string $siren): ?int
+    {
+        if (isset($this->sirensEnAttente[$siren])) {
+            return null;
+        }
+
+        $entrepriseId = Rattachement::entreprise($siren, 'procedures')?->id;
+
+        if ($entrepriseId === null) {
+            $this->sirensEnAttente[$siren] = true;
+        }
+
+        return $entrepriseId;
+    }
+
     private function chezLEntrepriseSansSiren(?int $entrepriseId): bool
     {
         return $entrepriseId !== null && in_array($entrepriseId, $this->entreprisesSansSiren, true);
     }
 
     /**
-     * Texte encodé deux fois (« procÃ©dure ») : réparé seulement si l'aller-retour est sans perte.
+     * Texte encodé deux fois (« procÃ©dure »), en entier ou par endroits : chaque suite d'au moins
+     * deux caractères de U+0080 à U+00FF est relue comme des octets UTF-8, et remplacée seulement
+     * si elle en forme de valides. Un accent juste (« é », un seul caractère) n'est jamais touché.
      */
     public static function reparerLEncodage(string $texte): string
     {
-        if (! str_contains($texte, 'Ã')) {
-            return $texte;
-        }
+        return (string) preg_replace_callback('/[\x{0080}-\x{00FF}]{2,}/u', function (array $suite): string {
+            $octets = mb_convert_encoding($suite[0], 'ISO-8859-1', 'UTF-8');
 
-        $repare = mb_convert_encoding($texte, 'ISO-8859-1', 'UTF-8');
-
-        return mb_check_encoding($repare, 'UTF-8')
-            && ! str_contains($repare, 'Ã')
-            && mb_convert_encoding($repare, 'UTF-8', 'ISO-8859-1') === $texte
-            ? $repare
-            : $texte;
+            return mb_check_encoding($octets, 'UTF-8') ? $octets : $suite[0];
+        }, $texte);
     }
 
     /**

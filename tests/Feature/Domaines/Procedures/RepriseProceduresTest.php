@@ -165,11 +165,22 @@ test('un texte mal encodé est réparé et son external_id recalculé', function
     $abime = mb_convert_encoding($juste, 'UTF-8', 'ISO-8859-1');
     $annonce = annonceAncienne($entreprise, $abime);
 
+    $libelles = 'Avis initial | Procédures collectives | ';
+    $mele = $libelles.mb_convert_encoding(mb_substr($juste, mb_strlen($libelles)), 'UTF-8', 'ISO-8859-1');
+    $annonceMelee = annonceAncienne($entreprise, $mele, '2026-06-12');
+    $irreparable = annonceAncienne($entreprise, contenuAncien(REPRISE_SIREN, ['nature' => 'Jugement prononçant Ã  tort']), '2026-06-13');
+
     expect($abime)->toContain('ProcÃ©dures')
+        ->and($mele)->toContain('Procédures collectives')->toContain('prononÃ§ant')
         ->and(reprendreLesAnnonces())->toBe(0)
         ->and($annonce->refresh()->content)->toBe($juste)
         ->and($annonce->external_id)->toBe(md5('annonce2026-06-11'.$juste))
-        ->and($annonce->famille_avis)->toBe('collective');
+        ->and($annonce->famille_avis)->toBe('collective')
+        ->and($annonceMelee->refresh()->content)->toBe($juste)
+        ->and($annonceMelee->nature_jugement)->toBe("Jugement d'ouverture de liquidation judiciaire")
+        ->and($annonceMelee->category)->toBe('liquidation')
+        ->and($irreparable->refresh()->nature_jugement)->toBe('Jugement prononçant Ã  tort')
+        ->and(Artisan::output())->toContain('encodage_non_repare : 1');
 });
 
 test('famille, nature, dates, complément et catégorie sont tirés du contenu', function (): void {
