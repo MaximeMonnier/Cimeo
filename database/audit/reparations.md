@@ -173,7 +173,7 @@ sont la file de `scoring:calculate` avant sa passe de 22:00 UTC, qui en a noté 
 et 27 plus anciennes (fiche `opportunity_scores`, Couverture) ; (d) le critère d'âge du score
 vendeur ne vaut pas « 30 points sur 100 », comme le disent la fiche `company_officers`
 (Fiabilité), ses preuves (Q9) et la trouvaille pour D1c de la section D1d, mais 30 des 115 points
-de base, ramenés à 100, soit environ 26 points (commentaire du code : `AMELIORATIONS.md`) —
+de base, ramenés à 100, soit environ 26 points (commentaire du code : lot 8, #346) —
 `database/audit/preuves/opportunity_scores.md`, Q5 et Q7 ;
 `database/audit/complement-scores-relecture-prod.txt` (M22a) ;
 `sed -n 74,75p app/Services/Scoring/VendeurScorer.php` et le maximum de chaque critère de base
