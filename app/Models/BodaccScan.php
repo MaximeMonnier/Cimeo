@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Modèle multi-années pour la table bodacc_scan.
  * Sans global scope — utilisé pour les requêtes comparaison N vs N-1.
- * Pour l'année 2025 uniquement, préférer BodaccScan2025 (global scope automatique).
  */
 class BodaccScan extends Model
 {

@@ -106,6 +106,14 @@ final class LectureAnnonce
     }
 
     /**
+     * Le complément porte le numéro du dossier au greffe : « N° RG : 25/00014 », « RG 25/00972 », « RG n° 658/18 ».
+     */
+    public static function numeroRg(?string $complement): ?string
+    {
+        return $complement !== null && preg_match('/\bRG\b\s*(?:n\s*°\s*)?:?\s*(\d+\/\d+)/u', $complement, $trouve) === 1 ? $trouve[1] : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $champs
      */
     private static function nom(array $champs): ?string

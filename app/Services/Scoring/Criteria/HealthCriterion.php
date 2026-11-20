@@ -12,7 +12,7 @@ class HealthCriterion implements CriterionInterface
      *
      * ⚠️ Les clés doivent toutes exister dans l'enum `companies.health_status` — une clé absente
      * est une branche morte silencieuse. `safeguard` en était une : la sauvegarde est qualifiée
-     * `collective_procedure` par `CompanyQualifier`, qui vaut les mêmes 20 points.
+     * `collective_procedure` par le domaine procédures (ADR-012), qui vaut les mêmes 20 points.
      */
     protected const HEALTH_SCORES = [
         'judicial_recovery' => 25,       // Redressement = entreprise sauvable, meilleure opportunité
@@ -44,7 +44,7 @@ class HealthCriterion implements CriterionInterface
 
     protected function getStatusLabel(string $status): string
     {
-        return match($status) {
+        return match ($status) {
             'judicial_recovery' => 'Redressement judiciaire ⭐ (Sauvable)',
             'collective_procedure' => 'Procédure collective',
             'in_difficulty' => 'En difficulté',
