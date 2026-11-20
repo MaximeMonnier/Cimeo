@@ -10,7 +10,7 @@ use Illuminate\Support\Arr;
 
 /**
  * Seul code du domaine qui écrit les colonnes BODACC de `bodacc_scan` (règle 1 de l'ADR-010),
- * hors de la reprise unique de la bascule (`Taches/RepriseAnnoncesRegistre`).
+ * hors de la reprise de la bascule (`Taches/RepriseAnnoncesRegistre`).
  * Les colonnes SIRENE et INPI, et `cession_type`, ne sont jamais posées ici.
  */
 final class AnnoncesRegistre
