@@ -287,8 +287,9 @@ Validée par l'utilisateur le 2026-11-03.
   dont aucun jugement ne fixe l'état (« Autre jugement et ordonnance », avis de dépôt des créances,
   arrêt d'appel) : dev, 2140 des 4945 (42546 cibles du code ont une annonce de la famille, 40406 un
   état), `SELECT COUNT(DISTINCT c.id) FROM companies c JOIN bodacc_announcements b ON b.company_id = c.id WHERE c.deleted_at IS NULL AND c.siren <> '' AND c.is_target = 1 AND SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 2), ' | ', -1) LIKE 'Proc_dures collectives'`,
-  2026-11-03 ; non mesuré en prod. Le lot 4 (#342) dira si une telle entreprise est en procédure
-  de type inconnu.
+  2026-11-03 ; non mesuré en prod. Tranché par l'ADR-012 : une telle entreprise est en procédure
+  de type inconnu, et cible. Les chiffres MD1 et MC1 précèdent la table des jugements de #388 ;
+  ils se remesurent en prod après le rattrapage de la chaîne de nuit (#393).
 
 ### Écart avec le code
 
