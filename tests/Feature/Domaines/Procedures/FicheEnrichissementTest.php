@@ -65,7 +65,9 @@ test('chaque événement lit son numéro RG dans le complément de son annonce',
     evenementDeFiche($entreprise, '2025-01-10', ['complement_jugement' => 'Commissaire : Me Martin, 6 rue Dupleix. N° RG : 17/02202.']);
     evenementDeFiche($entreprise, '2025-06-10', ['complement_jugement' => 'Jugement prononçant la liquidation. N°RG 25/00014']);
     evenementDeFiche($entreprise, '2025-09-10', ['complement_jugement' => 'Jugement de clôture pour insuffisance d\'actif']);
+    evenementDeFiche($entreprise, '2025-11-10', ['complement_jugement' => 'Jugement de plan. Tribunal de BOURG-EN-BRESSE, RG n° 658/18']);
+    evenementDeFiche($entreprise, '2025-12-10', ['complement_jugement' => 'Jugement de conversion. RG 25/00972']);
 
     expect(ficheDe($entreprise)->json('procedure_timeline.*.case_number'))
-        ->toBe([null, '25/00014', '17/02202']);
+        ->toBe(['25/00972', '658/18', null, '25/00014', '17/02202']);
 });
