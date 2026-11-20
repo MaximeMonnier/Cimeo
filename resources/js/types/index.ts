@@ -139,13 +139,6 @@ export interface DashboardStats {
     excellent_count: number;
     good_count: number;
     liquidations: number;
-    recent_scans: Array<{
-        id: number;
-        created_at: string;
-        total_siren_detected: number;
-        companies_synchronized: number;
-        status: 'success' | 'partial' | 'failed';
-    }>;
 }
 
 export interface DashboardOpportunity {

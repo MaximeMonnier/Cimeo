@@ -2,9 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\BodaccScanJob;
 use App\Models\EnrichmentLog;
-use App\Models\ScanHistory;
 use App\Support\CacheKeys;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -43,21 +41,9 @@ class AdminStatusService
             ->limit(10)
             ->get(['source_type', 'error_message', 'duration_ms', 'created_at']);
 
-        $scanJobs = BodaccScanJob::orderByDesc('scan_year')
-            ->orderBy('type_annonce')
-            ->get([
-                'id', 'scan_year', 'type_annonce', 'status',
-                'last_page_processed', 'total_pages', 'total_records_found',
-                'started_at', 'completed_at', 'error_message', 'updated_at',
-            ]);
-
-        $scanHistory = ScanHistory::orderByDesc('id')->limit(5)->get();
-
         return [
             'services' => $this->buildServices($lastEnrichments, $this->buildServiceCoverageFromAgg($companies)),
             'recent_errors' => $recentErrors,
-            'scan_jobs' => $scanJobs,
-            'scan_history' => $scanHistory,
             'db_stats' => $this->buildDbStatsFromAgg($companies, $tableCounts),
             'coverage' => $this->buildCoverageFromAgg($companies, $bodacc, $tableCounts),
             'system' => $this->buildSystem(),
@@ -80,7 +66,7 @@ class AdminStatusService
                 SUM(c.deleted_at IS NULL AND c.is_target = 1)                                       AS targets,
                 SUM(c.deleted_at IS NULL AND c.address IS NOT NULL AND c.address != '')             AS with_address,
                 SUM(c.deleted_at IS NULL AND c.inpi_enriched_at IS NOT NULL)                        AS with_inpi,
-                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND dr.company_id IS NOT NULL)         AS with_legifrance,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND dr.company_id IS NOT NULL)         AS with_reasons,
                 SUM(c.deleted_at IS NULL AND c.is_target = 1 AND pt.company_id IS NOT NULL)         AS with_timeline,
                 SUM(c.deleted_at IS NULL AND c.is_target = 1 AND fd.company_id IS NOT NULL)         AS with_pappers,
                 SUM(c.deleted_at IS NULL AND c.is_target = 1 AND co.company_id IS NOT NULL)         AS with_officer
@@ -150,8 +136,6 @@ class AdminStatusService
             UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
             UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
             UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
-            UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
-            UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
             UNION ALL SELECT 'listings',            COUNT(*) FROM listings
             UNION ALL SELECT 'listings_resolved',   COUNT(*) FROM listings WHERE siren IS NOT NULL
             UNION ALL SELECT 'ma_news',             COUNT(*) FROM ma_news
@@ -190,8 +174,6 @@ class AdminStatusService
             ['table' => 'company_valuations', 'label' => 'Valorisations calculées',    'count' => $tableCounts['company_valuations'] ?? 0],
             ['table' => 'enrichment_logs',    'label' => 'Logs enrichissement',         'count' => $tableCounts['enrichment_logs'] ?? 0],
             ['table' => 'enrichment_logs',    'label' => "Erreurs d'enrichissement",    'count' => $tableCounts['enrichment_errors'] ?? 0],
-            ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
-            ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
             ['table' => 'listings',           'label' => 'Annonces légales (JAL + RSS)',  'count' => $tableCounts['listings'] ?? 0],
             ['table' => 'listings',           'label' => 'Annonces avec SIREN résolu',   'count' => $tableCounts['listings_resolved'] ?? 0],
             ['table' => 'ma_news',            'label' => 'Articles presse M&A',           'count' => $tableCounts['ma_news'] ?? 0],
@@ -214,7 +196,7 @@ class AdminStatusService
             ['label' => 'Score M&A calculé',                   'value' => $scored,                                         'total' => $isTarget,          'color' => 'green'],
             ['label' => 'Valorisation calculée',               'value' => $tableCounts['company_valuations'] ?? 0,         'total' => max(1, $scored),    'color' => 'emerald'],
             ['label' => 'Enrichi INPI',                        'value' => (int) $c->with_inpi,                             'total' => $total,             'color' => 'purple'],
-            ['label' => 'Raisons de difficulté',               'value' => (int) $c->with_legifrance,                       'total' => $isTarget,          'color' => 'cyan'],
+            ['label' => 'Raisons de difficulté',               'value' => (int) $c->with_reasons,                           'total' => $isTarget,          'color' => 'cyan'],
             ['label' => 'Timeline procédure',                  'value' => (int) $c->with_timeline,                         'total' => $isTarget,          'color' => 'blue'],
             ['label' => 'Données financières (Pappers)',       'value' => (int) $c->with_pappers,                          'total' => $isTarget,          'color' => 'emerald'],
         ] : [];
