@@ -79,7 +79,7 @@ interne, accès limité). D'ici là, ne toucher ni à Fortify ni à `HandlesVisi
 
 ## ADR-003 · Scan BODACC : table de staging plutôt que collecte en mémoire
 
-Date : 2026-04-06 · Statut : ✅
+Date : 2026-04-06 · Statut : remplacée par l'ADR-012 (lot 4) : le BODACC se lit jour par jour, sans file de SIREN ni synchronisation INSEE
 
 **Contexte.** `BodaccScanner` accumulait tous les SIREN d'un scan avant d'en synchroniser un seul :
 la mémoire croissait avec le volume, ce qui compromettait les rattrapages sur une année.
@@ -476,8 +476,8 @@ Outillée par : source et date de chaque valeur (ADR-011).
 **Règle 4 · Tâche qui reprend.** Toute tâche planifiée enregistre en base où elle en est (dernière
 clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du lendemain du
 dernier jour couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
-double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple existant :
-`saveCheckpoint()` et `resumeFrom()` de `app/Services/BodaccScanService.php`.\
+double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple :
+`joursACouvrir()` et `jourCouvert()` de `app/Domaines/Commun/Taches/Tache.php`.\
 Vérification : relecture ; test du domaine : une tâche interrompue reprend sans perte ni double
 écriture.\
 Empêche : R8, R41, R90, #196.\

@@ -17,6 +17,8 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
 
 ### Aujourd'hui dans le code
 
+> Écrit avant le lot 4 (#342). Depuis, l'état de procédure et la cible se calculent dans `app/Domaines/Procedures/` (ADR-012 de `DECISIONS.md`) ; les écarts levés sont dits plus bas.
+
 - Aucune règle ne définit « en difficulté » : la notion se lit dans `companies.health_status`, un
   ENUM à six valeurs, `healthy`, `in_difficulty`, `collective_procedure`, `judicial_recovery`,
   `liquidation` et `unknown`, par défaut `unknown` —
@@ -154,32 +156,23 @@ Validée par l'utilisateur le 2026-11-03.
 
 ### Écart avec le code
 
-- Le niveau « fragile » n'existe pas. `in_difficulty`, que le score et la valorisation lisent comme
-  « en difficulté mais pas encore en procédure », n'est écrit que par l'import Pappers, pour une
-  procédure collective ; 0 en dev (MT2) —
-  `git grep -n "'in_difficulty'" -- app` — aucune réparation encore (lot 4, #342, et lot 8, #346).
+- Le niveau « fragile » n'existe qu'en partie : depuis le lot 4, une entreprise sous plan est
+  écrite `in_difficulty` (ADR-012) ; la perte et les capitaux propres négatifs ne sont pas lus —
+  lots 7 et 8 (#345, #346).
 - Le statut ne lit pas les comptes : ni perte ni capitaux propres —
-  `git grep -n -E "profit|equity|financial" -- app/Services/Company/CompanyQualifier.php app/Services/Scoring/Criteria/HealthCriterion.php`
-  (vide) — aucune réparation encore.
-- La procédure se reconnaît aux mots du texte, pas à la famille d'avis ni à la nature du jugement :
-  une liquidation amiable devient `liquidation` — réparations R19 (`companies`) et R9
-  (`bodacc_announcements`), `database/audit/reparations.md`.
-- Une clôture pour insuffisance d'actif est lue comme une liquidation en cours ; une clôture pour
-  extinction du passif l'est aussi le plus souvent (« liquidation » figure dans le complément du
-  jugement), et sinon, sans mot-clé, elle est sautée au profit de l'annonce précédente —
-  `git grep -n "clôture pour insuffisance" -- app/Services/Company/CompanyQualifier.php` —
-  réparation R91.
-- Un plan de continuation laisse l'entreprise en redressement (« continuation » est un mot-clé de
-  redressement), alors que la définition la dit fragile —
-  `git grep -n "'continuation'" -- app/Services/Company/CompanyQualifier.php` — aucune réparation
-  encore.
-- Une entreprise sans annonce est écrite `healthy`, alors que la définition ne connaît pas de niveau
-  sain — `git grep -n -B2 "'health_status'\] = 'healthy'" -- app/Services/Company/CompanyQualifier.php` ;
-  réparation R92 pour le seul cas d'une erreur du BODACC, aucune pour le reste.
+  `git grep -n -E "profit|equity|financial" -- app/Domaines/Procedures app/Services/Scoring/Criteria/HealthCriterion.php`
+  (vide) — aucune réparation encore (lots 7 et 8).
+- Depuis le lot 4, la procédure se lit à la famille d'avis et à la nature du jugement
+  (`App\Domaines\Procedures\Regles\NatureJugement`, ADR-012) : une liquidation amiable, une
+  clôture ou un plan ne font plus une procédure en cours (R9, R19, R91).
+- Depuis le lot 4, aucune entreprise n'est écrite `healthy` ; les anciennes sont passées à
+  `unknown`, « sans difficulté connue » (R92, ADR-012).
 
 ## Cible
 
 ### Aujourd'hui dans le code
+
+> Écrit avant le lot 4 (#342). Depuis, l'état de procédure et la cible se calculent dans `app/Domaines/Procedures/` (ADR-012 de `DECISIONS.md`) ; les écarts levés sont dits plus bas.
 
 - Une cible est une ligne de `companies` à `is_target = 1`. Seul `CompanyQualifier` l'écrit à
   vrai ; `bodacc:sync-vendeurs` et la recherche par SIREN créent des lignes à 0 —
@@ -293,16 +286,11 @@ Validée par l'utilisateur le 2026-11-03.
 
 ### Écart avec le code
 
-- La cible est `companies.is_target`, posée par les mots-clés du texte, sans famille d'avis ni
-  nature du jugement — réparation R19 (`database/audit/reparations.md`) ; la requalification des
-  cibles calculées avant la règle « annonce la plus récente », réparation R20.
-- Une procédure close reste cible — réparation R91.
-- Une entreprise sous plan de sauvegarde ou de redressement reste cible : le plan n'est pas lu,
-  « continuation » est même un mot-clé de redressement —
-  `git grep -n "'continuation'" -- app/Services/Company/CompanyQualifier.php` — aucune réparation
-  encore.
-- Seules les 50 annonces que rend l'API sont lues — réparation R13.
-- Une partie des procédures publiées n'arrive jamais en base — réparations R1 et R2.
+- Depuis le lot 4, `is_target` suit cette définition : une entreprise est cible quand la nature
+  de ses jugements la dit en procédure (ADR-012 ; R19, R20, R91) ; sous plan ou close, elle ne
+  l'est plus.
+- Les procédures d'un SIREN absent de `companies` attendent la création de l'entreprise
+  (`rattachements_en_attente`, lot 5, #343).
 - Une entreprise qui cesse d'être cible garde son score et sa valorisation — réparation R48.
 
 ## Vendeur
