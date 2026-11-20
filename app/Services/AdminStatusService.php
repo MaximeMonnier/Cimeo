@@ -214,7 +214,7 @@ class AdminStatusService
             ['label' => 'Score M&A calculé',                   'value' => $scored,                                         'total' => $isTarget,          'color' => 'green'],
             ['label' => 'Valorisation calculée',               'value' => $tableCounts['company_valuations'] ?? 0,         'total' => max(1, $scored),    'color' => 'emerald'],
             ['label' => 'Enrichi INPI',                        'value' => (int) $c->with_inpi,                             'total' => $total,             'color' => 'purple'],
-            ['label' => 'Raisons de difficulté (Legifrance)',  'value' => (int) $c->with_legifrance,                       'total' => $isTarget,          'color' => 'cyan'],
+            ['label' => 'Raisons de difficulté',               'value' => (int) $c->with_legifrance,                       'total' => $isTarget,          'color' => 'cyan'],
             ['label' => 'Timeline procédure',                  'value' => (int) $c->with_timeline,                         'total' => $isTarget,          'color' => 'blue'],
             ['label' => 'Données financières (Pappers)',       'value' => (int) $c->with_pappers,                          'total' => $isTarget,          'color' => 'emerald'],
         ] : [];
@@ -261,7 +261,7 @@ class AdminStatusService
                 'description' => 'Bulletin Officiel des Annonces Civiles et Commerciales — source primaire des cessions',
                 'env_keys' => [],
                 'free' => true,
-                'rate_limit' => '200 ms entre appels',
+                'rate_limit' => config('appels_externes.services.bodacc.par_minute').' envois / minute',
                 'base_url' => 'https://bodacc-datadila.opendatasoft.com',
                 'log_source' => null,
             ],
