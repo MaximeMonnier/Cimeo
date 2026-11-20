@@ -269,14 +269,51 @@ test('l\'ajout passe en `manual` une entreprise présente', function (): void {
 
 test('l\'ajout d\'un SIREN absent le crée en `manual`', function (): void {
     inseeRepond();
+    $sourcesALaCreation = [];
+    Company::created(function (Company $creee) use (&$sourcesALaCreation): void {
+        $sourcesALaCreation[] = $creee->source;
+    });
 
     $ajoutee = app(AjouterEntreprise::class)->ajouter(InseePayload::SIREN);
 
-    expect($ajoutee->fresh()->only(['siren', 'name', 'source']))->toBe([
-        'siren' => InseePayload::SIREN,
-        'name' => 'EPICERIE DU PORT',
-        'source' => 'manual',
+    expect($sourcesALaCreation)->toBe(['manual'])
+        ->and($ajoutee->fresh()->only(['siren', 'name', 'source']))->toBe([
+            'siren' => InseePayload::SIREN,
+            'name' => 'EPICERIE DU PORT',
+            'source' => 'manual',
+        ]);
+});
+
+test('une entreprise créée par une autre requête pendant l\'appel est rendue, sans doublon', function (): void {
+    $concurrente = null;
+    MockClient::global([
+        LireUniteLegale::class => function () use (&$concurrente): MockResponse {
+            $concurrente = Company::factory()->create(['siren' => InseePayload::SIREN, 'name' => 'CREEE AILLEURS']);
+
+            return MockResponse::make(InseePayload::uniteLegale());
+        },
+        LireEtablissement::class => MockResponse::make(InseePayload::etablissement()),
     ]);
+
+    $entreprise = entrepriseLue();
+
+    expect($entreprise->id)->toBe($concurrente->id)
+        ->and(Company::withTrashed()->where('siren', InseePayload::SIREN)->count())->toBe(1);
+});
+
+test('une unité sans NIC de siège est créée sans adresse, sans lire le siège', function (): void {
+    $client = MockClient::global([
+        LireUniteLegale::class => MockResponse::make(InseePayload::uniteLegale(periode: ['nicSiegeUniteLegale' => null])),
+    ]);
+
+    $entreprise = entrepriseLue();
+
+    expect($entreprise->only(['name', 'address', 'departement']))->toBe([
+        'name' => 'EPICERIE DU PORT',
+        'address' => null,
+        'departement' => null,
+    ]);
+    $client->assertSentCount(1);
 });
 
 test('une unité introuvable ou non diffusible donne null, sans rien écrire', function (int $statut): void {

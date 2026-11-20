@@ -7,7 +7,7 @@ use App\Models\Company;
 
 /**
  * Porte d'ajout d'une entreprise au suivi (ADR-013) : seule à restaurer une entreprise retirée ;
- * l'entreprise ajoutée passe en `manual`.
+ * l'entreprise ajoutée, présente ou créée, est en `manual`.
  */
 final class AjouterEntreprise
 {
@@ -22,7 +22,7 @@ final class AjouterEntreprise
      */
     public function ajouter(string $siren): ?Company
     {
-        $entreprise = $this->entrepriseDuSiren->obtenir($siren);
+        $entreprise = $this->entrepriseDuSiren->obtenirOuCreer($siren, self::SOURCE_AJOUT);
 
         if ($entreprise === null) {
             return null;
@@ -32,8 +32,10 @@ final class AjouterEntreprise
             $entreprise->restore();
         }
 
-        $entreprise->setAttribute('source', self::SOURCE_AJOUT);
-        $entreprise->save();
+        if ($entreprise->getAttribute('source') !== self::SOURCE_AJOUT) {
+            $entreprise->setAttribute('source', self::SOURCE_AJOUT);
+            $entreprise->save();
+        }
 
         return $entreprise;
     }

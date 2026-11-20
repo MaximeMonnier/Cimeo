@@ -10,6 +10,7 @@ use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
 use App\Domaines\Identite\Regles\IdentiteSirene;
 use App\Models\Company;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
 
 /**
@@ -30,13 +31,25 @@ final class EntrepriseDuSiren
      */
     public function obtenir(string $siren): ?Company
     {
+        return $this->obtenirOuCreer($siren, self::SOURCE_CREATION);
+    }
+
+    /**
+     * Pour les portes du domaine : une entreprise absente est créée avec `$source`.
+     *
+     * @return Company|null null : SIREN mal formé, ou introuvable à l'INSEE
+     *
+     * @throws EchecAppelExterne
+     */
+    public function obtenirOuCreer(string $siren, string $source): ?Company
+    {
         try {
             $sirenValide = Rattachement::valider($siren);
         } catch (SirenInvalide) {
             return null;
         }
 
-        $entreprise = Company::withTrashed()->where('siren', $sirenValide)->first();
+        $entreprise = $this->presente($sirenValide);
 
         if ($entreprise !== null) {
             return $entreprise;
@@ -51,6 +64,16 @@ final class EntrepriseDuSiren
         $le = Date::now();
         $colonnes = IdentiteSirene::colonnes(IdentiteSirene::depuisApi($identite['uniteLegale'], $identite['etablissement']), $le);
 
-        return IdentiteEntreprise::creer($sirenValide, $colonnes, self::SOURCE_CREATION, $le);
+        try {
+            return IdentiteEntreprise::creer($sirenValide, $colonnes, $source, $le);
+        } catch (UniqueConstraintViolationException $doublon) {
+            // Créée entre-temps par une autre requête, pendant l'appel à l'INSEE.
+            return $this->presente($sirenValide) ?? throw $doublon;
+        }
+    }
+
+    private function presente(string $siren): ?Company
+    {
+        return Company::withTrashed()->where('siren', $siren)->first();
     }
 }
