@@ -71,8 +71,8 @@ docker compose exec app php artisan migrate
 docker compose exec node npm install
 docker compose exec node npm run build
 
-# 4. Premier scan + enrichissement + scoring
-docker compose exec app php artisan bodacc:scan
+# 4. Lecture du BODACC, enrichissement, scoring
+docker compose exec app php artisan taches:enchainer procedures
 docker compose exec app php artisan enrich:annuaire
 docker compose exec app php artisan scoring:calculate
 docker compose exec app php artisan valuation:calculate --no-interaction
