@@ -48,8 +48,8 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
   ils dépendent ; son `## Fichiers` liste chaque copie remplacée.
 - Fichier grossi par plusieurs tickets : taille finale estimée, découpé au-delà de 400
   lignes.
-- Doublon hors de `## Fichiers` : supervisé, l'extraire ; enchaîné, une ligne « doublon » dans
-  `AMELIORATIONS.md`, reprise au plan suivant.
+- Doublon hors de `## Fichiers` : supervisé, l'extraire ; enchaîné, une trouvaille
+  (« Avant de rendre la main », 3).
 
 ### Architecture
 
@@ -155,10 +155,9 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 
 1. Lancer la vérification complète et montrer son résumé.
 2. Montrer `git diff --stat` et justifier chaque fichier.
-3. Une trouvaille hors de la tâche va en une ligne dans `AMELIORATIONS.md`, avec sa commande de
-   preuve, sans correctif. Un défaut de sécurité, une fonction cassée pour l'utilisateur ou un
-   défaut qui bloque un ticket planifié : proposer à l'utilisateur une issue immédiate, à la place
-   de la ligne.
+3. Une trouvaille hors de la tâche devient une issue « Trouvaille — … » (règle du plugin), jamais
+   un correctif de l'ancien code. Un défaut de sécurité, une fonction cassée pour l'utilisateur ou
+   un défaut qui bloque un ticket planifié : proposer une issue immédiate.
 4. Séparer le vérifié (commande lancée, sortie montrée) du supposé.
 5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/kickster:ticket`, où le « go » ou le
    label `plan:valide` vaut accord pour les commits de la branche.
@@ -168,7 +167,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 - `DECISIONS.md` : décisions d'architecture et alternatives écartées.
 - `METIER.md` : définitions du métier (difficulté, cible, vendeur, vente) ; une règle qui les applique s'écrit d'après elles.
 - Issue #349 : feuille de route, les lots dans l'ordre (label `lot`) ; `BACKLOG.md` : plan de refonte.
-- `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
+- Issues `lot:trouvailles` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
 - `.claude/kickster.md` : configuration du plugin `kickster` pour Cimeo (branches, vérifications,
