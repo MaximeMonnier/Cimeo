@@ -39,6 +39,10 @@ return [
         'max_records_per_scan' => env('BODACC_MAX_RECORDS', 10000),
     ],
 
+    'insee' => [
+        'cle' => env('INSEE_API_KEY'),
+    ],
+
     'pappers' => [
         'api_key' => env('PAPPERS_API_KEY'),
     ],
