@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 
 /**
- * Seul code du domaine qui écrit les colonnes de `bodacc_announcements` (règle 1 de l'ADR-010).
+ * Seul code du domaine qui écrit les colonnes de `bodacc_announcements` (règle 1 de l'ADR-010),
+ * hors de la reprise unique de la bascule (`Taches/RepriseAnnoncesProcedures`).
  */
 final class AnnoncesProcedures
 {

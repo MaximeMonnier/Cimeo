@@ -240,7 +240,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
-        // Après bodacc:scan (11:00) + enrichissements INPI/NAF du matin.
+        // Après les enrichissements INPI/NAF du matin.
         // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
         // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
@@ -254,7 +254,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
-        // Après bodacc:scan (11:00) + valuation (01:00). Synthèse cold ~26 s (computeStats
+        // Après la valuation (01:00). Synthèse cold ~26 s (computeStats
         // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
         // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
         // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais.
@@ -461,8 +461,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // PURGE FILE BODACC ET JOURNAUX DES CRONS — Dimanche 04:40
         // ========================
         // Une seule tâche pour les deux tables : `cron_runs` ne retient que le premier mot de la
-        // commande, deux `model:prune` y porteraient le même nom. Hors de 11:00-11:45, où
-        // `bodacc:scan` écrit la file.
+        // commande, deux `model:prune` y porteraient le même nom.
         $schedule->command('model:prune', ['--model' => [\App\Models\BodaccSyncQueue::class, \App\Models\CronRun::class]])
             ->weeklyOn(0, '04:40')
             ->timezone('Europe/Paris')
@@ -472,7 +471,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // PURGE CACHE EXPIRÉ — Quotidien à 10:15
         // ========================
-        // Après les passes INPI et annonces du matin, avant `bodacc:scan` (11:00), hors des
+        // Après les passes INPI et annonces du matin, hors des
         // minutes :00 et :30 où les commandes `*:warm` écrivent le cache.
         $schedule->command('cache:purge-expired --execute')
             ->dailyAt('10:15')
