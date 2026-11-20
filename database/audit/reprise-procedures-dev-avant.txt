@@ -1,0 +1,8 @@
+mesure	annonces	external_id_distincts	chez_siren_vide	en_attente	famille_vide
+P1	336253	271045	99639	0	336253
+mesure	external_id_partages
+P2	64899
+mesure	lignes	annonce_id_vide	annonce_id_non_vides	annonce_id_distincts	raison_sociale_vide
+P3	1451769	1451769	0	0	963784
+mesure	entreprises_healthy
+P4	181896
