@@ -262,7 +262,10 @@ export default function EntrepriseActiveDetailPage({
                             value={e.code_naf_25}
                             mono
                         />
-                        <Field label="Secteur" value={familleLabel(e.famille)} />
+                        <Field
+                            label="Secteur"
+                            value={familleLabel(e.famille)}
+                        />
                     </Section>
 
                     <Section icon={Users} title="Effectif">

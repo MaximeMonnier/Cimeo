@@ -41,11 +41,11 @@ class SireneRepository
 
     /** Colonnes de tri autorisées → colonne SQL réelle. */
     private const SORTABLE = [
-        'raison_sociale'  => 'raison_sociale',
-        'date_creation'   => 'date_creation',
+        'raison_sociale' => 'raison_sociale',
+        'date_creation' => 'date_creation',
         'effectif_approx' => 'effectif_approx',
-        'ville'           => 'ville',
-        'famille'         => 'famille',
+        'ville' => 'ville',
+        'famille' => 'famille',
         'forme_juridique' => 'forme_juridique',
     ];
 
@@ -78,9 +78,9 @@ class SireneRepository
     /**
      * Liste paginée filtrée.
      *
-     * @param array $filters famille[], departement[], naf[], search,
-     *                       effectif_min, effectif_max, categorie_entreprise[],
-     *                       creee_apres, sort_by, sort_dir
+     * @param  array  $filters  famille[], departement[], naf[], search,
+     *                          effectif_min, effectif_max, categorie_entreprise[],
+     *                          creee_apres, sort_by, sort_dir
      */
     public function getEntreprisesActives(array $filters, int $perPage = 25, int $page = 1): LengthAwarePaginator
     {
@@ -99,29 +99,29 @@ class SireneRepository
         $this->applySort($rows, $filters);
 
         $items = $rows->forPage($page, $perPage)->get()->map(fn ($r) => [
-            'siren'                => $r->siren,
-            'raison_sociale'       => $r->raison_sociale,
-            'sigle'                => $r->sigle,
-            'forme_juridique'      => $r->forme_juridique,
-            'code_naf'             => $r->code_naf,
-            'famille'              => $r->famille,
-            'date_creation'        => $r->date_creation,
-            'tranche_effectif'     => $r->tranche_effectif,
+            'siren' => $r->siren,
+            'raison_sociale' => $r->raison_sociale,
+            'sigle' => $r->sigle,
+            'forme_juridique' => $r->forme_juridique,
+            'code_naf' => $r->code_naf,
+            'famille' => $r->famille,
+            'date_creation' => $r->date_creation,
+            'tranche_effectif' => $r->tranche_effectif,
             // Libellé lisible (« 20 à 49 salariés ») plutôt que le code INSEE brut.
-            'effectif_label'       => TrancheEffectif::label($r->tranche_effectif),
-            'effectif_approx'      => $r->effectif_approx !== null ? (int) $r->effectif_approx : null,
+            'effectif_label' => TrancheEffectif::label($r->tranche_effectif),
+            'effectif_approx' => $r->effectif_approx !== null ? (int) $r->effectif_approx : null,
             'categorie_entreprise' => $r->categorie_entreprise,
-            'adresse'              => $r->adresse,
-            'code_postal'          => $r->code_postal,
-            'ville'                => $r->ville,
-            'departement'          => $r->departement,
-            'enseigne'             => $r->enseigne,
-            'economie_sociale'     => (bool) $r->economie_sociale,
-            'societe_mission'      => (bool) $r->societe_mission,
+            'adresse' => $r->adresse,
+            'code_postal' => $r->code_postal,
+            'ville' => $r->ville,
+            'departement' => $r->departement,
+            'enseigne' => $r->enseigne,
+            'economie_sociale' => (bool) $r->economie_sociale,
+            'societe_mission' => (bool) $r->societe_mission,
         ])->all();
 
         return new Paginator($items, $total, $perPage, $page, [
-            'path'     => Paginator::resolveCurrentPath(),
+            'path' => Paginator::resolveCurrentPath(),
             'pageName' => 'page',
         ]);
     }
@@ -152,34 +152,34 @@ class SireneRepository
         }
 
         return [
-            'siren'                => $r->siren,
-            'raison_sociale'       => $r->raison_sociale,
-            'sigle'                => $r->sigle,
-            'enseigne'             => $r->enseigne,
-            'forme_juridique'      => $r->forme_juridique,
-            'categorie_juridique'  => $r->categorie_juridique,
-            'code_naf'             => $r->code_naf,
-            'code_naf_25'          => $r->code_naf_25,
-            'famille'              => $r->famille,
-            'date_creation'        => $r->date_creation,
-            'tranche_effectif'     => $r->tranche_effectif,
+            'siren' => $r->siren,
+            'raison_sociale' => $r->raison_sociale,
+            'sigle' => $r->sigle,
+            'enseigne' => $r->enseigne,
+            'forme_juridique' => $r->forme_juridique,
+            'categorie_juridique' => $r->categorie_juridique,
+            'code_naf' => $r->code_naf,
+            'code_naf_25' => $r->code_naf_25,
+            'famille' => $r->famille,
+            'date_creation' => $r->date_creation,
+            'tranche_effectif' => $r->tranche_effectif,
             // Libellé lisible (« 20 à 49 salariés ») — le code INSEE n'est pas un nombre de salariés.
-            'effectif_label'       => TrancheEffectif::label($r->tranche_effectif),
-            'effectif_approx'      => $r->effectif_approx !== null ? (int) $r->effectif_approx : null,
-            'annee_effectif'       => $r->annee_effectif !== null ? (int) $r->annee_effectif : null,
+            'effectif_label' => TrancheEffectif::label($r->tranche_effectif),
+            'effectif_approx' => $r->effectif_approx !== null ? (int) $r->effectif_approx : null,
+            'annee_effectif' => $r->annee_effectif !== null ? (int) $r->annee_effectif : null,
             'categorie_entreprise' => $r->categorie_entreprise,
-            'est_employeur'        => (bool) $r->est_employeur,
-            'economie_sociale'     => (bool) $r->economie_sociale,
-            'societe_mission'      => (bool) $r->societe_mission,
-            'siret'                => $r->siret,
-            'nic_siege'            => $r->nic_siege,
-            'adresse'              => $r->adresse,
-            'code_postal'          => $r->code_postal,
-            'ville'                => $r->ville,
-            'code_commune'         => $r->code_commune,
-            'departement'          => $r->departement,
-            'date_derniere_maj'    => $r->date_derniere_maj,
-            'imported_at'          => $r->imported_at ? substr((string) $r->imported_at, 0, 10) : null,
+            'est_employeur' => (bool) $r->est_employeur,
+            'economie_sociale' => (bool) $r->economie_sociale,
+            'societe_mission' => (bool) $r->societe_mission,
+            'siret' => $r->siret,
+            'nic_siege' => $r->nic_siege,
+            'adresse' => $r->adresse,
+            'code_postal' => $r->code_postal,
+            'ville' => $r->ville,
+            'code_commune' => $r->code_commune,
+            'departement' => $r->departement,
+            'date_derniere_maj' => $r->date_derniere_maj,
+            'imported_at' => $r->imported_at ? substr((string) $r->imported_at, 0, 10) : null,
         ];
     }
 
@@ -210,7 +210,7 @@ class SireneRepository
             if ($prefixes) {
                 $query->where(function ($q) use ($prefixes) {
                     foreach ($prefixes as $prefixe) {
-                        $q->orWhere('code_naf', 'like', addcslashes($prefixe, '\\%_') . '%');
+                        $q->orWhere('code_naf', 'like', addcslashes($prefixe, '\\%_').'%');
                     }
                 });
             }
@@ -224,9 +224,9 @@ class SireneRepository
         // SA**. Sans cette option, cocher « PME » amputait le marché de 1,6 M d'entreprises sans
         // jamais le dire, et faisait disparaître des SAS que l'utilisateur voyait juste avant.
         if (! empty($filters['categorie_entreprise'])) {
-            $cats      = array_values((array) $filters['categorie_entreprise']);
+            $cats = array_values((array) $filters['categorie_entreprise']);
             $wantsNull = in_array(self::CATEGORIE_NON_RENSEIGNEE, $cats, true);
-            $known     = array_values(array_diff($cats, [self::CATEGORIE_NON_RENSEIGNEE]));
+            $known = array_values(array_diff($cats, [self::CATEGORIE_NON_RENSEIGNEE]));
 
             $query->where(function ($q) use ($known, $wantsNull) {
                 if ($known) {
@@ -267,17 +267,17 @@ class SireneRepository
         }
 
         if (! empty($filters['search'])) {
-            $term    = trim((string) $filters['search']);
+            $term = trim((string) $filters['search']);
             $escaped = addcslashes($term, '\\%_');
             $query->where(function ($q) use ($term, $escaped) {
                 // Un SIREN se cherche par préfixe (index unique utilisable),
                 // un nom par sous-chaîne.
                 if (preg_match('/^\d{3,9}$/', $term)) {
-                    $q->where('siren', 'like', $escaped . '%');
+                    $q->where('siren', 'like', $escaped.'%');
                 } else {
-                    $q->where('raison_sociale', 'like', '%' . $escaped . '%')
-                      ->orWhere('sigle', 'like', $escaped . '%')
-                      ->orWhere('enseigne', 'like', '%' . $escaped . '%');
+                    $q->where('raison_sociale', 'like', '%'.$escaped.'%')
+                        ->orWhere('sigle', 'like', $escaped.'%')
+                        ->orWhere('enseigne', 'like', '%'.$escaped.'%');
                 }
             });
         }
@@ -384,7 +384,7 @@ class SireneRepository
     private function applySort(Builder $query, array $filters): void
     {
         $sortBy = (string) ($filters['sort_by'] ?? 'date_creation');
-        $dir    = strtolower((string) ($filters['sort_dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        $dir = strtolower((string) ($filters['sort_dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
 
         if (! isset(self::SORTABLE[$sortBy])) {
             $sortBy = 'date_creation';

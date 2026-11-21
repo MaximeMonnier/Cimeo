@@ -1,4 +1,5 @@
 <?php
+
 /*
 |--------------------------------------------------------------------------
 | Catégories juridiques INSEE (nomenclature niveau III)

@@ -49,8 +49,8 @@ class EntreprisesActivesController extends Controller
                 (int) $request->input('per_page', 25),
                 (int) $request->input('page', 1),
             ),
-            'filters'      => $filters,
-            'familles'     => $this->repository->getDistinctFamilles(),
+            'filters' => $filters,
+            'familles' => $this->repository->getDistinctFamilles(),
             'departements' => $this->repository->getDistinctDepartements(),
             'derniere_maj' => $this->repository->getDerniereMiseAJour(),
         ]);
@@ -77,8 +77,8 @@ class EntreprisesActivesController extends Controller
 
         return Inertia::render('ModuleEntreprisesActives/Detail', [
             'entreprise' => $entreprise,
-            'presence'   => $this->companyRepository->getPlatformPresence($siren),
-            'back_url'   => $this->backUrl($request->query('back')),
+            'presence' => $this->companyRepository->getPlatformPresence($siren),
+            'back_url' => $this->backUrl($request->query('back')),
         ]);
     }
 
