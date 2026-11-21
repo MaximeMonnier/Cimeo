@@ -5,6 +5,7 @@ namespace App\Domaines\Commun\AppelsExternes;
 use Closure;
 use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use JsonException;
@@ -65,6 +66,61 @@ final class Porte
         array $champsAttendus,
         array $statutsIntrouvable = [404],
     ): ReponseExterne {
+        $declaration = $this->declaration($service);
+
+        if ($champsAttendus === []) {
+            throw new LogicException("Aucun champ attendu pour le service {$service} : la forme de la réponse ne serait pas contrôlée.");
+        }
+
+        $reponse = $this->expedier($service, $declaration, $connecteur, $requete);
+
+        return $this->controler($service, $reponse, $champsAttendus, $statutsIntrouvable);
+    }
+
+    /**
+     * Écrit le corps de la réponse dans `$chemin`, lu en flux : d'abord dans `$chemin.partiel`,
+     * renommé seulement si le statut est réussi, le type accepté et la taille juste. Un fichier
+     * annoncé doit exister : un 404 est un échec, comme tout autre refus.
+     *
+     * @param  non-empty-list<string>  $typesAcceptes  types de média du `Content-Type`, sans paramètre
+     *
+     * @throws EchecAppelExterne
+     */
+    public function telecharger(
+        string $service,
+        Connector $connecteur,
+        Request $requete,
+        string $chemin,
+        array $typesAcceptes,
+    ): void {
+        $declaration = $this->declaration($service);
+
+        if ($typesAcceptes === []) {
+            throw new LogicException("Aucun type accepté pour le service {$service} : la forme du fichier ne serait pas contrôlée.");
+        }
+
+        $requete->config()->add('stream', true);
+        $reponse = $this->expedier($service, $declaration, $connecteur, $requete);
+        $statut = $reponse->status();
+
+        if (! $reponse->successful()) {
+            throw $this->echec($service, $statut, 'refusée');
+        }
+
+        $type = strtolower(trim(explode(';', $reponse->getPsrResponse()->getHeaderLine('Content-Type'))[0]));
+
+        if (! in_array($type, $typesAcceptes, true)) {
+            throw $this->echec($service, $statut, 'type non accepté');
+        }
+
+        $this->ecrire($service, $reponse, $chemin);
+    }
+
+    /**
+     * @return array{par_minute: int, envois: int, pause_ms: int}
+     */
+    private function declaration(string $service): array
+    {
         if ($this->appelsRefuses) {
             throw $this->echec($service, null, 'appel refusé pendant une comparaison');
         }
@@ -75,10 +131,16 @@ final class Porte
             throw new LogicException("Service extérieur non déclaré : {$service}.");
         }
 
-        if ($champsAttendus === []) {
-            throw new LogicException("Aucun champ attendu pour le service {$service} : la forme de la réponse ne serait pas contrôlée.");
-        }
+        return $declaration;
+    }
 
+    /**
+     * @param  array{par_minute: int, envois: int, pause_ms: int}  $declaration
+     *
+     * @throws EchecAppelExterne
+     */
+    private function expedier(string $service, array $declaration, Connector $connecteur, Request $requete): Response
+    {
         if ($this->dejaPassee($requete)) {
             throw new LogicException('Cette requête est déjà passée par la porte : en créer une nouvelle.');
         }
@@ -95,12 +157,43 @@ final class Porte
         $requete->throwOnMaxTries = false;
 
         try {
-            $reponse = $connecteur->send($requete, handleRetry: $this->relance($declaration['pause_ms']));
+            return $connecteur->send($requete, handleRetry: $this->relance($declaration['pause_ms']));
         } catch (FatalRequestException $erreur) {
             throw $this->echec($service, null, 'réseau', $erreur);
         }
+    }
 
-        return $this->controler($service, $reponse, $champsAttendus, $statutsIntrouvable);
+    /**
+     * Un corps vide, plus court que son `Content-Length` ou coupé en cours de lecture ne laisse
+     * aucun fichier, ni partiel ni final.
+     *
+     * @throws EchecAppelExterne
+     */
+    private function ecrire(string $service, Response $reponse, string $chemin): void
+    {
+        $partiel = $chemin.'.partiel';
+        $statut = $reponse->status();
+
+        try {
+            File::ensureDirectoryExists(dirname($chemin));
+            $reponse->saveBodyToFile($partiel);
+        } catch (Throwable $erreur) {
+            File::delete($partiel);
+
+            throw $this->echec($service, $statut, 'interrompue', $erreur);
+        }
+
+        $taille = (int) filesize($partiel);
+        $annoncee = $reponse->getPsrResponse()->getHeaderLine('Content-Length');
+
+        if ($taille === 0 || (is_numeric($annoncee) && (int) $annoncee !== $taille)) {
+            File::delete($partiel);
+
+            throw $this->echec($service, $statut, $taille === 0 ? 'vide' : 'incomplète');
+        }
+
+        // Un renommage refusé lève une ErrorException (gestionnaire d'erreurs de Laravel), qui remonte telle quelle.
+        File::move($partiel, $chemin);
     }
 
     private function dejaPassee(Request $requete): bool

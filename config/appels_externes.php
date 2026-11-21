@@ -14,6 +14,8 @@ return [
     'services' => [
         'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
         'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
+        'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
+        'datagouv_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000],
     ],
 
 ];
