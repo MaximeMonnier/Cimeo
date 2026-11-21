@@ -30,7 +30,8 @@ SELECT 'I2' AS mesure, COUNT(*) AS activity_non_vide
 FROM companies
 WHERE activity IS NOT NULL AND activity <> '';
 
--- I3. Noms vides, noms et codes postaux non diffusés écrits tels quels (0 après).
+-- I3. Noms vides (après : seulement les noms non diffusés, écrits vides par la règle de l'ADR-013),
+-- noms et codes postaux non diffusés écrits tels quels (0 après).
 SELECT 'I3' AS mesure,
        SUM(CASE WHEN name IS NULL OR name = '' THEN 1 ELSE 0 END) AS nom_vide,
        SUM(CASE WHEN name IN ('[ND]', '[NON-DIFFUSIBLE]') THEN 1 ELSE 0 END) AS nom_non_diffuse,
@@ -51,7 +52,8 @@ SELECT 'I5' AS mesure,
        SUM(CASE WHEN diffusion IS NULL THEN 1 ELSE 0 END) AS diffusion_vide
 FROM companies;
 
--- I6. Lignes du registre de 2022 et 2023 sans identité SIRENE (0 après).
+-- I6. Lignes du registre de 2022 et 2023 sans identité SIRENE (après : seulement les SIREN absents
+-- du fichier public de l'INSEE).
 SELECT 'I6' AS mesure, scan_year, COUNT(*) AS lignes, SUM(CASE WHEN enriched_at IS NULL THEN 1 ELSE 0 END) AS sans_enriched_at
 FROM bodacc_scan
 WHERE scan_year IN (2022, 2023)
