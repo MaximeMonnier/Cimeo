@@ -96,6 +96,16 @@ test('une ressource mal formée est un échec', function (array $remplace): void
     'taille absente' => [['filesize' => null]],
 ]);
 
+test('une fiche introuvable est refusée, jamais lue comme vide', function (): void {
+    MockClient::global([LireJeuSirene::class => MockResponse::make(['message' => 'Not found'], 404)]);
+
+    expect(fn () => FichiersSirene::duMois(app(Porte::class)))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('refusée')
+                ->and($echec->statut)->toBe(404);
+        });
+});
+
 test('une fiche sans ressources est mal formée', function (): void {
     expect(fn () => fichiersDuMoisRepondus(['id' => 'jeu']))
         ->toThrow(function (EchecAppelExterne $echec): void {
@@ -112,7 +122,8 @@ test('un fichier du mois se télécharge par la porte, service datagouv_fichiers
 
         expect(file_get_contents($dossier.'/2026-11/StockUniteLegale.zip'))->toBe('PK-unites');
         $client->assertSent(fn ($requete, $reponse): bool => $reponse->getPendingRequest()->getUrl() === DataGouvPayload::UNITES_LEGALES
-            && $reponse->getPendingRequest()->config()->get('timeout') === 3600);
+            && $reponse->getPendingRequest()->config()->get('timeout') === 3600
+            && $reponse->getPendingRequest()->config()->get('read_timeout') === 60);
         expect(RateLimiter::attempts('appels-externes:datagouv_fichiers'))->toBe(1);
     } finally {
         File::deleteDirectory($dossier);

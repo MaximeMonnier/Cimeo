@@ -39,7 +39,8 @@ final class FichiersSirene
      */
     public static function duMois(Porte $porte): array
     {
-        $reponse = $porte->envoyer(self::SERVICE, new DataGouvConnecteur, new LireJeuSirene, [LireJeuSirene::CHAMP_ATTENDU]);
+        // Aucun statut introuvable : la fiche d'un jeu publié doit exister, un 404 est un refus.
+        $reponse = $porte->envoyer(self::SERVICE, new DataGouvConnecteur, new LireJeuSirene, [LireJeuSirene::CHAMP_ATTENDU], []);
         $ressources = is_array($reponse->corps['resources']) ? $reponse->corps['resources'] : [];
         $fichiers = [];
 

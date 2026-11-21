@@ -38,12 +38,16 @@ final class TelechargerFichier extends Request
     }
 
     /**
+     * Corps lu en flux, donc par le StreamHandler de Guzzle : `timeout` y borne chaque attente,
+     * pas la durée totale (qu'il borne sous cURL) ; `read_timeout` coupe une lecture bloquée.
+     *
      * @return array<string, int>
      */
     protected function defaultConfig(): array
     {
         return [
             'timeout' => 3600,
+            'read_timeout' => 60,
         ];
     }
 }
