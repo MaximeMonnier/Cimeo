@@ -5,7 +5,10 @@
 | Catégories juridiques INSEE (nomenclature niveau III)
 |--------------------------------------------------------------------------
 |
-| Source : https://xml.insee.fr/schema/cj-enum.html (254 codes, dont 84 en 5xxx).
+| Sources : https://xml.insee.fr/schema/cj-enum.html (254 codes, dont 84 en 5xxx),
+| complété des codes du niveau III absents de ce schéma, et niveau II, tirés de
+| `cj_septembre_2022.xls` (INSEE, mis à jour le 1er septembre 2022,
+| https://www.insee.fr/fr/statistiques/fichier/2028129/cj_septembre_2022.xls).
 | Extrait automatiquement — ne pas saisir de libellé à la main.
 |
 | Remplace le mapping partiel `ComparaisonController::FORME_MAP` (4 codes codés
@@ -14,11 +17,10 @@
 | `libelles` : libellé officiel INSEE, par code.
 | `courts`   : abréviation d'affichage pour les formes les plus fréquentes.
 |              Les codes absents retombent sur le libellé officiel.
+| `niveau2`  : libellé du niveau II, par code à deux chiffres, pour un code
+|              absent du niveau III (anciens codes du stock : 5200, 5400…).
 |
-| ⚠️ Deux codes présents dans le stock SIRENE d'août 2026 sont absents du XSD
-|    INSEE (nomenclature plus ancienne) : 5470 et 5770, soit 20 009 lignes
-|    (0,46 % du périmètre). Ils retombent volontairement sur le fallback plutôt
-|    que sur un libellé inventé.
+| Règle de lecture du code réécrit : `App\Domaines\Identite\Regles\FormesJuridiques::libelle()`.
 |
 */
 
@@ -43,6 +45,8 @@ return [
     ],
 
     'libelles' => [
+        '0000' => 'Organisme de placement collectif en valeurs mobilières sans personnalité morale',
+        '1000' => 'Entrepreneur individuel',
         '1100' => 'Artisan-commerçant',
         '1200' => 'Commerçant',
         '1300' => 'Artisan',
@@ -61,6 +65,7 @@ return [
         '2385' => 'Société en participation de professions libérales',
         '2400' => 'Fiducie',
         '2700' => 'Paroisse hors zone concordataire',
+        '2800' => 'Assujetti unique à la TVA',
         '2900' => 'Autre groupement de droit privé non doté de la personnalité morale',
         '3110' => 'Représentation ou agence commerciale d\'état ou organisme public étranger  immatriculé au RCS',
         '3120' => 'Société étrangère immatriculée au RCS',
@@ -86,6 +91,8 @@ return [
         '5307' => 'Société en commandite simple coopérative',
         '5308' => 'Société en commandite par actions',
         '5309' => 'Société en commandite par actions coopérative',
+        '5310' => 'Société en libre partenariat (SLP)',
+        '5370' => 'Société de Participations Financières de Profession Libérale Société en commandite par actions (SPFPL SCA)',
         '5385' => 'Société d\'exercice libéral en commandite par action',
         '5410' => 'SARL nationale',
         '5415' => 'SARL d\'économie mixte',
@@ -103,6 +110,7 @@ return [
         '5458' => 'SARL coopérative ouvrière de production et de crédit (SCOP)',
         '5459' => 'SARL union de sociétés coopératives',
         '5460' => 'Autre SARL coopérative',
+        '5470' => 'Société de Participations Financières de Profession Libérale Société à responsabilité limitée (SPFPL SARL)',
         '5485' => 'Société d\'exercice libéral à responsabilité limitée',
         '5498' => 'SARL unipersonnelle',
         '5499' => 'Autre société à responsabilité limitée',
@@ -128,6 +136,7 @@ return [
         '5558' => 'SA coopérative ouvrière de production et de crédit (SCOP) à conseil d\'administration',
         '5559' => 'SA union de sociétés coopératives à conseil d\'administration',
         '5560' => 'Autre SA coopérative à conseil d\'administration',
+        '5570' => 'Société de Participations Financières de Profession Libérale Société anonyme à conseil d\'administration (SPFPL SA à conseil d\'administration)',
         '5585' => 'Société d\'exercice libéral à forme anonyme à conseil d\'administration',
         '5599' => 'Autre SA à conseil d\'administration',
         '5605' => 'SA à participation ouvrière à directoire',
@@ -152,10 +161,12 @@ return [
         '5658' => 'SA coopérative ouvrière de production et de crédit (SCOP) à directoire',
         '5659' => 'SA union de sociétés coopératives à directoire',
         '5660' => '(Autre) SA coopérative à directoire',
+        '5670' => 'Société de Participations Financières de Profession Libérale Société anonyme à Directoire (SPFPL SA à directoire)',
         '5685' => 'Société d\'exercice libéral à forme anonyme à directoire',
         '5699' => 'Société anonyme par actions simplifiées',
         '5710' => 'Société par actions simplifiée (SAS)',
         '5720' => 'Société par actions simplifiées associé unique ou société par actions simplifiées unipersonnelle',
+        '5770' => 'Société de Participations Financières de Profession Libérale Société par actions simplifiée (SPFPL SAS)',
         '5785' => 'Société d\'exercice libéral par action simplifiée',
         '5800' => 'Société européenne',
         '6100' => 'Caisse d\'épargne et de prévoyance',
@@ -165,6 +176,7 @@ return [
         '6317' => 'Société coopérative agricole',
         '6318' => 'Union de sociétés coopératives agricoles',
         '6411' => 'Société d\'assurance mutuelle',
+        '6511' => 'Sociétés Interprofessionnelles de Soins Ambulatoires',
         '6521' => 'Société civile de placement collectif immobilier (SCPI)',
         '6532' => 'Société civile d\'intérêt collectif agricole (SICA)',
         '6533' => 'Groupement agricole d\'exploitation en commun (GAEC)',
@@ -178,6 +190,7 @@ return [
         '6541' => 'Société civile immobilière de construction vente',
         '6542' => 'Société civile d\'attribution',
         '6543' => 'Société civile coopérative de construction',
+        '6544' => 'Société civile immobilière d\' accession progressive à la propriété',
         '6551' => 'Société civile coopérative de consommation',
         '6554' => 'Société civile coopérative (d\'intérêt) maritime',
         '6558' => 'Société civile coopérative entre médecins',
@@ -230,9 +243,11 @@ return [
         '7322' => 'Association foncière urbaine',
         '7323' => 'Association foncière de remembrement',
         '7331' => 'Établissement public local d\'enseignement',
+        '7340' => 'Pôle métropolitain',
         '7341' => 'Secteur de commune',
         '7342' => 'District urbain',
         '7343' => 'Communauté urbaine',
+        '7344' => 'Métropole',
         '7345' => 'Syndicat intercommunal à vocation multiple (SIVOM)',
         '7346' => 'Communauté de commune',
         '7347' => 'Communauté de villes',
@@ -244,12 +259,14 @@ return [
         '7354' => 'Syndicat mixte communal',
         '7355' => 'Autre syndicat mixte',
         '7356' => 'Commission syndicale pour la gestion des biens indivis des communes',
+        '7357' => 'Pôle d\'équilibre territorial et rural (PETR)',
         '7361' => 'Centre communal d\'action sociale',
         '7362' => 'Caisse des écoles',
         '7363' => 'Caisse de crédit municipal',
         '7364' => 'Établissement d\'hospitalisation',
         '7365' => 'Syndicat inter hospitalier',
         '7366' => 'Établissement public local social et médico-social',
+        '7367' => 'Centre Intercommunal d\'action sociale (CIAS)',
         '7371' => 'Office public d\'habitation à loyer modéré (OPHLM)',
         '7372' => 'Service départemental d\'incendie',
         '7373' => 'Établissement public local culturel',
@@ -284,6 +301,8 @@ return [
         '8450' => 'Ordre professionnel ou assimilé',
         '8470' => 'Centre technique industriel ou comité professionnel du développement économique',
         '8490' => 'Autre organisme professionnel',
+        '8510' => 'Institution de prévoyance',
+        '8520' => 'Institution de retraite supplémentaire',
         '9110' => 'Syndicat de copropriété',
         '9150' => 'Association syndicale libre',
         '9210' => 'Association non déclarée',
@@ -291,12 +310,55 @@ return [
         '9221' => 'Association déclarée &#34;entreprises d\'insertion par l\'économique&#34;',
         '9222' => 'Association intermédiaire',
         '9223' => 'Groupement d\'employeurs',
+        '9224' => 'Association d\'avocats à responsabilité professionnelle individuelle',
         '9230' => 'Association déclarée  reconnue d\'utilité publique',
         '9240' => 'Congrégation',
         '9260' => 'Association de droit local',
         '9300' => 'Fondation',
         '9900' => 'Autre personne morale de droit privé',
         '9970' => 'Groupement de coopération sanitaire à gestion privée',
+    ],
+
+    'niveau2' => [
+        '00' => 'Organisme de placement collectif en valeurs mobilières sans personnalité morale',
+        '10' => 'Entrepreneur individuel',
+        '21' => 'Indivision',
+        '22' => 'Société créée de fait',
+        '23' => 'Société en participation',
+        '24' => 'Fiducie',
+        '27' => 'Paroisse hors zone concordataire',
+        '28' => 'Assujetti unique à la TVA',
+        '29' => 'Autre groupement de droit privé non doté de la personnalité morale',
+        '31' => 'Personne morale de droit étranger, immatriculée au RCS (registre du commerce et des sociétés)',
+        '32' => 'Personne morale de droit étranger, non immatriculée au RCS',
+        '41' => 'Etablissement public ou régie à caractère industriel ou commercial',
+        '51' => 'Société coopérative commerciale particulière',
+        '52' => 'Société en nom collectif',
+        '53' => 'Société en commandite',
+        '54' => 'Société à responsabilité limitée (SARL)',
+        '55' => 'Société anonyme à conseil d\'administration',
+        '56' => 'Société anonyme à directoire',
+        '57' => 'Société par actions simplifiée',
+        '58' => 'Société européenne',
+        '61' => 'Caisse d\'épargne et de prévoyance',
+        '62' => 'Groupement d\'intérêt économique',
+        '63' => 'Société coopérative agricole',
+        '64' => 'Société d\'assurance mutuelle',
+        '65' => 'Société civile',
+        '69' => 'Autre personne morale de droit privé inscrite au registre du commerce et des sociétés',
+        '71' => 'Administration de l\'état',
+        '72' => 'Collectivité territoriale',
+        '73' => 'Etablissement public administratif',
+        '74' => 'Autre personne morale de droit public administratif',
+        '81' => 'Organisme gérant un régime de protection sociale à adhésion obligatoire',
+        '82' => 'Organisme mutualiste',
+        '83' => 'Comité d\'entreprise',
+        '84' => 'Organisme professionnel',
+        '85' => 'Organisme de retraite à adhésion non obligatoire',
+        '91' => 'Syndicat de propriétaires',
+        '92' => 'Association loi 1901 ou assimilé',
+        '93' => 'Fondation',
+        '99' => 'Autre personne morale de droit privé',
     ],
 
 ];

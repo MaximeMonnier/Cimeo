@@ -341,7 +341,7 @@ export default function EntrepriseActiveDetailPage({
                             value={formatDateShort(e.date_derniere_maj)}
                         />
                         <Field
-                            label="Stock SIRENE importé le"
+                            label="Fichier SIRENE du"
                             value={formatDateShort(e.imported_at)}
                         />
                     </dl>

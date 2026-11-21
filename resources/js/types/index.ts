@@ -413,8 +413,9 @@ export interface CartePageProps {
 }
 
 // Module « Entreprises actives »
-// Marché actif publié par l'INSEE (stock SIRENE) : sociétés commerciales en
-// activité. Ce module ne qualifie rien — ni score, ni signal, ni statut de santé.
+// Marché actif publié par l'INSEE (stock SIRENE) : entreprises en activité —
+// sociétés, entrepreneurs individuels et sociétés civiles (ADR-013). Ce module ne
+// qualifie rien — ni score, ni signal, ni statut de santé.
 // Ne pas y ajouter de champ dérivé du scoring : ce serait un autre module.
 
 export interface EntrepriseActive {
@@ -472,7 +473,7 @@ export interface EntrepriseActiveDetail extends EntrepriseActive {
     nic_siege: string | null;
     code_commune: string | null;
     date_derniere_maj: string | null; // dernière mise à jour côté INSEE
-    imported_at: string | null; // date de notre import du stock
+    imported_at: string | null; // date du fichier INSEE chargé (premier jour du mois)
 }
 
 /**

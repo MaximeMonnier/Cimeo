@@ -14,26 +14,27 @@ use Illuminate\Support\Facades\DB;
 /**
  * Module « Entreprises actives » — lecture de la table de référence SIRENE.
  *
- * `sirene_entreprises` est une table de RÉFÉRENCE reconstruite par import mensuel,
- * pas un agrégat de l'activité de la plateforme : aucun score, aucun signal, aucune
- * jointure avec `companies`. Elle décrit le marché tel que l'INSEE le publie.
+ * `sirene_entreprises` est une table de RÉFÉRENCE reconstruite à chaque fichier mensuel de
+ * l'INSEE (`identite:charger-stock-sirene`, ADR-013), pas un agrégat de l'activité de la
+ * plateforme : aucun score, aucun signal, aucune jointure avec `companies`. Elle décrit le marché
+ * tel que l'INSEE le publie.
  *
- * Comme `vendeur_potentiels`, elle n'a volontairement PAS de modèle Eloquent :
- * c'est une table de données de référence, lue via `DB::table`.
+ * Son modèle, `App\Models\SireneEntreprise`, sert au domaine de l'identité, qui l'écrit ; ce
+ * dépôt la lit encore par `DB::table`.
  *
- * Deux pièges de performance sur 4,3 M de lignes :
+ * Deux pièges de performance sur des millions de lignes :
  *
  * ⚠️ Le paginateur est construit À LA MAIN : `paginate()` compte les lignes à chaque appel, soit
- *    un parcours de 4,3 M de lignes à CHAQUE chargement sans filtre. Le total est donc caché quand
+ *    un parcours de toute la table à CHAQUE chargement sans filtre. Le total est donc caché quand
  *    aucun filtre n'est posé, et compté normalement sinon (le filtre rend le comptage sélectif).
  *
  * ⚠️ Le tri PAR DÉFAUT (`date_creation`, index `(date_creation)`) n'a AUCUNE garde
- *    « valeurs manquantes en fin » en tête d'ORDER BY, qui rendrait l'index inutilisable. C'est
- *    possible car la colonne est renseignée à 100 %. Même raisonnement pour `raison_sociale` et
- *    `famille`, également pleines : leur garde a été retirée et leur index créé (migration
- *    `2026_08_14_000004`) — tris passés de 4,5–6,2 s à 1–2 ms. Seules `ville` (21,9 % de
- *    vides) et `forme_juridique` (0,48 %) gardent la leur, et acceptent le filesort : arbitrage
- *    assumé pour un tri déclenché au clic.
+ *    « valeurs manquantes en fin » en tête d'ORDER BY, qui rendrait l'index inutilisable : une
+ *    date vide (hors bornes) finit déjà en fin du tri décroissant. `raison_sociale` et `famille`
+ *    n'en ont pas non plus, et ont leur index (migration `2026_08_14_000004`) — tris passés de
+ *    4,5–6,2 s à 1–2 ms ; une famille vide (nomenclature autre que `NAFRev2`) passe donc en tête
+ *    du tri croissant, accepté. Seules `ville` et `forme_juridique` gardent la leur, et acceptent
+ *    le filesort : arbitrage assumé pour un tri déclenché au clic.
  */
 class SireneRepository
 {
@@ -55,11 +56,11 @@ class SireneRepository
      * ⚠️ N'y mettre une colonne QUE si elle a réellement des valeurs manquantes. La garde
      * s'écrit en tête de l'`ORDER BY` et rend alors tout index sur la colonne inutilisable
      * — sur une colonne pleine, elle ne protège de rien et
-     * coûte un tri manuel de 4,3 M de lignes.
-     * Mesuré sur le stock d'août 2026 : `raison_sociale` et `famille` sont remplies à
-     * **100,00 %** — elles ont été retirées d'ici, ce qui rend leurs index utilisables
-     * (6 206 ms → quelques ms). `ville` (21,9 % de vides) et `forme_juridique` (0,48 %)
-     * en ont besoin ; à revérifier après chaque import si ces taux changent.
+     * coûte un tri manuel de toute la table.
+     * `raison_sociale` et `famille` en ont été retirées, ce qui rend leurs index utilisables
+     * (6 206 ms → quelques ms, stock d'août 2026) ; depuis le stock de l'ADR-013, `famille` est
+     * vide pour les anciennes nomenclatures, qui passent en tête du tri croissant : accepté.
+     * `ville` (21,9 % de vides en août 2026) et `forme_juridique` en ont besoin.
      */
     private const NEEDS_MISSING_LAST = ['ville', 'forme_juridique'];
 
@@ -288,16 +289,15 @@ class SireneRepository
     /**
      * Codes département acceptés par le filtre, dans le vocabulaire de la colonne.
      *
-     * ⚠️ **La Corse a deux vocabulaires.** L'INSEE stocke `2A` et `2B` (13 244 + 12 194 lignes),
-     * alors que le reste de la plateforme n'en connaît qu'un seul, `20` : c'est le code canonique
-     * des cercles de la carte d'accueil, de `departmentCoordinates` (front) et de
-     * `VendeurRepository::listingDeptSql()`, qui fait la même normalisation dans l'autre sens.
-     * Sans cette expansion, un filtre venu de la carte sur « 20 » ne renvoie **rien** alors que
-     * 25 438 sociétés corses sont en base.
+     * ⚠️ **La Corse a deux vocabulaires, le temps d'un chargement.** Le chargement mensuel
+     * (ADR-013) stocke `20`, code canonique des cercles de la carte d'accueil, de
+     * `departmentCoordinates` (front) et de `VendeurRepository::listingDeptSql()` ; l'ancien
+     * import stockait `2A` et `2B`, que le stock de prod garde jusqu'à son premier rechargement.
+     * Un filtre sur « 20 » vise donc les trois codes.
      *
      * Les autres codes traversent inchangés : métropole sur 2 caractères et DOM sur 3 sont déjà
      * écrits pareil des deux côtés. Le dropdown du Module « Entreprises actives », qui envoie
-     * `2A`/`2B` tels quels (ils viennent de `getDistinctDepartements()`), continue donc de marcher.
+     * les codes tels quels (ils viennent de `getDistinctDepartements()`), continue donc de marcher.
      *
      * @param  array<int, mixed>  $codes
      * @return array<int, string>
@@ -314,6 +314,7 @@ class SireneRepository
             }
 
             if ($code === '20') {
+                $out[] = '20';
                 $out[] = '2A';
                 $out[] = '2B';
 
@@ -447,12 +448,12 @@ class SireneRepository
     }
 
     /**
-     * Date du dernier import — affichée en clair, la donnée étant un stock mensuel.
+     * Date du fichier de l'INSEE chargé — affichée en clair, la donnée étant un stock mensuel.
      *
      * ⚠️ Lire UNE ligne, pas un `MAX()`. `imported_at` n'est pas indexée : un `MAX()`
-     * impose un parcours des 4,3 M de lignes, et cette méthode est appelée à CHAQUE
-     * chargement de page. Or l'import vide puis reconstruit intégralement la table en
-     * une passe : toutes les lignes portent le même horodatage, la première suffit.
+     * impose un parcours de toute la table, et cette méthode est appelée à CHAQUE
+     * chargement de page. Or le chargement reconstruit intégralement la table : toutes
+     * les lignes portent la même date, celle du fichier, et la première suffit.
      */
     public function getDerniereMiseAJour(): ?string
     {
@@ -464,8 +465,8 @@ class SireneRepository
     /** Purge les caches dérivés — à appeler après un import. */
     public function forgetCaches(): void
     {
-        Cache::forget(CacheKeys::ENTREPRISES_ACTIVES_TOTAL);
-        Cache::forget(CacheKeys::ENTREPRISES_ACTIVES_FAMILLES);
-        Cache::forget(CacheKeys::ENTREPRISES_ACTIVES_DEPARTEMENTS);
+        foreach (CacheKeys::STOCK_SIRENE as $cle) {
+            Cache::forget($cle);
+        }
     }
 }

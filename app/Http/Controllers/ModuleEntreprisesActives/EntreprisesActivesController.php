@@ -13,8 +13,9 @@ use Inertia\Response;
 /**
  * Module « Entreprises actives » — page unique.
  *
- * Affiche le marché actif tel que l'INSEE le publie : les sociétés commerciales
- * en activité, importées du stock SIRENE. Volontairement SANS scoring, sans
+ * Affiche le marché actif tel que l'INSEE le publie : les entreprises en activité
+ * (sociétés, entrepreneurs individuels et sociétés civiles, ADR-013), chargées du
+ * fichier mensuel SIRENE. Volontairement SANS scoring, sans
  * signal de détection et sans code couleur — ce module ne qualifie rien, il
  * donne à voir.
  *

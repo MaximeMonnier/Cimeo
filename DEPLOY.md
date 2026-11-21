@@ -203,16 +203,11 @@ docker exec laravel-inertia-app-prod php artisan naf:recompute-familles --dry-ru
 docker exec laravel-inertia-app-prod php artisan naf:recompute-familles
 ```
 
-⚠️ **Lancer dans un `screen` / `tmux`**, jamais dans une session SSH nue : la commande retire les
-2 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
-la commande les recrée, y compris quand il ne reste plus rien à reclasser** — et `--dry-run` signale
-les index manquants sans rien écrire. Idempotente.
+La commande ne reclasse plus que `vendeur_potentiels`. Idempotente.
 
-⚠️ Cette réparation inconditionnelle **date de `a1b47bc` seulement**. Avant, la commande sortait dès
-« 0 ligne à reclasser », c'est-à-dire précisément dans l'état que laisse une coupure pendant la
-reconstruction des index (~53 s, lignes déjà toutes réécrites) : elle rendait SUCCESS en laissant les
-trois index absents sur 4,3 M de lignes. Si la version déployée est antérieure, vérifier à la main
-avec le `SHOW INDEX` de l'étape 1.
+Le stock des entreprises actives (`sirene_entreprises`) recalcule sa famille à chaque chargement
+du fichier mensuel de l'INSEE : pour le reclasser sans attendre le mois suivant, recharger le mois
+en cours par `php artisan identite:charger-stock-sirene --depuis-le-debut`.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 

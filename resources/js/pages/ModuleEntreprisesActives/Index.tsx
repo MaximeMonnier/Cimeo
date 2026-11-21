@@ -328,12 +328,12 @@ export default function EntreprisesActives({
                         Entreprises actives
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Les sociétés commerciales en activité, telles que
-                        publiées par l'INSEE.
+                        Les entreprises en activité, telles que publiées par
+                        l'INSEE.
                         {derniere_maj && (
                             <>
                                 {' '}
-                                Stock SIRENE importé le{' '}
+                                Stock SIRENE, fichier INSEE du{' '}
                                 {formatDateShort(derniere_maj)}.
                             </>
                         )}

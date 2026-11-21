@@ -41,9 +41,9 @@ class SecteurCessionCriterion implements VendeurCriterionInterface
         'automobile' => 3,
         'commerce_distribution' => 3,
         'enseignement_formation' => 3,
-        // ⚠️ Taux surestimé : `sirene_entreprises` est importée en périmètre `commerciales` et ne
-        //    contient aucune société civile, donc le dénominateur est tronqué.
-        //    Le classement tient a fortiori.
+        // ⚠️ Taux surestimé : mesuré sur l'ancien stock `sirene_entreprises`, importé en
+        //    périmètre `commerciales`, sans société civile, donc au dénominateur tronqué. Le
+        //    stock de l'ADR-013 garde les sociétés civiles. Le classement tient a fortiori.
         'immobilier' => 3,
         'finance_assurance' => 3,
         'arts_sport_loisirs' => 3,
