@@ -67,12 +67,13 @@ FROM rattachements_en_attente
 WHERE domaine = 'procedures';
 
 -- I8. Stock des entreprises actives : lignes, employeurs (> 0 après), formes juridiques vides
--- (0 après), familles hors slug (0 après), date du fichier chargé.
+-- (0 après), familles hors slug (0 après ; comparaison sensible à la casse, la collation de la
+-- colonne ne l'étant pas), date du fichier chargé.
 SELECT 'I8' AS mesure,
        COUNT(*) AS lignes,
        SUM(CASE WHEN est_employeur = 1 THEN 1 ELSE 0 END) AS employeurs,
        SUM(CASE WHEN forme_juridique IS NULL OR forme_juridique = '' THEN 1 ELSE 0 END) AS forme_juridique_vide,
-       SUM(CASE WHEN famille IS NOT NULL AND famille NOT REGEXP '^[a-z0-9_]+$' THEN 1 ELSE 0 END) AS famille_hors_slug,
+       SUM(CASE WHEN famille IS NOT NULL AND NOT REGEXP_LIKE(famille, '^[a-z0-9_]+$', 'c') THEN 1 ELSE 0 END) AS famille_hors_slug,
        MIN(imported_at) AS imported_at_min,
        MAX(imported_at) AS imported_at_max
 FROM sirene_entreprises;
