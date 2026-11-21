@@ -20,9 +20,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class EntrepriseDuSiren
 {
-    /** Valeur par défaut de `companies.source`, celle que posait la consultation d'une fiche. */
-    private const SOURCE_CREATION = 'bodacc';
-
     public function __construct(private readonly Porte $porte) {}
 
     /**
@@ -32,7 +29,7 @@ final class EntrepriseDuSiren
      */
     public function obtenir(string $siren): ?Company
     {
-        return $this->obtenirOuCreer($siren, self::SOURCE_CREATION);
+        return $this->obtenirOuCreer($siren, IdentiteEntreprise::SOURCE_CREATION);
     }
 
     /**

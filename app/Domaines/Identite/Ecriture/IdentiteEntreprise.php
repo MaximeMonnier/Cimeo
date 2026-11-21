@@ -20,6 +20,9 @@ final class IdentiteEntreprise
     /** `companies.source` d'une entreprise ajoutée au suivi par l'utilisateur. */
     public const SOURCE_AJOUT = 'manual';
 
+    /** `companies.source` d'une entreprise créée sans ajout de l'utilisateur : SIREN en attente, fiche consultée. */
+    public const SOURCE_CREATION = 'bodacc';
+
     /**
      * @param  string  $siren  neuf chiffres, déjà validé
      * @param  array<string, string|null>  $colonnes  `IdentiteSirene::colonnes()`
