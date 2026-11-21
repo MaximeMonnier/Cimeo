@@ -73,6 +73,10 @@ final class ComparerCommand extends Command
         if ($rapport->premiereErreur() !== null) {
             $this->error("Première erreur : {$rapport->premiereErreur()}");
         }
+
+        if ($rapport->arret() !== null) {
+            $this->error("Comparaison arrêtée : {$rapport->arret()}");
+        }
     }
 
     private function valeur(?string $valeur): string

@@ -15,6 +15,8 @@ final class Rapport
 
     private ?string $premiereErreur = null;
 
+    private ?string $arret = null;
+
     public function __construct(private readonly int $exemples) {}
 
     /**
@@ -49,6 +51,17 @@ final class Rapport
     {
         $this->clesEnErreur++;
         $this->premiereErreur ??= $message;
+    }
+
+    /** Comparaison arrêtée avant la fin de l'échantillon, et pourquoi. */
+    public function noterArret(string $motif): void
+    {
+        $this->arret = $motif;
+    }
+
+    public function arret(): ?string
+    {
+        return $this->arret;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Commun\Taches;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Models\TacheAvancement;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -154,8 +155,11 @@ abstract class Tache extends Command
      * retiré, à partir de la position, en lisant par lots. `$traiter` rend vrai pour une ligne
      * traitée (comptée, position posée après elle), faux pour une ligne passée, qui ne compte pas
      * dans la limite. Une exception est un échec compté, qui compte dans la limite, et la ligne est
-     * passée ; après trois échecs de suite, le parcours s'arrête, position laissée avant eux : le
-     * passage suivant les relit en premier. Limite atteinte, la position est la dernière ligne
+     * passée ; après trois pannes de suite (`estUnePanne()`, ou toute autre exception qu'un échec
+     * d'appel), le parcours s'arrête, position laissée avant elles : le passage suivant les relit en
+     * premier. Un refus propre à la ligne (4xx, réponse mal formée) ne compte pas parmi les pannes,
+     * sans quoi trois lignes refusées à chaque passage arrêteraient la tâche pour de bon, au même
+     * endroit, et remet leur compte à zéro : le service a répondu. Limite atteinte, la position est la dernière ligne
      * essayée ; requête épuisée avant, elle est effacée, pour que le passage suivant reparte du
      * début. Un `orWhere` de `$requete` se groupe dans une fermeture, comme pour `parcourirParCle()`.
      *
@@ -184,8 +188,10 @@ abstract class Tache extends Command
                     $traitee = $traiter($ligne);
                 } catch (Throwable $erreur) {
                     $this->echec($erreur, ['cle' => $ligne->getKey()] + ($contexte === null ? [] : $contexte($ligne)));
+                    $panne = ! $erreur instanceof EchecAppelExterne || $erreur->estUnePanne();
+                    $echecsDeSuite = $panne ? $echecsDeSuite + 1 : 0;
 
-                    if (++$echecsDeSuite >= self::ECHECS_DE_SUITE_MAX) {
+                    if ($echecsDeSuite >= self::ECHECS_DE_SUITE_MAX) {
                         $this->warn('Arrêt après '.self::ECHECS_DE_SUITE_MAX.' échecs de suite : service en panne.');
 
                         return;

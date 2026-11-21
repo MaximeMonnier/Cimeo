@@ -150,7 +150,9 @@ final class Porte
 
         // Posé sur la requête : le connecteur, réutilisé d'un appel à l'autre, ne garde rien d'un service.
         $requete->middleware()->onRequest(function () use ($service, $declaration): void {
-            $this->limite->attendre($service, $declaration['par_minute']);
+            if (! $this->limite->attendre($service, $declaration['par_minute'])) {
+                throw $this->echec($service, null, 'limite de débit atteinte');
+            }
         }, self::INTERMEDIAIRE_LIMITE);
 
         $requete->tries = $declaration['envois'];
@@ -214,6 +216,9 @@ final class Porte
         }
     }
 
+    /**
+     * Une pause plus longue que l'attente permise (requête web) n'est pas prise : pas de relance.
+     */
     private function relance(int $pauseMs): Closure
     {
         $essai = 0;
@@ -224,7 +229,14 @@ final class Porte
             }
 
             $essai++;
-            Sleep::for($this->pause($erreur, $pauseMs, $essai))->milliseconds();
+            $pause = $this->pause($erreur, $pauseMs, $essai);
+            $permise = $this->limite->attentePermise();
+
+            if ($permise !== null && $pause > $permise * 1000) {
+                return false;
+            }
+
+            Sleep::for($pause)->milliseconds();
 
             return true;
         };
