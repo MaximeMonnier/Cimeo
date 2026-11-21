@@ -120,9 +120,9 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
   `router.reload()` fusionne `data` avec la query string existante.
 - Les tokens de `resources/css/app.css` sont des `oklch(…)` complets : écrire `var(--x)`, jamais
   `hsl(var(--x))` (couleur invalide, ignorée sans erreur).
-- Un lien `/entreprise/{siren}` crée la ligne `companies` d'un SIREN absent (appel SIRENE), ce que
-  veulent les modules qui qualifient (Cessions, Vendeur). Depuis `sirene_entreprises`, ne le poser
-  que si `CompanyRepository::getPlatformPresence()` rend `in_companies`.
+- Un lien `/entreprise/{siren}` crée la ligne `companies` d'un SIREN absent par `EntrepriseDuSiren`
+  (ADR-013 ; 404 si l'INSEE l'ignore, 503 s'il ne répond pas). Depuis `sirene_entreprises`, ne le
+  poser que si `CompanyRepository::getPlatformPresence()` rend `in_companies`.
 - `react-select` ne s'importe que dans `resources/js/components/common/FilterSelect.tsx` ; les pages utilisent
   `FilterSelect` / `FilterMultiSelect`.
 - Un formateur recharts (`tickFormatter`, `formatter`…) n'a qu'un paramètre : recharts passe l'index
@@ -142,12 +142,11 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
   à la casse. Comparer sur `LOWER(bodacc_raw)`.
 - Sur une annonce de cession (`bodacc_scan`, `type_annonce = 'cession_fonds'`), `siren` est celui de
   l'acquéreur : rien sur le cédant ne s'en déduit.
-- Les textes SIRENE peuvent valoir `[ND]` ou `[NON-DIFFUSIBLE]` : passer par `cleanText()`
-  (`resources/js/lib/utils.ts`) avant affichage.
+- Textes SIRENE `[ND]` ou `[NON-DIFFUSIBLE]` : écrits vides par le nouveau code ; une ancienne valeur
+  passe par `cleanText()` (`resources/js/lib/utils.ts`) avant affichage.
 - `decp:import`, `datainfogreffe:import-chiffres-cles` et `inpi:import-comptes` ne rattachent que
   les SIREN déjà présents dans `companies` : créer les lignes avant d'importer.
-- L'API SIRENE limite le débit par IP, toutes commandes confondues : caler tout appel sur le
-  `--delay` des crons (`grep -n 'delay=' bootstrap/app.php`), pas sur le défaut de `bodacc:enrich-sirene`.
+- L'API SIRENE limite le débit par IP : tout appel passe par la porte, service `insee` (ADR-011).
 
 ## Avant de rendre la main
 
