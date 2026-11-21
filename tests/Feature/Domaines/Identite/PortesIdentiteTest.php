@@ -143,6 +143,20 @@ test('l\'enrichissement Annuaire du module Vendeur d\'un SIREN inconnu de l\'INS
     $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/annuaire')->assertNotFound();
 });
 
+test('l\'enrichissement du module Vendeur répond 503 quand l\'INSEE ne répond pas', function (string $source): void {
+    portesInseeRepondAvec(500);
+
+    $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/'.$source)
+        ->assertStatus(503)
+        ->assertJsonPath('message', 'L\'INSEE ne répond pas, réessayez plus tard.');
+})->with(['annuaire', 'infogreffe']);
+
+test('l\'enrichissement Infogreffe du module Vendeur d\'un SIREN inconnu de l\'INSEE répond 404', function (): void {
+    portesInseeRepondAvec(404);
+
+    $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/infogreffe')->assertNotFound();
+});
+
 test('le bouton « Enrichir SIRENE » de la fiche cession réussit', function (): void {
     portesInseeConnait();
 

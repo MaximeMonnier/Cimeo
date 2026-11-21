@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\ModuleVendeur;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Identite\Portes\EntrepriseDuSiren;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
@@ -89,6 +90,14 @@ class VendeurEnrichmentController extends Controller
             $success = $annuaire->enrichCompany($company);
 
             return $this->apiSuccess([], $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée dans l\'Annuaire.');
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Enrichissement Annuaire vendeur : l\'INSEE ne répond pas', [
+                'siren' => $siren,
+                'statut' => $echec->statut,
+                'motif' => $echec->motif,
+            ]);
+
+            return $this->apiError('L\'INSEE ne répond pas, réessayez plus tard.', 503);
         } catch (\Exception $e) {
             Log::error('Exception enrichissement Annuaire vendeur', ['siren' => $siren, 'exception' => $e]);
 
@@ -127,6 +136,14 @@ class VendeurEnrichmentController extends Controller
                 [],
                 $success ? 'Comptes annuels Infogreffe mis à jour.' : 'Aucune donnée trouvée sur Infogreffe.'
             );
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Enrichissement Infogreffe vendeur : l\'INSEE ne répond pas', [
+                'siren' => $siren,
+                'statut' => $echec->statut,
+                'motif' => $echec->motif,
+            ]);
+
+            return $this->apiError('L\'INSEE ne répond pas, réessayez plus tard.', 503);
         } catch (\Exception $e) {
             Log::error('Exception enrichissement Infogreffe vendeur', ['siren' => $siren, 'exception' => $e]);
 
