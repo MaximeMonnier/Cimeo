@@ -177,7 +177,7 @@ final class ComparaisonIdentite implements Comparable
     }
 
     /**
-     * Une date que la règle du nouveau code viderait (avant 1900-01-02, ou après aujourd'hui).
+     * Une date que `IdentiteSirene::colonnes()` viderait (avant sa borne `DATE_MIN`, ou après le jour de l'écriture).
      */
     private function dateRejetee(string $date): bool
     {
