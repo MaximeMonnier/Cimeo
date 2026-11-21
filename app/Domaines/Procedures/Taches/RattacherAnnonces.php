@@ -22,7 +22,7 @@ final class RattacherAnnonces extends Tache
 
     public function chaine(): ?string
     {
-        return 'procedures';
+        return 'nuit';
     }
 
     /**

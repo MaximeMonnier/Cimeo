@@ -21,7 +21,7 @@ class CessionAnalyseRequest extends FormRequest
     {
         return [
             // Années dynamiques (0 = toutes) — surtout PAS une liste figée : la chaîne
-            // `taches:enchainer procedures` alimente l'année en cours, qu'une liste
+            // `taches:enchainer nuit` alimente l'année en cours, qu'une liste
             // codée en dur rendrait invisible. Source de vérité : CessionsRepository.
             'year' => ['nullable', 'integer', Rule::in(CessionsRepository::selectableYears())],
             // ⚠️ `apport` retiré (août 2026) : les apports de fonds ne sont pas des ventes et

@@ -59,7 +59,7 @@ class AnalyseSectorielleController extends Controller
                 ? $this->naf->resolveFamilles([$filters['famille']])
                 : [],
             // Années sélectionnables calculées côté serveur (0 = toutes) — évite une liste
-            // figée côté React qui masquerait l'année courante alimentée par `taches:enchainer procedures`.
+            // figée côté React qui masquerait l'année courante alimentée par `taches:enchainer nuit`.
             'available_years' => CessionsRepository::selectableYears(),
         ]);
     }

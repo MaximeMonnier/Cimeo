@@ -22,7 +22,7 @@ class WarmAnalyseSectorielleCommand extends Command
 
     /** Jeux standards à préchauffer : toutes années (0) + chaque année. */
     // ⚠️ Plus de liste figée : doit suivre l'année courante, sinon l'année en cours
-    //    (alimentée par la chaîne `taches:enchainer procedures`) n'est jamais préchauffée.
+    //    (alimentée par la chaîne `taches:enchainer nuit`) n'est jamais préchauffée.
 
     public function handle(CessionsRepository $repository): int
     {

@@ -747,7 +747,7 @@ class CessionsRepository
     /**
      * Années de scan valides du Module Cessions — SOURCE DE VÉRITÉ UNIQUE.
      *
-     * ⚠️ Dynamique, jamais figée : la chaîne `taches:enchainer procedures` alimente
+     * ⚠️ Dynamique, jamais figée : la chaîne `taches:enchainer nuit` alimente
      * `bodacc_scan` sur l'année en cours. Une liste en dur `[2022…2025]` rendait ces lignes
      * invisibles PARTOUT, y compris dans la vue « Toutes années » qui filtre
      * `whereIn('scan_year', …)` — 2 473 cessions 2026 en base, affichées nulle part.
