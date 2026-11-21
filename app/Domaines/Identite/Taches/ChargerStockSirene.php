@@ -19,7 +19,6 @@ use App\Support\CacheKeys;
 use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\File;
@@ -117,15 +116,16 @@ final class ChargerStockSirene extends Tache
 
         foreach ($fichiers as $nom => $fichier) {
             $archives[$nom] = "{$dossier}/{$nom}.zip";
-            FichiersSirene::telecharger($this->porte, $fichier['adresse'], $archives[$nom]);
+            if (! FichiersSirene::telecharger($this->porte, $fichier['adresse'], $fichier['taille'], $archives[$nom])) {
+                $this->info("{$nom} du {$mois} déjà téléchargé.");
+            }
         }
 
-        $le = Date::now();
         $duFichier = Date::parse($mois);
         $this->stock->vider();
-        $this->traite($this->stock->chargerSieges(FichierSirene::lignes($archives['StockEtablissement'], StockEntreprisesActives::COLONNES_ETABLISSEMENT), $le));
+        $this->traite($this->stock->chargerSieges(FichierSirene::lignes($archives['StockEtablissement'], StockEntreprisesActives::COLONNES_ETABLISSEMENT)));
         $unites = FichierSirene::lignes($archives['StockUniteLegale'], [...StockEntreprisesActives::COLONNES_UNITE_LEGALE, ...self::COLONNES_IDENTITE]);
-        $this->traite($this->stock->chargerUnites($this->avecIdentites($unites, $duFichier), $le));
+        $this->traite($this->stock->chargerUnites($this->avecIdentites($unites, $duFichier)));
         $this->bilanIdentites($duFichier);
         $this->stock->remplirJumelle($mois);
         $this->stock->echanger();
@@ -194,7 +194,7 @@ final class ChargerStockSirene extends Tache
 
         foreach ($connus as $siren) {
             $entreprise = $entreprises->get($siren);
-            $colonnes = fn (): array => IdentiteSirene::colonnes($lignes[$siren], $le) + self::adresse($sieges->get($siren));
+            $colonnes = fn (): array => IdentiteSirene::colonnes($lignes[$siren]) + self::adresse($sieges->get($siren));
 
             if ($entreprise !== null) {
                 IdentiteEntreprise::mettreAJour($entreprise, $colonnes() + [self::ACTIVITE => null], $le);
@@ -239,10 +239,8 @@ final class ChargerStockSirene extends Tache
      */
     private function creer(string $siren, array $colonnes, CarbonInterface $le): void
     {
-        try {
-            IdentiteEntreprise::creer($siren, $colonnes, IdentiteEntreprise::SOURCE_CREATION, $le);
-        } catch (UniqueConstraintViolationException) {
-            // Créée entre-temps par l'API (fiche consultée, tâche des entreprises en attente).
+        // Null : créée entre-temps par l'API (fiche consultée, tâche des entreprises en attente).
+        if (IdentiteEntreprise::creerSiAbsente($siren, $colonnes, IdentiteEntreprise::SOURCE_CREATION, $le) === null) {
             IdentiteEntreprise::mettreAJour(Company::withTrashed()->where('siren', $siren)->sole(), $colonnes + [self::ACTIVITE => null], $le);
         }
     }

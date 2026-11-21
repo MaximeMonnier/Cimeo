@@ -10,9 +10,7 @@ use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
 use App\Domaines\Identite\Regles\IdentiteSirene;
 use App\Models\Company;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Porte de l'ancien code vers l'entreprise d'un SIREN (ADR-013) : rendue si elle existe, retirée
@@ -60,16 +58,10 @@ final class EntrepriseDuSiren
         }
 
         $le = Date::now();
-        $colonnes = IdentiteSirene::colonnes(IdentiteSirene::depuisApi($identite['uniteLegale'], $identite['etablissement']), $le);
+        $colonnes = IdentiteSirene::colonnes(IdentiteSirene::depuisApi($identite['uniteLegale'], $identite['etablissement']));
 
-        try {
-            // Transaction : dans celle d'un appelant, un point de sauvegarde, sans lequel PostgreSQL
-            // refuserait la relecture qui suit un doublon (#323).
-            return DB::transaction(fn (): Company => IdentiteEntreprise::creer($sirenValide, $colonnes, $source, $le));
-        } catch (UniqueConstraintViolationException $doublon) {
-            // Créée entre-temps par une autre requête, pendant l'appel à l'INSEE.
-            return $this->presente($sirenValide) ?? throw $doublon;
-        }
+        // Null : créée entre-temps par une autre requête, pendant l'appel à l'INSEE.
+        return IdentiteEntreprise::creerSiAbsente($sirenValide, $colonnes, $source, $le) ?? $this->presente($sirenValide);
     }
 
     private function presente(string $siren): ?Company

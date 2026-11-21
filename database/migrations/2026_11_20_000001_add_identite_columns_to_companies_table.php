@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -22,6 +23,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Requête sans modèle : une migration ne dépend pas d'un modèle qui change après elle ; sans
+        // filtre `deleted_at`, les entreprises retirées comprises, que `NOT NULL` refuserait aussi.
+        DB::table('companies')->whereNull('name')->update(['name' => '']);
+
         Schema::table('companies', function (Blueprint $table): void {
             $table->dropIndex(['departement']);
             $table->dropColumn([

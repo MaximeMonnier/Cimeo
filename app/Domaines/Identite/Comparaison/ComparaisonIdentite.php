@@ -117,7 +117,7 @@ final class ComparaisonIdentite implements Comparable
         }
 
         $maintenant = Date::now();
-        IdentiteEntreprise::mettreAJour(Company::query()->findOrFail($cle), IdentiteSirene::colonnes($prepare['variables'], $maintenant), $maintenant);
+        IdentiteEntreprise::mettreAJour(Company::query()->findOrFail($cle), IdentiteSirene::colonnes($prepare['variables']), $maintenant);
 
         return $this->etiqueter($prepare['anciennes'], $this->valeurs($cle)) + [self::INTROUVABLE => '0'];
     }
@@ -181,6 +181,6 @@ final class ComparaisonIdentite implements Comparable
      */
     private function dateRejetee(string $date): bool
     {
-        return IdentiteSirene::colonnes(['dateCreationUniteLegale' => $date], Date::now())['creation_date'] === null;
+        return IdentiteSirene::colonnes(['dateCreationUniteLegale' => $date])['creation_date'] === null;
     }
 }

@@ -52,11 +52,23 @@ final class FichiersSirene
     }
 
     /**
+     * Une archive déjà présente, de la taille annoncée par data.gouv.fr, n'est pas retéléchargée :
+     * un chargement échoué la relit au passage suivant (fichiers gardés dans un volume, ADR-013).
+     *
+     * @param  int  $taille  taille annoncée de la ressource (`duMois()`)
+     * @return bool vrai : téléchargée ; faux : déjà présente et complète
+     *
      * @throws EchecAppelExterne
      */
-    public static function telecharger(Porte $porte, string $adresse, string $chemin): void
+    public static function telecharger(Porte $porte, string $adresse, int $taille, string $chemin): bool
     {
+        if (is_file($chemin) && filesize($chemin) === $taille) {
+            return false;
+        }
+
         $porte->telecharger(self::SERVICE_FICHIERS, new DataGouvConnecteur, new TelechargerFichier($adresse), $chemin, self::TYPES_ACCEPTES);
+
+        return true;
     }
 
     /**

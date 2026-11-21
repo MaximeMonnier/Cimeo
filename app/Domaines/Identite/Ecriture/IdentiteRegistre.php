@@ -24,11 +24,11 @@ final class IdentiteRegistre
      * Une colonne dont la variable est absente garde sa valeur (ADR-013, champ absent).
      *
      * @param  array<string, mixed>  $variables  variables INSEE à plat de l'unité légale
-     * @param  CarbonInterface  $le  date du fichier ou de l'appel : `enriched_at`, et borne de la date de création
+     * @param  CarbonInterface  $le  date du fichier ou de l'appel : `enriched_at`
      */
     public static function ecrire(string $siren, array $variables, CarbonInterface $le): void
     {
-        $identite = IdentiteSirene::colonnes($variables, $le);
+        $identite = IdentiteSirene::colonnes($variables);
         $colonnes = [];
 
         if (array_key_exists('naf_code', $identite)) {

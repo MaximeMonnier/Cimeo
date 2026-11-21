@@ -23,16 +23,36 @@ final class Geocodage
 
     public static function empreinte(Company $entreprise): string
     {
-        return md5($entreprise->address.'|'.($entreprise->postal_code ?? '').'|'.($entreprise->code_commune ?? ''));
+        return self::empreinteDe($entreprise->address, $entreprise->postal_code, $entreprise->code_commune);
     }
 
     /**
-     * Point posé par l'ancien géocodage : gardé, l'adresse qui l'a donné devient celle essayée.
+     * Une adresse changée par `$colonnes` remet l'entreprise à géocoder : l'empreinte essayée est
+     * vidée, sans enregistrer, pour l'écriture d'identité qui suit. Le point reste jusqu'au
+     * géocodage suivant.
+     *
+     * @param  array<string, string|null>  $colonnes  colonnes d'identité à écrire
      */
-    public static function garderLePoint(Company $entreprise, string $empreinte): void
+    public static function oublierSiAdresseChangee(Company $entreprise, array $colonnes): void
     {
-        $entreprise->geocodage_adresse = $empreinte;
-        $entreprise->save();
+        $essayee = $entreprise->geocodage_adresse;
+
+        if ($essayee === null) {
+            return;
+        }
+
+        $nouvelle = static fn (string $colonne): ?string => array_key_exists($colonne, $colonnes)
+            ? $colonnes[$colonne]
+            : $entreprise->getAttribute($colonne);
+
+        if (self::empreinteDe($nouvelle('address'), $nouvelle('postal_code'), $nouvelle('code_commune')) !== $essayee) {
+            $entreprise->geocodage_adresse = null;
+        }
+    }
+
+    private static function empreinteDe(?string $adresse, ?string $codePostal, ?string $codeCommune): string
+    {
+        return md5($adresse.'|'.($codePostal ?? '').'|'.($codeCommune ?? ''));
     }
 
     /**

@@ -3,7 +3,7 @@
 namespace App\Domaines\Identite\Regles;
 
 use App\Services\NafService;
-use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Date;
 
 /**
  * Règles de l'identité SIRENE (ADR-013), sur les variables INSEE à plat : mêmes noms dans le
@@ -19,7 +19,8 @@ final class IdentiteSirene
     /** Fuseau des dates de l'INSEE ; l'app tourne en UTC. */
     private const FUSEAU = 'Europe/Paris';
 
-    private const NOMENCLATURE_LIBELLES = 'NAFRev2';
+    /** Seule nomenclature dont l'app calcule famille et libellé (`resources/naf/familles.json`). */
+    private const NOMENCLATURE_CALCULEE = 'NAFRev2';
 
     private const VARIABLES_NOM = ['denominationUniteLegale', 'prenomUsuelUniteLegale', 'nomUsageUniteLegale', 'nomUniteLegale'];
 
@@ -61,11 +62,13 @@ final class IdentiteSirene
     }
 
     /**
+     * Une date de création postérieure au jour de l'écriture, lu à l'heure de Paris, est vide :
+     * même borne pour l'API, le fichier, le stock et le registre, quelle que soit la date du fichier.
+     *
      * @param  array<string, mixed>  $variables  variables INSEE à plat
-     * @param  CarbonInterface  $le  jour de l'écriture : une date de création postérieure est vide
      * @return array<string, string|null> colonnes de `companies`
      */
-    public static function colonnes(array $variables, CarbonInterface $le): array
+    public static function colonnes(array $variables): array
     {
         $colonnes = [];
         $lire = static fn (string $variable): ?string => ValeurDiffusee::lire($variables[$variable] ?? null);
@@ -82,13 +85,13 @@ final class IdentiteSirene
         }
 
         if ($presente('dateCreationUniteLegale')) {
-            $colonnes['creation_date'] = self::dateDeCreation($lire('dateCreationUniteLegale'), $le);
+            $colonnes['creation_date'] = self::dateDeCreation($lire('dateCreationUniteLegale'));
         }
 
         if ($presente('activitePrincipaleUniteLegale')) {
             $naf = app(NafService::class);
             $colonnes['naf_code'] = $naf->toCanonical($lire('activitePrincipaleUniteLegale'));
-            $colonnes['ape_label'] = $colonnes['naf_code'] !== null && $lire('nomenclatureActivitePrincipaleUniteLegale') === self::NOMENCLATURE_LIBELLES
+            $colonnes['ape_label'] = $colonnes['naf_code'] !== null && self::nomenclatureCalculee($lire('nomenclatureActivitePrincipaleUniteLegale'))
                 ? $naf->getLibelle($colonnes['naf_code'])
                 : null;
         }
@@ -108,6 +111,15 @@ final class IdentiteSirene
         }
 
         return $colonnes;
+    }
+
+    /**
+     * Famille et libellé d'un code NAF ne se calculent que pour la nomenclature `NAFRev2` : un code
+     * d'une autre nomenclature, au même format, serait mal classé.
+     */
+    public static function nomenclatureCalculee(?string $nomenclature): bool
+    {
+        return $nomenclature === self::NOMENCLATURE_CALCULEE;
     }
 
     /**
@@ -163,11 +175,11 @@ final class IdentiteSirene
         return $adresse === '' ? null : $adresse;
     }
 
-    private static function dateDeCreation(?string $date, CarbonInterface $le): ?string
+    private static function dateDeCreation(?string $date): ?string
     {
         $jour = self::date($date);
 
-        return $jour !== null && $jour >= self::DATE_MIN && $jour <= $le->copy()->setTimezone(self::FUSEAU)->toDateString() ? $jour : null;
+        return $jour !== null && $jour >= self::DATE_MIN && $jour <= Date::now(self::FUSEAU)->toDateString() ? $jour : null;
     }
 
     /**

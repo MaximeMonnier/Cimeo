@@ -61,7 +61,6 @@ function colonnesLues(array $unite = [], array $periode = [], ?array $adresse = 
 
     return IdentiteSirene::colonnes(
         IdentiteSirene::depuisApi(InseePayload::uniteLegale($unite, $periode)['uniteLegale'], $etablissement),
-        Date::now(),
     );
 }
 

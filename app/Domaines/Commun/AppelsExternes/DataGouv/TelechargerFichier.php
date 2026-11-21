@@ -2,7 +2,11 @@
 
 namespace App\Domaines\Commun\AppelsExternes\DataGouv;
 
+use GuzzleHttp\Exception\RequestException;
 use LogicException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 
@@ -38,17 +42,35 @@ final class TelechargerFichier extends Request
     }
 
     /**
-     * Corps lu en flux, donc par le StreamHandler de Guzzle : `timeout` y borne chaque attente,
-     * pas la durée totale (qu'il borne sous cURL) ; `read_timeout` coupe une lecture bloquée ; le
-     * `connect_timeout` du connecteur n'y est pas lu, la connexion attend au plus `timeout`.
+     * Corps lu en flux, donc par le StreamHandler de Guzzle : `timeout` y borne chaque attente
+     * (connexion, en-têtes), pas la durée totale ; `read_timeout` coupe une lecture bloquée. Un
+     * serveur muet est ainsi coupé après une minute, et non une heure. Une redirection n'est
+     * suivie que vers une adresse admise : l'adresse de départ seule ne prouve rien.
      *
-     * @return array<string, int>
+     * @return array<string, mixed>
      */
     protected function defaultConfig(): array
     {
         return [
-            'timeout' => 3600,
+            'timeout' => 60,
             'read_timeout' => 60,
+            'allow_redirects' => [
+                'max' => 5,
+                'protocols' => ['https'],
+                'on_redirect' => self::controlerRedirection(...),
+            ],
         ];
+    }
+
+    /**
+     * Rendue avec la réponse de redirection, que la porte refuse comme tout statut non réussi.
+     *
+     * @throws RequestException redirection vers une adresse hors de data.gouv.fr : rien n'est lu
+     */
+    public static function controlerRedirection(RequestInterface $requete, ResponseInterface $reponse, UriInterface $adresse): void
+    {
+        if (! self::adresseAdmise((string) $adresse)) {
+            throw new RequestException("Redirection hors de data.gouv.fr : {$adresse}.", $requete, $reponse);
+        }
     }
 }
