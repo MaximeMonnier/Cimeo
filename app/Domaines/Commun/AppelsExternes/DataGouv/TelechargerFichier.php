@@ -39,7 +39,8 @@ final class TelechargerFichier extends Request
 
     /**
      * Corps lu en flux, donc par le StreamHandler de Guzzle : `timeout` y borne chaque attente,
-     * pas la durée totale (qu'il borne sous cURL) ; `read_timeout` coupe une lecture bloquée.
+     * pas la durée totale (qu'il borne sous cURL) ; `read_timeout` coupe une lecture bloquée ; le
+     * `connect_timeout` du connecteur n'y est pas lu, la connexion attend au plus `timeout`.
      *
      * @return array<string, int>
      */
