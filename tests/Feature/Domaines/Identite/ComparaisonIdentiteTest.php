@@ -199,12 +199,22 @@ test('l\'échantillon ne prend ni entreprise retirée ni SIREN mal formé, et s\
     $autre = entrepriseAComparer([], '732829320');
     entrepriseAComparer([], '443061841')->delete();
     entrepriseAComparer([], '123456789');
+    entrepriseAComparer([], '000000000');
     entrepriseAComparer([], '');
 
     $comparaison = app(ComparaisonIdentite::class);
 
-    expect(iterator_to_array($comparaison->cles(10), false))->toEqualCanonicalizing([$retenue->id, $autre->id])
-        ->and(iterator_to_array($comparaison->cles(1), false))->toHaveCount(1);
+    expect($comparaison->cles(10))->toEqualCanonicalizing([$retenue->id, $autre->id])
+        ->and($comparaison->cles(1))->toHaveCount(1);
+});
+
+test('un SIREN mal formé tiré ne réduit pas l\'échantillon : un nouveau tirage comble le manque', function (): void {
+    $retenues = [entrepriseAComparer()->id, entrepriseAComparer([], '732829320')->id];
+    entrepriseAComparer([], '123456789');
+    entrepriseAComparer([], '000000000');
+    entrepriseAComparer([], '12345');
+
+    expect(app(ComparaisonIdentite::class)->cles(2))->toEqualCanonicalizing($retenues);
 });
 
 test('seule la préparation appelle l\'INSEE : le nouveau calcul tourne porte refusée', function (): void {
@@ -216,6 +226,19 @@ test('seule la préparation appelle l\'INSEE : le nouveau calcul tourne porte re
     expect($rapport->clesEnErreur())->toBe(0)
         ->and($rapport->colonnes()['name']['differents'])->toBe(1)
         ->and($demandes->getArrayCopy())->toBe(['/siren/'.InseePayload::SIREN, '/siret/'.InseePayload::SIREN.InseePayload::NIC_SIEGE]);
+});
+
+test('une ligne réécrite pendant l\'appel à l\'INSEE garde les étiquettes lues avant lui', function (): void {
+    $entreprise = entrepriseAComparer(['legal_form' => 'SARL']);
+    inseeConnaitPourComparer();
+    $comparaison = app(ComparaisonIdentite::class);
+
+    $ancien = $comparaison->ancien($entreprise->id);
+    $prepare = $comparaison->preparer($entreprise->id);
+    Company::query()->whereKey($entreprise->id)->update(['legal_form' => '5499']);
+
+    expect(array_keys($comparaison->nouveau($entreprise->id, $prepare)))->toBe(array_keys($ancien))
+        ->and($ancien)->toHaveKey('legal_form · R22 libellé au lieu du code');
 });
 
 test('le domaine identité est inscrit au banc', function (): void {
