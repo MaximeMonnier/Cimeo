@@ -7,6 +7,7 @@ use App\Models\Company;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -150,6 +151,43 @@ test('une adresse que la BAN refuserait est un échec daté, sans appel', functi
     'plus de 200 caractères' => [str_repeat('A', 201)],
     'sans lettre ni chiffre en tête' => ['(1 RUE DE LA PAIX)'],
 ]);
+
+test('sans code commune ni code postal bien formé, l\'adresse est un échec daté, sans appel', function (?string $codeCommune, string $codePostal): void {
+    $envois = banRepond();
+    $entreprise = entrepriseSansPoint(['code_commune' => $codeCommune, 'postal_code' => $codePostal]);
+
+    expect(Artisan::call(TACHE_GEOCODAGE))->toBe(0)
+        ->and($envois->count())->toBe(0)
+        ->and($entreprise->fresh()->geocodage_echec_le->toDateTimeString())->toBe(Date::now()->toDateTimeString());
+})->with([
+    'code postal étranger' => [null, 'N1 7GU'],
+    'code postal tronqué' => [null, '1060'],
+    'code commune mal formé' => ['9X123', '99'],
+]);
+
+test('un code commune mal formé laisse chercher par code postal, la Corse est un code commune', function (string $codeCommune, array $attendu): void {
+    $envois = banRepond();
+    entrepriseSansPoint(['code_commune' => $codeCommune, 'postal_code' => '20000']);
+
+    Artisan::call(TACHE_GEOCODAGE);
+
+    expect(array_diff_key($envois[0], ['q' => true, 'limit' => true]))->toBe($attendu);
+})->with([
+    'mal formé' => ['2C004', ['postcode' => '20000']],
+    'Corse' => ['2A004', ['citycode' => '2A004']],
+]);
+
+test('un échec de la BAN est journalisé avec le SIREN de l\'entreprise', function (): void {
+    Log::spy();
+    banRepond(['1 RUE DE LA PAIX' => [500, ['message' => 'panne']]]);
+    $entreprise = entrepriseSansPoint();
+
+    Artisan::call(TACHE_GEOCODAGE);
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $message === 'Tâche '.TACHE_GEOCODAGE.' : échec'
+        && $contexte['siren'] === $entreprise->siren
+        && $contexte['cle'] === $entreprise->id)->once();
+});
 
 test('une adresse est envoyée sans les blancs qui l\'entourent, accents et 200 caractères admis', function (): void {
     $envois = banRepond();

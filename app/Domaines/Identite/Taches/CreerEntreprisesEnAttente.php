@@ -20,7 +20,7 @@ final class CreerEntreprisesEnAttente extends Tache
 {
     private const JOURS_AVANT_NOUVEL_ESSAI = 30;
 
-    protected $signature = 'identite:creer-entreprises-en-attente {--limite=3000 : nombre de lignes de la file au plus par passage}';
+    protected $signature = 'identite:creer-entreprises-en-attente {--limite=3000 : nombre de SIREN essayés au plus par passage}';
 
     protected $description = 'Crée, d\'après l\'INSEE, les entreprises des SIREN en attente';
 

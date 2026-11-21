@@ -45,7 +45,12 @@ final class GeocoderEntreprises extends Tache
             return;
         }
 
-        $this->parcourirParCleBorne($this->aGeocoder(), $limite, $this->geocoder(...));
+        $this->parcourirParCleBorne(
+            $this->aGeocoder(),
+            $limite,
+            $this->geocoder(...),
+            fn (Company $entreprise): array => ['siren' => $entreprise->siren],
+        );
     }
 
     /**
@@ -67,7 +72,7 @@ final class GeocoderEntreprises extends Tache
 
         $adresse = (string) $entreprise->address;
 
-        if (! Geocoder::accepte($adresse)) {
+        if (! Geocoder::accepte($adresse, $entreprise->code_commune, $entreprise->postal_code)) {
             Geocodage::echec($entreprise, $empreinte, Date::now());
 
             return true;

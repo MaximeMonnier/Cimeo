@@ -8,6 +8,7 @@ use App\Models\RattachementEnAttente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -257,6 +258,17 @@ test('une relance n\'écrit rien de plus', function (): void {
         ->and(Company::withTrashed()->count())->toBe(1)
         ->and($entreprise->fresh()->identite_maj_le->toDateTimeString())->toBe($entreprise->identite_maj_le->toDateTimeString())
         ->and(RattachementEnAttente::query()->where('siren', InseePayload::SIREN)->sole()->identite_essai_le->toDateTimeString())->toBe($essai->toDateTimeString());
+});
+
+test('un échec de l\'INSEE est journalisé avec le SIREN', function (): void {
+    Log::spy();
+    inseeConnait([InseePayload::SIREN => 500]);
+    attendreSirens(InseePayload::SIREN);
+
+    Artisan::call(TACHE_EN_ATTENTE);
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $message === 'Tâche '.TACHE_EN_ATTENTE.' : échec'
+        && $contexte['siren'] === InseePayload::SIREN)->once();
 });
 
 test('la tâche est de la chaîne `identite`, sans dépendance', function (): void {
