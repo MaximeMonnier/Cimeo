@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\ModuleVendeur;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Identite\Portes\EntrepriseDuSiren;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Services\AnnuaireEntreprisesService;
-use App\Services\Company\CompanySynchronizer;
 use App\Services\InfogreffeService;
 use App\Services\InpiEnrichmentService;
 use App\Services\Scoring\VendeurScorer;
@@ -64,14 +65,14 @@ class VendeurEnrichmentController extends Controller
 
     /**
      * Enrichissement Annuaire Entreprises pour un vendeur potentiel.
-     * Crée la company dans la BDD si elle n'existe pas encore.
+     * Une entreprise absente est lue à l'INSEE et créée par la porte de l'identité (ADR-013).
      *
      * POST /api/module-vendeur/vendeurs/{siren}/enrich/annuaire
      */
     public function enrichVendeurAnnuaire(
         string $siren,
         Request $request,
-        CompanySynchronizer $sync,
+        EntrepriseDuSiren $entrepriseDuSiren,
         AnnuaireEntreprisesService $annuaire
     ): JsonResponse {
         $key = 'enrich_vendeur_annuaire:'.$request->ip();
@@ -81,14 +82,22 @@ class VendeurEnrichmentController extends Controller
         RateLimiter::hit($key, 60);
 
         try {
-            $company = Company::where('siren', $siren)->whereNull('deleted_at')->first();
-            if (! $company) {
-                $company = $sync->sync($siren);
+            $company = $entrepriseDuSiren->obtenir($siren);
+            if ($company === null) {
+                return $this->apiError('SIREN inconnu de l\'INSEE.', 404);
             }
 
             $success = $annuaire->enrichCompany($company);
 
             return $this->apiSuccess([], $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée dans l\'Annuaire.');
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Enrichissement Annuaire vendeur : l\'INSEE ne répond pas', [
+                'siren' => $siren,
+                'statut' => $echec->statut,
+                'motif' => $echec->motif,
+            ]);
+
+            return $this->apiError('L\'INSEE ne répond pas, réessayez plus tard.', 503);
         } catch (\Exception $e) {
             Log::error('Exception enrichissement Annuaire vendeur', ['siren' => $siren, 'exception' => $e]);
 
@@ -99,14 +108,14 @@ class VendeurEnrichmentController extends Controller
     /**
      * Enrichissement Infogreffe pour un vendeur potentiel.
      * Ajoute les comptes annuels (CA, résultat) dans financial_data.
-     * Crée la company dans la BDD si elle n'existe pas encore.
+     * Une entreprise absente est lue à l'INSEE et créée par la porte de l'identité (ADR-013).
      *
      * POST /api/module-vendeur/vendeurs/{siren}/enrich/infogreffe
      */
     public function enrichVendeurInfogreffe(
         string $siren,
         Request $request,
-        CompanySynchronizer $sync,
+        EntrepriseDuSiren $entrepriseDuSiren,
         InfogreffeService $infogreffe
     ): JsonResponse {
         $key = 'enrich_vendeur_infogreffe:'.$request->ip();
@@ -116,9 +125,9 @@ class VendeurEnrichmentController extends Controller
         RateLimiter::hit($key, 60);
 
         try {
-            $company = Company::where('siren', $siren)->whereNull('deleted_at')->first();
-            if (! $company) {
-                $company = $sync->sync($siren);
+            $company = $entrepriseDuSiren->obtenir($siren);
+            if ($company === null) {
+                return $this->apiError('SIREN inconnu de l\'INSEE.', 404);
             }
 
             $success = $infogreffe->enrichCompany($company);
@@ -127,6 +136,14 @@ class VendeurEnrichmentController extends Controller
                 [],
                 $success ? 'Comptes annuels Infogreffe mis à jour.' : 'Aucune donnée trouvée sur Infogreffe.'
             );
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Enrichissement Infogreffe vendeur : l\'INSEE ne répond pas', [
+                'siren' => $siren,
+                'statut' => $echec->statut,
+                'motif' => $echec->motif,
+            ]);
+
+            return $this->apiError('L\'INSEE ne répond pas, réessayez plus tard.', 503);
         } catch (\Exception $e) {
             Log::error('Exception enrichissement Infogreffe vendeur', ['siren' => $siren, 'exception' => $e]);
 

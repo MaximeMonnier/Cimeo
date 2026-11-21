@@ -31,7 +31,7 @@ class InpiEnrichmentService
 
     public function __construct()
     {
-        $this->connector = new InpiConnector();
+        $this->connector = new InpiConnector;
     }
 
     // Délégation auth → InpiConnector
@@ -67,14 +67,15 @@ class InpiEnrichmentService
                     if ($attempt >= 2) {
                         throw new InpiAuthException("INPI: token expiré pour {$siren}, impossible de se reconnecter.");
                     }
+
                     continue;
                 }
 
-                if (!$response->successful()) {
+                if (! $response->successful()) {
                     // 5xx = erreur serveur temporaire — lever une exception pour NE PAS
                     // marquer le SIREN comme enrichi (il sera retenté au prochain cron)
                     throw new \RuntimeException(
-                        "INPI: HTTP {$response->status()} pour {$siren} — " . substr($response->body(), 0, 300)
+                        "INPI: HTTP {$response->status()} pour {$siren} — ".substr($response->body(), 0, 300)
                     );
                 }
 
@@ -82,6 +83,7 @@ class InpiEnrichmentService
 
                 if (empty($data)) {
                     Log::warning("INPI: réponse vide pour {$siren}");
+
                     return null;
                 }
 
@@ -93,6 +95,7 @@ class InpiEnrichmentService
                         'error' => $e->getMessage(),
                     ]);
                     sleep(2);
+
                     continue;
                 }
 
@@ -117,7 +120,7 @@ class InpiEnrichmentService
         try {
             $response = $this->connector->send(new CheckBilansRequest($siren));
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 return false;
             }
 
@@ -129,6 +132,7 @@ class InpiEnrichmentService
             Log::warning("INPI: checkBilansPdf échoué pour {$siren}", [
                 'error' => $e->getMessage(),
             ]);
+
             return false;
         }
     }
@@ -149,16 +153,17 @@ class InpiEnrichmentService
     {
         // v4 — chemin actuel
         $content = data_get($raw, 'formality.content');
-        if (is_array($content) && !empty($content)) {
+        if (is_array($content) && ! empty($content)) {
             return $content;
         }
 
         // v3 — chemin historique
         $content = data_get($raw, 'content');
-        if (is_array($content) && !empty($content)) {
+        if (is_array($content) && ! empty($content)) {
             Log::warning('INPI: structure v3 détectée (content à la racine) — vérifier si l\'API a changé', [
                 'root_keys' => array_keys($raw),
             ]);
+
             return $content;
         }
 
@@ -178,39 +183,39 @@ class InpiEnrichmentService
         $content = $this->extractContent($raw);
 
         $parsed = [
-            'capital_social'           => data_get($content, 'personneMorale.identite.description.montantCapital'),
-            'devise_capital'           => data_get($content, 'personneMorale.identite.description.deviseCapital', 'EUR'),
-            'forme_juridique_inpi'     => data_get($content, 'natureCreation.formeJuridique'),
+            'capital_social' => data_get($content, 'personneMorale.identite.description.montantCapital'),
+            'devise_capital' => data_get($content, 'personneMorale.identite.description.deviseCapital', 'EUR'),
+            'forme_juridique_inpi' => data_get($content, 'natureCreation.formeJuridique'),
             // nb_* : v4 = racine, v3 = à l'intérieur de content selon la version
-            'nb_etablissements'        => data_get($raw, 'nombreEtablissementsOuverts')
+            'nb_etablissements' => data_get($raw, 'nombreEtablissementsOuverts')
                                        ?? data_get($content, 'nombreEtablissementsOuverts'),
-            'nb_representants'         => data_get($raw, 'nombreRepresentantsActifs')
+            'nb_representants' => data_get($raw, 'nombreRepresentantsActifs')
                                        ?? data_get($content, 'nombreRepresentantsActifs'),
-            'nom_dirigeant'            => null,
-            'fonction_dirigeant'       => null,
+            'nom_dirigeant' => null,
+            'fonction_dirigeant' => null,
             'date_naissance_dirigeant' => null,
         ];
 
         // Dirigeant : chercher dans personneMorale d'abord, puis personnePhysique
         $pouvoirs = data_get($content, 'personneMorale.composition.pouvoirs', []);
 
-        if (!empty($pouvoirs) && is_array($pouvoirs)) {
+        if (! empty($pouvoirs) && is_array($pouvoirs)) {
             foreach ($pouvoirs as $pouvoir) {
                 if (data_get($pouvoir, 'individu') === null) {
                     continue;
                 }
 
-                $nom     = data_get($pouvoir, 'individu.descriptionPersonne.nom');
+                $nom = data_get($pouvoir, 'individu.descriptionPersonne.nom');
                 $prenoms = data_get($pouvoir, 'individu.descriptionPersonne.prenoms', []);
-                $role    = data_get($pouvoir, 'roleEntreprise');
+                $role = data_get($pouvoir, 'roleEntreprise');
 
                 if ($nom) {
                     $parts = array_filter(array_merge(
                         is_array($prenoms) ? $prenoms : [$prenoms],
                         [$nom]
                     ));
-                    $parsed['nom_dirigeant']            = trim(implode(' ', $parts));
-                    $parsed['fonction_dirigeant']       = $this->mapRoleCode((string) $role);
+                    $parsed['nom_dirigeant'] = trim(implode(' ', $parts));
+                    $parsed['fonction_dirigeant'] = $this->mapRoleCode((string) $role);
                     $parsed['date_naissance_dirigeant'] = data_get($pouvoir, 'individu.descriptionPersonne.dateDeNaissance') ?: null;
                     break;
                 }
@@ -221,15 +226,15 @@ class InpiEnrichmentService
         if ($parsed['nom_dirigeant'] === null) {
             $entrepreneur = data_get($content, 'personnePhysique.identite.entrepreneur.descriptionPersonne');
             if ($entrepreneur) {
-                $nom     = data_get($entrepreneur, 'nom');
+                $nom = data_get($entrepreneur, 'nom');
                 $prenoms = data_get($entrepreneur, 'prenoms', []);
                 if ($nom) {
                     $parts = array_filter(array_merge(
                         is_array($prenoms) ? $prenoms : [$prenoms],
                         [$nom]
                     ));
-                    $parsed['nom_dirigeant']            = trim(implode(' ', $parts));
-                    $parsed['fonction_dirigeant']       = 'Entrepreneur individuel';
+                    $parsed['nom_dirigeant'] = trim(implode(' ', $parts));
+                    $parsed['fonction_dirigeant'] = 'Entrepreneur individuel';
                     $parsed['date_naissance_dirigeant'] = data_get($entrepreneur, 'dateDeNaissance') ?: null;
                 }
             }
@@ -267,15 +272,15 @@ class InpiEnrichmentService
     public function enrichSiren(string $siren, bool $force = false, bool $dryRun = false): array
     {
         $result = [
-            'skipped'    => false,
-            'not_found'  => false,
-            'capital'    => false,
-            'dirigeant'  => false,
+            'skipped' => false,
+            'not_found' => false,
+            'capital' => false,
+            'dirigeant' => false,
             'bilans_pdf' => false,
-            'error'      => null,
+            'error' => null,
         ];
 
-        if (!$force) {
+        if (! $force) {
             $alreadyEnriched = DB::table('bodacc_scan')
                 ->where('siren', $siren)
                 ->whereNotNull('inpi_enriched_at')
@@ -283,6 +288,7 @@ class InpiEnrichmentService
 
             if ($alreadyEnriched) {
                 $result['skipped'] = true;
+
                 return $result;
             }
         }
@@ -292,19 +298,20 @@ class InpiEnrichmentService
 
             if ($raw === null) {
                 $result['not_found'] = true;
-                if (!$dryRun) {
+                if (! $dryRun) {
                     DB::table('bodacc_scan')
                         ->where('siren', $siren)
                         ->update(['inpi_enriched_at' => now()]);
                 }
+
                 return $result;
             }
 
-            $parsed                        = $this->parseCompanyData($raw);
+            $parsed = $this->parseCompanyData($raw);
             $parsed['inpi_has_bilans_pdf'] = $this->checkBilansPdf($siren);
 
-            $result['capital']    = $parsed['capital_social'] !== null;
-            $result['dirigeant']  = $parsed['nom_dirigeant'] !== null;
+            $result['capital'] = $parsed['capital_social'] !== null;
+            $result['dirigeant'] = $parsed['nom_dirigeant'] !== null;
             $result['bilans_pdf'] = $parsed['inpi_has_bilans_pdf'];
 
             if ($dryRun) {
@@ -314,7 +321,7 @@ class InpiEnrichmentService
             DB::table('bodacc_scan')
                 ->where('siren', $siren)
                 ->update(array_merge($parsed, [
-                    'inpi_raw'         => json_encode($this->extractContent($raw)),
+                    'inpi_raw' => json_encode($this->extractContent($raw)),
                     'inpi_enriched_at' => now(),
                 ]));
 
@@ -339,21 +346,23 @@ class InpiEnrichmentService
     public function enrichCompany(Company $company, bool $force = false, bool $dryRun = false): array
     {
         $result = [
-            'skipped'    => false,
-            'not_found'  => false,
-            'capital'    => false,
-            'dirigeant'  => false,
+            'skipped' => false,
+            'not_found' => false,
+            'capital' => false,
+            'dirigeant' => false,
             'bilans_pdf' => false,
-            'error'      => null,
+            'error' => null,
         ];
 
         if (empty($company->siren) || strlen($company->siren) !== 9) {
             $result['error'] = 'SIREN invalide';
+
             return $result;
         }
 
-        if (!$force && $company->inpi_enriched_at !== null) {
+        if (! $force && $company->inpi_enriched_at !== null) {
             $result['skipped'] = true;
+
             return $result;
         }
 
@@ -362,18 +371,19 @@ class InpiEnrichmentService
 
             if ($raw === null) {
                 $result['not_found'] = true;
-                if (!$dryRun) {
+                if (! $dryRun) {
                     $company->inpi_enriched_at = now();
                     $company->save();
                 }
+
                 return $result;
             }
 
-            $parsed    = $this->parseCompanyData($raw);
+            $parsed = $this->parseCompanyData($raw);
             $hasBilans = $this->checkBilansPdf($company->siren);
 
-            $result['capital']    = $parsed['capital_social'] !== null;
-            $result['dirigeant']  = $parsed['nom_dirigeant'] !== null;
+            $result['capital'] = $parsed['capital_social'] !== null;
+            $result['dirigeant'] = $parsed['nom_dirigeant'] !== null;
             $result['bilans_pdf'] = $hasBilans;
 
             if ($dryRun) {
@@ -385,17 +395,14 @@ class InpiEnrichmentService
                 $company->capital = $parsed['capital_social'];
             }
 
-            // Forme juridique : code INPI + legal_form si vide
+            // `legal_form` appartient au domaine de l'identité (ADR-013) : seul le code INPI s'écrit ici.
             $company->forme_juridique_inpi = $parsed['forme_juridique_inpi'];
-            if (empty($company->legal_form) && !empty($parsed['forme_juridique_inpi'])) {
-                $company->legal_form = $parsed['forme_juridique_inpi'];
-            }
 
-            $company->nb_etablissements   = $parsed['nb_etablissements'];
-            $company->nb_representants    = $parsed['nb_representants'];
+            $company->nb_etablissements = $parsed['nb_etablissements'];
+            $company->nb_representants = $parsed['nb_representants'];
             $company->inpi_has_bilans_pdf = $hasBilans;
-            $company->inpi_raw            = $this->extractContent($raw);
-            $company->inpi_enriched_at    = now();
+            $company->inpi_raw = $this->extractContent($raw);
+            $company->inpi_enriched_at = now();
             $company->save();
 
             // Dirigeant INPI
@@ -403,13 +410,13 @@ class InpiEnrichmentService
                 CompanyOfficer::updateOrCreate(
                     [
                         'company_id' => $company->id,
-                        'source'     => 'inpi',
+                        'source' => 'inpi',
                     ],
                     [
-                        'name'      => $parsed['nom_dirigeant'],
-                        'role'      => $parsed['fonction_dirigeant'] ?? 'Dirigeant',
+                        'name' => $parsed['nom_dirigeant'],
+                        'role' => $parsed['fonction_dirigeant'] ?? 'Dirigeant',
                         'role_type' => 'executive',
-                        'type'      => 'pp',
+                        'type' => 'pp',
                         'is_active' => true,
                     ]
                 );
@@ -433,7 +440,7 @@ class InpiEnrichmentService
      */
     public function enrichCompanies(iterable $companies, bool $force = false): array
     {
-        $stats   = ['total' => 0, 'success' => 0, 'failed' => 0, 'skipped' => 0];
+        $stats = ['total' => 0, 'success' => 0, 'failed' => 0, 'skipped' => 0];
         $counter = 0;
 
         foreach ($companies as $company) {

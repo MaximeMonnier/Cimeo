@@ -55,8 +55,12 @@ class ImportDatainfogreffeTest extends TestCase
         ];
     }
 
-    /** Lance la commande sur un dossier temporaire qui ne contient que `$fichier`. */
-    private function lancer(string $commande, string $fichier, string $contenu): void
+    /**
+     * Lance la commande sur un dossier temporaire qui ne contient que `$fichier`.
+     *
+     * @param  array<string, bool>  $options
+     */
+    private function lancer(string $commande, string $fichier, string $contenu, array $options = []): void
     {
         $dossier = storage_path('app/datainfogreffe_test_'.uniqid());
         File::makeDirectory($dossier);
@@ -68,7 +72,7 @@ class ImportDatainfogreffeTest extends TestCase
         DB::swap(Mockery::mock($db)->shouldReceive('reconnect')->getMock());
 
         try {
-            $this->artisan($commande, ['--dir' => $dossier])
+            $this->artisan($commande, ['--dir' => $dossier, ...$options])
                 ->assertSuccessful();
         } finally {
             DB::swap($db);
@@ -110,6 +114,22 @@ class ImportDatainfogreffeTest extends TestCase
         $this->assertSame(2023, $ligne->fiscal_year);
         $this->assertSame('2023-12-31', $ligne->fiscal_year_end);
         $this->assertSame('datainfogreffe', $ligne->source);
+    }
+
+    public function test_la_mise_a_jour_des_entreprises_n_ecrit_que_les_effectifs(): void
+    {
+        $company = Company::factory()->create(['naf_code' => '47.11Z', 'effectifs' => 0]);
+        $contenu = implode("\n", [
+            'Siren;Code APE;Millesime 1;Date de cloture exercice 1;CA 1;Résultat 1;Effectif 1',
+            implode(';', [$company->siren, '6420Z', '2023', '2023-12-31', '250000', '12000', '8']),
+        ])."\n";
+
+        $this->lancer('datainfogreffe:import-chiffres-cles', 'chiffres_cles.csv', $contenu, ['--update-companies' => true]);
+
+        // Le NAF appartient au domaine de l'identité (ADR-013).
+        $company->refresh();
+        $this->assertSame('47.11Z', $company->naf_code);
+        $this->assertSame(8, $company->effectifs);
     }
 
     public function test_deux_sources_du_meme_exercice_s_ecrasent_aujourd_hui(): void

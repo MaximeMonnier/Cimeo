@@ -260,6 +260,25 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertNull($dirigeant->birth_date);
     }
 
+    public function test_enrich_company_n_ecrit_que_le_code_inpi_de_la_forme_juridique(): void
+    {
+        $company = Company::factory()->create(['inpi_enriched_at' => null, 'legal_form' => null]);
+
+        Cache::put('inpi_jwt_token', 'fake_token', 82800);
+
+        MockClient::global([
+            GetCompanyRequest::class => MockResponse::make($this->buildPayloadPersonneMorale(formeJuridique: '5710'), 200),
+            CheckBilansRequest::class => MockResponse::make(['bilans' => []], 200),
+        ]);
+
+        $this->service->enrichCompany($company);
+
+        // `legal_form` appartient au domaine de l'identité (ADR-013).
+        $company->refresh();
+        $this->assertSame('5710', $company->forme_juridique_inpi);
+        $this->assertNull($company->legal_form);
+    }
+
     /** @return array<string, array{0: string, 1: string}> */
     public static function rolesInpi(): array
     {

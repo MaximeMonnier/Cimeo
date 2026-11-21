@@ -171,7 +171,7 @@ function parseInitialFilters(): Filters {
     const year = parseInt(params.get('scan_year') ?? '2025', 10);
     const ct = params.get('cession_type') ?? '';
     return {
-        // Borne haute dynamique : l'année courante est alimentée par la chaîne `taches:enchainer procedures`.
+        // Borne haute dynamique : l'année courante est alimentée par la chaîne `taches:enchainer nuit`.
         scan_year:
             year === 0 || (year >= 2022 && year <= new Date().getFullYear())
                 ? year

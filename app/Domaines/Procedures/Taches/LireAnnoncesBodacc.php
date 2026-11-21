@@ -47,7 +47,7 @@ final class LireAnnoncesBodacc extends Tache
 
     public function chaine(): ?string
     {
-        return 'procedures';
+        return 'nuit';
     }
 
     protected function executer(): void

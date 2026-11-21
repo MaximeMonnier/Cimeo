@@ -24,7 +24,18 @@ final class PurgerEntreprisesRetirees extends Tache
 
     public function chaine(): ?string
     {
-        return 'identite';
+        return 'nuit';
+    }
+
+    /**
+     * Après la requalification des procédures (ADR-013, chaîne) : un échec du BODACC saute
+     * l'identité cette nuit-là ; aucune dépendance entre les tâches de l'identité.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises'];
     }
 
     protected function executer(): void

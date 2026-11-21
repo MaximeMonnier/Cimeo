@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Services\NafService;
 use App\Support\TrancheEffectif;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +14,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                             {--limit= : Nombre maximum de lignes à traiter par fichier}
                             {--force : Écraser les entrées datainfogreffe existantes}
                             {--dry-run : Simulation sans écriture en base}
-                            {--update-companies : Met aussi à jour effectifs et naf_code dans companies}';
+                            {--update-companies : Met aussi à jour effectifs dans companies}';
 
     protected $description = 'Importe les Chiffres Clés DataInfogreffe (CSV) dans financial_data';
 
@@ -24,21 +23,23 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         set_time_limit(0);
         ini_set('memory_limit', '1G');
 
-        $dir            = $this->option('dir') ?? storage_path('app/datainfogreffe');
-        $limit          = $this->option('limit') ? (int) $this->option('limit') : null;
-        $force          = (bool) $this->option('force');
-        $dryRun         = (bool) $this->option('dry-run');
+        $dir = $this->option('dir') ?? storage_path('app/datainfogreffe');
+        $limit = $this->option('limit') ? (int) $this->option('limit') : null;
+        $force = (bool) $this->option('force');
+        $dryRun = (bool) $this->option('dry-run');
         $updateCompanies = (bool) $this->option('update-companies');
 
         if (! is_dir($dir)) {
             $this->error("Dossier introuvable : {$dir}");
             $this->line("Créez le dossier et placez vos CSV dedans : mkdir -p {$dir}");
+
             return self::FAILURE;
         }
 
-        $files = glob($dir . '/*.csv');
+        $files = glob($dir.'/*.csv');
         if (empty($files)) {
             $this->error("Aucun fichier .csv trouvé dans : {$dir}");
+
             return self::FAILURE;
         }
         sort($files);
@@ -50,7 +51,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             ->whereNotNull('siren')
             ->pluck('id', 'siren')
             ->all();
-        $this->info(number_format(count($sirenMap)) . ' SIRENs chargés.');
+        $this->info(number_format(count($sirenMap)).' SIRENs chargés.');
 
         // Protection Pappers
         $pappersKeys = DB::table('financial_data')
@@ -59,14 +60,14 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             ->get()
             ->mapWithKeys(fn ($r) => ["{$r->company_id}_{$r->fiscal_year}" => true])
             ->all();
-        $this->info(number_format(count($pappersKeys)) . ' exercices Pappers protégés.');
+        $this->info(number_format(count($pappersKeys)).' exercices Pappers protégés.');
 
         // Traitement des fichiers
         $totalStats = ['files' => 0, 'rows' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
 
         foreach ($files as $filePath) {
             $this->newLine();
-            $this->line('→ ' . basename($filePath));
+            $this->line('→ '.basename($filePath));
 
             try {
                 $fileStats = $this->processFile(
@@ -79,9 +80,9 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                 $totalStats['files']++;
 
             } catch (\Throwable $e) {
-                $this->error('  Erreur : ' . $e->getMessage());
+                $this->error('  Erreur : '.$e->getMessage());
                 Log::error('datainfogreffe:import-chiffres-cles', [
-                    'file'  => basename($filePath),
+                    'file' => basename($filePath),
                     'error' => $e->getMessage(),
                 ]);
             }
@@ -97,7 +98,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                 ['Fichiers traités',              $totalStats['files']],
                 ['Lignes lues',                   number_format($totalStats['rows'])],
                 ['Correspondances SIREN',          number_format($totalStats['matched'])],
-                ['Exercices importés',             '<fg=green>' . number_format($totalStats['inserted']) . '</>'],
+                ['Exercices importés',             '<fg=green>'.number_format($totalStats['inserted']).'</>'],
                 ['Ignorés (Pappers/existant)',     number_format($totalStats['skipped'])],
                 ['Erreurs',                        $totalStats['errors'] > 0 ? "<fg=red>{$totalStats['errors']}</>" : '0'],
             ]
@@ -112,12 +113,12 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
 
     private function processFile(
         string $filePath,
-        array  $sirenMap,
-        array  $pappersKeys,
-        bool   $force,
-        bool   $dryRun,
-        bool   $updateCompanies,
-        ?int   $limit
+        array $sirenMap,
+        array $pappersKeys,
+        bool $force,
+        bool $dryRun,
+        bool $updateCompanies,
+        ?int $limit
     ): array {
         $stats = ['rows' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
 
@@ -143,9 +144,9 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         $bar->setFormat(' %current% lignes traitées [%bar%] %message%');
         $bar->start();
 
-        $financialBatch  = [];
-        $companyUpdates  = [];
-        $now             = now()->toDateTimeString();
+        $financialBatch = [];
+        $companyUpdates = [];
+        $now = now()->toDateTimeString();
 
         while (($row = fgetcsv($handle, 0, ';')) !== false) {
             if ($limit !== null && $stats['rows'] >= $limit) {
@@ -155,7 +156,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             $stats['rows']++;
 
             // Aligne le nombre de colonnes sur l'en-tête
-            $row  = array_pad($row, count($header), null);
+            $row = array_pad($row, count($header), null);
             $data = array_combine($header, $row);
 
             $siren = trim($data['Siren'] ?? '');
@@ -178,8 +179,8 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                     continue;
                 }
 
-                $revenue   = $this->parseAmount($data["CA {$n}"] ?? '');
-                $profit    = $this->parseAmount($data["Résultat {$n}"] ?? '');
+                $revenue = $this->parseAmount($data["CA {$n}"] ?? '');
+                $profit = $this->parseAmount($data["Résultat {$n}"] ?? '');
                 $employees = $this->parseAmount($data["Effectif {$n}"] ?? '');
 
                 if ($revenue === null && $profit === null && $employees === null) {
@@ -189,27 +190,28 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                 $key = "{$companyId}_{$fiscalYear}";
                 if (isset($pappersKeys[$key]) && ! $force) {
                     $stats['skipped']++;
+
                     continue;
                 }
 
                 $closureDate = trim($data["Date de cloture exercice {$n}"] ?? '') ?: null;
 
                 $financialBatch[] = [
-                    'company_id'      => $companyId,
-                    'fiscal_year'     => $fiscalYear,
+                    'company_id' => $companyId,
+                    'fiscal_year' => $fiscalYear,
                     'fiscal_year_end' => $closureDate,
-                    'revenue'         => $revenue,
-                    'profit'          => $profit,
-                    'employees'       => $employees,
-                    'source'          => 'datainfogreffe',
-                    'created_at'      => $now,
-                    'updated_at'      => $now,
+                    'revenue' => $revenue,
+                    'profit' => $profit,
+                    'employees' => $employees,
+                    'source' => 'datainfogreffe',
+                    'created_at' => $now,
+                    'updated_at' => $now,
                 ];
             }
 
             // Mise à jour companies (optionnelle)
             if ($updateCompanies) {
-                $nafCode   = $this->normalizeNafCode($data['Code APE'] ?? '');
+                // `naf_code` appartient au domaine de l'identité (ADR-013) : seuls les effectifs s'écrivent ici.
                 // ⚠️ `Effectif 1` est un champ libre du CSV, pas une tranche INSEE : il a déjà
                 //    écrit 250 001 salariés sur 24 sociétés, dont une boulangerie. Au-dessus du
                 //    plafond, on n'écrit RIEN plutôt qu'une valeur que l'affichage devra masquer.
@@ -218,11 +220,8 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                     $effectifs = null;
                 }
 
-                if ($nafCode !== null || $effectifs !== null) {
-                    $companyUpdates[$companyId] = array_filter([
-                        'naf_code'  => $nafCode,
-                        'effectifs' => $effectifs,
-                    ], fn ($v) => $v !== null);
+                if ($effectifs !== null) {
+                    $companyUpdates[$companyId] = ['effectifs' => $effectifs];
                 }
             }
 
@@ -299,14 +298,5 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         $cleaned = preg_replace('/[^\d\-]/', '', $value);
 
         return ($cleaned !== '' && $cleaned !== '-') ? (int) $cleaned : null;
-    }
-
-    /**
-     * Normalise le code APE DataInfogreffe vers le format SIRENE avec point.
-     * "6420Z" → "64.20Z"
-     */
-    private function normalizeNafCode(string $code): ?string
-    {
-        return app(NafService::class)->toCanonical($code);
     }
 }

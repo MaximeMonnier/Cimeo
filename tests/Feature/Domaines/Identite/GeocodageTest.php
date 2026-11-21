@@ -326,10 +326,3 @@ test('un refus de la BAN est compté, n\'écrit rien et laisse géocoder l\'entr
     'premier résultat sans coordonnées' => [200, ['features' => [['geometry' => [], 'properties' => ['score' => 0.9]]]]],
     'résultats mal formés' => [200, ['features' => 'aucun']],
 ]);
-
-test('la tâche est de la chaîne `identite`, sans dépendance', function (): void {
-    $tache = Artisan::all()[TACHE_GEOCODAGE];
-
-    expect($tache->chaine())->toBe('identite')
-        ->and($tache->apres())->toBe([]);
-});

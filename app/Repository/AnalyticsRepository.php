@@ -31,35 +31,35 @@ class AnalyticsRepository
     public function getAnalyticsIndexData(): array
     {
         return Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::ANALYTICS_TTL, function () {
-            $scoreDistribution      = $this->getScoreDistribution();
-            $scoreRanges            = $this->getScoreRanges();
+            $scoreDistribution = $this->getScoreDistribution();
+            $scoreRanges = $this->getScoreRanges();
             $confidenceDistribution = $this->getConfidenceDistribution();
-            $topSectors             = $this->getTopSectors();
-            $topRegions             = $this->getTopRegions();
-            $geographicData         = $this->getGeographicData();
-            $topNafCodes            = $this->getTopNafCodes(30);
+            $topSectors = $this->getTopSectors();
+            $topRegions = $this->getTopRegions();
+            $geographicData = $this->getGeographicData();
+            $topNafCodes = $this->getTopNafCodes(30);
 
             $stats = [
-                'total_companies'       => Company::where('is_target', true)->count(),
-                'total_scored'          => OpportunityScore::count(),
-                'excellent_count'       => $scoreDistribution['excellent'] ?? 0,
-                'good_count'            => $scoreDistribution['good'] ?? 0,
-                'medium_count'          => $scoreDistribution['medium'] ?? 0,
-                'low_count'             => $scoreDistribution['low'] ?? 0,
-                'avg_score'             => round(OpportunityScore::avg('score'), 1),
+                'total_companies' => Company::where('is_target', true)->count(),
+                'total_scored' => OpportunityScore::count(),
+                'excellent_count' => $scoreDistribution['excellent'] ?? 0,
+                'good_count' => $scoreDistribution['good'] ?? 0,
+                'medium_count' => $scoreDistribution['medium'] ?? 0,
+                'low_count' => $scoreDistribution['low'] ?? 0,
+                'avg_score' => round(OpportunityScore::avg('score'), 1),
                 'high_confidence_count' => $confidenceDistribution['high'] ?? 0,
             ];
 
             return [
-                'stats'                  => $stats,
-                'scoreDistribution'      => $scoreDistribution,
-                'scoreRanges'            => $scoreRanges,
-                'topOpportunities'       => [],  // injecté hors cache par le controller (donnée per-user)
+                'stats' => $stats,
+                'scoreDistribution' => $scoreDistribution,
+                'scoreRanges' => $scoreRanges,
+                'topOpportunities' => [],  // injecté hors cache par le controller (donnée per-user)
                 'confidenceDistribution' => $confidenceDistribution,
-                'topSectors'             => $topSectors,
-                'topRegions'             => $topRegions,
-                'geographicData'         => $geographicData,
-                'topNafCodes'            => $topNafCodes,
+                'topSectors' => $topSectors,
+                'topRegions' => $topRegions,
+                'geographicData' => $geographicData,
+                'topNafCodes' => $topNafCodes,
             ];
         });
     }
@@ -72,19 +72,19 @@ class AnalyticsRepository
     {
         return Cache::remember(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES, CacheKeys::ANALYTICS_TTL, function () {
             return $this->companyRepository->getTopOpportunities(10)
-                ->map(fn($company) => [
-                    'id'               => $company->id,
-                    'siren'            => $company->siren,
-                    'name'             => $company->name,
-                    'city'             => $company->city,
-                    'score'            => $company->opportunityScore?->score,
-                    'level'            => $company->opportunityScore?->level,
-                    'level_label'      => $company->opportunityScore?->level_label,
-                    'confidence'       => $company->opportunityScore?->confidence,
+                ->map(fn ($company) => [
+                    'id' => $company->id,
+                    'siren' => $company->siren,
+                    'name' => $company->name,
+                    'city' => $company->city,
+                    'score' => $company->opportunityScore?->score,
+                    'level' => $company->opportunityScore?->level,
+                    'level_label' => $company->opportunityScore?->level_label,
+                    'confidence' => $company->opportunityScore?->confidence,
                     'confidence_label' => $company->opportunityScore?->confidence_label,
-                    'naf_code'         => $company->naf_code,
-                    'ape_label'        => $company->ape_label,
-                    'effectifs'        => $company->effectifs,
+                    'naf_code' => $company->naf_code,
+                    'ape_label' => $company->ape_label,
+                    'effectifs' => $company->effectifs,
                 ])
                 ->values()
                 ->all();
@@ -97,13 +97,13 @@ class AnalyticsRepository
             ->select('level', DB::raw('count(*) as count'))
             ->groupBy('level')
             ->get()
-            ->mapWithKeys(fn($item) => [$item->level => $item->count]);
+            ->mapWithKeys(fn ($item) => [$item->level => $item->count]);
     }
 
     public function getScoreRanges(): array
     {
         $raw = DB::table('opportunity_scores')
-            ->selectRaw("
+            ->selectRaw('
                 SUM(CASE WHEN score BETWEEN 90 AND 100 THEN 1 ELSE 0 END) as `90-100`,
                 SUM(CASE WHEN score BETWEEN 80 AND 89  THEN 1 ELSE 0 END) as `80-89`,
                 SUM(CASE WHEN score BETWEEN 70 AND 79  THEN 1 ELSE 0 END) as `70-79`,
@@ -111,17 +111,17 @@ class AnalyticsRepository
                 SUM(CASE WHEN score BETWEEN 50 AND 59  THEN 1 ELSE 0 END) as `50-59`,
                 SUM(CASE WHEN score BETWEEN 40 AND 49  THEN 1 ELSE 0 END) as `40-49`,
                 SUM(CASE WHEN score < 40              THEN 1 ELSE 0 END) as `0-39`
-            ")
+            ')
             ->first();
 
         return [
             '90-100' => (int) $raw->{'90-100'},
-            '80-89'  => (int) $raw->{'80-89'},
-            '70-79'  => (int) $raw->{'70-79'},
-            '60-69'  => (int) $raw->{'60-69'},
-            '50-59'  => (int) $raw->{'50-59'},
-            '40-49'  => (int) $raw->{'40-49'},
-            '0-39'   => (int) $raw->{'0-39'},
+            '80-89' => (int) $raw->{'80-89'},
+            '70-79' => (int) $raw->{'70-79'},
+            '60-69' => (int) $raw->{'60-69'},
+            '50-59' => (int) $raw->{'50-59'},
+            '40-49' => (int) $raw->{'40-49'},
+            '0-39' => (int) $raw->{'0-39'},
         ];
     }
 
@@ -131,7 +131,7 @@ class AnalyticsRepository
             ->select('confidence', DB::raw('count(*) as count'))
             ->groupBy('confidence')
             ->get()
-            ->mapWithKeys(fn($item) => [$item->confidence => $item->count]);
+            ->mapWithKeys(fn ($item) => [$item->confidence => $item->count]);
     }
 
     public function getTopSectors(): Collection
@@ -146,10 +146,10 @@ class AnalyticsRepository
             ->orderByDesc('count')
             ->limit(10)
             ->get()
-            ->mapWithKeys(fn($item) => [$item->sector => [
-                'count'     => $item->count,
+            ->mapWithKeys(fn ($item) => [$item->sector => [
+                'count' => $item->count,
                 'avg_score' => $item->avg_score,
-                'label'     => $this->nafService->divisionLabel($item->sector),
+                'label' => $this->nafService->divisionLabel($item->sector),
             ]]);
     }
 
@@ -165,9 +165,9 @@ class AnalyticsRepository
             ->orderByDesc('count')
             ->limit(10)
             ->get()
-            ->mapWithKeys(fn($item) => [$item->department => [
-                'count'      => $item->count,
-                'avg_score'  => $item->avg_score,
+            ->mapWithKeys(fn ($item) => [$item->department => [
+                'count' => $item->count,
+                'avg_score' => $item->avg_score,
                 'department' => $item->department,
             ]]);
     }
@@ -187,12 +187,12 @@ class AnalyticsRepository
             ')
             ->groupBy('department')
             ->get()
-            ->map(fn($item) => [
+            ->map(fn ($item) => [
                 'department' => $item->department,
-                'count'      => $item->count,
-                'excellent'  => $item->excellent,
-                'good'       => $item->good,
-                'avg_score'  => $item->avg_score,
+                'count' => $item->count,
+                'excellent' => $item->excellent,
+                'good' => $item->good,
+                'avg_score' => $item->avg_score,
             ])
             ->values();
     }
@@ -209,7 +209,8 @@ class AnalyticsRepository
      * figeant `vendeur_potentiels.famille` au rebuild — sans quoi les libellés divergeraient entre
      * couches et le filtre secteur deviendrait incohérent.
      *
-     * ⚠️ Garde DOM-TOM : départements 97x/98x sur 3 caractères, aligné sur `departement_carte`.
+     * Département stocké par le domaine de l'identité (ADR-013) ; tant que le premier chargement
+     * ne l'a pas écrit, repli sur le code postal (97x/98x sur 3 caractères), retiré en J11.
      *
      * Caché (`CacheKeys::CARTE_OPPORTUNITES`, TTL `CARTE_TTL`), réchauffé par `carte:warm`.
      *
@@ -219,9 +220,10 @@ class AnalyticsRepository
     {
         return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
-            $deptSql = "CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
+            $deptSql = "COALESCE(NULLIF(companies.departement, ''),
+                             CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
                              THEN SUBSTR(companies.postal_code, 1, 3)
-                             ELSE SUBSTR(companies.postal_code, 1, 2) END";
+                             ELSE SUBSTR(companies.postal_code, 1, 2) END)";
 
             // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
             // SUM(procedure_date >= cutoff). Cutoffs relatifs au moment du calcul, rafraîchis toutes
@@ -231,8 +233,9 @@ class AnalyticsRepository
             return DB::table('companies')
                 ->whereNull('companies.deleted_at')
                 ->where('companies.is_target', true)
-                ->whereNotNull('companies.postal_code')
-                ->where('companies.postal_code', '!=', '')
+                ->where(fn ($q) => $q
+                    ->where(fn ($q) => $q->whereNotNull('companies.departement')->where('companies.departement', '!=', ''))
+                    ->orWhere(fn ($q) => $q->whereNotNull('companies.postal_code')->where('companies.postal_code', '!=', '')))
                 ->selectRaw("{$deptSql} AS department, {$familleSql} AS famille, COUNT(*) AS count,
                     SUM(companies.procedure_date >= ?) AS count_7d,
                     SUM(companies.procedure_date >= ?) AS count_30d,
@@ -242,11 +245,11 @@ class AnalyticsRepository
                 ->get()
                 ->map(fn ($r) => [
                     'department' => (string) $r->department,
-                    'famille'    => (string) $r->famille,
-                    'count'      => (int) $r->count,
-                    'count_7d'   => (int) $r->count_7d,
-                    'count_30d'  => (int) $r->count_30d,
-                    'count_90d'  => (int) $r->count_90d,
+                    'famille' => (string) $r->famille,
+                    'count' => (int) $r->count,
+                    'count_7d' => (int) $r->count_7d,
+                    'count_30d' => (int) $r->count_30d,
+                    'count_90d' => (int) $r->count_90d,
                     'count_365d' => (int) $r->count_365d,
                 ])
                 ->values();
@@ -298,7 +301,7 @@ class AnalyticsRepository
                 ->groupBy('month')
                 ->orderBy('month')
                 ->get()
-                ->map(fn($item) => [
+                ->map(fn ($item) => [
                     'month' => Carbon::createFromFormat('Y-m', $item->month)->format('M Y'),
                     'count' => $item->count,
                 ]);
@@ -334,15 +337,15 @@ class AnalyticsRepository
 
             $total = $rows->sum('cnt');
 
-            return $rows->map(fn($r) => [
-                'code'          => $r->code,
-                'label'         => $this->nafService->getLibelle($r->code),
-                'famille'       => $this->nafService->familleSlug($r->code),
-                'count'         => (int) $r->cnt,
-                'pct'           => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
-                'avg_score'     => (float) $r->avg_score,
+            return $rows->map(fn ($r) => [
+                'code' => $r->code,
+                'label' => $this->nafService->getLibelle($r->code),
+                'famille' => $this->nafService->familleSlug($r->code),
+                'count' => (int) $r->cnt,
+                'pct' => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
+                'avg_score' => (float) $r->avg_score,
                 'excellent_cnt' => (int) $r->excellent_cnt,
-                'good_cnt'      => (int) $r->good_cnt,
+                'good_cnt' => (int) $r->good_cnt,
             ])->values();
         });
     }
@@ -350,7 +353,7 @@ class AnalyticsRepository
     /**
      * Entreprises géocodées pour la carte interactive (filtrées par département).
      *
-     * @param array $departments Préfixes de départements (ex: ['75', '92'])
+     * @param  array  $departments  Préfixes de départements (ex: ['75', '92'])
      */
     public function getCompaniesMap(array $departments, bool $includeUnscored = false, ?array $bounds = null): array
     {
@@ -360,7 +363,7 @@ class AnalyticsRepository
             ->whereNotNull('companies.longitude')
             ->where(function ($q) use ($departments) {
                 foreach ($departments as $dept) {
-                    $q->orWhere('companies.postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
+                    $q->orWhere('companies.postal_code', 'LIKE', substr((string) $dept, 0, 2).'%');
                 }
             })
             ->select('companies.id', 'companies.siren', 'companies.name', 'companies.city', 'companies.postal_code', 'companies.health_status', 'companies.effectifs', 'companies.latitude', 'companies.longitude')
@@ -388,18 +391,18 @@ class AnalyticsRepository
         }
 
         return $query->get()
-            ->map(fn($c) => [
-                'siren'         => $c->siren,
-                'name'          => $c->name,
-                'city'          => $c->city,
+            ->map(fn ($c) => [
+                'siren' => $c->siren,
+                'name' => $c->name,
+                'city' => $c->city,
                 // Repli de localisation côté carte quand `city` est absente (nom du département).
-                'postal_code'   => $c->postal_code,
+                'postal_code' => $c->postal_code,
                 'health_status' => $c->health_status,
-                'effectifs'     => $c->effectifs,
-                'score'         => $c->opportunityScore?->score,
-                'level'         => $c->opportunityScore?->level,
-                'latitude'      => (float) $c->latitude,
-                'longitude'     => (float) $c->longitude,
+                'effectifs' => $c->effectifs,
+                'score' => $c->opportunityScore?->score,
+                'level' => $c->opportunityScore?->level,
+                'latitude' => (float) $c->latitude,
+                'longitude' => (float) $c->longitude,
             ])
             ->values()
             ->all();

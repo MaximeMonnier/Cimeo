@@ -123,56 +123,6 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ valuation:calculate COMPLETED at '.now()));
 
         // ========================
-        // ENRICHISSEMENT SIRENE BODACC 2025 — 02:00
-        // ========================
-        // `--delay=2000` : même débit mesuré que le cron de 23:30 (voir son commentaire). Ces deux
-        // crons sont des no-op tant que 2024-2025 sont enrichies à 100 %, mais `--reset-errors` est
-        // la procédure de reprise documentée — à 300 ms ils repartiraient à 13× la limite INSEE.
-        $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=2000')
-            ->dailyAt('02:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-sirene 2025 FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-sirene 2025 COMPLETED at '.now()));
-
-        // ========================
-        // ENRICHISSEMENT SIRENE BODACC 2024 — 03:00
-        // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=2000')
-            ->dailyAt('03:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(480)
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-sirene 2024 FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at '.now()));
-
-        // ========================
-        // RATTRAPAGE NAF CESSIONS — 16:00 (fenêtre libre, hors crons SIRENE 02h/03h)
-        // Re-enrichit ~3000 SIREN cession/jour sans code_naf (stock empoisonné 429).
-        // delay 4500ms = 2 appels INSEE/SIREN sous la limite 30 req/min. ~3,75h.
-        // Auto-borné : reset+enrich par SIREN → pas d'exposition de masse aux crons de nuit.
-        // ========================
-        $schedule->command('bodacc:reenrich-cession-naf --limit=3000 --delay=4500')
-            ->dailyAt('16:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(300)
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:reenrich-cession-naf FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:reenrich-cession-naf COMPLETED at '.now()));
-
-        // ========================
-        // GÉOCODAGE ADRESSES — 04:00
-        // ========================
-        $schedule->command('enrich:geocode --limit=500')
-            ->dailyAt('04:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 enrich:geocode FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ enrich:geocode COMPLETED at '.now()));
-
-        // ========================
         // ENRICHISSEMENT INPI BODACC (Module Cessions) — 05:00
         // Tout le quota INPI (10k appels/j = ~5000 SIRENs) est alloué au Module Cessions.
         // Pour le Module Reprise, lancer manuellement :
@@ -197,65 +147,24 @@ return Application::configure(basePath: dirname(__DIR__))
         //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
 
         // ========================
-        // CORRECTION NAF MANQUANTS — 06:00  (RÉACTIVÉ le 2026-06-06 après expiration du ban IP data.gouv)
-        // Pass A-C : SQL (rapide). Pass D : API Annuaire (300ms/req, ~5000/j = ~25 min).
-        // Avait été désactivé le temps du test de silence Annuaire (IP de prod bannie) : le Pass D
-        // envoyait jusqu'à 5000 appels/jour à l'API Annuaire → principal suspect du ban.
-        // ⚠️ Si le ban réapparaît : repasser en 'bodacc:fix-naf --skip-api' (garde les passes SQL
-        //    gratuites A-C, saute le Pass D Annuaire) ou recommenter ce bloc.
+        // CHAÎNE DE NUIT — 21:00
         // ========================
-        if ($enableAnnuaireTasks) {
-            $schedule->command('bodacc:fix-naf --api-limit=5000')
-                ->dailyAt('06:00')
-                ->timezone('Europe/Paris')
-                ->withoutOverlapping(360)
-                ->runInBackground()
-                ->onFailure(fn () => \Log::error('🔴 bodacc:fix-naf FAILED at '.now()))
-                ->onSuccess(fn () => \Log::info('✅ bodacc:fix-naf COMPLETED at '.now()));
-        }
-
-        // ========================
-        // CHAÎNE DES PROCÉDURES — 21:00
-        // ========================
-        // Chaîne du domaine procédures (ADR-012) : lit le BODACC de la veille, rattache les annonces,
-        // requalifie les entreprises ; chaque tâche a sa ligne dans `cron_runs`. Lit le BODACC seul,
-        // sans appel INSEE. Verrou de 12 h pour les passages de rattrapage (365 jours, environ
-        // 4 h 30). Remplit `bodacc_scan` avant l'enrichissement SIRENE de 23:30.
-        $schedule->command('taches:enchainer procedures')
+        // Chaîne de nuit des procédures et de l'identité (ADR-012, ADR-013) : lit le BODACC de la
+        // veille, rattache les annonces, requalifie les entreprises, puis met à jour l'identité des
+        // entreprises (fichier SIRENE mensuel, entreprises en attente, registre, géocodage, purge) ;
+        // chaque tâche a sa ligne dans `cron_runs`. Verrou de 12 h pour les passages de rattrapage
+        // et le chargement mensuel du fichier SIRENE (plusieurs heures).
+        $schedule->command('taches:enchainer nuit')
             ->dailyAt('21:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(720)
             ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 taches:enchainer procedures FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ taches:enchainer procedures COMPLETED at '.now()));
-
-        // ========================
-        // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
-        // ========================
-        // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
-        // lignes fraîchement scannées, avant le scoring vendeur de 00:30 et le rebuild de 00:45.
-        //
-        // ⚠️ `--delay=2000`, et la valeur est MESURÉE, pas déduite. `enrichWithSirene()` fait deux
-        //    appels INSEE par SIREN, dont le second est le plus souvent servi par le cache 24 h de
-        //    `InseeService` — d'où un débit réel proche d'un appel par SIREN. Calibré le 20/08/2026
-        //    sur des lots réels :
-        //      delay=500  → 300 SIREN : 239 rejets 429, 92 succès (1 926/h, 69 % de gaspillage)
-        //      delay=2000 → 150 SIREN :   0 rejet,      150 succès (1 677/h, 0 %)
-        //      delay=4500 → 100 SIREN :   4 rejets,      96 succès (  726/h)
-        //    2000 garde 87 % du débit de 500 sans rejeter un seul appel. 500 martelait l'API pour
-        //    un gain marginal, en exposant l'IP à un blocage — déjà subi sur l'API INPI.
-        // ========================
-        $schedule->command('bodacc:enrich-sirene --year='.date('Y').' --limit=10000 --delay=2000')
-            ->dailyAt('23:30')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at '.now()));
+            ->onFailure(fn () => \Log::error('🔴 taches:enchainer nuit FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ taches:enchainer nuit COMPLETED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
-        // Après les enrichissements INPI/NAF du matin.
+        // Après l'enrichissement INPI du matin.
         // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
         // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
@@ -353,20 +262,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->runInBackground()
                 ->onFailure(fn () => \Log::error('🔴 enrich:annuaire FAILED at '.now()))
                 ->onSuccess(fn () => \Log::info('✅ enrich:annuaire COMPLETED at '.now()));
-
-            // Récupération hebdomadaire des reprises NON LOCALISÉES sur la carte d'accueil :
-            // retente l'Annuaire pour les is_target sans adresse (donc sans code postal). Le cron
-            // quotidien ci-dessus ne les rattrape PAS (il exclut celles déjà loggées « success »
-            // même si l'API n'avait alors rien renvoyé). Hebdomadaire (et non quotidien) pour ne
-            // pas re-taper chaque jour les SIREN définitivement sans adresse publique (radiés/ND).
-            // Ensuite : enrich:geocode (quotidien) remplit lat/lng, carte:warm (30 min) rafraîchit.
-            $schedule->command('enrich:annuaire --missing-address --targets-only')
-                ->weeklyOn(0, '23:00')
-                ->timezone('Europe/Paris')
-                ->withoutOverlapping(960)
-                ->runInBackground()
-                ->onFailure(fn () => \Log::error('🔴 enrich:annuaire --targets-only FAILED at '.now()))
-                ->onSuccess(fn () => \Log::info('✅ enrich:annuaire --targets-only COMPLETED at '.now()));
         }
 
         // ========================
@@ -444,7 +339,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ listings:cleanup COMPLETED at '.now()));
 
         // ========================
-        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après les enrichissements INPI/NAF)
+        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après l'enrichissement INPI)
         // ========================
         $schedule->command('decp:import --force')
             ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr
@@ -453,15 +348,6 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn () => \Log::error('🔴 decp:import FAILED at '.now()))
             ->onSuccess(fn () => \Log::info('✅ decp:import COMPLETED at '.now()));
-
-        // ========================
-        // PURGE SOFT-DELETES — 1er du mois à 03:30
-        // ========================
-        $schedule->command('companies:purge --days=90')
-            ->monthlyOn(1, '03:30')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->onSuccess(fn () => \Log::info('✅ companies:purge COMPLETED at '.now()));
 
         // ========================
         // PURGE ENRICHMENT LOGS — Dimanche 04:30
