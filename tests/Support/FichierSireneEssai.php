@@ -29,6 +29,7 @@ final class FichierSireneEssai
             'dateDernierTraitementUniteLegale' => '2024-03-22T14:26:51.000',
             'categorieEntreprise' => 'PME',
             'etatAdministratifUniteLegale' => 'A',
+            'dateDebut' => '2010-05-01',
             'nomUniteLegale' => '',
             'nomUsageUniteLegale' => '',
             'denominationUniteLegale' => 'ALPHA',
