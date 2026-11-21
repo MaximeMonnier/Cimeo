@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\Cache;
+
 /**
  * Registre unique des clés de cache applicatives.
  *
@@ -60,21 +62,48 @@ final class CacheKeys
     /**
      * Compteur de la source « Marché » du tableau de la carte d'accueil.
      * ⚠️ Ce cache n'est pas un confort : le tableau redemande ses compteurs à CHAQUE frappe
-     * débouncée, et un COUNT filtré sur 4,3 M de lignes coûte 150–350 ms (1,2 s en recherche texte).
+     * débouncée, et un COUNT filtré sur le stock coûte 150–350 ms (1,2 s en recherche texte ; mesuré
+     * sur 4,3 M de lignes, en août 2026).
+     * Une clé par jeu de filtres, impossible à lister : la génération du stock la périme.
      */
     public static function carteActivesCount(array $filters): string
     {
-        return 'carte.actives_count.v1.'.md5(serialize($filters));
+        return 'carte.actives_count.v1.g'.self::generationStock().'.'.md5(serialize($filters));
     }
 
-    // ── Module « Entreprises actives » — stock SIRENE (~4,3 M lignes) ────────────────────
-    // Le contenu ne change qu'à l'import mensuel du stock INSEE, d'où un TTL de 24 h.
+    // ── Module « Entreprises actives » — stock SIRENE ────────────────────────────────────
+    // Le contenu ne change qu'au chargement mensuel du fichier de l'INSEE, d'où un TTL de 24 h.
 
     const ENTREPRISES_ACTIVES_TOTAL = 'entreprises_actives.total.v1';
 
     const ENTREPRISES_ACTIVES_FAMILLES = 'entreprises_actives.familles.v2';
 
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
+
+    /** Clés fixes du stock, oubliées à chaque changement de génération : seule liste qui les nomme. */
+    const STOCK_SIRENE = [
+        self::ENTREPRISES_ACTIVES_TOTAL,
+        self::ENTREPRISES_ACTIVES_FAMILLES,
+        self::ENTREPRISES_ACTIVES_DEPARTEMENTS,
+    ];
+
+    /** Génération du stock, portée par les clés qu'on ne peut pas lister (`carteActivesCount`). */
+    const GENERATION_STOCK = 'stock_sirene.generation';
+
+    public static function generationStock(): int
+    {
+        return (int) Cache::get(self::GENERATION_STOCK, 1);
+    }
+
+    /** Après un chargement du stock : périme les clés à génération et oublie celles de `STOCK_SIRENE`. */
+    public static function changerGenerationStock(): void
+    {
+        Cache::forever(self::GENERATION_STOCK, self::generationStock() + 1);
+
+        foreach (self::STOCK_SIRENE as $cle) {
+            Cache::forget($cle);
+        }
+    }
 
     // ⚠️ Bump collectif du 19/08/2026 (ADR-008) : les clés ci-dessous portent le slug de famille
     //    BRUT, l'expansion ayant lieu à l'intérieur de la méthode cachée. `restauration` et

@@ -262,7 +262,10 @@ export default function EntrepriseActiveDetailPage({
                             value={e.code_naf_25}
                             mono
                         />
-                        <Field label="Secteur" value={familleLabel(e.famille)} />
+                        <Field
+                            label="Secteur"
+                            value={familleLabel(e.famille)}
+                        />
                     </Section>
 
                     <Section icon={Users} title="Effectif">
@@ -338,7 +341,7 @@ export default function EntrepriseActiveDetailPage({
                             value={formatDateShort(e.date_derniere_maj)}
                         />
                         <Field
-                            label="Stock SIRENE importé le"
+                            label="Fichier SIRENE du"
                             value={formatDateShort(e.imported_at)}
                         />
                     </dl>
