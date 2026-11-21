@@ -155,6 +155,16 @@ test('chaque écart voulu par l\'ADR-013 se compte sous son étiquette (R21, R22
         ->and($colonnes['category'])->toMatchArray(['identiques' => 1, 'differents' => 0]);
 });
 
+test('un nom absent et une diffusion partielle écrite dans status portent aussi leur étiquette', function (): void {
+    $entreprise = entrepriseAComparer(['name' => null, 'status' => 'P']);
+    inseeConnaitPourComparer();
+
+    $colonnes = comparerLIdentite()->colonnes();
+
+    expect($colonnes['name · R23 R1 nom vide ou N/A']['exemples'])->toBe([[$entreprise->id, null, 'EPICERIE DU PORT']])
+        ->and($colonnes['status · R22 diffusion au lieu de l\'état']['exemples'])->toBe([[$entreprise->id, 'P', 'active']]);
+});
+
 test('une date future et une valeur non diffusée, vides pour le nouveau code, gardent leur étiquette', function (): void {
     $entreprise = entrepriseAComparer(['name' => '[ND]', 'creation_date' => '2027-03-01']);
     entrepriseAComparer(['creation_date' => '1900-01-02'], '732829320');
