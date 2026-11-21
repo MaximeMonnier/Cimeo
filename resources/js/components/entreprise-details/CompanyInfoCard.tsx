@@ -16,6 +16,18 @@ export function CompanyInfoCard({ company }: CompanyInfoCardProps) {
         });
     };
 
+    // L'adresse de l'identité ne porte que la voie (ADR-013) : code postal et ville la suivent,
+    // sauf sur une adresse de l'ancien code, qui les contient déjà.
+    const commune = [company.postal_code, company.city]
+        .filter(Boolean)
+        .join(' ');
+    const adresse = [
+        company.address,
+        company.address?.includes(commune) ? '' : commune,
+    ]
+        .filter(Boolean)
+        .join(', ');
+
     return (
         <div className="rounded-lg border bg-card p-6 shadow-sm">
             <div className="mb-4 flex items-center gap-2">
@@ -77,12 +89,12 @@ export function CompanyInfoCard({ company }: CompanyInfoCardProps) {
                         </p>
                     </div>
                 )}
-                {company.address && (
+                {adresse && (
                     <div className="md:col-span-2">
                         <p className="text-sm text-muted-foreground">Adresse</p>
                         <p className="flex items-start gap-1 font-medium">
                             <MapPin className="mt-0.5 h-4 w-4" />
-                            {company.address}
+                            {adresse}
                         </p>
                     </div>
                 )}
