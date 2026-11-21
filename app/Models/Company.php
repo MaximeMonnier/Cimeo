@@ -67,6 +67,11 @@ class Company extends Model
         'departement',
         'identite_source',
         'identite_maj_le',
+        // Géocodage BAN (ADR-013)
+        'geocodage_source',
+        'geocodage_maj_le',
+        'geocodage_echec_le',
+        'geocodage_adresse',
         // Colonnes INPI
         'forme_juridique_inpi',
         'nb_etablissements',
@@ -84,6 +89,8 @@ class Company extends Model
         'last_synced_at' => 'datetime',
         'fermee_le' => 'date',
         'identite_maj_le' => 'datetime',
+        'geocodage_maj_le' => 'datetime',
+        'geocodage_echec_le' => 'datetime',
         'latitude' => 'float',
         'longitude' => 'float',
         // Casts INPI
