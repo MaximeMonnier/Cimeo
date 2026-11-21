@@ -32,8 +32,8 @@ use Illuminate\Support\Facades\DB;
  *    « valeurs manquantes en fin » en tête d'ORDER BY, qui rendrait l'index inutilisable : une
  *    date vide (hors bornes) finit déjà en fin du tri décroissant. `raison_sociale` et `famille`
  *    n'en ont pas non plus, et ont leur index (migration `2026_08_14_000004`) — tris passés de
- *    4,5–6,2 s à 1–2 ms ; une famille vide (nomenclature autre que `NAFRev2`) passe donc en tête
- *    du tri croissant, accepté. Seules `ville` et `forme_juridique` gardent la leur, et acceptent
+ *    4,5–6,2 s à 1–2 ms ; une famille vide (nomenclature autre que `NAFRev2`) ou un nom non
+ *    diffusé passe donc en tête du tri croissant, accepté. Seules `ville` et `forme_juridique` gardent la leur, et acceptent
  *    le filesort : arbitrage assumé pour un tri déclenché au clic.
  */
 class SireneRepository
@@ -59,7 +59,9 @@ class SireneRepository
      * coûte un tri manuel de toute la table.
      * `raison_sociale` et `famille` en ont été retirées, ce qui rend leurs index utilisables
      * (6 206 ms → quelques ms, stock d'août 2026) ; depuis le stock de l'ADR-013, `famille` est
-     * vide pour les anciennes nomenclatures, qui passent en tête du tri croissant : accepté.
+     * vide pour les anciennes nomenclatures, et `raison_sociale` pour les entrepreneurs au nom non
+     * diffusé (unités `P`) : les deux passent en tête du tri croissant, accepté jusqu'à la phase I,
+     * qui affiche les valeurs non diffusées.
      * `ville` (21,9 % de vides en août 2026) et `forme_juridique` en ont besoin.
      */
     private const NEEDS_MISSING_LAST = ['ville', 'forme_juridique'];
