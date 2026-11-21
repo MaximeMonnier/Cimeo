@@ -153,7 +153,10 @@ class CompanyRepository
                     ->orWhere('siren', 'LIKE', "%{$search}%")
                     ->orWhere('activity', 'LIKE', "%{$search}%")
                     ->orWhere('ape_label', 'LIKE', "%{$search}%")
+                    // L'adresse ne porte que la voie (ADR-013) : ville et code postal ont leur colonne.
                     ->orWhere('address', 'LIKE', "%{$search}%")
+                    ->orWhere('postal_code', 'LIKE', "%{$search}%")
+                    ->orWhere('city', 'LIKE', "%{$search}%")
                     ->orWhere('category', 'LIKE', "%{$search}%")
                 );
             }
