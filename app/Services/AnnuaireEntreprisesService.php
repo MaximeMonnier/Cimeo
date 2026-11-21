@@ -152,54 +152,9 @@ class AnnuaireEntreprisesService
     {
         $updates = 0;
 
-        // Adresse complète du siège
-        if (isset($data['siege']['adresse'])) {
-            $company->address = $data['siege']['adresse'];
-            $updates++;
-        }
-
-        if (isset($data['siege']['code_postal'])) {
-            $company->postal_code = $data['siege']['code_postal'];
-            $updates++;
-        }
-
-        if (isset($data['siege']['libelle_commune'])) {
-            $company->city = $data['siege']['libelle_commune'];
-            $updates++;
-        }
-
-        // Code NAF/APE
-        if (isset($data['activite_principale'])) {
-            $company->naf_code = $data['activite_principale'];
-            $updates++;
-        }
-
-        // Raison sociale (peut être null pour les auto-entrepreneurs)
-        if (isset($data['nom_raison_sociale']) && $data['nom_raison_sociale'] !== null) {
-            $company->name = $data['nom_raison_sociale'];
-            $updates++;
-        } elseif (isset($data['nom_complet'])) {
-            $company->name = $data['nom_complet'];
-            $updates++;
-        }
-
-        // Date de création
-        if (isset($data['date_creation'])) {
-            $company->creation_date = $data['date_creation'];
-            $updates++;
-        }
-
-        // Nature juridique (code INSEE)
-        if (isset($data['nature_juridique'])) {
-            $company->legal_form = $data['nature_juridique'];
-            $updates++;
-        }
-
-        // État administratif (A=actif, C=cessé)
-        if (isset($data['etat_administratif'])) {
-            $company->status = $data['etat_administratif'] === 'A' ? 'active' : 'closed';
-            $updates++;
-        }
+        // Nom, adresse, NAF, forme juridique, date de création et état administratif appartiennent
+        // au domaine de l'identité (ADR-013) : l'Annuaire n'écrit que effectifs, établissements et
+        // dirigeants.
 
         // Effectifs (tranche d'effectifs INSEE)
         if (isset($data['tranche_effectif_salarie'])) {

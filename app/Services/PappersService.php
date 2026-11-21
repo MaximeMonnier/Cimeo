@@ -143,53 +143,10 @@ class PappersService
     {
         $updates = 0;
 
-        if (isset($data['nom_entreprise']) && ! empty($data['nom_entreprise'])) {
-            $company->name = $data['nom_entreprise'];
-            $updates++;
-        }
-
-        if (isset($data['siege']['adresse_ligne_1'])) {
-            $company->address = $data['siege']['adresse_ligne_1'];
-            $updates++;
-        }
-
-        if (isset($data['siege']['code_postal'])) {
-            $company->postal_code = $data['siege']['code_postal'];
-            $updates++;
-        }
-
-        if (isset($data['siege']['ville'])) {
-            $company->city = $data['siege']['ville'];
-            $updates++;
-        }
-
-        if (isset($data['code_naf'])) {
-            $company->naf_code = $data['code_naf'];
-            $updates++;
-        }
-
-        if (isset($data['libelle_code_naf'])) {
-            $company->ape_label = $data['libelle_code_naf'];
-            $updates++;
-        }
-
-        if (isset($data['forme_juridique'])) {
-            $company->legal_form = $data['forme_juridique'];
-            $updates++;
-        }
-
+        // Nom, adresse, NAF, forme juridique, date de création et statut appartiennent au domaine
+        // de l'identité (ADR-013) : Pappers n'écrit que le capital et les effectifs.
         if (isset($data['capital'])) {
             $company->capital = $data['capital'];
-            $updates++;
-        }
-
-        if (isset($data['date_creation'])) {
-            $company->creation_date = $data['date_creation'];
-            $updates++;
-        }
-
-        if (isset($data['statut_rcs'])) {
-            $company->status = strtolower($data['statut_rcs']) === 'inscrit' ? 'active' : 'closed';
             $updates++;
         }
 

@@ -395,11 +395,8 @@ class InpiEnrichmentService
                 $company->capital = $parsed['capital_social'];
             }
 
-            // Forme juridique : code INPI + legal_form si vide
+            // `legal_form` appartient au domaine de l'identité (ADR-013) : seul le code INPI s'écrit ici.
             $company->forme_juridique_inpi = $parsed['forme_juridique_inpi'];
-            if (empty($company->legal_form) && ! empty($parsed['forme_juridique_inpi'])) {
-                $company->legal_form = $parsed['forme_juridique_inpi'];
-            }
 
             $company->nb_etablissements = $parsed['nb_etablissements'];
             $company->nb_representants = $parsed['nb_representants'];

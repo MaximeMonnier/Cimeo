@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Services\NafService;
 use App\Support\TrancheEffectif;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +14,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                             {--limit= : Nombre maximum de lignes à traiter par fichier}
                             {--force : Écraser les entrées datainfogreffe existantes}
                             {--dry-run : Simulation sans écriture en base}
-                            {--update-companies : Met aussi à jour effectifs et naf_code dans companies}';
+                            {--update-companies : Met aussi à jour effectifs dans companies}';
 
     protected $description = 'Importe les Chiffres Clés DataInfogreffe (CSV) dans financial_data';
 
@@ -212,7 +211,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
 
             // Mise à jour companies (optionnelle)
             if ($updateCompanies) {
-                $nafCode = $this->normalizeNafCode($data['Code APE'] ?? '');
+                // `naf_code` appartient au domaine de l'identité (ADR-013) : seuls les effectifs s'écrivent ici.
                 // ⚠️ `Effectif 1` est un champ libre du CSV, pas une tranche INSEE : il a déjà
                 //    écrit 250 001 salariés sur 24 sociétés, dont une boulangerie. Au-dessus du
                 //    plafond, on n'écrit RIEN plutôt qu'une valeur que l'affichage devra masquer.
@@ -221,11 +220,8 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                     $effectifs = null;
                 }
 
-                if ($nafCode !== null || $effectifs !== null) {
-                    $companyUpdates[$companyId] = array_filter([
-                        'naf_code' => $nafCode,
-                        'effectifs' => $effectifs,
-                    ], fn ($v) => $v !== null);
+                if ($effectifs !== null) {
+                    $companyUpdates[$companyId] = ['effectifs' => $effectifs];
                 }
             }
 
@@ -302,14 +298,5 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         $cleaned = preg_replace('/[^\d\-]/', '', $value);
 
         return ($cleaned !== '' && $cleaned !== '-') ? (int) $cleaned : null;
-    }
-
-    /**
-     * Normalise le code APE DataInfogreffe vers le format SIRENE avec point.
-     * "6420Z" → "64.20Z"
-     */
-    private function normalizeNafCode(string $code): ?string
-    {
-        return app(NafService::class)->toCanonical($code);
     }
 }
