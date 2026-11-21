@@ -14,10 +14,6 @@ class RattachementEnAttente extends Model
 {
     protected $table = 'rattachements_en_attente';
 
-    protected $fillable = [
-        'identite_essai_le',
-    ];
-
     /**
      * L'entreprise de ce SIREN, retirée comprise, si elle est apparue depuis la mise en attente.
      *
