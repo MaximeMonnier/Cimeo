@@ -209,7 +209,8 @@ class AnalyticsRepository
      * figeant `vendeur_potentiels.famille` au rebuild — sans quoi les libellés divergeraient entre
      * couches et le filtre secteur deviendrait incohérent.
      *
-     * ⚠️ Garde DOM-TOM : départements 97x/98x sur 3 caractères, aligné sur `departement_carte`.
+     * Département stocké par le domaine de l'identité (ADR-013) ; tant que le premier chargement
+     * ne l'a pas écrit, repli sur le code postal (97x/98x sur 3 caractères), retiré en J11.
      *
      * Caché (`CacheKeys::CARTE_OPPORTUNITES`, TTL `CARTE_TTL`), réchauffé par `carte:warm`.
      *
@@ -219,9 +220,10 @@ class AnalyticsRepository
     {
         return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
-            $deptSql = "CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
+            $deptSql = "COALESCE(NULLIF(companies.departement, ''),
+                             CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
                              THEN SUBSTR(companies.postal_code, 1, 3)
-                             ELSE SUBSTR(companies.postal_code, 1, 2) END";
+                             ELSE SUBSTR(companies.postal_code, 1, 2) END)";
 
             // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
             // SUM(procedure_date >= cutoff). Cutoffs relatifs au moment du calcul, rafraîchis toutes
@@ -231,8 +233,9 @@ class AnalyticsRepository
             return DB::table('companies')
                 ->whereNull('companies.deleted_at')
                 ->where('companies.is_target', true)
-                ->whereNotNull('companies.postal_code')
-                ->where('companies.postal_code', '!=', '')
+                ->where(fn ($q) => $q
+                    ->where(fn ($q) => $q->whereNotNull('companies.departement')->where('companies.departement', '!=', ''))
+                    ->orWhere(fn ($q) => $q->whereNotNull('companies.postal_code')->where('companies.postal_code', '!=', '')))
                 ->selectRaw("{$deptSql} AS department, {$familleSql} AS famille, COUNT(*) AS count,
                     SUM(companies.procedure_date >= ?) AS count_7d,
                     SUM(companies.procedure_date >= ?) AS count_30d,

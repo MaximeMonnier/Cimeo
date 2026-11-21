@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domaines\Identite\Portes\RetirerEntreprise;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use App\Models\Company;
@@ -186,7 +187,7 @@ class MesDonneesController extends Controller
      * Suppression d'une entreprise suivie manuellement.
      * DELETE /api/companies/{siren}/untrack
      */
-    public function untrack(string $siren): JsonResponse
+    public function untrack(string $siren, RetirerEntreprise $retirer): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
             return $this->apiError('SIREN invalide.', 422);
@@ -194,13 +195,7 @@ class MesDonneesController extends Controller
 
         $company = Company::where('siren', $siren)->where('source', 'manual')->firstOrFail();
 
-        // Ne supprimer que si pas de procédure — éviter la perte de données BODACC
-        if ($company->is_target) {
-            // Rétrogradation : marquer comme bodacc plutôt que supprimer
-            $company->update(['source' => 'bodacc']);
-        } else {
-            $company->delete();
-        }
+        $retirer->retirer($company);
 
         return $this->apiSuccess();
     }

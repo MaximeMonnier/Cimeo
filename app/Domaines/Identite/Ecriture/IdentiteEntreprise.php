@@ -9,8 +9,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Seul code qui écrit l'identité de `companies`, sa source, sa restauration et sa suppression
- * définitive (règle 1 de l'ADR-010, ADR-013), seule règle de création d'une entreprise. Une mise
+ * Seul code qui écrit l'identité de `companies`, sa source, son retrait, sa restauration et sa
+ * suppression définitive (règle 1 de l'ADR-010, ADR-013), seule règle de création d'une entreprise. Une mise
  * à jour ne restaure jamais une entreprise retirée.
  */
 final class IdentiteEntreprise
@@ -93,5 +93,21 @@ final class IdentiteEntreprise
             $entreprise->setAttribute('source', self::SOURCE_AJOUT);
             $entreprise->save();
         }
+    }
+
+    /**
+     * Retrait du suivi par l'utilisateur : une cible (`is_target`) repasse en `bodacc`, gardée
+     * pour ses procédures ; une autre entreprise est retirée, puis purgée après 90 jours.
+     */
+    public static function retirerDuSuivi(Company $entreprise): void
+    {
+        if ($entreprise->getAttribute('is_target')) {
+            $entreprise->setAttribute('source', self::SOURCE_CREATION);
+            $entreprise->save();
+
+            return;
+        }
+
+        $entreprise->delete();
     }
 }

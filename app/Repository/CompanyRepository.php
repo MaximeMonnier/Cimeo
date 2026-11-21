@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Domaines\Identite\Regles\Departement;
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Models\Favorite;
@@ -280,13 +281,24 @@ class CompanyRepository
             $query->whereRaw("({$familleSql}) IN ({$ph})", $familles);
         }
 
-        if (! empty($filters['departments'])) {
-            $depts = (array) $filters['departments'];
-            $query->where(function ($q) use ($depts) {
-                foreach ($depts as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', $dept.'%');
-                }
-            });
+        // Seules les clés des cartes (ADR-013) : une valeur `%` ou `_` ne devient pas un motif (#417).
+        $depts = array_values(array_intersect(
+            array_map('strval', (array) ($filters['departments'] ?? [])),
+            Departement::CODES,
+        ));
+
+        if ($depts !== []) {
+            // Département stocké par le domaine de l'identité ; repli sur le code postal pour une
+            // ligne que le premier chargement n'a pas encore écrite, retiré en J11.
+            $query->where(fn ($q) => $q
+                ->whereIn('departement', $depts)
+                ->orWhere(fn ($q) => $q
+                    ->where(fn ($q) => $q->whereNull('departement')->orWhere('departement', ''))
+                    ->where(function ($q) use ($depts) {
+                        foreach ($depts as $dept) {
+                            $q->orWhere('postal_code', 'LIKE', $dept.'%');
+                        }
+                    })));
         }
 
         // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur procedure_date.

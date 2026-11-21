@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers\Company;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Identite\Portes\AjouterEntreprise;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
-use App\Jobs\SyncCompanyJob;
 use App\Models\Company;
 use App\Services\AnnuaireEntreprisesService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
 class CompanyLookupController extends Controller
@@ -66,11 +68,12 @@ class CompanyLookupController extends Controller
     }
 
     /**
-     * Sauvegarde une entreprise trouvée via SIRENE dans la base locale.
+     * Ajoute au suivi une entreprise, lue à l'INSEE et créée si absente, par la porte du domaine
+     * de l'identité (ADR-013).
      *
      * POST /api/lookup/add
      */
-    public function add(Request $request): JsonResponse
+    public function add(Request $request, AjouterEntreprise $ajouter): JsonResponse
     {
         $validated = $request->validate([
             'siren' => ['required', 'string', 'regex:/^\d{9}$/'],
@@ -89,40 +92,31 @@ class CompanyLookupController extends Controller
         RateLimiter::hit($key, 60);
 
         $siren = $validated['siren'];
+        $dejaSuivie = Company::where('siren', $siren)->exists();
 
-        // Vérifier si déjà en base
-        $existing = Company::where('siren', $siren)->first();
-        if ($existing) {
-            // Si déjà présente mais pas encore marquée manuelle, on la promouvoir
-            if ($existing->source !== 'manual') {
-                $existing->update(['source' => 'manual']);
-            }
-
-            return $this->apiSuccess([
-                'already_exists' => true,
-                'company' => $this->formatCompany($existing),
+        try {
+            $company = $ajouter->ajouter($siren);
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Ajout au suivi : l\'INSEE ne répond pas', [
+                'siren' => $siren,
+                'statut' => $echec->statut,
+                'motif' => $echec->motif,
             ]);
+
+            return $this->apiError('L\'INSEE ne répond pas, réessayez plus tard.', 503);
         }
 
-        // Créer un enregistrement minimal immédiatement (évite le 404 sur /entreprise/{siren})
-        // Le job asynchrone enrichira les autres champs sans écraser source='manual'.
-        // État de procédure et cible : valeurs par défaut de la table, relues pour la réponse ; le
-        // domaine procédures les pose ensuite (ADR-012).
-        $company = Company::create([
-            'siren' => $siren,
-            'name' => 'SIREN '.$siren.' (synchronisation en cours…)',
-            'source' => 'manual',
-        ])->refresh();
-
-        // Synchronisation de l'identité depuis SIRENE (job asynchrone)
-        SyncCompanyJob::dispatch($siren);
+        if ($company === null) {
+            return $this->apiError('SIREN inconnu de l\'INSEE.', 404);
+        }
 
         return $this->apiSuccess([
-            'queued' => true,
+            'already_exists' => $dejaSuivie,
+            'queued' => false,
             'in_db' => true,
             'siren' => $siren,
             'company' => $this->formatCompany($company),
-        ], 'Entreprise ajoutée au suivi. Elle sera disponible dans quelques instants.');
+        ], 'Entreprise ajoutée au suivi.');
     }
 
     private function searchBySiren(string $siren): JsonResponse
