@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\ModuleCessions;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Controller;
 use App\Services\BodaccScanService;
 use App\Services\InpiEnrichmentService;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +22,7 @@ class CessionsEnrichmentController extends Controller
     {
         try {
             $service->enrichWithSirene($siren, allYears: true);
+
             return $this->apiSuccess([], 'Enrichissement SIRENE effectué.');
         } catch (\Exception $e) {
             Log::error('Échec enrichissement SIRENE module cessions', [

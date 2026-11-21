@@ -20,15 +20,15 @@ use Illuminate\Support\Facades\Log;
  */
 class AnnuaireEntreprisesService
 {
+    use EnrichesCompaniesBatch;
     use HandlesNetworkErrors;
     use LogsEnrichment;
-    use EnrichesCompaniesBatch;
 
     protected AnnuaireEntreprisesConnector $connector;
 
     public function __construct()
     {
-        $this->connector = new AnnuaireEntreprisesConnector();
+        $this->connector = new AnnuaireEntreprisesConnector;
     }
 
     protected function getEnrichmentSourceType(): string
@@ -75,27 +75,30 @@ class AnnuaireEntreprisesService
         // Validation du SIREN
         if (empty($company->siren) || strlen($company->siren) !== 9) {
             $this->logEnrichment($company, 'failed', 0, 0, 0, 'Invalid or missing SIREN', $startTime);
+
             return false;
         }
 
         // Retry logic for network failures
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             try {
-                $request  = new GetCompanyRequest($company->siren);
+                $request = new GetCompanyRequest($company->siren);
                 $response = $this->connector->send($request);
 
-                if (!$response->successful()) {
+                if (! $response->successful()) {
                     $errorMsg = "API error: {$response->status()}";
 
                     // Retry on 5xx server errors or 429 rate limit
                     if ($response->status() >= 500 || $response->status() === 429) {
                         if ($attempt < $maxRetries) {
                             usleep($attempt * 500000); // 500ms, 1s, 1.5s
+
                             continue;
                         }
                     }
 
                     $this->logEnrichment($company, 'failed', 0, 0, 0, $errorMsg, $startTime);
+
                     return false;
                 }
 
@@ -103,6 +106,7 @@ class AnnuaireEntreprisesService
 
                 if (empty($data['results']) || count($data['results']) === 0) {
                     $this->logEnrichment($company, 'failed', 0, 0, 0, "No results found for SIREN {$company->siren}", $startTime);
+
                     return false;
                 }
 
@@ -120,21 +124,24 @@ class AnnuaireEntreprisesService
                         'error' => $e->getMessage(),
                     ]);
                     usleep($attempt * 500000);
+
                     continue;
                 }
 
                 Log::error("Annuaire Entreprises enrichment failed for {$company->siren}", [
-                    'error'    => $e->getMessage(),
-                    'trace'    => $e->getTraceAsString(),
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
                     'attempts' => $attempt,
                 ]);
 
                 $this->logEnrichment($company, 'failed', 0, 0, 0, $lastError, $startTime);
+
                 return false;
             }
         }
 
         $this->logEnrichment($company, 'failed', 0, 0, 0, $lastError ?? 'Max retries exceeded', $startTime);
+
         return false;
     }
 
@@ -202,7 +209,7 @@ class AnnuaireEntreprisesService
 
         // Caractère employeur (N = non employeur → effectifs = 0 si pas de tranche)
         if (isset($data['caractere_employeur'])) {
-            if ($data['caractere_employeur'] === 'N' && !isset($data['tranche_effectif_salarie'])) {
+            if ($data['caractere_employeur'] === 'N' && ! isset($data['tranche_effectif_salarie'])) {
                 $company->effectifs = 0;
                 $updates++;
             }
@@ -219,7 +226,7 @@ class AnnuaireEntreprisesService
         }
 
         // Dirigeants (personne physique, hors commissaires aux comptes)
-        if (!empty($data['dirigeants']) && is_array($data['dirigeants'])) {
+        if (! empty($data['dirigeants']) && is_array($data['dirigeants'])) {
             $this->syncOfficers($company, $data['dirigeants']);
         }
 
@@ -248,8 +255,8 @@ class AnnuaireEntreprisesService
             }
 
             $prenoms = trim($d['prenoms'] ?? '');
-            $nom     = trim($d['nom'] ?? '');
-            $fullName = trim($prenoms . ' ' . $nom);
+            $nom = trim($d['nom'] ?? '');
+            $fullName = trim($prenoms.' '.$nom);
 
             if (empty($fullName)) {
                 continue;
@@ -257,13 +264,13 @@ class AnnuaireEntreprisesService
 
             $toInsert[] = [
                 'company_id' => $company->id,
-                'source'     => 'annuaire',
-                'name'       => $fullName,
-                'role'       => $d['qualite'] ?? 'Dirigeant',
-                'role_type'  => 'executive',
-                'type'       => 'pp',
+                'source' => 'annuaire',
+                'name' => $fullName,
+                'role' => $d['qualite'] ?? 'Dirigeant',
+                'role_type' => 'executive',
+                'type' => 'pp',
                 'nationality' => $d['nationalite'] ?? null,
-                'is_active'  => true,
+                'is_active' => true,
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
