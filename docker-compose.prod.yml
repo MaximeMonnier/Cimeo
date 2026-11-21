@@ -46,6 +46,7 @@ services:
       - app_public:/var/www/public
       - app_logs:/var/www/storage/logs
       - app_private:/var/www/storage/app/private
+      - app_sirene:/var/www/storage/app/sirene
     depends_on:
       db:
         condition: service_healthy
@@ -84,6 +85,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - app_logs:/var/www/storage/logs
+      - app_sirene:/var/www/storage/app/sirene
     depends_on:
       app:
         condition: service_started
@@ -220,4 +222,7 @@ volumes:
     driver: local
   # Fichier de reprise de opportunities:enrich (disque local, lancé dans app) : sans volume, perdu à chaque déploiement.
   app_private:
+    driver: local
+  # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : sans volume, retéléchargés à chaque déploiement.
+  app_sirene:
     driver: local
