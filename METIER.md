@@ -403,8 +403,8 @@ Validée par l'utilisateur le 2026-11-04.
 - Société de détention : les listes de l'ADR-006, catégories juridiques de détention et NAF `64.20`
   (holdings) et `66.30` (gestion de fonds), sans sa condition « ni salarié ni chiffre d'affaires » —
   `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = " -- app/Support/SocietePatrimoniale.php`.
-  Le stock du 2026-08-17 ne gardant que des sociétés commerciales, seuls les NAF y repéraient une
-  société de détention ; le stock de l'ADR-013 garde aussi les sociétés civiles.
+  `sirene_entreprises` ne gardant que des sociétés commerciales, seuls les NAF y repèrent une
+  société de détention.
 - A vendu : section Entreprise qui a vendu, mesure MA1.
 - La mesure MV1 (`database/audit/mesures-metier.sql`) écrit la règle.
 - Chiffres (MV1 ; écartées dans l'ordre des lignes, chacune parmi les restantes) :
