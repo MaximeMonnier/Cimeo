@@ -1,7 +1,6 @@
-import { Building2, Calendar, MapPin, Users } from 'lucide-react';
-import React from 'react';
 import type { Company } from '@/types';
 import { nafLabel } from '@/utils/nafUtils';
+import { Building2, Calendar, MapPin, Users } from 'lucide-react';
 
 interface CompanyInfoCardProps {
     company: Company;
@@ -92,7 +91,9 @@ export function CompanyInfoCard({ company }: CompanyInfoCardProps) {
                         <p className="text-sm text-muted-foreground">
                             Code APE / Label
                         </p>
-                        <p className="font-medium">{nafLabel(company.naf_code, company.ape_label)}</p>
+                        <p className="font-medium">
+                            {nafLabel(company.naf_code, company.ape_label)}
+                        </p>
                     </div>
                 )}
             </div>
