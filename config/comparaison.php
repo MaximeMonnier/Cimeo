@@ -10,6 +10,7 @@ return [
 
     'domaines' => [
         'procedures' => \App\Domaines\Procedures\Comparaison\ComparaisonProcedures::class,
+        'identite' => \App\Domaines\Identite\Comparaison\ComparaisonIdentite::class,
     ],
 
 ];
