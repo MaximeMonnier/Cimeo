@@ -23,7 +23,7 @@ afterEach(function (): void {
     File::deleteDirectory($this->dossier);
 });
 
-function archive(string $corps = 'PK-contenu', array $entetes = ['Content-Type' => 'application/zip'], int $statut = 200): MockResponse
+function reponseArchive(string $corps = 'PK-contenu', array $entetes = ['Content-Type' => 'application/zip'], int $statut = 200): MockResponse
 {
     return MockResponse::make($corps, $statut, $entetes);
 }
@@ -47,7 +47,7 @@ function fichiersDe(string $dossier): array
 }
 
 test('un 200 écrit le fichier, dossier créé, sans fichier partiel', function (): void {
-    $client = new MockClient([archive('PK-contenu', ['Content-Type' => 'application/zip', 'Content-Length' => '10'])]);
+    $client = new MockClient([reponseArchive('PK-contenu', ['Content-Type' => 'application/zip', 'Content-Length' => '10'])]);
 
     telechargerDuServiceEssai($client, $this->chemin);
 
@@ -57,13 +57,13 @@ test('un 200 écrit le fichier, dossier créé, sans fichier partiel', function 
 });
 
 test('un type suivi de paramètres est lu sans eux', function (): void {
-    telechargerDuServiceEssai(new MockClient([archive(entetes: ['Content-Type' => 'Application/Zip; charset=binary'])]), $this->chemin);
+    telechargerDuServiceEssai(new MockClient([reponseArchive(entetes: ['Content-Type' => 'Application/Zip; charset=binary'])]), $this->chemin);
 
     expect(file_get_contents($this->chemin))->toBe('PK-contenu');
 });
 
 test('un 503 puis un 200 est relancé et écrit le fichier, chaque essai passant par la limite', function (): void {
-    $client = new MockClient([archive('panne', ['Content-Type' => 'text/html'], 503), archive()]);
+    $client = new MockClient([reponseArchive('panne', ['Content-Type' => 'text/html'], 503), reponseArchive()]);
 
     telechargerDuServiceEssai($client, $this->chemin);
 
@@ -74,7 +74,7 @@ test('un 503 puis un 200 est relancé et écrit le fichier, chaque essai passant
 });
 
 test('un fichier annoncé doit exister : un 404 est un échec, en un seul envoi', function (): void {
-    $client = new MockClient([archive('absent', ['Content-Type' => 'text/html'], 404)]);
+    $client = new MockClient([reponseArchive('absent', ['Content-Type' => 'text/html'], 404)]);
 
     expect(fn () => telechargerDuServiceEssai($client, $this->chemin))
         ->toThrow(function (EchecAppelExterne $echec): void {
@@ -96,16 +96,16 @@ test('un échec ne laisse aucun fichier, ni partiel ni final', function (MockRes
 
     expect(fichiersDe($this->dossier))->toBe([]);
 })->with([
-    'corps vide' => fn (): array => [archive(''), 'vide'],
-    'corps plus court que annoncé' => fn (): array => [archive('PK', ['Content-Type' => 'application/zip', 'Content-Length' => '10']), 'incomplète'],
-    'type non accepté' => fn (): array => [archive('<html>maintenance</html>', ['Content-Type' => 'text/html']), 'type non accepté'],
-    'sans type' => fn (): array => [archive(entetes: []), 'type non accepté'],
+    'corps vide' => fn (): array => [reponseArchive(''), 'vide'],
+    'corps plus court que annoncé' => fn (): array => [reponseArchive('PK', ['Content-Type' => 'application/zip', 'Content-Length' => '10']), 'incomplète'],
+    'type non accepté' => fn (): array => [reponseArchive('<html>maintenance</html>', ['Content-Type' => 'text/html']), 'type non accepté'],
+    'sans type' => fn (): array => [reponseArchive(entetes: []), 'type non accepté'],
 ]);
 
 test('un échec laisse intact le fichier d\'un téléchargement précédent', function (): void {
-    telechargerDuServiceEssai(new MockClient([archive('ancien')]), $this->chemin);
+    telechargerDuServiceEssai(new MockClient([reponseArchive('ancien')]), $this->chemin);
 
-    expect(fn () => telechargerDuServiceEssai(new MockClient([archive('')]), $this->chemin))->toThrow(EchecAppelExterne::class);
+    expect(fn () => telechargerDuServiceEssai(new MockClient([reponseArchive('')]), $this->chemin))->toThrow(EchecAppelExterne::class);
 
     expect(file_get_contents($this->chemin))->toBe('ancien')
         ->and(fichiersDe($this->dossier))->toBe(['2026-11/stock.zip']);
@@ -115,7 +115,7 @@ test('une écriture impossible est un échec, sans fichier partiel', function ()
     File::ensureDirectoryExists($this->dossier);
     file_put_contents($this->dossier.'/occupe', 'un fichier, pas un dossier');
 
-    expect(fn () => telechargerDuServiceEssai(new MockClient([archive()]), $this->dossier.'/occupe/stock.zip'))
+    expect(fn () => telechargerDuServiceEssai(new MockClient([reponseArchive()]), $this->dossier.'/occupe/stock.zip'))
         ->toThrow(function (EchecAppelExterne $echec): void {
             expect($echec->motif)->toBe('interrompue')
                 ->and($echec->getPrevious())->not->toBeNull();
@@ -125,7 +125,7 @@ test('une écriture impossible est un échec, sans fichier partiel', function ()
 });
 
 test('un service non déclaré est refusé sans envoi', function (): void {
-    $client = new MockClient([archive()]);
+    $client = new MockClient([reponseArchive()]);
 
     expect(fn () => telechargerDuServiceEssai($client, $this->chemin, service: 'inconnu'))->toThrow(LogicException::class);
 
@@ -133,7 +133,7 @@ test('un service non déclaré est refusé sans envoi', function (): void {
 });
 
 test('un téléchargement sans type accepté est refusé sans envoi', function (): void {
-    $client = new MockClient([archive()]);
+    $client = new MockClient([reponseArchive()]);
 
     expect(fn () => telechargerDuServiceEssai($client, $this->chemin, []))->toThrow(LogicException::class);
 
@@ -141,7 +141,7 @@ test('un téléchargement sans type accepté est refusé sans envoi', function (
 });
 
 test('un téléchargement est refusé pendant une comparaison, sans envoi', function (): void {
-    $client = new MockClient([archive()]);
+    $client = new MockClient([reponseArchive()]);
 
     expect(fn () => app(Porte::class)->sansAppels(fn () => telechargerDuServiceEssai($client, $this->chemin)))
         ->toThrow(function (EchecAppelExterne $echec): void {
@@ -153,7 +153,7 @@ test('un téléchargement est refusé pendant une comparaison, sans envoi', func
 });
 
 test('une requête déjà passée par la porte est refusée sans envoi', function (): void {
-    $client = new MockClient([archive(), archive()]);
+    $client = new MockClient([reponseArchive(), reponseArchive()]);
     $connecteur = (new ServiceEssaiConnector)->withMockClient($client);
     $requete = new LireEssai;
     $porte = app(Porte::class);
@@ -167,7 +167,7 @@ test('une requête déjà passée par la porte est refusée sans envoi', functio
 });
 
 test('le corps est demandé en flux', function (): void {
-    $client = new MockClient([archive()]);
+    $client = new MockClient([reponseArchive()]);
 
     telechargerDuServiceEssai($client, $this->chemin);
 
