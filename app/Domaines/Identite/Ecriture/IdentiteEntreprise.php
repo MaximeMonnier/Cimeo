@@ -96,11 +96,16 @@ final class IdentiteEntreprise
     }
 
     /**
-     * Retrait du suivi par l'utilisateur : une cible (`is_target`) repasse en `bodacc`, gardée
-     * pour ses procédures ; une autre entreprise est retirée, puis purgée après 90 jours.
+     * Retrait du suivi par l'utilisateur, d'une entreprise `manual` seulement (une autre n'est pas
+     * suivie : rien n'est écrit) : une cible (`is_target`) repasse en `bodacc`, gardée pour ses
+     * procédures ; une autre entreprise est retirée, puis purgée après 90 jours.
      */
     public static function retirerDuSuivi(Company $entreprise): void
     {
+        if ($entreprise->getAttribute('source') !== self::SOURCE_AJOUT) {
+            return;
+        }
+
         if ($entreprise->getAttribute('is_target')) {
             $entreprise->setAttribute('source', self::SOURCE_CREATION);
             $entreprise->save();
