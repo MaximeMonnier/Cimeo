@@ -24,38 +24,38 @@ class SecteurCessionCriterion implements VendeurCriterionInterface
     /** Famille → points. Doit couvrir `config('naf.familles')` exactement. */
     private const CESSIBILITE = [
         // ≥ 2× la moyenne du marché
-        'debits_boissons'             => 10,
+        'debits_boissons' => 10,
         'restauration_traditionnelle' => 10,
-        'commerce_alimentaire'        => 10,
-        'restauration_rapide'         => 10,
+        'commerce_alimentaire' => 10,
+        'restauration_rapide' => 10,
 
         // ≥ 1× la moyenne
-        'sante_pharmacie'             => 6,
-        'artisanat_services'          => 6,
-        'restauration'                => 6,
-        'industrie_fabrication'       => 6,
-        'commerce_non_alimentaire'    => 6,
-        'hotellerie'                  => 6,
+        'sante_pharmacie' => 6,
+        'artisanat_services' => 6,
+        'restauration' => 6,
+        'industrie_fabrication' => 6,
+        'commerce_non_alimentaire' => 6,
+        'hotellerie' => 6,
 
         // en dessous de la moyenne
-        'automobile'                  => 3,
-        'commerce_distribution'       => 3,
-        'enseignement_formation'      => 3,
-        // ⚠️ Taux surestimé : `sirene_entreprises` est importée en périmètre `commerciales` et ne
-        //    contient aucune société civile, donc le dénominateur est tronqué.
-        //    Le classement tient a fortiori.
-        'immobilier'                  => 3,
-        'finance_assurance'           => 3,
-        'arts_sport_loisirs'          => 3,
-        'agriculture_sylviculture'    => 3,
-        'logiciel_it'                 => 3,
-        'energie_environnement'       => 3,
-        'services_entreprises'        => 3,
-        'conseil_services_b2b'        => 3,
-        'btp_construction'            => 3,
-        'medias_communication'        => 3,
-        'transport_logistique'        => 3,
-        'autres_non_classe'           => 3,
+        'automobile' => 3,
+        'commerce_distribution' => 3,
+        'enseignement_formation' => 3,
+        // ⚠️ Taux surestimé : mesuré sur l'ancien stock `sirene_entreprises`, importé en
+        //    périmètre `commerciales`, sans société civile, donc au dénominateur tronqué. Le
+        //    stock de l'ADR-013 garde les sociétés civiles. Le classement tient a fortiori.
+        'immobilier' => 3,
+        'finance_assurance' => 3,
+        'arts_sport_loisirs' => 3,
+        'agriculture_sylviculture' => 3,
+        'logiciel_it' => 3,
+        'energie_environnement' => 3,
+        'services_entreprises' => 3,
+        'conseil_services_b2b' => 3,
+        'btp_construction' => 3,
+        'medias_communication' => 3,
+        'transport_logistique' => 3,
+        'autres_non_classe' => 3,
     ];
 
     public function __construct(
@@ -75,9 +75,9 @@ class SecteurCessionCriterion implements VendeurCriterionInterface
             return ['score' => self::PLANCHER, 'max' => 10, 'details' => 'Secteur NAF inconnu — score neutre'];
         }
 
-        $slug  = $this->nafService->familleSlug($codeNaf);
+        $slug = $this->nafService->familleSlug($codeNaf);
         $score = self::CESSIBILITE[$slug] ?? self::PLANCHER;
-        $nom   = $this->nafService->familleLabel($slug);
+        $nom = $this->nafService->familleLabel($slug);
 
         if ($score >= 10) {
             return ['score' => $score, 'max' => 10, 'details' => "Secteur {$nom} — forte activité de cession historique"];

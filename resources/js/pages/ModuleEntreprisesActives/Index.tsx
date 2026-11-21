@@ -10,11 +10,11 @@ import type {
     EntreprisesActivesFilters,
     PaginatedResponse,
 } from '@/types';
+import { familleLabel } from '@/utils/nafUtils';
 import { Link, router } from '@inertiajs/react';
 import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { route } from 'ziggy-js';
-import { familleLabel } from '@/utils/nafUtils';
 
 /** Option react-select (même convention que Carte.tsx). */
 type Opt = { value: string; label: string };
@@ -164,7 +164,10 @@ export default function EntreprisesActives({
     const sortBy = initialFilters.sort_by ?? 'date_creation';
     const sortDir = initialFilters.sort_dir ?? 'desc';
 
-    const familleOptions: Opt[] = familles.map((f) => ({ value: f, label: familleLabel(f) }));
+    const familleOptions: Opt[] = familles.map((f) => ({
+        value: f,
+        label: familleLabel(f),
+    }));
     const departementOptions: Opt[] = departements.map((d) => ({
         value: d,
         label: d,
@@ -325,12 +328,12 @@ export default function EntreprisesActives({
                         Entreprises actives
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Les sociétés commerciales en activité, telles que
-                        publiées par l'INSEE.
+                        Les entreprises en activité, telles que publiées par
+                        l'INSEE.
                         {derniere_maj && (
                             <>
                                 {' '}
-                                Stock SIRENE importé le{' '}
+                                Stock SIRENE, fichier INSEE du{' '}
                                 {formatDateShort(derniere_maj)}.
                             </>
                         )}
@@ -555,7 +558,9 @@ export default function EntreprisesActives({
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <div>{familleLabel(e.famille) || '—'}</div>
+                                        <div>
+                                            {familleLabel(e.famille) || '—'}
+                                        </div>
                                         {e.code_naf && (
                                             <div className="text-xs text-muted-foreground">
                                                 {e.code_naf}

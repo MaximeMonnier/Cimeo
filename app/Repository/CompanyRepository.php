@@ -5,7 +5,6 @@ namespace App\Repository;
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Models\Favorite;
-use App\Models\ScanHistory;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
@@ -39,8 +38,7 @@ class CompanyRepository
     // → l'utilisateur ne tombe jamais sur un cache vide.
 
     /**
-     * KPIs du Dashboard (total entreprises/cibles/scorées/valorisées, stats de score,
-     * derniers scans). Cache::remember interne — clé CacheKeys::DASHBOARD_STATS.
+     * KPIs du Dashboard (total entreprises/cibles/scorées/valorisées, stats de score). Cache::remember interne — clé CacheKeys::DASHBOARD_STATS.
      */
     public function getDashboardStats(): array
     {
@@ -69,17 +67,6 @@ class CompanyRepository
                 WHERE c.deleted_at IS NULL
             ");
 
-            $recentScans = ScanHistory::latest('started_at')
-                ->take(5)
-                ->get(['id', 'started_at', 'sirens_detected', 'companies_synced', 'status'])
-                ->map(fn ($scan) => [
-                    'id' => $scan->id,
-                    'created_at' => $scan->started_at,
-                    'total_siren_detected' => $scan->sirens_detected,
-                    'companies_synchronized' => $scan->companies_synced,
-                    'status' => $scan->status,
-                ]);
-
             return [
                 'total_companies' => (int) ($row->total_companies ?? 0),
                 'total_targets' => (int) ($row->total_targets ?? 0),
@@ -89,7 +76,6 @@ class CompanyRepository
                 'excellent_count' => (int) ($scoreRow->excellent_count ?? 0),
                 'good_count' => (int) ($scoreRow->good_count ?? 0),
                 'liquidations' => (int) ($row->liquidations ?? 0),
-                'recent_scans' => $recentScans,
             ];
         });
     }

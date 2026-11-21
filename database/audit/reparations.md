@@ -328,33 +328,33 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 
 | R | Sort | Domaine |
 |---|---|---|
-| R1 | faire | procédures (lot 4) : annonces rendues aux entreprises existantes ou mises en attente par la pièce rattachement ; entreprises absentes : identité (lot 5), qui vide la file d'attente |
-| R2 | faire | procédures |
-| R3 | faire | procédures, avant le chantier du JSON brut |
-| R4 | faire | procédures |
+| R1 | faite par le lot 4 pour les annonces | procédures (lot 4, `lot:procedures`) ; entreprises absentes : identité (lot 5), qui vide la file d'attente |
+| R2 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R3 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R4 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R5 | refaite par la phase I | fiche entreprise (I2, #202) |
-| R6 | faire | procédures |
-| R7 | faire | procédures |
-| R8 | faire | procédures, sur la pièce tâches de nuit |
-| R9 | faire | procédures, avant la purge de `bodacc_announcements` |
-| R10 | faire | procédures |
+| R6 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R7 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R8 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R9 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R10 | faire | identité (lot 5) : colonnes SIRENE de `bodacc_scan` (ADR-012) |
 | R11 | faire | scores et prédiction, avant la purge de `vendeur_scores` |
 | R12 | refaite par la phase I | fiche entreprise (I2, #202) |
-| R13 | faire | procédures |
-| R14 | faire | procédures, avec #198 |
-| R15 | faire | procédures (lot 4), sur la pièce tâches de nuit |
+| R13 | sans objet | procédures : lecture jour par jour, sans plafond par SIREN (ADR-012) |
+| R14 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R15 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R16 | faire | page Admin, avec I0 (#200) |
 | R17 | faire | pièces communes (lot 3) pour le code réécrit : message d'échec gardé dans cron_runs ; les anciennes tâches sortent avec leur domaine |
 | R18 | faire | scores et prédiction |
-| R19 | faire | procédures, après les définitions du métier |
-| R20 | faire | procédures |
+| R19 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R20 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R21 | faire | identité, avant R89 (procédures) |
 | R22 | faire | identité |
 | R23 | faire | identité |
 | R24 | faire | identité, affichage repris par I1 et I2 |
 | R25 | faire | identité |
 | R26 | faire | identité (géocodage) |
-| R27 | faire | procédures |
+| R27 | faire | scores et prédiction (lot 8), `bodacc:sync-vendeurs` ; sans objet pour les procédures, qui ne créent pas d'entreprise (ADR-012) |
 | R28 | faire | sécurité, à placer (non urgent, application sans utilisateur), avant le chantier `inpi_raw` |
 | R29 | refaite par la phase I | export de la liste de prospection (I1, #201) |
 | R30 | sans objet en grande partie | lectures du module Cessions éteint par I4 (#204) ; les lectures gardées se vérifient dans leur domaine |
@@ -416,10 +416,10 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R86 | faire | sources secondaires (lot 9, #357), sur la pièce appels externes |
 | R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 à R67 |
 | R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
-| R89 | faire | procédures, en dernier dans le domaine, après R21 (identité) |
-| R90 | faire | procédures, sur la pièce tâches de nuit |
-| R91 | faire | procédures, après les définitions du métier |
-| R92 | faire | procédures (lot 4), sur la pièce appels externes, avec R1 ; l'ancien code n'est pas corrigé (2026-11-07) |
+| R89 | faite par le lot 4 pour la relecture du BODACC | procédures (lot 4, `lot:procedures`) ; synchronisation des SIREN absents de `companies` : identité (lot 5, après R21), qui vide la file d'attente |
+| R90 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R91 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
+| R92 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 
 - #296, module Vendeur figé : à corriger maintenant, avant la refonte, par son ticket déjà écrit ; l'ancien code doit marcher pour servir de point de comparaison (choix de l'utilisateur du 2026-11-02), avec le jour seuil de R56 et le nettoyage de `vendeur_potentiels_new` sur échec. La purge de `vendeur_scores` vient après.
 - #298, date de détection des raisons de difficulté : faite dans le domaine procédures, comme critère, sans correctif avant (choix de l'utilisateur du 2026-11-02).

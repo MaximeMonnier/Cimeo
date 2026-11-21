@@ -71,12 +71,17 @@ docker compose exec app php artisan migrate
 docker compose exec node npm install
 docker compose exec node npm run build
 
-# 4. Premier scan + enrichissement + scoring
-docker compose exec app php artisan bodacc:scan
+# 4. Lecture du BODACC, enrichissement, scoring
+docker compose exec app php artisan taches:enchainer procedures
 docker compose exec app php artisan enrich:annuaire
 docker compose exec app php artisan scoring:calculate
 docker compose exec app php artisan valuation:calculate --no-interaction
 ```
+
+> Sur une base neuve, la chaîne des procédures ne crée aucune entreprise : les procédures d'un SIREN
+> absent de `companies` attendent dans `rattachements_en_attente` la réécriture de l'identité
+> (lot 5, #343). D'ici là, une entreprise naît de `bodacc:sync-vendeurs`, de la recherche par SIREN
+> ou de la fiche `/entreprise/{siren}`.
 
 > Tâches planifiées : `docker compose exec app php artisan schedule:list`.
 
@@ -85,8 +90,8 @@ docker compose exec app php artisan valuation:calculate --no-interaction
 ## Pipeline de données
 
 ```
-BODACC → BodaccScanner → CompanySynchronizer (SIRENE) → CompanyQualifier (health_status)
-   → companies → enrichissement (Annuaire / Legifrance / INPI / Pappers / DECP)
+BODACC → taches:enchainer procedures (lecture, rattachement, requalification : health_status, is_target)
+   → companies existantes (SIREN absents : rattachements_en_attente, lot 5) → enrichissement (Annuaire / INPI / Pappers / DECP)
    → scoring:calculate (0-100) → valuation:calculate → Interface (carte, modules)
 ```
 

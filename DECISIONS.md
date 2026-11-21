@@ -79,7 +79,7 @@ interne, accès limité). D'ici là, ne toucher ni à Fortify ni à `HandlesVisi
 
 ## ADR-003 · Scan BODACC : table de staging plutôt que collecte en mémoire
 
-Date : 2026-04-06 · Statut : ✅
+Date : 2026-04-06 · Statut : remplacée par l'ADR-012 (lot 4) : le BODACC se lit jour par jour, sans file de SIREN ni synchronisation INSEE
 
 **Contexte.** `BodaccScanner` accumulait tous les SIREN d'un scan avant d'en synchroniser un seul :
 la mémoire croissait avec le volume, ce qui compromettait les rattrapages sur une année.
@@ -476,8 +476,8 @@ Outillée par : source et date de chaque valeur (ADR-011).
 **Règle 4 · Tâche qui reprend.** Toute tâche planifiée enregistre en base où elle en est (dernière
 clé traitée ou dernier jour couvert) et repart de là ; une fenêtre de dates part du lendemain du
 dernier jour couvert, jamais de « N derniers jours » ; relancée depuis le début, elle donne le même résultat sans
-double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple existant :
-`saveCheckpoint()` et `resumeFrom()` de `app/Services/BodaccScanService.php`.\
+double écriture ; lots parcourus par clé (`chunkById`), jamais par décalage. Exemple :
+`joursACouvrir()` et `jourCouvert()` de `app/Domaines/Commun/Taches/Tache.php`.\
 Vérification : relecture ; test du domaine : une tâche interrompue reprend sans perte ni double
 écriture.\
 Empêche : R8, R41, R90, #196.\
@@ -534,7 +534,7 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `bodacc_announcements.complement_jugement` | procédures | BODACC | aucun | non |
 | `bodacc_scan.siren` | procédures | BODACC | aucun | non |
 | `bodacc_scan.annonce_id` | procédures | BODACC | aucun | non |
-| `bodacc_scan.raison_sociale` | procédures | BODACC | SIRENE (ancien `enrichWithSirene()`, jusqu'au lot 5) | non |
+| `bodacc_scan.raison_sociale` | procédures | BODACC | aucun | non |
 | `bodacc_scan.type_annonce` | procédures | BODACC | aucun | non |
 | `bodacc_scan.sous_type` | procédures | BODACC | aucun | non |
 | `bodacc_scan.date_publication` | procédures | BODACC | aucun | non |
@@ -567,6 +567,93 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `contacts_judiciaires.designation` | procédures | BODACC | aucun | non |
 | `contacts_judiciaires.date` | procédures | BODACC | aucun | non |
 | `contacts_judiciaires.bodacc_announcement_id` | procédures | BODACC | aucun | non |
+| `companies.siren` | identité | SIRENE | aucun | non |
+| `companies.name` | identité | groupe `identite` | aucun | non |
+| `companies.legal_form` | identité | groupe `identite` | aucun | non |
+| `companies.category` | identité | groupe `identite` | aucun | non |
+| `companies.creation_date` | identité | groupe `identite` | aucun | non |
+| `companies.naf_code` | identité | groupe `identite` | aucun | non |
+| `companies.naf_nomenclature` | identité | groupe `identite` | aucun | non |
+| `companies.ape_label` | identité | groupe `identite` | aucun | non |
+| `companies.status` | identité | groupe `identite` | aucun | non |
+| `companies.fermee_le` | identité | groupe `identite` | aucun | non |
+| `companies.diffusion` | identité | groupe `identite` | aucun | non |
+| `companies.address` | identité | groupe `identite` | aucun | non |
+| `companies.postal_code` | identité | groupe `identite` | aucun | non |
+| `companies.city` | identité | groupe `identite` | aucun | non |
+| `companies.code_commune` | identité | groupe `identite` | aucun | non |
+| `companies.departement` | identité | groupe `identite` | aucun | non |
+| `companies.identite_source` | identité | groupe `identite` | aucun | non |
+| `companies.identite_maj_le` | identité | groupe `identite` | aucun | non |
+| `companies.activity` | identité | aucune (vidée au premier chargement) | aucun | non |
+| `companies.source` | identité | création et portes d'ajout et de retrait | aucun | non |
+| `companies.deleted_at` | identité | portes d'ajout et de retrait, purge | aucun | non |
+| `companies.latitude` | identité | groupe `geocodage` | aucun | non |
+| `companies.longitude` | identité | groupe `geocodage` | aucun | non |
+| `companies.geocodage_source` | identité | groupe `geocodage` | aucun | non |
+| `companies.geocodage_maj_le` | identité | groupe `geocodage` | aucun | non |
+| `companies.geocodage_echec_le` | identité | BAN | aucun | non |
+| `companies.geocodage_adresse` | identité | BAN ; vidée par l'écriture d'identité quand l'adresse change | aucun | non |
+| `bodacc_scan.code_naf` | identité | SIRENE | aucun | non |
+| `bodacc_scan.tranche_effectif` | identité | SIRENE | aucun | non |
+| `bodacc_scan.forme_juridique` | identité | SIRENE | aucun | non |
+| `bodacc_scan.date_creation_entreprise` | identité | SIRENE | aucun | non |
+| `bodacc_scan.enriched_at` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.siren` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.raison_sociale` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.sigle` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.categorie_juridique` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.forme_juridique` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.code_naf` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.code_naf_25` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.famille` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.date_creation` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.tranche_effectif` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.effectif_approx` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.annee_effectif` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.categorie_entreprise` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.est_employeur` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.economie_sociale` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.societe_mission` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.nic_siege` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.date_derniere_maj` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.siret` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.adresse` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.code_postal` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.ville` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.code_commune` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.departement` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.enseigne` | identité | SIRENE | aucun | non |
+| `sirene_entreprises.imported_at` | identité | SIRENE | aucun | non |
+| `sirene_unites_stage.siren` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.raison_sociale` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.sigle` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.categorie_juridique` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.forme_juridique` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.code_naf` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.code_naf_25` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.famille` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.date_creation` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.tranche_effectif` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.effectif_approx` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.annee_effectif` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.categorie_entreprise` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.est_employeur` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.economie_sociale` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.societe_mission` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.nic_siege` | identité | SIRENE (transit) | aucun | non |
+| `sirene_unites_stage.date_derniere_maj` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.siren` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.siret` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.adresse` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.code_postal` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.ville` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.code_commune` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.departement` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.enseigne` | identité | SIRENE (transit) | aucun | non |
+| `sirene_sieges.employeur` | identité | SIRENE (transit) | aucun | non |
+| `sirene_entreprises_chargement` (les colonnes de `sirene_entreprises`) | identité | SIRENE (table jumelle, échangée avec le stock) | aucun | non |
+| `rattachements_en_attente.identite_essai_le` | identité | appel INSEE | aucun | non |
 
 **Alternatives écartées.**
 - Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
@@ -650,3 +737,39 @@ Date : 2026-11-08 · Statut : ⏳ décidée, construite par le lot 4 (`gh issue 
 - Recalcul : une tâche par calcul (trois positions à tenir pour la même entreprise) ; un passage complet chaque nuit.
 
 **Conséquences.** Le lot 4 écrit `app/Domaines/Procedures/` et les colonnes ci-dessus ; le lot 5 crée les entreprises en attente, puis `RattacherAnnonces` leur rend leurs annonces ; le lot 8 reprend `health_status` ; le chantier B1 du JSON brut de `bodacc_scan` attend le retrait de ses lecteurs.
+
+---
+
+## ADR-013 · Domaine de l'identité des entreprises
+
+Date : 2026-11-20 · Statut : ⏳ décidée, construite par le lot 5 (`gh issue list --label lot:identite --state all --limit 200`)
+
+**Contexte.** L'audit (`audit-base.md`, fiches `companies` et `sirene_entreprises`) mesure en 2026-10 une entreprise au SIREN vide qui portait 102058 annonces, 1427 adresses effacées par la synchronisation INSEE, des colonnes hors de leur sens (`activity` « NAFRev2 », `status` « O »), 7619 codes postaux `[NON-DIFFUSIBLE]`, 1154 dates de création au 1900-01-01, 22522 cibles sans point sur la carte, et un stock SIRENE figé au 2026-07-31, sans employeur et aux anciens codes NAF mal classés (R1, R10, R21 à R26, R61 à R64, R85). Le lot 5 réécrit dans `app/Domaines/Identite/` ce qui donne à une entreprise son identité, selon l'ADR-010 et sur les pièces de l'ADR-011, et crée les entreprises que le lot 4 a mises en attente. Choix de l'utilisateur au découpage (2026-11-20) : l'identité de toutes les entreprises est relue chaque mois dans le fichier complet de l'INSEE ; une entreprise que l'INSEE dit fermée est gardée, marquée fermée ; le stock des entreprises actives garde les sociétés commerciales, les entrepreneurs individuels et les sociétés civiles.
+
+**Décision.**
+- **Rangement.** `app/Domaines/Identite/` : `Regles/`, `Ecriture/`, `Taches/`, `Comparaison/` et `Portes/`. L'ancien code (contrôleurs, dépôts) n'appelle que `Portes/`, et `Regles/` pour une règle sans écriture (comme `Procedures\Regles\LectureAnnonce`, lue par `CompanyEnrichmentController`) ; `Ecriture/` reste réservé au domaine (test `règle 1 · propriétaire des colonnes`). Clients sous `app/Domaines/Commun/AppelsExternes/Insee/`, `…/DataGouv/` et `…/Ban/`. Les tables du stock ont leurs modèles (`SireneEntreprise`, `SireneSiege`, `SireneUniteStage`).
+- **Source.** Une seule source, le répertoire SIRENE de l'INSEE, par deux voies qui passent par les mêmes règles : le fichier mensuel (`StockUniteLegale` et `StockEtablissement` du jeu `base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret` de data.gouv.fr, trouvés par l'API de data.gouv.fr, leur adresse changeant chaque mois) ; l'API Sirene 3.11 (`/siren/{siren}`, puis `/siret/{siren}{nicSiegeUniteLegale}` pour l'adresse du siège, que `/siren` ne porte pas : cause de R21) pour un SIREN à créer entre deux fichiers. Statuts introuvables de l'API : 404 et 403 (unité non diffusible) ; un SIREN mal formé (`SirenInvalide`) est introuvable pour les portes. L'Annuaire des entreprises, Pappers, l'INPI et DataInfogreffe n'écrivent plus les colonnes d'identité ; ils gardent dirigeants, comptes et effectifs jusqu'au lot 7. Services de `config/appels_externes.php` : `insee` (30 envois par minute, 2 envois, pause de 2000 ms, délai de 15 s par envoi ; en requête web, l'attente de la limite et la pause d'une relance sont bornées par `appels_externes.attente_web_max_s`, au-delà l'appel échoue : une page qui attend l'INSEE répond en moins de 120 s, délai de nginx), `datagouv` (60, 3, 1000), `datagouv_fichiers` (2, 3, 5000), `ban` (600, 3, 500). Clé INSEE lue par `config('services.insee.cle')`.
+- **Règles.** Écrites une fois dans `App\Domaines\Identite\Regles`, sur les variables INSEE à plat (mêmes noms dans le fichier et dans l'API, qu'`IdentiteSirene::depuisApi()` aplatit) : nom = `denominationUniteLegale`, sinon prénom usuel suivi du nom d'usage, ou du nom de naissance ; une valeur `[ND]` ou `[NON-DIFFUSIBLE]` est vide, et `diffusion` reçoit `statutDiffusionUniteLegale` (`O` ou `P`) ; une date de création avant le 1900-01-02 ou après le jour de l'écriture est vide ; `status` vaut `active` ou `closed` d'après `etatAdministratifUniteLegale`, et `fermee_le` la date de début de la période fermée ; `naf_code` est canonique (`NafService::toCanonical()`), `naf_nomenclature` reçoit `nomenclatureActivitePrincipaleUniteLegale`, et famille et libellé (`NafService::getLibelle()`) ne se calculent que pour la nomenclature `NAFRev2` ; `legal_form` est le code de catégorie juridique ; le département vient du code commune (`20` pour la Corse, trois caractères pour l'outre-mer et les collectivités), sinon du code postal, et chaque code rendu est une clé de `resources/js/lib/departmentCoordinates.ts`.
+- **Champ absent ou non diffusé.** Un champ absent de la réponse garde la valeur stockée ; un champ présent à `[ND]` ou `[NON-DIFFUSIBLE]` écrit vide et efface la valeur stockée.
+- **Écriture des entreprises.** Une seule règle de création (`IdentiteEntreprise::creer()`), employée par l'API et par le fichier ; `source` vaut `bodacc` pour un SIREN en attente du domaine procédures, `manual` pour un ajout. Une mise à jour, par le fichier ou par l'API, ne restaure jamais une entreprise retirée : elle met à jour ses colonnes et la laisse retirée. Seule la porte d'ajout restaure une entreprise retirée et passe en `manual` une entreprise déjà présente ; la porte de retrait retire une entreprise `manual` qui n'est pas cible (`is_target`), et repasse une cible en `bodacc`. Colonnes de `companies` (groupe de provenance `identite` : `identite_source` = `sirene`, `identite_maj_le` = date du fichier ou moment de l'appel) : `name` (nullable), `legal_form`, `category`, `creation_date`, `naf_code`, `naf_nomenclature`, `ape_label`, `status`, `fermee_le`, `diffusion`, `address`, `postal_code`, `city`, `code_commune`, `departement` ; hors groupe : `siren`, `source`, `deleted_at`. `activity` n'a plus de source : le premier chargement la vide. `effectifs` relève du lot 7, `last_synced_at` du lot 8.
+- **Registre.** Les colonnes SIRENE de `bodacc_scan` (`code_naf`, `tranche_effectif`, `forme_juridique`, `date_creation_entreprise`) appartiennent à l'identité, source SIRENE seule ; `enriched_at` est leur date, nom gardé pour ses lecteurs ; `sirene_raw` n'est plus écrite. Le complément SIRENE de `bodacc_scan.raison_sociale` (ADR-012, « jusqu'au lot 5 ») est retiré : la colonne garde la seule source BODACC. Chaque mois, le fichier donne leur identité aux lignes de chaque SIREN de `bodacc_scan` ; chaque jour, `identite:completer-registre` donne aux lignes nouvelles l'identité déjà présente dans `sirene_entreprises`, sans appel.
+- **Stock des entreprises actives.** `sirene_entreprises` est reconstruit à chaque fichier : unités actives des catégories juridiques `1…`, `5…` et `6…`, diffusibles (`O`) ou partiellement diffusibles (`P`, valeurs `[ND]` vidées) ; les unités non diffusibles en sont absentes, l'INSEE en interdisant la rediffusion. `est_employeur` est vrai quand `caractereEmployeurUniteLegale` vaut `O`, quand la tranche d'effectif est salariée (`01` à `53`), ou quand le siège est employeur (`caractereEmployeurEtablissement`) ; la famille est un slug, calculé pour la seule nomenclature `NAFRev2` ; la forme juridique se lit dans `config/formes_juridiques.php` (abrégé de `courts`, sinon libellé de `libelles`, complété de la nomenclature des catégories juridiques de l'INSEE, fichier `cj_septembre_2022.xls`, niveau III, sinon libellé du niveau II pour un code absent du niveau III), règle unique `Regles\FormesJuridiques::libelle()` ; département `20` pour la Corse ; `imported_at` est la date du fichier. Le chargement, sous un verrou (`Cache::lock`, un seul à la fois), remplit une table jumelle, `sirene_entreprises_chargement`, aux colonnes et index identiques, puis l'échange avec le stock par trois `Schema::rename()` : un chargement interrompu laisse le stock précédent intact. Des noms d'index identiques sur deux tables ne valent que sous MySQL : la migration vers PostgreSQL (#348, ADR-009) les renommera. Les tables de transit (`sirene_sieges`, `sirene_unites_stage`) sont vidées au début et à la fin ; aucune question interactive ; les fichiers sont dans un volume Docker monté sur `app` et `scheduler`. Une génération du stock, dans `App\Support\CacheKeys`, invalide les caches du Marché et des Entreprises actives ; `naf:recompute-familles` ne traite plus `sirene_entreprises`.
+- **Fichier mensuel.** Une tâche, `identite:charger-stock-sirene`, trouve le fichier du mois par l'API de data.gouv.fr, le télécharge par `Porte::telecharger()` (même limite et mêmes relances que les appels, statut, type et taille contrôlés, fichier temporaire renommé à la fin, redirections suivies vers data.gouv.fr en https seulement), et ne fait rien si le mois est déjà chargé (`taches_avancement`). Une archive déjà présente, de la taille annoncée par data.gouv.fr, n'est pas retéléchargée : un chargement échoué la relit au passage suivant. Une seule lecture du fichier écrit le stock, l'identité de chaque SIREN de `companies`, retirées comprises, la création des SIREN en attente trouvés, et les colonnes SIRENE de chaque SIREN de `bodacc_scan`.
+- **Entreprises en attente.** Créées par le fichier mensuel, puis chaque nuit par l'API pour le reste (`identite:creer-entreprises-en-attente`, au plus 3000 SIREN par passage) ; un SIREN introuvable n'est réessayé qu'après 30 jours (`rattachements_en_attente.identite_essai_le`) ; `procedures:rattacher-annonces` leur rend leurs annonces la nuit suivante.
+- **Purge.** `identite:purger-entreprises-retirees` supprime définitivement les entreprises retirées depuis plus de 90 jours, à la place de `companies:purge`.
+- **Géocodage.** `identite:geocoder-entreprises` interroge la BAN (`api-adresse.data.gouv.fr/search/`, code commune en `citycode`) pour les entreprises dont l'adresse n'a jamais été essayée : sans point, avec un point de l'ancien code (regéocodé une fois, un échec laissant le point), ou dont l'écriture d'identité a changé l'adresse, ce qui vide l'empreinte essayée ; un résultat sous le score de 0.5 est un échec ; un échec est daté (`geocodage_echec_le`) avec l'empreinte de l'adresse essayée (`geocodage_adresse`), et n'est réessayé que si l'adresse change ; au plus 30000 entreprises par passage, parcourues par clé. Groupe de provenance `geocodage` (`latitude`, `longitude`, `geocodage_source` = `ban`, `geocodage_maj_le`).
+- **Chaîne.** Les tâches de l'identité déclarent la chaîne `identite`, non planifiée, jusqu'à la bascule, qui renomme la chaîne planifiée `procedures` en `nuit` : `procedures:lire-annonces-bodacc`, puis `procedures:rattacher-annonces` et `procedures:qualifier-entreprises`, puis les cinq tâches `identite:*`, chacune après `procedures:qualifier-entreprises`, sans dépendance entre elles. Un échec INSEE ou BAN n'arrête ni le rattachement ni la qualification ; un échec du BODACC saute l'identité cette nuit-là.
+- **Portes.** `EntrepriseDuSiren` (fiche `/entreprise/{siren}`, enrichissement du module Vendeur), `AjouterEntreprise` (`/api/lookup/add`), `RetirerEntreprise` (retrait du suivi de Mes données), `RegistreDuSiren` (bouton « Enrichir SIRENE » de la fiche cession). Les routes `POST /companies/{siren}/sync`, `POST /companies/search` et `GET /api/companies/{siren}`, qu'aucun écran n'appelle, sont supprimées. Une tâche qui appelle un service, comme le banc de comparaison, s'arrête après trois pannes de suite (aucune réponse, limite atteinte, 429 ou 5xx), comptées ; un refus propre à une ligne (autre 4xx, réponse mal formée) est un échec compté qui n'arrête rien.
+- **Écrans gardés** (décision du 2026-11-03) : la carte d'accueil lit `companies.departement` pour ses cercles, son filtre et sa ligne, avec repli sur le code postal tant que la colonne est vide, et affiche la forme juridique en libellé. Les autres écrans restent tels quels jusqu'à la phase I.
+- **Réparations.** R1 et R89 (entreprises absentes), R10, R21 à R26, R61 à R64 et R85 sont tenues par cette décision ; la reprise des données (R10, R21 à R25) est le premier chargement complet du fichier, et la ligne au SIREN vide est supprimée ; R23 est reprise ici, son code (`bodacc:sync-vendeurs`) relève du lot 8 ; R84 tombe avec l'écran que la phase I éteint.
+
+**Alternatives écartées.**
+- Source : l'API seule pour toutes les entreprises (un quota de 30 appels par minute, partagé, pour plus de 400000 entreprises) ; l'Annuaire des entreprises (même donnée, refus fréquents, R40) ; plusieurs sources classées par rang (règle 1 de l'ADR-010).
+- Fréquence : à la création et à la demande seulement (fermetures et déménagements jamais vus).
+- Stock : sociétés commerciales seules (un entrepreneur individuel employeur est un vendeur possible, `METIER.md`) ; toutes les catégories (associations et personnes publiques noieraient la recherche) ; vidage puis remplissage en place (stock vide pendant des heures, ou perdu sur un chargement interrompu).
+- Entreprise fermée : retirée puis supprimée (perte de ses procédures et de son historique).
+- Restauration à chaque mise à jour (comme l'ancien `upsertFromDto()`) : un retrait de l'utilisateur annulé chaque mois.
+- Chaîne : identité avant les procédures (procédures en retard sur les scores de minuit) ; identité sans dépendance (tâches rangées par nom, avant la lecture du BODACC).
+- Géocodage : coordonnées Lambert du fichier des établissements (projection à écrire, outre-mer à part) ; envoi par lots en CSV à la BAN (réponse hors du contrôle de la porte).
+
+**Conséquences.** Le lot 5 écrit `app/Domaines/Identite/` et les colonnes ci-dessus ; l'ancien code de l'identité sort à la fin du lot ; le lot 7 reprend dirigeants, comptes et effectifs des sources qui gardent ces données ; la phase I affiche les valeurs non diffusées et les colonnes nouvelles ; le lot 9 réemploie `Porte::telecharger()` pour les fichiers de data.gouv.fr.

@@ -18,4 +18,13 @@ final class EchecAppelExterne extends RuntimeException
     ) {
         parent::__construct("Appel externe en échec ({$service}) : {$motif}", 0, $precedente);
     }
+
+    /**
+     * Service indisponible (aucune réponse, limite atteinte, 429 ou 5xx), et non refus d'une
+     * demande précise (autre 4xx, réponse mal formée) : seule une panne arrête une tâche.
+     */
+    public function estUnePanne(): bool
+    {
+        return $this->statut === null || $this->statut === 429 || $this->statut >= 500;
+    }
 }

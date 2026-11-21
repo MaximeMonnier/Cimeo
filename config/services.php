@@ -39,6 +39,10 @@ return [
         'max_records_per_scan' => env('BODACC_MAX_RECORDS', 10000),
     ],
 
+    'insee' => [
+        'cle' => env('INSEE_API_KEY'),
+    ],
+
     'pappers' => [
         'api_key' => env('PAPPERS_API_KEY'),
     ],
@@ -46,14 +50,7 @@ return [
     'inpi' => [
         'username' => env('INPI_USERNAME'),
         'password' => env('INPI_PASSWORD'),
-        'proxy'    => env('INPI_PROXY'),
-    ],
-
-    'dila' => [
-        'client_id'     => env('DILA_CLIENT_ID'),
-        'client_secret' => env('DILA_CLIENT_SECRET'),
-        'oauth_url'     => env('DILA_OAUTH_URL', 'https://oauth.piste.gouv.fr/api/oauth/token'),
-        'base_url'      => env('DILA_BASE_URL', 'https://api.piste.gouv.fr/dila/legifrance/lf-engine-app'),
+        'proxy' => env('INPI_PROXY'),
     ],
 
     'infogreffe' => [
@@ -71,7 +68,7 @@ return [
     'ntfy' => [
         // Notifications push (récap crons). URL = serveur public ntfy.sh ou instance auto-hébergée.
         // Sans NTFY_TOPIC défini : aucune notification n'est envoyée (no-op).
-        'url'   => env('NTFY_URL', 'https://ntfy.sh'),
+        'url' => env('NTFY_URL', 'https://ntfy.sh'),
         'topic' => env('NTFY_TOPIC'),
     ],
 

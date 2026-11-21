@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Commun\Taches;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Models\TacheAvancement;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -18,6 +19,12 @@ use Throwable;
  */
 abstract class Tache extends Command
 {
+    /** Atteint dans un parcours borné, le service appelé est tenu pour en panne (ADR-013). */
+    private const ECHECS_DE_SUITE_MAX = 3;
+
+    /** Lignes lues par requête dans un parcours borné. */
+    private const LOT_BORNE = 1000;
+
     private int $traites = 0;
 
     private int $echecs = 0;
@@ -123,6 +130,91 @@ abstract class Tache extends Command
 
                 $this->avancer((string) $lignes->last()->getKey());
             });
+
+        $this->avancer(null);
+    }
+
+    /**
+     * L'option `--limite` de la tâche, entier positif ; sinon un échec est compté et rien n'est rendu.
+     */
+    protected function limite(): ?int
+    {
+        $limite = filter_var($this->option('limite'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($limite === false) {
+            $this->echec('--limite doit être un entier positif');
+
+            return null;
+        }
+
+        return $limite;
+    }
+
+    /**
+     * Essaie au plus `$limite` lignes de `$requete`, dans l'ordre de la clé, tri de `$requete`
+     * retiré, à partir de la position, en lisant par lots. `$traiter` rend vrai pour une ligne
+     * traitée (comptée, position posée après elle), faux pour une ligne passée, qui ne compte pas
+     * dans la limite. Une exception est un échec compté, qui compte dans la limite, et la ligne est
+     * passée ; après trois pannes de suite (`estUnePanne()`, ou toute autre exception qu'un échec
+     * d'appel), le parcours s'arrête, position laissée avant elles : le passage suivant les relit en
+     * premier. Un refus propre à la ligne (4xx, réponse mal formée) ne compte pas parmi les pannes,
+     * sans quoi trois lignes refusées à chaque passage arrêteraient la tâche pour de bon, au même
+     * endroit, et remet leur compte à zéro : le service a répondu. Limite atteinte, la position est la dernière ligne
+     * essayée ; requête épuisée avant, elle est effacée, pour que le passage suivant reparte du
+     * début. Un `orWhere` de `$requete` se groupe dans une fermeture, comme pour `parcourirParCle()`.
+     *
+     * @template TModele of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModele>  $requete
+     * @param  Closure(TModele): bool  $traiter
+     * @param  (Closure(TModele): array<string, mixed>)|null  $contexte  journalisé avec un échec
+     */
+    protected function parcourirParCleBorne(Builder $requete, int $limite, Closure $traiter, ?Closure $contexte = null): void
+    {
+        $cle = $requete->getModel()->getQualifiedKeyName();
+        $curseur = $this->position();
+        $essais = 0;
+        $echecsDeSuite = 0;
+
+        do {
+            $lignes = (clone $requete)
+                ->reorder($cle)
+                ->when($curseur !== null, fn (Builder $suite): Builder => $suite->where($cle, '>', $curseur))
+                ->limit(self::LOT_BORNE)
+                ->get();
+
+            foreach ($lignes as $ligne) {
+                try {
+                    $traitee = $traiter($ligne);
+                } catch (Throwable $erreur) {
+                    $this->echec($erreur, ['cle' => $ligne->getKey()] + ($contexte === null ? [] : $contexte($ligne)));
+                    $panne = ! $erreur instanceof EchecAppelExterne || $erreur->estUnePanne();
+                    $echecsDeSuite = $panne ? $echecsDeSuite + 1 : 0;
+
+                    if ($echecsDeSuite >= self::ECHECS_DE_SUITE_MAX) {
+                        $this->warn('Arrêt après '.self::ECHECS_DE_SUITE_MAX.' échecs de suite : service en panne.');
+
+                        return;
+                    }
+
+                    $traitee = null;
+                }
+
+                if ($traitee === true) {
+                    $echecsDeSuite = 0;
+                    $this->traite();
+                    $this->avancer((string) $ligne->getKey());
+                }
+
+                if ($traitee !== false && ++$essais >= $limite) {
+                    $this->avancer((string) $ligne->getKey());
+
+                    return;
+                }
+            }
+
+            $curseur = (string) $lignes->last()?->getKey();
+        } while ($lignes->count() === self::LOT_BORNE);
 
         $this->avancer(null);
     }

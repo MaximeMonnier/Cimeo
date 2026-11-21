@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Domaines\Identite\Taches;
+
+use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
+use App\Models\Company;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Date;
+use Throwable;
+
+/**
+ * Supprime définitivement, par clé, les entreprises retirées depuis plus de `--jours` jours
+ * (ADR-013). Les lignes filles suivent par les clés étrangères en cascade, et par le modèle pour
+ * celles qu'il supprime lui-même. Une ligne en échec est comptée, la suivante est traitée.
+ */
+final class PurgerEntreprisesRetirees extends Tache
+{
+    private const TAILLE_DU_LOT = 500;
+
+    protected $signature = 'identite:purger-entreprises-retirees {--jours=90 : ancienneté du retrait, en jours, au-delà de laquelle une entreprise est supprimée}';
+
+    protected $description = 'Supprime définitivement les entreprises retirées depuis plus de --jours jours';
+
+    public function chaine(): ?string
+    {
+        return 'identite';
+    }
+
+    protected function executer(): void
+    {
+        $jours = filter_var($this->option('jours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($jours === false) {
+            $this->echec('--jours doit être un entier positif');
+
+            return;
+        }
+
+        $retireesAvant = Date::now()->subDays($jours);
+
+        $this->parcourirParCle(
+            Company::onlyTrashed()->where('deleted_at', '<', $retireesAvant),
+            self::TAILLE_DU_LOT,
+            function (Collection $entreprises): void {
+                foreach ($entreprises as $entreprise) {
+                    try {
+                        IdentiteEntreprise::supprimerDefinitivement($entreprise);
+                    } catch (Throwable $erreur) {
+                        $this->echec($erreur, ['siren' => $entreprise->siren]);
+
+                        continue;
+                    }
+
+                    $this->traite();
+                }
+            },
+        );
+    }
+}

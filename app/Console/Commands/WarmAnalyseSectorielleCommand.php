@@ -16,12 +16,13 @@ use Illuminate\Support\Facades\Cache;
  */
 class WarmAnalyseSectorielleCommand extends Command
 {
-    protected $signature   = 'cessions:warm-analyse';
+    protected $signature = 'cessions:warm-analyse';
+
     protected $description = 'Recalcule et met en cache la page Analyse Sectorielle (hors requête HTTP)';
 
     /** Jeux standards à préchauffer : toutes années (0) + chaque année. */
     // ⚠️ Plus de liste figée : doit suivre l'année courante, sinon l'année en cours
-    //    (alimentée par le cron `bodacc:scan-year`) n'est jamais préchauffée.
+    //    (alimentée par la chaîne `taches:enchainer procedures`) n'est jamais préchauffée.
 
     public function handle(CessionsRepository $repository): int
     {

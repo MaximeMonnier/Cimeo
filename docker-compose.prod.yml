@@ -37,8 +37,6 @@ services:
       INPI_USERNAME: ${INPI_USERNAME:-}
       INPI_PASSWORD: ${INPI_PASSWORD:-}
       INPI_PROXY: ${INPI_PROXY:-}
-      DILA_CLIENT_ID: ${DILA_CLIENT_ID:-}
-      DILA_CLIENT_SECRET: ${DILA_CLIENT_SECRET:-}
       SCHEDULE_ENABLE_ANNUAIRE_TASKS: ${SCHEDULE_ENABLE_ANNUAIRE_TASKS:-true}
       INFOGREFFE_API_KEY: ${INFOGREFFE_API_KEY:-}
       NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
@@ -48,6 +46,7 @@ services:
       - app_public:/var/www/public
       - app_logs:/var/www/storage/logs
       - app_private:/var/www/storage/app/private
+      - app_sirene:/var/www/storage/app/sirene
     depends_on:
       db:
         condition: service_healthy
@@ -79,8 +78,6 @@ services:
       INPI_USERNAME: ${INPI_USERNAME:-}
       INPI_PASSWORD: ${INPI_PASSWORD:-}
       INPI_PROXY: ${INPI_PROXY:-}
-      DILA_CLIENT_ID: ${DILA_CLIENT_ID:-}
-      DILA_CLIENT_SECRET: ${DILA_CLIENT_SECRET:-}
       SCHEDULE_ENABLE_ANNUAIRE_TASKS: ${SCHEDULE_ENABLE_ANNUAIRE_TASKS:-true}
       INFOGREFFE_API_KEY: ${INFOGREFFE_API_KEY:-}
       NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
@@ -88,6 +85,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - app_logs:/var/www/storage/logs
+      - app_sirene:/var/www/storage/app/sirene
     depends_on:
       app:
         condition: service_started
@@ -224,4 +222,7 @@ volumes:
     driver: local
   # Fichier de reprise de opportunities:enrich (disque local, lancé dans app) : sans volume, perdu à chaque déploiement.
   app_private:
+    driver: local
+  # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : une archive complète est relue, pas retéléchargée, après un chargement échoué ; sans volume, perdue à chaque déploiement.
+  app_sirene:
     driver: local

@@ -139,13 +139,6 @@ export interface DashboardStats {
     excellent_count: number;
     good_count: number;
     liquidations: number;
-    recent_scans: Array<{
-        id: number;
-        created_at: string;
-        total_siren_detected: number;
-        companies_synchronized: number;
-        status: 'success' | 'partial' | 'failed';
-    }>;
 }
 
 export interface DashboardOpportunity {
@@ -420,8 +413,9 @@ export interface CartePageProps {
 }
 
 // Module « Entreprises actives »
-// Marché actif publié par l'INSEE (stock SIRENE) : sociétés commerciales en
-// activité. Ce module ne qualifie rien — ni score, ni signal, ni statut de santé.
+// Marché actif publié par l'INSEE (stock SIRENE) : entreprises en activité —
+// sociétés, entrepreneurs individuels et sociétés civiles (ADR-013). Ce module ne
+// qualifie rien — ni score, ni signal, ni statut de santé.
 // Ne pas y ajouter de champ dérivé du scoring : ce serait un autre module.
 
 export interface EntrepriseActive {
@@ -479,7 +473,7 @@ export interface EntrepriseActiveDetail extends EntrepriseActive {
     nic_siege: string | null;
     code_commune: string | null;
     date_derniere_maj: string | null; // dernière mise à jour côté INSEE
-    imported_at: string | null; // date de notre import du stock
+    imported_at: string | null; // date du fichier INSEE chargé (premier jour du mois)
 }
 
 /**

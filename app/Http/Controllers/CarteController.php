@@ -92,7 +92,7 @@ class CarteController extends Controller
     private const LAYERS = ['opportunites', 'vendeurs', 'annonces'];
 
     /**
-     * Source « Marché » — le stock SIRENE (`sirene_entreprises`, 4,3 M de sociétés actives).
+     * Source « Marché » — le stock SIRENE (`sirene_entreprises`, les entreprises en activité).
      * Répond à « qui d'autre est là », pas à « quoi reprendre » : c'est un décor, pas une piste.
      *
      * ⚠️ **Volontairement HORS de `LAYERS`, et EXCLUSIVE.** Demandée dans `tabs[]`, elle est la
@@ -1013,7 +1013,7 @@ class CarteController extends Controller
     }
 
     /**
-     * Marché — le stock SIRENE des sociétés actives (`sirene_entreprises`).
+     * Marché — le stock SIRENE des entreprises en activité (`sirene_entreprises`).
      *
      * Vue toujours MONO-SOURCE (cf. `MARKET_LAYER`) : ni fusion, ni k-way merge, ni plafond de
      * profondeur. Tri et pagination sont servis par `SireneRepository`, dont les index rendent la
