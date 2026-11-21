@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Company;
+use App\Models\OpportunityScore;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -103,4 +104,22 @@ test('la forme juridique 5710 s\'affiche « SAS »', function (): void {
     reprise(['postal_code' => '75002', 'departement' => '75', 'legal_form' => '5710']);
 
     expect(array_column(lignesDuTableau($this), 'legal_form'))->toBe(['SAS']);
+});
+
+test('le département 97 de la liste d\'Opportunités garde tout l\'outre-mer', function (): void {
+    $outreMer = [
+        reprise(['postal_code' => '97110', 'departement' => '971']),
+        reprise(['postal_code' => '97133', 'departement' => '977']),
+        reprise(['postal_code' => '97200', 'departement' => null]),
+    ];
+    $paris = reprise(['postal_code' => '75002', 'departement' => '75']);
+
+    foreach ([...$outreMer, $paris] as $entreprise) {
+        OpportunityScore::factory()->create(['company_id' => $entreprise->id]);
+    }
+
+    $sirens = collect($this->getJson('/api/opportunites?'.http_build_query(['departments' => ['97']]))->assertOk()->json('data'))
+        ->pluck('siren')->sort()->values()->all();
+
+    expect($sirens)->toBe(collect($outreMer)->pluck('siren')->sort()->values()->all());
 });

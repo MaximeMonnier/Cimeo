@@ -282,9 +282,13 @@ class CompanyRepository
         }
 
         // Seules les clés des cartes (ADR-013) : une valeur `%` ou `_` ne devient pas un motif (#417).
-        $depts = array_values(array_intersect(
-            array_map('strval', (array) ($filters['departments'] ?? [])),
+        // `97` et `98`, que propose la liste à deux chiffres de `getDistinctDepartments()` (écran
+        // Opportunités), valent tous les codes d'outre-mer qui commencent par eux.
+        $demandes = array_map('strval', (array) ($filters['departments'] ?? []));
+        $depts = array_values(array_filter(
             Departement::CODES,
+            fn (string $code): bool => in_array($code, $demandes, true)
+                || (strlen($code) === 3 && in_array(substr($code, 0, 2), array_intersect($demandes, ['97', '98']), true)),
         ));
 
         if ($depts !== []) {
