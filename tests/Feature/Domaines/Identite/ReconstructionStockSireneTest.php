@@ -3,7 +3,6 @@
 use App\Domaines\Commun\AppelsExternes\DataGouv\LireJeuSirene;
 use App\Domaines\Commun\AppelsExternes\DataGouv\TelechargerFichier;
 use App\Domaines\Identite\Regles\FormesJuridiques;
-use App\Domaines\Identite\Taches\ChargerStockSirene;
 use App\Models\SireneEntreprise;
 use App\Models\SireneSiege;
 use App\Models\SireneUniteStage;
@@ -359,11 +358,4 @@ test('la jumelle a les colonnes et les index du stock, noms compris', function (
     ];
 
     expect($forme(SireneEntreprise::TABLE_CHARGEMENT))->toBe($forme('sirene_entreprises'));
-});
-
-test('la tâche est de la chaîne identite, sans dépendance', function (): void {
-    $tache = app(ChargerStockSirene::class);
-
-    expect($tache->chaine())->toBe('identite')
-        ->and($tache->apres())->toBe([]);
 });

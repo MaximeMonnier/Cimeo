@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Domaines\Identite\Regles\FormesJuridiques;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use App\Http\Controllers\Concerns\StreamsCsv;
+use App\Models\Company;
 use App\Models\SavedSearch;
 use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
@@ -878,7 +880,7 @@ class CarteController extends Controller
             'name' => $c->name,
             'location' => $c->city,
             'postal_code' => $c->postal_code,
-            'dept' => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
+            'dept' => $this->departement($c),
             'score' => $c->opportunityScore?->score,
             'level' => $c->opportunityScore?->level,
             'url' => "/entreprise/{$c->siren}",
@@ -891,12 +893,8 @@ class CarteController extends Controller
             // Date d'entrée en procédure — le critère même du filtre « Fraîcheur » de la page,
             // qui n'était jusqu'ici visible nulle part dans le tableau.
             'date' => $c->procedure_date?->format('Y-m-d'),
-            // `legal_form` est hétérogène selon la source d'enrichissement : libellé lisible
-            // (« SAS, société par actions simplifiée ») via l'Annuaire, mais code catégorie
-            // juridique INSEE brut (« 5710 ») via SIRENE. Un code nu n'apprend rien au lecteur.
-            'legal_form' => $c->legal_form !== null && ! ctype_digit(trim((string) $c->legal_form))
-                ? $c->legal_form
-                : null,
+            // Code de catégorie juridique INSEE (ADR-013), affiché en libellé (5710 → « SAS »).
+            'legal_form' => FormesJuridiques::libelle($c->legal_form),
         ])->all();
 
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage(), $perPage);
@@ -1422,6 +1420,21 @@ class CarteController extends Controller
         $effectifs = (int) $value;
 
         return $effectifs > TrancheEffectif::maxPlausible() ? null : $effectifs;
+    }
+
+    /**
+     * Département stocké par le domaine de l'identité (ADR-013) ; repli sur le code postal tant
+     * que le premier chargement ne l'a pas écrit, retiré en J11.
+     */
+    private function departement(Company $entreprise): ?string
+    {
+        $departement = $entreprise->getAttribute('departement');
+
+        if (is_string($departement) && $departement !== '') {
+            return $departement;
+        }
+
+        return $entreprise->postal_code ? $this->extractDept((string) $entreprise->postal_code) : null;
     }
 
     /**

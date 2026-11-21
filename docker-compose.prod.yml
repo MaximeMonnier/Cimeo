@@ -145,6 +145,12 @@ services:
     # qu'au point-in-time recovery entre deux dumps : 2 j suffisent.
     # ⚠️ Le nom exact compte — `binlog-expire-logs-secondes` ferait échouer le DÉMARRAGE de
     #    MySQL, pas seulement l'option. Vérifier par `mysqld --validate-config` avant de toucher.
+    # Taille des binlogs : en image complète (défaut), une mise à jour y écrit la ligne entière
+    # avant et après — mesuré sur la prod le 21/11/2026 : 24 Go de binlogs en trois jours, pour
+    # bodacc_scan à environ 8 Ko la ligne ; le chargement mensuel du fichier SIRENE réécrit
+    # toutes ses lignes (ADR-013). `minimal` n'y écrit que la clé primaire et les colonnes
+    # changées, assez pour rejouer les journaux ; la compression (zstd) réduit encore les
+    # insertions de masse.
     # --mysql-native-password=ON : les comptes créés en 8.0 gardent l'ancien format de mot de
     # passe, désactivé par défaut en 8.4 ; sans lui, ils ne se connectent plus. Retiré en 9.0.
     command: >
@@ -153,6 +159,8 @@ services:
       --net_buffer_length=1M
       --innodb-buffer-pool-size=${DB_BUFFER_POOL:-1G}
       --binlog-expire-logs-seconds=${BINLOG_EXPIRE:-172800}
+      --binlog-row-image=minimal
+      --binlog-transaction-compression=ON
     # app, scheduler et queue attendent `healthy` : l'étape 3 de deploy.sh attend donc MySQL.
     # `-h 127.0.0.1` : le serveur temporaire de l'initialisation n'écoute pas en TCP.
     # start_period : au moins les 120 s de l'ancienne boucle de deploy.sh, plus la marge pour la

@@ -129,7 +129,7 @@ interface AnalyseSectoriellePage {
     };
 }
 
-// ⚠️ Pas de liste d'années figée ici : la chaîne `taches:enchainer procedures` alimente
+// ⚠️ Pas de liste d'années figée ici : la chaîne `taches:enchainer nuit` alimente
 // l'année en cours, qu'une constante `[2022…2025]` rendrait invisible. La liste arrive du
 // serveur via la prop `available_years` (CessionsRepository::selectableYears()).
 type Year = number;

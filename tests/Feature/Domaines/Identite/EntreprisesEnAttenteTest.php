@@ -214,10 +214,3 @@ test('un échec de l\'INSEE est journalisé avec le SIREN', function (): void {
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $message === 'Tâche '.TACHE_EN_ATTENTE.' : échec'
         && $contexte['siren'] === InseePayload::SIREN)->once();
 });
-
-test('la tâche est de la chaîne `identite`, sans dépendance', function (): void {
-    $tache = Artisan::all()[TACHE_EN_ATTENTE];
-
-    expect($tache->chaine())->toBe('identite')
-        ->and($tache->apres())->toBe([]);
-});

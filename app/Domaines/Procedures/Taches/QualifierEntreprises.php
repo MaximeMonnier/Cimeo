@@ -33,7 +33,7 @@ final class QualifierEntreprises extends Tache
 
     public function chaine(): ?string
     {
-        return 'procedures';
+        return 'nuit';
     }
 
     /**

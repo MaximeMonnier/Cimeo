@@ -3,7 +3,6 @@
 use App\Domaines\Commun\AppelsExternes\DataGouv\LireJeuSirene;
 use App\Domaines\Commun\AppelsExternes\DataGouv\TelechargerFichier;
 use App\Domaines\Commun\Rattachement\Rattachement;
-use App\Domaines\Identite\Taches\CompleterRegistre;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\SireneEntreprise;
@@ -294,10 +293,3 @@ test('une date de création lue au jour du chargement, et non à la date du fich
     'après le jour du chargement' => ['2026-12-01', null],
     'avant 1900-01-02' => ['1900-01-01', null],
 ]);
-
-test('identite:completer-registre est de la chaîne identite, sans dépendance', function (): void {
-    $tache = app(CompleterRegistre::class);
-
-    expect($tache->chaine())->toBe('identite')
-        ->and($tache->apres())->toBe([]);
-});

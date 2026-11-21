@@ -1,0 +1,106 @@
++------------------------------------------+------------+------------+---------------------+--------------------+
+| colonne                                  | identiques | différents | absents de l'ancien | absents du nouveau |
++------------------------------------------+------------+------------+---------------------+--------------------+
+| name                                     | 945        | 32         | 0                   | 0                  |
+| legal_form                               | 994        | 2          | 0                   | 0                  |
+| category                                 | 319        | 678        | 0                   | 0                  |
+| creation_date                            | 997        | 0          | 0                   | 0                  |
+| naf_code                                 | 960        | 37         | 0                   | 0                  |
+| ape_label · libellé vide                 | 2          | 994        | 0                   | 0                  |
+| status                                   | 973        | 19         | 0                   | 0                  |
+| address                                  | 2          | 970        | 0                   | 0                  |
+| postal_code                              | 959        | 12         | 0                   | 0                  |
+| city                                     | 982        | 7          | 0                   | 0                  |
+| sirene_introuvable                       | 996        | 1          | 0                   | 0                  |
+| name · R24 valeur non diffusée           | 0          | 19         | 0                   | 0                  |
+| address · R24 valeur non diffusée        | 0          | 20         | 0                   | 0                  |
+| postal_code · R24 valeur non diffusée    | 0          | 20         | 0                   | 0                  |
+| status · R22 diffusion au lieu de l'état | 0          | 5          | 0                   | 0                  |
+| address · R21 vide                       | 0          | 5          | 0                   | 0                  |
+| postal_code · R21 vide                   | 1          | 5          | 0                   | 0                  |
+| city · R21 vide                          | 3          | 5          | 0                   | 0                  |
+| name · R23 R1 nom vide ou N/A            | 1          | 0          | 0                   | 0                  |
+| legal_form · R22 libellé au lieu du code | 0          | 1          | 0                   | 0                  |
+| ape_label                                | 1          | 0          | 0                   | 0                  |
++------------------------------------------+------------+------------+---------------------+--------------------+
+name · clé 268906 : ancien « OISSYA SELEMANI (Z BARAKA) », nouveau « OISSYA SELEMANI »
+name · clé 300010 : ancien « SOFIA IDRISSI AOUAD (SIA CONSULTING) », nouveau « SOFIA IDRISSI AOUAD »
+name · clé 261741 : ancien « AGNES CAPELY (MENSABARK EDITIONS) », nouveau « AGNES CAPELY »
+name · clé 302701 : ancien « ALEXIAN BOULLEAUX (SMURF INDUSTRIE) », nouveau « ALEXIAN BOULLEAUX »
+name · clé 27844 : ancien « JAWAD ISMAIL (AZ.COLORS) », nouveau « JAWAD ISMAIL »
+legal_form · clé 284554 : ancien « 5710 », nouveau « 5499 »
+legal_form · clé 100691 : ancien « 5710 », nouveau « 5499 »
+category · clé 588777 : ancien null, nouveau « PME »
+category · clé 459484 : ancien null, nouveau « PME »
+category · clé 52338 : ancien null, nouveau « PME »
+category · clé 541081 : ancien null, nouveau « PME »
+category · clé 264911 : ancien null, nouveau « PME »
+naf_code · clé 264911 : ancien « 43.99C », nouveau « 55.10Z »
+naf_code · clé 199269 : ancien « 47.91B », nouveau « 14.13Z »
+naf_code · clé 316287 : ancien « 52.21Z », nouveau « 70.22Z »
+naf_code · clé 269192 : ancien « 70.22Z », nouveau « 66.30Z »
+naf_code · clé 216975 : ancien « 59.12Z », nouveau « 90.02Z »
+ape_label · libellé vide · clé 588777 : ancien null, nouveau « Restauration de type rapide »
+ape_label · libellé vide · clé 459484 : ancien null, nouveau « Restauration de type rapide »
+ape_label · libellé vide · clé 457765 : ancien null, nouveau « Location de terrains et d'autres biens immobiliers »
+ape_label · libellé vide · clé 52338 : ancien null, nouveau « Location de terrains et d'autres biens immobiliers »
+ape_label · libellé vide · clé 627837 : ancien null, nouveau « Réparation de machines et équipements mécaniques »
+status · clé 36478 : ancien « active », nouveau « closed »
+status · clé 27352 : ancien « active », nouveau « closed »
+status · clé 100541 : ancien « active », nouveau « closed »
+status · clé 625502 : ancien « active », nouveau « closed »
+status · clé 19302 : ancien « active », nouveau « closed »
+address · clé 588777 : ancien « 5 PL LUCIEN BRUNEAU 08300 SAULT-LES-RETHEL », nouveau « 5 PL LUCIEN BRUNEAU »
+address · clé 459484 : ancien « 2 RUE SALLES DE SALLELES 30610 SAUVE », nouveau « 2 RUE SALLES DE SALLELES »
+address · clé 457765 : ancien « 11 AV ELISEE CUSENIER 25000 BESANCON », nouveau « 11 AV ELISEE CUSENIER »
+address · clé 52338 : ancien « IMMEUBLE L'AXIOME 150 RUE LOUIS LANDI 30900 NIMES », nouveau « IMMEUBLE L'AXIOME, 150 RUE LOUIS LANDI »
+address · clé 627837 : ancien « 30 RUE HAUTE SAINTONGE 17500 REAUX SUR TREFLE », nouveau « 30 RUE HAUTE SAINTONGE »
+postal_code · clé 285335 : ancien « 80800 », nouveau « 80000 »
+postal_code · clé 55080 : ancien « 75015 », nouveau « 75013 »
+postal_code · clé 46711 : ancien « 66190 », nouveau « 42360 »
+postal_code · clé 316287 : ancien « 92800 », nouveau « 92000 »
+postal_code · clé 269192 : ancien « 75009 », nouveau « 75008 »
+city · clé 285335 : ancien « FOUILLOY », nouveau « AMIENS »
+city · clé 46711 : ancien « COLLIOURE », nouveau « MONTCHAL »
+city · clé 316287 : ancien « PUTEAUX », nouveau « NANTERRE »
+city · clé 132448 : ancien « PARIS », nouveau « MONTPELLIER »
+city · clé 418641 : ancien « VICHY », nouveau « COGNAT-LYONNE »
+sirene_introuvable · clé 517823 : ancien « 0 », nouveau « 1 »
+name · R24 valeur non diffusée · clé 221979 : ancien « [NON-DIFFUSIBLE] », nouveau null
+name · R24 valeur non diffusée · clé 115052 : ancien « [NON-DIFFUSIBLE] », nouveau null
+name · R24 valeur non diffusée · clé 155632 : ancien « [NON-DIFFUSIBLE] », nouveau null
+name · R24 valeur non diffusée · clé 171305 : ancien « [NON-DIFFUSIBLE] », nouveau null
+name · R24 valeur non diffusée · clé 269360 : ancien « [NON-DIFFUSIBLE] », nouveau null
+address · R24 valeur non diffusée · clé 221979 : ancien « [NON-DIFFUSIBLE] », nouveau null
+address · R24 valeur non diffusée · clé 115052 : ancien « [NON-DIFFUSIBLE] », nouveau null
+address · R24 valeur non diffusée · clé 155632 : ancien « [NON-DIFFUSIBLE] », nouveau null
+address · R24 valeur non diffusée · clé 171305 : ancien « [NON-DIFFUSIBLE] », nouveau null
+address · R24 valeur non diffusée · clé 269360 : ancien « [NON-DIFFUSIBLE] », nouveau null
+postal_code · R24 valeur non diffusée · clé 221979 : ancien « [NON-DIFFUSIBLE] », nouveau null
+postal_code · R24 valeur non diffusée · clé 115052 : ancien « [NON-DIFFUSIBLE] », nouveau null
+postal_code · R24 valeur non diffusée · clé 155632 : ancien « [NON-DIFFUSIBLE] », nouveau null
+postal_code · R24 valeur non diffusée · clé 171305 : ancien « [NON-DIFFUSIBLE] », nouveau null
+postal_code · R24 valeur non diffusée · clé 269360 : ancien « [NON-DIFFUSIBLE] », nouveau null
+status · R22 diffusion au lieu de l'état · clé 633648 : ancien « O », nouveau « active »
+status · R22 diffusion au lieu de l'état · clé 628893 : ancien « O », nouveau « closed »
+status · R22 diffusion au lieu de l'état · clé 153143 : ancien « O », nouveau « active »
+status · R22 diffusion au lieu de l'état · clé 130788 : ancien « O », nouveau « active »
+status · R22 diffusion au lieu de l'état · clé 632694 : ancien « O », nouveau « active »
+address · R21 vide · clé 633648 : ancien null, nouveau « 9 AVENUE WINSTON CHURCHILL »
+address · R21 vide · clé 628893 : ancien null, nouveau « 9 IMPASSE DES AMANDIERS »
+address · R21 vide · clé 153143 : ancien null, nouveau « 68 RUE SINGER »
+address · R21 vide · clé 130788 : ancien null, nouveau « 1 CHEMIN DU PARADIS »
+address · R21 vide · clé 632694 : ancien null, nouveau « 3550 ROUTE DE NEUFCHATEL »
+postal_code · R21 vide · clé 633648 : ancien null, nouveau « 19000 »
+postal_code · R21 vide · clé 628893 : ancien null, nouveau « 13520 »
+postal_code · R21 vide · clé 153143 : ancien null, nouveau « 75016 »
+postal_code · R21 vide · clé 130788 : ancien null, nouveau « 30700 »
+postal_code · R21 vide · clé 632694 : ancien null, nouveau « 76230 »
+city · R21 vide · clé 633648 : ancien null, nouveau « TULLE »
+city · R21 vide · clé 628893 : ancien null, nouveau « PARADOU »
+city · R21 vide · clé 153143 : ancien null, nouveau « PARIS »
+city · R21 vide · clé 130788 : ancien null, nouveau « UZES »
+city · R21 vide · clé 632694 : ancien null, nouveau « BOIS-GUILLAUME »
+legal_form · R22 libellé au lieu du code · clé 6509 : ancien « SARL, société à responsabilité limitée », nouveau « 5499 »
+Clés en erreur : 3
+Première erreur : Appel externe en échec (insee) : refusée

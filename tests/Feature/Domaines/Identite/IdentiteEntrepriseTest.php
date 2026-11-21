@@ -6,7 +6,10 @@ use App\Domaines\Commun\AppelsExternes\Insee\LireUniteLegale;
 use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
 use App\Domaines\Identite\Portes\AjouterEntreprise;
 use App\Domaines\Identite\Portes\EntrepriseDuSiren;
+use App\Domaines\Identite\Portes\RegistreDuSiren;
+use App\Domaines\Identite\Portes\RetirerEntreprise;
 use App\Domaines\Identite\Regles\IdentiteSirene;
+use App\Models\BodaccScan;
 use App\Models\Company;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Date;
@@ -413,3 +416,64 @@ test('un siège introuvable ou non diffusible laisse créer l\'entreprise, sans 
         'departement' => null,
     ]);
 })->with(['introuvable' => 404, 'non diffusible' => 403]);
+
+test('le retrait du suivi repasse une cible en `bodacc`, sans la retirer', function (): void {
+    $cible = Company::factory()->create(['siren' => InseePayload::SIREN, 'source' => 'manual', 'is_target' => true]);
+
+    app(RetirerEntreprise::class)->retirer($cible);
+
+    $cible->refresh();
+    expect($cible->source)->toBe('bodacc')
+        ->and($cible->trashed())->toBeFalse();
+});
+
+test('le retrait du suivi retire une entreprise `manual` qui n\'est pas cible', function (): void {
+    $suivie = Company::factory()->create(['siren' => InseePayload::SIREN, 'source' => 'manual', 'is_target' => false]);
+
+    app(RetirerEntreprise::class)->retirer($suivie);
+
+    expect($suivie->refresh()->trashed())->toBeTrue()
+        ->and($suivie->source)->toBe('manual');
+});
+
+test('le retrait du suivi laisse une entreprise qui n\'est pas `manual`', function (): void {
+    $nonSuivie = Company::factory()->create(['siren' => InseePayload::SIREN, 'source' => 'bodacc', 'is_target' => false]);
+
+    app(RetirerEntreprise::class)->retirer($nonSuivie);
+
+    expect($nonSuivie->refresh()->trashed())->toBeFalse()
+        ->and($nonSuivie->source)->toBe('bodacc');
+});
+
+test('l\'enrichissement du registre écrit l\'identité SIRENE sur chaque ligne du SIREN, datée de l\'appel', function (): void {
+    inseeRepond();
+    $lignes = BodaccScan::factory()->count(2)->create([
+        'siren' => InseePayload::SIREN,
+        'code_naf' => null,
+        'forme_juridique' => null,
+        'enriched_at' => null,
+    ]);
+    $autre = BodaccScan::factory()->create(['siren' => '732829320', 'code_naf' => null, 'enriched_at' => null]);
+
+    expect(app(RegistreDuSiren::class)->enrichir(InseePayload::SIREN))->toBeTrue();
+
+    foreach ($lignes as $ligne) {
+        $ligne->refresh();
+        expect($ligne->code_naf)->toBe('47.11B')
+            ->and($ligne->forme_juridique)->toBe('5710')
+            ->and($ligne->tranche_effectif)->toBe('11')
+            ->and($ligne->enriched_at->toDateTimeString())->toBe(Date::now()->toDateTimeString());
+    }
+
+    expect($autre->refresh()->code_naf)->toBeNull()
+        ->and($autre->enriched_at)->toBeNull();
+});
+
+test('l\'enrichissement du registre d\'un SIREN introuvable rend false, sans rien écrire', function (): void {
+    MockClient::global([LireUniteLegale::class => MockResponse::make(InseePayload::erreur(404, 'Introuvable'), 404)]);
+    $ligne = BodaccScan::factory()->create(['siren' => InseePayload::SIREN, 'code_naf' => null, 'enriched_at' => null]);
+
+    expect(app(RegistreDuSiren::class)->enrichir(InseePayload::SIREN))->toBeFalse()
+        ->and($ligne->refresh()->code_naf)->toBeNull()
+        ->and($ligne->enriched_at)->toBeNull();
+});

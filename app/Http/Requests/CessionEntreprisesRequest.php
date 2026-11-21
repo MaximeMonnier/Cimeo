@@ -24,7 +24,7 @@ class CessionEntreprisesRequest extends FormRequest
             'per_page' => ['sometimes', 'integer', 'in:25,50,100'],
             'sort_by' => ['sometimes', 'nullable', 'string', 'in:date_signal,raison_sociale,type_signal,capital_social'],
             'sort_dir' => ['sometimes', 'in:asc,desc'],
-            // Années dynamiques (0 = toutes) — la chaîne `taches:enchainer procedures`
+            // Années dynamiques (0 = toutes) — la chaîne `taches:enchainer nuit`
             // alimente l'année en cours ; une liste figée la rendrait invisible.
             'scan_year' => ['sometimes', 'integer', Rule::in(CessionsRepository::selectableYears())],
             'type_annonce' => ['sometimes', 'array', 'max:20'],

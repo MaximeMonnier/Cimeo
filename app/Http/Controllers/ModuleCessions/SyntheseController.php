@@ -23,7 +23,7 @@ class SyntheseController extends Controller
     use ApiResponds;
 
     /** Années acceptées (0 = toutes années confondues). */
-    // ⚠️ Plus de liste figée : `taches:enchainer procedures` alimente l'année en cours
+    // ⚠️ Plus de liste figée : `taches:enchainer nuit` alimente l'année en cours
     //    → source de vérité unique dans CessionsRepository::selectableYears().
 
     public function __construct(private CessionsRepository $repository) {}

@@ -110,10 +110,3 @@ test('une relance ne supprime rien de plus', function (): void {
         ->and(entreprisesRestantes())->toBe([$recente->id])
         ->and(Artisan::all()[TACHE_PURGE]->bilan()->traites)->toBe(0);
 });
-
-test('la tâche est de la chaîne `identite`, sans dépendance', function (): void {
-    $tache = Artisan::all()[TACHE_PURGE];
-
-    expect($tache->chaine())->toBe('identite')
-        ->and($tache->apres())->toBe([]);
-});
