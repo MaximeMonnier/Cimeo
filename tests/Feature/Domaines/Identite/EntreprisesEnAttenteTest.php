@@ -180,33 +180,35 @@ test('un passage lit au plus `--limite` SIREN, dans l\'ordre de la file, et le s
         ->and(sirensDemandes($demandes))->toBe(['122222227', '100000009', '111111118']);
 });
 
-test('un SIREN en échec est passé, puis relu au tour suivant de la file', function (): void {
-    $demandes = inseeConnait(['100000009' => 500]);
+test('des SIREN en échec sont passés, puis relus au tour suivant de la file', function (): void {
+    $demandes = inseeConnait(['100000009' => 500, '111111118' => 500]);
     attendreSirens('100000009', '111111118', '122222227');
 
     Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
-    Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
-    expect(sirensDemandes($demandes))->toBe(['100000009', '111111118', '122222227']);
+    expect(sirensDemandes($demandes))->toBe(['100000009', '111111118']);
 
     $demandes->exchangeArray([]);
     Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
+    expect(sirensDemandes($demandes))->toBe(['122222227']);
 
-    expect(sirensDemandes($demandes))->toBe(['100000009']);
+    $demandes->exchangeArray([]);
+    Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
+    expect(sirensDemandes($demandes))->toBe(['100000009', '111111118']);
 });
 
-test('après un arrêt pour panne, le passage suivant reprend au premier échec', function (): void {
+test('après un arrêt pour panne, le passage suivant reprend au premier des échecs de suite', function (): void {
     $sirens = ['100000009', '111111118', '122222227', '133333336', '144444445'];
-    $demandes = inseeConnait(array_fill_keys(array_slice($sirens, 1, 3), 500));
+    $demandes = inseeConnait(['100000009' => 500, '122222227' => 500, '133333336' => 500, '144444445' => 500]);
     attendreSirens(...$sirens);
 
     expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(1)
-        ->and(sirensDemandes($demandes))->toBe(array_slice($sirens, 0, 4));
+        ->and(sirensDemandes($demandes))->toBe($sirens);
 
     MockClient::destroyGlobal();
     $relues = inseeConnait();
 
     expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(0)
-        ->and(sirensDemandes($relues))->toBe(array_slice($sirens, 1));
+        ->and(sirensDemandes($relues))->toBe(array_slice($sirens, 2));
 });
 
 test('une panne de la base sur un SIREN compte parmi les échecs de suite', function (): void {
