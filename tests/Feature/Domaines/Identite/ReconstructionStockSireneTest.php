@@ -260,6 +260,52 @@ test('une erreur pendant la lecture laisse le stock précédent intact et sort e
     'colonne attendue absente' => fn (): string => FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()], ['caractereEmployeurUniteLegale']),
     'archive illisible' => fn (): string => 'PAS UNE ARCHIVE',
     'deux CSV dans l\'archive' => fn (): string => FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()], [], ['Stock.csv', 'Autre.csv']),
+    'en-tête absent' => fn (): string => FichierSireneEssai::zipBrut(''),
+    'ligne de largeur fausse après un lot écrit' => fn (): string => FichierSireneEssai::zipBrut(FichierSireneEssai::csv(array_map(
+        fn (int $rang): array => FichierSireneEssai::uniteLegale(['siren' => sprintf('5%08d', $rang)]),
+        range(1, 1001),
+    ))."500000000,A\n"),
+]);
+
+test('un fichier sans unité gardée ne remplace pas le stock', function (): void {
+    stockPrecedent();
+
+    expect(chargerStock([FichierSireneEssai::uniteLegale(['categorieJuridiqueUniteLegale' => '9220'])]))->toBe(1)
+        ->and(SireneEntreprise::query()->pluck('raison_sociale')->all())->toBe(['ANCIEN STOCK'])
+        ->and(Artisan::all()[TACHE_STOCK]->bilan()->premiereErreur)->toContain('jumelle vide');
+});
+
+test('des fichiers de mois différents sont refusés', function (): void {
+    stockPrecedent();
+    $ressources = DataGouvPayload::ressources();
+    $ressources[2]['title'] = 'Sirene : Fichier StockEtablissement - 01 octobre 2026';
+    $client = MockClient::global([LireJeuSirene::class => MockResponse::make(DataGouvPayload::jeuSirene($ressources))]);
+
+    expect(Artisan::call(TACHE_STOCK))->toBe(1)
+        ->and(Artisan::all()[TACHE_STOCK]->bilan()->premiereErreur)->toContain('mois différents')
+        ->and(SireneEntreprise::query()->pluck('raison_sociale')->all())->toBe(['ANCIEN STOCK']);
+    $client->assertNotSent(TelechargerFichier::class);
+});
+
+test('un échange coupé entre deux renommages est fini au passage suivant', function (bool $apresLeDeuxieme): void {
+    stockPrecedent();
+    SireneEntreprise::chargement()->insert(['siren' => '123456789', 'raison_sociale' => 'NOUVEAU STOCK']);
+    Schema::rename('sirene_entreprises', 'sirene_entreprises_ancien');
+
+    if ($apresLeDeuxieme) {
+        Schema::rename(SireneEntreprise::TABLE_CHARGEMENT, 'sirene_entreprises');
+    }
+
+    TacheAvancement::query()->create(['tache' => TACHE_STOCK, 'position' => '2026-11-01']);
+    stockRepondu(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
+
+    expect(Artisan::call(TACHE_STOCK))->toBe(0)
+        ->and(Schema::hasTable('sirene_entreprises_ancien'))->toBeFalse()
+        ->and(SireneEntreprise::query()->pluck('raison_sociale')->all())->toBe(['NOUVEAU STOCK'])
+        ->and(SireneEntreprise::chargement()->pluck('raison_sociale')->all())->toBe(['ANCIEN STOCK']);
+})->with([
+    'après le premier' => [false],
+    'après le deuxième' => [true],
 ]);
 
 test('un téléchargement refusé sort en échec, sans toucher au stock', function (): void {

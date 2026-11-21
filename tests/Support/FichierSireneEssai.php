@@ -78,6 +78,17 @@ final class FichierSireneEssai
      */
     public static function zip(array $lignes, array $retirees = [], array $nomsCsv = ['Stock.csv']): string
     {
+        return self::zipBrut(self::csv($lignes, $retirees), $nomsCsv);
+    }
+
+    /**
+     * Texte CSV : en-tête de la première ligne, puis chaque ligne.
+     *
+     * @param  non-empty-list<array<string, string>>  $lignes
+     * @param  list<string>  $retirees  colonnes à retirer de l'en-tête et des lignes
+     */
+    public static function csv(array $lignes, array $retirees = []): string
+    {
         $entete = array_values(array_diff(array_keys($lignes[0]), $retirees));
         $csv = fopen('php://temp', 'w+');
         fputcsv($csv, $entete, escape: '');
@@ -87,6 +98,19 @@ final class FichierSireneEssai
         }
 
         rewind($csv);
+        $texte = (string) stream_get_contents($csv);
+        fclose($csv);
+
+        return $texte;
+    }
+
+    /**
+     * Octets d'une archive qui porte le texte donné.
+     *
+     * @param  non-empty-list<string>  $nomsCsv  le même texte sous chacun de ces noms
+     */
+    public static function zipBrut(string $contenu, array $nomsCsv = ['Stock.csv']): string
+    {
         $chemin = tempnam(sys_get_temp_dir(), 'cimeo-zip-');
         $archive = new ZipArchive;
 
@@ -94,14 +118,11 @@ final class FichierSireneEssai
             throw new RuntimeException("Archive d'essai impossible à créer : {$chemin}");
         }
 
-        $contenu = (string) stream_get_contents($csv);
-
         foreach ($nomsCsv as $nom) {
             $archive->addFromString($nom, $contenu);
         }
 
         $archive->close();
-        fclose($csv);
 
         $octets = (string) file_get_contents($chemin);
         unlink($chemin);

@@ -63,6 +63,8 @@ final class ChargerStockSirene extends Tache
 
     private function charger(): void
     {
+        $this->stock->reprendreEchange();
+
         $fichiers = FichiersSirene::duMois($this->porte);
         $mois = $fichiers['StockUniteLegale']['mois'];
 

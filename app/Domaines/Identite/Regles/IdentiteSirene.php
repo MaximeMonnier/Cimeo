@@ -173,7 +173,7 @@ final class IdentiteSirene
     /**
      * @return string|null la date au format AAAA-MM-JJ, si elle en est une
      */
-    private static function date(?string $date): ?string
+    public static function date(?string $date): ?string
     {
         if ($date === null || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parties) !== 1) {
             return null;

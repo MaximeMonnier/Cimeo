@@ -12,6 +12,7 @@ use App\Services\NafService;
 use App\Support\TrancheEffectif;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 /**
  * Seule écriture du stock des entreprises actives et de ses tables de transit (ADR-013) : sièges
@@ -56,6 +57,9 @@ final class StockEntreprisesActives
 
     /** @var array<string, string> famille par code NAF : quelques centaines de codes pour des millions de lignes */
     private array $familles = [];
+
+    /** @var array<string, string|null> libellé par catégorie juridique, mémorisé comme les familles */
+    private array $formes = [];
 
     public function __construct(private readonly NafService $naf) {}
 
@@ -107,7 +111,7 @@ final class StockEntreprisesActives
                 's.siret', 's.adresse', 's.code_postal', 's.ville', 's.code_commune', 's.departement', 's.enseigne',
             ])
             // Expressions calculées du `SELECT` d'une insertion côté serveur : Eloquent n'a pas d'autre forme.
-            ->selectRaw('CASE WHEN u.est_employeur = 1 OR s.employeur = 1 THEN 1 ELSE 0 END')
+            ->selectRaw('CASE WHEN u.est_employeur = TRUE OR s.employeur = TRUE THEN TRUE ELSE FALSE END')
             ->selectRaw('?', [$mois.' 00:00:00'])
             ->toBase();
 
@@ -116,18 +120,48 @@ final class StockEntreprisesActives
 
     /**
      * Trois renommages : la jumelle devient le stock, l'ancien stock devient la jumelle, vidée
-     * ensuite avec les tables de transit.
+     * ensuite avec les tables de transit. Une jumelle vide est refusée : le stock reste.
+     *
+     * @throws RuntimeException jumelle vide
      */
     public function echanger(): void
     {
-        $stock = (new SireneEntreprise)->getTable();
-        $ancien = $stock.'_ancien';
+        if (! SireneEntreprise::chargement()->exists()) {
+            throw new RuntimeException('Table jumelle vide : échange refusé, stock précédent gardé');
+        }
 
-        Schema::rename($stock, $ancien);
-        Schema::rename(SireneEntreprise::TABLE_CHARGEMENT, $stock);
-        Schema::rename($ancien, SireneEntreprise::TABLE_CHARGEMENT);
+        Schema::rename(self::stock(), self::ancien());
+        Schema::rename(SireneEntreprise::TABLE_CHARGEMENT, self::stock());
+        Schema::rename(self::ancien(), SireneEntreprise::TABLE_CHARGEMENT);
 
         $this->vider();
+    }
+
+    /**
+     * Finit un échange coupé entre deux renommages : la jumelle, remplie en entier avant le
+     * premier, devient le stock s'il manque, et l'ancien stock redevient la jumelle.
+     */
+    public function reprendreEchange(): void
+    {
+        if (! Schema::hasTable(self::ancien())) {
+            return;
+        }
+
+        if (! Schema::hasTable(self::stock())) {
+            Schema::rename(SireneEntreprise::TABLE_CHARGEMENT, self::stock());
+        }
+
+        Schema::rename(self::ancien(), SireneEntreprise::TABLE_CHARGEMENT);
+    }
+
+    private static function stock(): string
+    {
+        return (new SireneEntreprise)->getTable();
+    }
+
+    private static function ancien(): string
+    {
+        return self::stock().'_ancien';
     }
 
     /**
@@ -217,7 +251,7 @@ final class StockEntreprisesActives
             'raison_sociale' => self::texte($identite['name'], 200),
             'sigle' => self::texte(ValeurDiffusee::lire($ligne['sigleUniteLegale']), 60),
             'categorie_juridique' => self::texte($categorie, 4),
-            'forme_juridique' => self::texte(FormesJuridiques::libelle($categorie), 120),
+            'forme_juridique' => self::texte($this->forme((string) $categorie), 120),
             'code_naf' => self::texte($identite['naf_code'], 8),
             'code_naf_25' => self::texte($this->naf->toCanonical(ValeurDiffusee::lire($ligne['activitePrincipaleNAF25UniteLegale'] ?? null)), 8),
             'famille' => $this->famille($identite['naf_code'], $identite['naf_nomenclature']),
@@ -231,8 +265,18 @@ final class StockEntreprisesActives
             'economie_sociale' => $ligne['economieSocialeSolidaireUniteLegale'] === 'O',
             'societe_mission' => $ligne['societeMissionUniteLegale'] === 'O',
             'nic_siege' => self::texte(ValeurDiffusee::lire($ligne['nicSiegeUniteLegale']), 5),
-            'date_derniere_maj' => self::jour($ligne['dateDernierTraitementUniteLegale']),
+            // `2024-03-22T14:26:51.000` : le jour seul.
+            'date_derniere_maj' => IdentiteSirene::date(substr($ligne['dateDernierTraitementUniteLegale'], 0, 10)),
         ];
+    }
+
+    private function forme(string $categorie): ?string
+    {
+        if (! array_key_exists($categorie, $this->formes)) {
+            $this->formes[$categorie] = FormesJuridiques::libelle($categorie);
+        }
+
+        return $this->formes[$categorie];
     }
 
     private function famille(?string $naf, ?string $nomenclature): ?string
@@ -247,15 +291,5 @@ final class StockEntreprisesActives
     private static function texte(?string $valeur, int $longueur): ?string
     {
         return $valeur === null ? null : mb_substr($valeur, 0, $longueur);
-    }
-
-    /** `2024-03-22T14:26:51.000` ou `2024-03-22` → `2024-03-22` ; vide pour toute autre forme. */
-    private static function jour(string $horodatage): ?string
-    {
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $horodatage, $parties) !== 1) {
-            return null;
-        }
-
-        return checkdate((int) $parties[2], (int) $parties[3], (int) $parties[1]) ? substr($horodatage, 0, 10) : null;
     }
 }
