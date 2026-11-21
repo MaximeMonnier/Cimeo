@@ -1,0 +1,119 @@
+<?php
+
+use App\Models\Company;
+use App\Models\FinancialData;
+use App\Models\OpportunityScore;
+use App\Models\TacheAvancement;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Date;
+
+uses(RefreshDatabase::class);
+
+const TACHE_PURGE = 'identite:purger-entreprises-retirees';
+
+beforeEach(function (): void {
+    Date::setTestNow('2026-11-21 10:00:00');
+});
+
+/**
+ * Une entreprise retirée il y a `$joursDepuis` jours (`null` : active), dotée d'un score et
+ * d'un exercice, lignes filles que la purge doit emporter.
+ */
+function entrepriseRetiree(?int $joursDepuis): Company
+{
+    $entreprise = Company::factory()->create([
+        'deleted_at' => $joursDepuis === null ? null : Date::now()->subDays($joursDepuis),
+    ]);
+
+    OpportunityScore::factory()->create(['company_id' => $entreprise->id]);
+    FinancialData::factory()->create(['company_id' => $entreprise->id]);
+
+    return $entreprise;
+}
+
+/** @return list<int> clés des entreprises encore en base, retirées comprises */
+function entreprisesRestantes(): array
+{
+    return Company::withTrashed()->orderBy('id')->pluck('id')->all();
+}
+
+test('une entreprise retirée depuis plus de 90 jours est supprimée avec ses lignes filles, les autres restent', function (): void {
+    $ancienne = entrepriseRetiree(91);
+    $recente = entrepriseRetiree(89);
+    $active = entrepriseRetiree(null);
+
+    expect(Artisan::call(TACHE_PURGE))->toBe(0)
+        ->and(entreprisesRestantes())->toBe([$recente->id, $active->id])
+        ->and(OpportunityScore::query()->where('company_id', $ancienne->id)->exists())->toBeFalse()
+        ->and(FinancialData::query()->where('company_id', $ancienne->id)->exists())->toBeFalse()
+        ->and(OpportunityScore::query()->whereIn('company_id', [$recente->id, $active->id])->count())->toBe(2)
+        ->and(FinancialData::query()->whereIn('company_id', [$recente->id, $active->id])->count())->toBe(2)
+        ->and($active->fresh()->trashed())->toBeFalse()
+        ->and(Artisan::all()[TACHE_PURGE]->bilan()->traites)->toBe(1);
+});
+
+test('`--jours` règle l\'ancienneté du retrait', function (): void {
+    $ancienne = entrepriseRetiree(11);
+    $recente = entrepriseRetiree(9);
+
+    expect(Artisan::call(TACHE_PURGE, ['--jours' => 10]))->toBe(0)
+        ->and(entreprisesRestantes())->toBe([$recente->id])
+        ->and(Company::withTrashed()->find($ancienne->id))->toBeNull();
+});
+
+test('un `--jours` qui n\'est pas un entier positif est un échec, sans rien supprimer', function (string $jours): void {
+    entrepriseRetiree(91);
+    entrepriseRetiree(1);
+
+    expect(Artisan::call(TACHE_PURGE, ['--jours' => $jours]))->toBe(1)
+        ->and(entreprisesRestantes())->toHaveCount(2);
+})->with(['zéro' => '0', 'négatif' => '-5', 'texte' => 'tout']);
+
+test('une entreprise en échec est comptée, et la suivante est supprimée', function (): void {
+    $bloquee = entrepriseRetiree(91);
+    $suivante = entrepriseRetiree(92);
+
+    Company::forceDeleting(function (Company $entreprise) use ($bloquee): void {
+        if ($entreprise->is($bloquee)) {
+            throw new RuntimeException('suppression refusée');
+        }
+    });
+
+    expect(Artisan::call(TACHE_PURGE))->toBe(1)
+        ->and(entreprisesRestantes())->toBe([$bloquee->id])
+        ->and(Company::withTrashed()->find($suivante->id))->toBeNull()
+        ->and(Artisan::all()[TACHE_PURGE]->bilan()->echecs)->toBe(1)
+        ->and(Artisan::all()[TACHE_PURGE]->bilan()->premiereErreur)->toBe('suppression refusée');
+});
+
+test('une purge interrompue reprend après la dernière entreprise traitée, puis repart du début', function (): void {
+    $premiere = entrepriseRetiree(91);
+    entrepriseRetiree(91);
+    TacheAvancement::query()->create(['tache' => TACHE_PURGE, 'position' => (string) $premiere->id]);
+
+    expect(Artisan::call(TACHE_PURGE))->toBe(0)
+        ->and(entreprisesRestantes())->toBe([$premiere->id])
+        ->and(TacheAvancement::query()->where('tache', TACHE_PURGE)->value('position'))->toBeNull();
+
+    expect(Artisan::call(TACHE_PURGE))->toBe(0)
+        ->and(entreprisesRestantes())->toBe([]);
+});
+
+test('une relance ne supprime rien de plus', function (): void {
+    entrepriseRetiree(91);
+    $recente = entrepriseRetiree(89);
+
+    Artisan::call(TACHE_PURGE);
+
+    expect(Artisan::call(TACHE_PURGE))->toBe(0)
+        ->and(entreprisesRestantes())->toBe([$recente->id])
+        ->and(Artisan::all()[TACHE_PURGE]->bilan()->traites)->toBe(0);
+});
+
+test('la tâche est de la chaîne `identite`, sans dépendance', function (): void {
+    $tache = Artisan::all()[TACHE_PURGE];
+
+    expect($tache->chaine())->toBe('identite')
+        ->and($tache->apres())->toBe([]);
+});
