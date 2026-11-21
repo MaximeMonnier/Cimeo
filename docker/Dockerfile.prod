@@ -73,6 +73,7 @@ RUN composer dump-autoload --optimize && php artisan package:discover --ansi
 COPY --from=node-builder /app/public/build /var/www/public/build
 
 # Set permissions
+RUN mkdir -p /var/www/storage/app/sirene
 RUN chown -R www-data:www-data /var/www \
     && chmod -R 755 /var/www/storage \
     && chmod -R 755 /var/www/bootstrap/cache
