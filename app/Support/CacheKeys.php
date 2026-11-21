@@ -62,7 +62,8 @@ final class CacheKeys
     /**
      * Compteur de la source « Marché » du tableau de la carte d'accueil.
      * ⚠️ Ce cache n'est pas un confort : le tableau redemande ses compteurs à CHAQUE frappe
-     * débouncée, et un COUNT filtré sur 4,3 M de lignes coûte 150–350 ms (1,2 s en recherche texte).
+     * débouncée, et un COUNT filtré sur le stock coûte 150–350 ms (1,2 s en recherche texte ; mesuré
+     * sur 4,3 M de lignes, en août 2026).
      * Une clé par jeu de filtres, impossible à lister : la génération du stock la périme.
      */
     public static function carteActivesCount(array $filters): string

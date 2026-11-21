@@ -9,7 +9,7 @@
 | complété des codes du niveau III absents de ce schéma, et niveau II, tirés de
 | `cj_septembre_2022.xls` (INSEE, mis à jour le 1er septembre 2022,
 | https://www.insee.fr/fr/statistiques/fichier/2028129/cj_septembre_2022.xls).
-| Extrait automatiquement — ne pas saisir de libellé à la main.
+| Recopié de ces sources — ne pas saisir de libellé à la main.
 |
 | Remplace le mapping partiel `ComparaisonController::FORME_MAP` (4 codes codés
 | en dur dans un Controller).

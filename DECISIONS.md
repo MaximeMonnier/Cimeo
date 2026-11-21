@@ -652,6 +652,7 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `sirene_sieges.departement` | identité | SIRENE (transit) | aucun | non |
 | `sirene_sieges.enseigne` | identité | SIRENE (transit) | aucun | non |
 | `sirene_sieges.employeur` | identité | SIRENE (transit) | aucun | non |
+| `sirene_entreprises_chargement` (les colonnes de `sirene_entreprises`) | identité | SIRENE (table jumelle, échangée avec le stock) | aucun | non |
 | `rattachements_en_attente.identite_essai_le` | identité | appel INSEE | aucun | non |
 
 **Alternatives écartées.**
