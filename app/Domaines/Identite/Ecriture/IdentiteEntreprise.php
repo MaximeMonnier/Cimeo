@@ -49,7 +49,7 @@ final class IdentiteEntreprise
     }
 
     /**
-     * Suppression définitive d'une entreprise retirée ; les lignes filles suivent par les clés
+     * Suppression définitive d'une entreprise retirée, ou de la ligne au SIREN vide ; les lignes filles suivent par les clés
      * étrangères en cascade, et par le modèle pour celles qu'il supprime lui-même : d'un bloc.
      */
     public static function supprimerDefinitivement(Company $entreprise): void
