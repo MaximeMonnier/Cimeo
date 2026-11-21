@@ -60,8 +60,10 @@ WHERE scan_year IN (2022, 2023)
 GROUP BY scan_year
 ORDER BY scan_year;
 
--- I7. SIREN en attente d'entreprise du domaine procédures, dont essayés à l'INSEE (après :
--- seulement les SIREN introuvables).
+-- I7. SIREN en attente d'entreprise du domaine procédures, dont essayés à l'INSEE (après : les
+-- SIREN dont l'entreprise vient d'être créée restent comptés jusqu'à la nuit suivante, où
+-- `procedures:rattacher-annonces` leur rend leurs annonces et les retire ; ne restent ensuite
+-- que les SIREN introuvables).
 SELECT 'I7' AS mesure,
        COUNT(*) AS en_attente,
        SUM(CASE WHEN identite_essai_le IS NOT NULL THEN 1 ELSE 0 END) AS essayes
