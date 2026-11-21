@@ -19,13 +19,13 @@ class RattachementEnAttente extends Model
     ];
 
     /**
-     * L'entreprise de ce SIREN, si elle est apparue depuis la mise en attente.
+     * L'entreprise de ce SIREN, retirée comprise, si elle est apparue depuis la mise en attente.
      *
      * @return BelongsTo<Company, $this>
      */
     public function entreprise(): BelongsTo
     {
-        return $this->belongsTo(Company::class, 'siren', 'siren');
+        return $this->belongsTo(Company::class, 'siren', 'siren')->withTrashed();
     }
 
     /**

@@ -165,15 +165,60 @@ test('un SIREN déjà doté d\'une entreprise, même retirée, est ignoré', fun
 
     expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(0)
         ->and(sirensDemandes($demandes))->toBe([])
-        ->and(Company::withTrashed()->count())->toBe(1);
+        ->and(Company::withTrashed()->count())->toBe(1)
+        ->and(bilanEnAttente()->traites)->toBe(0);
 })->with(['présente' => false, 'retirée' => true]);
 
-test('un passage lit au plus `--limite` SIREN, les plus anciens d\'abord', function (): void {
+test('un passage lit au plus `--limite` SIREN, dans l\'ordre de la file, et le suivant reprend où il s\'est arrêté', function (): void {
     $demandes = inseeConnait();
     attendreSirens('122222227', '100000009', '111111118');
 
     expect(Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]))->toBe(0)
         ->and(sirensDemandes($demandes))->toBe(['122222227', '100000009']);
+
+    expect(Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]))->toBe(0)
+        ->and(sirensDemandes($demandes))->toBe(['122222227', '100000009', '111111118']);
+});
+
+test('un SIREN en échec est passé, puis relu au tour suivant de la file', function (): void {
+    $demandes = inseeConnait(['100000009' => 500]);
+    attendreSirens('100000009', '111111118', '122222227');
+
+    Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
+    Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
+    expect(sirensDemandes($demandes))->toBe(['100000009', '111111118', '122222227']);
+
+    $demandes->exchangeArray([]);
+    Artisan::call(TACHE_EN_ATTENTE, ['--limite' => 2]);
+
+    expect(sirensDemandes($demandes))->toBe(['100000009']);
+});
+
+test('après un arrêt pour panne, le passage suivant reprend au premier échec', function (): void {
+    $sirens = ['100000009', '111111118', '122222227', '133333336', '144444445'];
+    $demandes = inseeConnait(array_fill_keys(array_slice($sirens, 1, 3), 500));
+    attendreSirens(...$sirens);
+
+    expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(1)
+        ->and(sirensDemandes($demandes))->toBe(array_slice($sirens, 0, 4));
+
+    MockClient::destroyGlobal();
+    $relues = inseeConnait();
+
+    expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(0)
+        ->and(sirensDemandes($relues))->toBe(array_slice($sirens, 1));
+});
+
+test('une panne de la base sur un SIREN compte parmi les échecs de suite', function (): void {
+    inseeConnait();
+    attendreSirens('100000009', '111111118', '122222227', '133333336');
+    Company::creating(function (): void {
+        throw new RuntimeException('base en panne');
+    });
+
+    expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(1)
+        ->and(bilanEnAttente()->echecs)->toBe(3)
+        ->and(bilanEnAttente()->premiereErreur)->toBe('base en panne');
 });
 
 test('une limite qui n\'est pas un entier positif est un échec, sans appel', function (string $limite): void {
@@ -184,14 +229,15 @@ test('une limite qui n\'est pas un entier positif est un échec, sans appel', fu
         ->and(sirensDemandes($demandes))->toBe([]);
 })->with(['zéro' => '0', 'texte' => 'tout']);
 
-test('un SIREN en attente pour deux domaines est lu une fois', function (): void {
-    $demandes = inseeConnait();
+test('un SIREN en attente pour deux domaines est lu une fois, et daté sur ses deux lignes', function (): void {
+    $demandes = inseeConnait([InseePayload::SIREN => 404]);
     Rattachement::entreprise(InseePayload::SIREN, 'procedures');
     Rattachement::entreprise(InseePayload::SIREN, 'finances');
 
     expect(Artisan::call(TACHE_EN_ATTENTE))->toBe(0)
         ->and($demandes->getArrayCopy())->toBe([InseePayload::SIREN])
-        ->and(Company::withTrashed()->count())->toBe(1);
+        ->and(bilanEnAttente()->traites)->toBe(1)
+        ->and(RattachementEnAttente::query()->whereNull('identite_essai_le')->count())->toBe(0);
 });
 
 test('une relance n\'écrit rien de plus', function (): void {

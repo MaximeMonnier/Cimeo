@@ -2,28 +2,30 @@
 
 namespace App\Domaines\Identite\Taches;
 
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Identite\Ecriture\EssaiIdentite;
 use App\Domaines\Identite\Portes\EntrepriseDuSiren;
 use App\Models\RattachementEnAttente;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Date;
+use Throwable;
 
 /**
- * Crée, d'après l'INSEE, l'entreprise des SIREN en attente (ADR-013), du plus ancien au plus
- * récent. Sans point de reprise : la sélection écarte d'elle-même un SIREN doté d'une entreprise
- * ou essayé il y a moins de 30 jours ; un SIREN en échec est repris au passage suivant. La ligne
+ * Crée, d'après l'INSEE, l'entreprise des SIREN en attente (ADR-013), par clé, en reprenant où
+ * le passage précédent s'est arrêté. Un SIREN doté d'une entreprise, ou essayé il y a moins de
+ * 30 jours, est écarté ; un SIREN en échec est passé, et relu au tour suivant de la file. La ligne
  * d'attente reste : `procedures:rattacher-annonces` la retire en rendant les annonces.
  */
 final class CreerEntreprisesEnAttente extends Tache
 {
     private const JOURS_AVANT_NOUVEL_ESSAI = 30;
 
-    /** Au-delà, le service est tenu pour en panne et la tâche s'arrête (ADR-013). */
+    /** Atteint, le service est tenu pour en panne et la tâche s'arrête (ADR-013). */
     private const ECHECS_DE_SUITE_MAX = 3;
 
-    protected $signature = 'identite:creer-entreprises-en-attente {--limite=3000 : nombre de SIREN au plus par passage}';
+    protected $signature = 'identite:creer-entreprises-en-attente {--limite=3000 : nombre de lignes de la file au plus par passage}';
 
     protected $description = 'Crée, d\'après l\'INSEE, les entreprises des SIREN en attente';
 
@@ -47,15 +49,24 @@ final class CreerEntreprisesEnAttente extends Tache
             return;
         }
 
+        $attentes = $this->attentesAEssayer($this->position(), $limite);
+        $vus = [];
         $echecsDeSuite = 0;
 
-        foreach ($this->sirensAEssayer($limite) as $siren) {
+        foreach ($attentes as $attente) {
+            if (isset($vus[$attente->siren])) {
+                continue;
+            }
+
+            $vus[$attente->siren] = true;
+
             try {
-                $entreprise = $this->entrepriseDuSiren->obtenir($siren);
-            } catch (EchecAppelExterne $erreur) {
-                $this->echec($erreur, ['siren' => $siren]);
+                $this->essayer($attente->siren);
+            } catch (Throwable $erreur) {
+                $this->echec($erreur, ['siren' => $attente->siren]);
 
                 if (++$echecsDeSuite >= self::ECHECS_DE_SUITE_MAX) {
+                    // La position reste avant ces échecs : le passage suivant les relit en premier.
                     $this->warn('Arrêt après '.self::ECHECS_DE_SUITE_MAX.' échecs de suite : service en panne.');
 
                     return;
@@ -65,29 +76,34 @@ final class CreerEntreprisesEnAttente extends Tache
             }
 
             $echecsDeSuite = 0;
-
-            if ($entreprise === null) {
-                RattachementEnAttente::query()->where('siren', $siren)->update(['identite_essai_le' => Date::now()]);
-            }
-
             $this->traite();
+            $this->avancer((string) $attente->getKey());
+        }
+
+        // File parcourue jusqu'au bout : le passage suivant repart du début.
+        $this->avancer($attentes->count() < $limite ? null : (string) $attentes->last()?->getKey());
+    }
+
+    private function essayer(string $siren): void
+    {
+        if ($this->entrepriseDuSiren->obtenir($siren) === null) {
+            EssaiIdentite::sansReponse($siren, Date::now());
         }
     }
 
     /**
-     * @return list<string> un SIREN par entrée, même s'il attend pour plusieurs domaines
+     * @return Collection<int, RattachementEnAttente>
      */
-    private function sirensAEssayer(int $limite): array
+    private function attentesAEssayer(?string $position, int $limite): Collection
     {
         return Rattachement::enAttente()
+            ->reorder('id')
+            ->when($position !== null, fn (Builder $suite): Builder => $suite->where('id', '>', $position))
             ->where(fn (Builder $attente): Builder => $attente
                 ->whereNull('identite_essai_le')
                 ->orWhere('identite_essai_le', '<', Date::now()->subDays(self::JOURS_AVANT_NOUVEL_ESSAI)))
-            ->whereDoesntHave('entreprise', fn (Builder $entreprise): Builder => $entreprise->withTrashed())
+            ->whereDoesntHave('entreprise')
             ->limit($limite)
-            ->pluck('siren')
-            ->unique()
-            ->values()
-            ->all();
+            ->get(['id', 'siren']);
     }
 }
