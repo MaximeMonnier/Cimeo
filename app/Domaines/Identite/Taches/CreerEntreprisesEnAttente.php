@@ -44,16 +44,21 @@ final class CreerEntreprisesEnAttente extends Tache
 
         $vus = [];
 
-        $this->parcourirParCleBorne($this->attentesAEssayer(), $limite, function (RattachementEnAttente $attente) use (&$vus): bool {
-            if (isset($vus[$attente->siren])) {
-                return false;
-            }
+        $this->parcourirParCleBorne(
+            $this->attentesAEssayer(),
+            $limite,
+            function (RattachementEnAttente $attente) use (&$vus): bool {
+                if (isset($vus[$attente->siren])) {
+                    return false;
+                }
 
-            $vus[$attente->siren] = true;
-            $this->essayer($attente->siren);
+                $vus[$attente->siren] = true;
+                $this->essayer($attente->siren);
 
-            return true;
-        });
+                return true;
+            },
+            fn (RattachementEnAttente $attente): array => ['siren' => $attente->siren],
+        );
     }
 
     private function essayer(string $siren): void

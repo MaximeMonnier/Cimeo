@@ -150,39 +150,40 @@ abstract class Tache extends Command
     }
 
     /**
-     * Lit au plus `$limite` lignes de `$requete` dans l'ordre de la clé, tri de `$requete` retiré,
-     * à partir de la position. `$traiter` rend vrai pour une ligne traitée (comptée, position
-     * posée après elle), faux pour une ligne passée. Une exception est un échec compté, et la ligne
-     * est passée ; après trois échecs de suite, le parcours s'arrête, position laissée avant eux :
-     * le passage suivant les relit en premier. Limite atteinte, la position est la dernière ligne
-     * lue ; requête épuisée avant, elle est effacée, pour que le passage suivant reparte du début.
-     * Un `orWhere` de `$requete` se groupe dans une fermeture, comme pour `parcourirParCle()`.
+     * Essaie au plus `$limite` lignes de `$requete`, dans l'ordre de la clé, tri de `$requete`
+     * retiré, à partir de la position, en lisant par lots. `$traiter` rend vrai pour une ligne
+     * traitée (comptée, position posée après elle), faux pour une ligne passée, qui ne compte pas
+     * dans la limite. Une exception est un échec compté, qui compte dans la limite, et la ligne est
+     * passée ; après trois échecs de suite, le parcours s'arrête, position laissée avant eux : le
+     * passage suivant les relit en premier. Limite atteinte, la position est la dernière ligne
+     * essayée ; requête épuisée avant, elle est effacée, pour que le passage suivant reparte du
+     * début. Un `orWhere` de `$requete` se groupe dans une fermeture, comme pour `parcourirParCle()`.
      *
      * @template TModele of \Illuminate\Database\Eloquent\Model
      *
      * @param  Builder<TModele>  $requete
      * @param  Closure(TModele): bool  $traiter
+     * @param  (Closure(TModele): array<string, mixed>)|null  $contexte  journalisé avec un échec
      */
-    protected function parcourirParCleBorne(Builder $requete, int $limite, Closure $traiter): void
+    protected function parcourirParCleBorne(Builder $requete, int $limite, Closure $traiter, ?Closure $contexte = null): void
     {
         $cle = $requete->getModel()->getQualifiedKeyName();
         $curseur = $this->position();
-        $restant = $limite;
+        $essais = 0;
         $echecsDeSuite = 0;
 
-        while ($restant > 0) {
-            $taille = min(self::LOT_BORNE, $restant);
+        do {
             $lignes = (clone $requete)
                 ->reorder($cle)
                 ->when($curseur !== null, fn (Builder $suite): Builder => $suite->where($cle, '>', $curseur))
-                ->limit($taille)
+                ->limit(self::LOT_BORNE)
                 ->get();
 
             foreach ($lignes as $ligne) {
                 try {
                     $traitee = $traiter($ligne);
                 } catch (Throwable $erreur) {
-                    $this->echec($erreur, ['cle' => $ligne->getKey()]);
+                    $this->echec($erreur, ['cle' => $ligne->getKey()] + ($contexte === null ? [] : $contexte($ligne)));
 
                     if (++$echecsDeSuite >= self::ECHECS_DE_SUITE_MAX) {
                         $this->warn('Arrêt après '.self::ECHECS_DE_SUITE_MAX.' échecs de suite : service en panne.');
@@ -190,27 +191,26 @@ abstract class Tache extends Command
                         return;
                     }
 
-                    continue;
+                    $traitee = null;
                 }
 
-                if ($traitee) {
+                if ($traitee === true) {
                     $echecsDeSuite = 0;
                     $this->traite();
                     $this->avancer((string) $ligne->getKey());
                 }
+
+                if ($traitee !== false && ++$essais >= $limite) {
+                    $this->avancer((string) $ligne->getKey());
+
+                    return;
+                }
             }
 
-            if ($lignes->count() < $taille) {
-                $this->avancer(null);
+            $curseur = (string) $lignes->last()?->getKey();
+        } while ($lignes->count() === self::LOT_BORNE);
 
-                return;
-            }
-
-            $restant -= $taille;
-            $curseur = (string) $lignes->last()->getKey();
-        }
-
-        $this->avancer($curseur);
+        $this->avancer(null);
     }
 
     /**

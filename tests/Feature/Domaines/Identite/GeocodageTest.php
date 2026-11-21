@@ -118,8 +118,8 @@ test('sans code commune, le code postal borne la recherche', function (): void {
     expect($envois->getArrayCopy())->toBe([['q' => '1 RUE DE LA PAIX', 'limit' => 1, 'postcode' => '75002']]);
 });
 
-test('un score sous 0.5, une réponse vide ou une adresse refusée est un échec daté, point inchangé', function (int $statut, array $corps): void {
-    banRepond(['1 RUE DE LA PAIX' => [$statut, $corps]]);
+test('un score sous 0.5 ou une réponse vide est un échec daté, point inchangé', function (array $corps): void {
+    banRepond(['1 RUE DE LA PAIX' => [200, $corps]]);
     $entreprise = entrepriseSansPoint();
 
     expect(Artisan::call(TACHE_GEOCODAGE))->toBe(0);
@@ -133,10 +133,34 @@ test('un score sous 0.5, une réponse vide ou une adresse refusée est un échec
         ->and(bilanGeocodage()->traites)->toBe(1)
         ->and(bilanGeocodage()->echecs)->toBe(0);
 })->with([
-    'score 0.3' => [200, reponseBan(0.3)],
-    'aucun résultat' => [200, ['type' => 'FeatureCollection', 'features' => []]],
-    'adresse refusée' => [400, ['code' => 400, 'message' => 'q must contain between 3 and 200 chars']],
+    'score 0.3' => [reponseBan(0.3)],
+    'aucun résultat' => [['type' => 'FeatureCollection', 'features' => []]],
 ]);
+
+test('une adresse que la BAN refuserait est un échec daté, sans appel', function (string $adresse): void {
+    $envois = banRepond();
+    $entreprise = entrepriseSansPoint(['address' => $adresse]);
+
+    expect(Artisan::call(TACHE_GEOCODAGE))->toBe(0)
+        ->and($envois->count())->toBe(0)
+        ->and($entreprise->fresh()->geocodage_echec_le->toDateTimeString())->toBe(Date::now()->toDateTimeString())
+        ->and(bilanGeocodage()->traites)->toBe(1);
+})->with([
+    'deux caractères' => ['  RN '],
+    'plus de 200 caractères' => [str_repeat('A', 201)],
+    'sans lettre ni chiffre en tête' => ['(1 RUE DE LA PAIX)'],
+]);
+
+test('une adresse est envoyée sans les blancs qui l\'entourent, accents et 200 caractères admis', function (): void {
+    $envois = banRepond();
+    $longue = 'É'.str_repeat('a', 199);
+    entrepriseSansPoint(['address' => '  12 RUE DE L\'ÉGLISE ']);
+    entrepriseSansPoint(['address' => $longue]);
+
+    Artisan::call(TACHE_GEOCODAGE);
+
+    expect(adressesEnvoyees($envois))->toBe(['12 RUE DE L\'ÉGLISE', $longue]);
+});
 
 test('un échec n\'est pas rejoué tant que l\'adresse ne change pas, même quand l\'identité est relue', function (): void {
     $envois = banRepond(['1 RUE DE LA PAIX' => [200, reponseBan(0.3)]]);
@@ -246,6 +270,7 @@ test('un refus de la BAN est compté, n\'écrit rien et laisse géocoder l\'entr
         ->and(bilanGeocodage()->traites)->toBe(1);
 })->with([
     'erreur 500' => [500, ['message' => 'panne']],
+    'requête refusée' => [400, ['code' => 400, 'message' => 'q must contain between 3 and 200 chars']],
     'premier résultat sans score' => [200, ['features' => [['geometry' => ['coordinates' => [2.3, 48.8]], 'properties' => []]]]],
     'premier résultat sans coordonnées' => [200, ['features' => [['geometry' => [], 'properties' => ['score' => 0.9]]]]],
     'résultats mal formés' => [200, ['features' => 'aucun']],
@@ -285,17 +310,31 @@ test('un passage lit au plus `--limite` entreprises, et le suivant reprend où i
         ->and(adressesEnvoyees($envois))->toBe(['1 RUE A', '2 RUE B', '3 RUE C']);
 });
 
-test('le parcours lit au-delà d\'un lot de 1000 lignes, sans dépasser la limite', function (): void {
+test('les entreprises déjà essayées sont lues au-delà d\'un lot de 1000 sans compter dans la limite', function (): void {
     $envois = banRepond();
-    $dejaEssayee = ['geocodage_echec_le' => Date::now()->subDay(), 'geocodage_adresse' => md5('5 RUE DEJA ESSAYEE|75002|75102')];
-    Company::factory()->count(1001)->create($dejaEssayee + ['address' => '5 RUE DEJA ESSAYEE', 'postal_code' => '75002', 'code_commune' => '75102', 'latitude' => null, 'longitude' => null]);
-    entrepriseSansPoint();
+    $dejaEssayee = entrepriseSansPoint(['address' => '5 RUE DEJA ESSAYEE']);
+    Geocodage::echec($dejaEssayee, Geocodage::empreinte($dejaEssayee), Date::now()->subDay());
+    Company::factory()->count(1000)->create($dejaEssayee->only(['address', 'postal_code', 'code_commune', 'latitude', 'longitude', 'geocodage_echec_le', 'geocodage_adresse']));
+    entrepriseSansPoint(['address' => '1 RUE A']);
+    entrepriseSansPoint(['address' => '2 RUE B']);
 
-    expect(Artisan::call(TACHE_GEOCODAGE, ['--limite' => 1001]))->toBe(0)
-        ->and($envois->count())->toBe(0);
+    expect(Artisan::call(TACHE_GEOCODAGE, ['--limite' => 1]))->toBe(0)
+        ->and(adressesEnvoyees($envois))->toBe(['1 RUE A']);
 
-    expect(Artisan::call(TACHE_GEOCODAGE))->toBe(0)
-        ->and(adressesEnvoyees($envois))->toBe(['1 RUE DE LA PAIX']);
+    expect(Artisan::call(TACHE_GEOCODAGE, ['--limite' => 1]))->toBe(0)
+        ->and(adressesEnvoyees($envois))->toBe(['1 RUE A', '2 RUE B']);
+});
+
+test('un échec compte dans la limite', function (): void {
+    $envois = banRepond(['1 RUE A' => [500, ['message' => 'panne']]]);
+    entrepriseSansPoint(['address' => '1 RUE A']);
+    entrepriseSansPoint(['address' => '2 RUE B']);
+
+    expect(Artisan::call(TACHE_GEOCODAGE, ['--limite' => 1]))->toBe(1)
+        ->and(adressesEnvoyees($envois))->toBe(['1 RUE A']);
+
+    expect(Artisan::call(TACHE_GEOCODAGE, ['--limite' => 1]))->toBe(0)
+        ->and(adressesEnvoyees($envois))->toBe(['1 RUE A', '2 RUE B']);
 });
 
 test('une limite qui n\'est pas un entier positif est un échec, sans appel', function (string $limite): void {

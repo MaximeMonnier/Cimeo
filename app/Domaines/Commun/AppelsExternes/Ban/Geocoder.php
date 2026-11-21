@@ -15,10 +15,18 @@ final class Geocoder extends Request
 
     public const CHAMP_ATTENDU = 'features';
 
-    /** Requête refusée par la BAN (adresse trop courte, trop longue, ou mal commencée) : adresse introuvable. */
-    public const STATUTS_INTROUVABLE = [400];
-
     protected Method $method = Method::GET;
+
+    /**
+     * La BAN refuse (400) une adresse de moins de 3 ou de plus de 200 caractères, ou qui ne
+     * commence ni par une lettre ni par un chiffre : elle ne s'envoie pas.
+     */
+    public static function accepte(string $adresse): bool
+    {
+        $longueur = mb_strlen(trim($adresse));
+
+        return $longueur >= 3 && $longueur <= 200 && preg_match('/^[\p{L}\p{N}]/u', trim($adresse)) === 1;
+    }
 
     public function __construct(
         private readonly string $adresse,
@@ -36,7 +44,7 @@ final class Geocoder extends Request
      */
     protected function defaultQuery(): array
     {
-        $requete = ['q' => $this->adresse, 'limit' => 1];
+        $requete = ['q' => trim($this->adresse), 'limit' => 1];
 
         if ($this->codeCommune !== null && $this->codeCommune !== '') {
             $requete['citycode'] = $this->codeCommune;

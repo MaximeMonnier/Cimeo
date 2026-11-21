@@ -42,18 +42,27 @@ final class Geocodage
      */
     public static function ecrire(Company $entreprise, string $empreinte, ReponseExterne $reponse, CarbonInterface $le): void
     {
-        $point = $reponse->introuvable ? null : self::point($reponse);
-        $entreprise->geocodage_adresse = $empreinte;
+        $point = self::point($reponse);
 
         if ($point === null) {
-            $entreprise->geocodage_echec_le = $le;
-            $entreprise->save();
+            self::echec($entreprise, $empreinte, $le);
 
             return;
         }
 
+        $entreprise->geocodage_adresse = $empreinte;
         $entreprise->geocodage_echec_le = null;
         Provenance::ecrire($entreprise, 'geocodage', $point, self::SOURCE, $le);
+    }
+
+    /**
+     * L'adresse n'a pas de point sûr : l'échec est daté, le point laissé tel quel.
+     */
+    public static function echec(Company $entreprise, string $empreinte, CarbonInterface $le): void
+    {
+        $entreprise->geocodage_adresse = $empreinte;
+        $entreprise->geocodage_echec_le = $le;
+        $entreprise->save();
     }
 
     /**

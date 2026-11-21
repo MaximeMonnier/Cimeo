@@ -15,10 +15,11 @@ use Illuminate\Support\Facades\Date;
  * Place sur la carte, par la BAN, les entreprises qui ont une adresse et pas de point, ou dont
  * l'adresse a pu changer depuis leur dernier géocodage (ADR-013). Une adresse déjà essayée, en
  * succès comme en échec, n'est pas renvoyée : seul un changement d'adresse la fait réessayer.
+ * Une entreprise relue sans changement d'adresse ne compte pas dans la limite.
  */
 final class GeocoderEntreprises extends Tache
 {
-    protected $signature = 'identite:geocoder-entreprises {--limite=30000 : nombre d\'entreprises lues au plus par passage}';
+    protected $signature = 'identite:geocoder-entreprises {--limite=30000 : nombre d\'entreprises essayées au plus par passage}';
 
     protected $description = 'Géocode par la BAN les entreprises sans point, sans rejouer les échecs';
 
@@ -64,12 +65,21 @@ final class GeocoderEntreprises extends Tache
             return true;
         }
 
+        $adresse = (string) $entreprise->address;
+
+        if (! Geocoder::accepte($adresse)) {
+            Geocodage::echec($entreprise, $empreinte, Date::now());
+
+            return true;
+        }
+
+        // Aucun statut introuvable : un refus de la BAN, 400 compris, est un échec compté.
         $reponse = $this->porte->envoyer(
             Geocoder::SERVICE,
             $this->connecteur,
-            new Geocoder((string) $entreprise->address, $entreprise->code_commune, $entreprise->postal_code),
+            new Geocoder($adresse, $entreprise->code_commune, $entreprise->postal_code),
             [Geocoder::CHAMP_ATTENDU],
-            Geocoder::STATUTS_INTROUVABLE,
+            [],
         );
 
         Geocodage::ecrire($entreprise, $empreinte, $reponse, Date::now());
