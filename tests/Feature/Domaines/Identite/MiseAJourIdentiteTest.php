@@ -7,10 +7,11 @@ use App\Domaines\Identite\Taches\CompleterRegistre;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\SireneEntreprise;
-use App\Models\TacheAvancement;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
@@ -175,9 +176,13 @@ test('un SIREN en attente trouvé dans le fichier devient une entreprise, source
 
 test('une entreprise créée entre-temps pour un SIREN en attente est mise à jour, sans échec', function (): void {
     Rattachement::entreprise('100000009', 'procedures');
-    Company::creating(function (Company $entreprise): void {
-        if (Company::withTrashed()->where('siren', $entreprise->siren)->doesntExist()) {
-            Company::query()->insert(['siren' => $entreprise->siren, 'name' => 'CRÉÉE PAR L\'API', 'source' => 'manual', 'created_at' => Date::now(), 'updated_at' => Date::now()]);
+    // Créée par une autre requête après la lecture des entreprises du lot, hors de la création
+    // du chargement : son point de sauvegarde, annulé sur le doublon, ne l'efface pas.
+    $creee = false;
+    DB::listen(function (QueryExecuted $requete) use (&$creee): void {
+        if (! $creee && str_contains($requete->sql, 'rattachements_en_attente')) {
+            $creee = true;
+            Company::query()->insert(['siren' => '100000009', 'name' => 'CRÉÉE PAR L\'API', 'source' => 'manual', 'created_at' => Date::now(), 'updated_at' => Date::now()]);
         }
     });
 
@@ -276,20 +281,19 @@ test('identite:completer-registre complète une ligne nouvelle depuis le stock e
         ->and(Artisan::all()['identite:completer-registre']->bilan()->traites)->toBe(1);
 });
 
-test('identite:completer-registre reprend après sa position, puis l\'efface', function (): void {
-    foreach (['123456789', '111111118'] as $siren) {
-        SireneEntreprise::query()->create(['siren' => $siren, 'code_naf' => '62.01Z', 'imported_at' => MOIS_DU_FICHIER]);
-    }
+test('une date de création lue au jour du chargement, et non à la date du fichier, est la même pour le stock, l\'entreprise et le registre', function (string $creation, ?string $attendue): void {
+    entrepriseConnue('123456789');
+    BodaccScan::factory()->create(['siren' => '123456789', 'enriched_at' => null]);
 
-    $avant = BodaccScan::factory()->create(['siren' => '123456789', 'enriched_at' => null]);
-    $apres = BodaccScan::factory()->create(['siren' => '111111118', 'enriched_at' => null]);
-    TacheAvancement::query()->create(['tache' => 'identite:completer-registre', 'position' => (string) $avant->getKey()]);
-
-    expect(Artisan::call('identite:completer-registre'))->toBe(0)
-        ->and($avant->fresh()->enriched_at)->toBeNull()
-        ->and($apres->fresh()->enriched_at->toDateTimeString())->toBe(MOIS_DU_FICHIER)
-        ->and(TacheAvancement::query()->where('tache', 'identite:completer-registre')->value('position'))->toBeNull();
-});
+    expect(chargerLeFichier([FichierSireneEssai::uniteLegale(['dateCreationUniteLegale' => $creation])]))->toBe(0)
+        ->and(identiteDe('123456789')->creation_date?->toDateString())->toBe($attendue)
+        ->and(BodaccScan::query()->sole()->date_creation_entreprise?->toDateString())->toBe($attendue)
+        ->and(SireneEntreprise::query()->where('siren', '123456789')->value('date_creation'))->toBe($attendue);
+})->with([
+    'après la date du fichier, avant le chargement' => ['2026-11-10', '2026-11-10'],
+    'après le jour du chargement' => ['2026-12-01', null],
+    'avant 1900-01-02' => ['1900-01-01', null],
+]);
 
 test('identite:completer-registre est de la chaîne identite, sans dépendance', function (): void {
     $tache = app(CompleterRegistre::class);

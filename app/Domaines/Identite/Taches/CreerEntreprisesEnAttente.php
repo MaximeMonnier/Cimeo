@@ -64,7 +64,7 @@ final class CreerEntreprisesEnAttente extends Tache
     private function essayer(string $siren): void
     {
         if ($this->entrepriseDuSiren->obtenir($siren) === null) {
-            EssaiIdentite::sansReponse($siren, Date::now());
+            EssaiIdentite::introuvable($siren, Date::now());
         }
     }
 

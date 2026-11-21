@@ -5,6 +5,10 @@ use App\Domaines\Commun\AppelsExternes\DataGouv\LireJeuSirene;
 use App\Domaines\Commun\AppelsExternes\DataGouv\TelechargerFichier;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Porte;
+use GuzzleHttp\Exception\RequestException as GuzzleRequestException;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
+use GuzzleHttp\Psr7\Response as GuzzleResponse;
+use GuzzleHttp\Psr7\Uri;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
@@ -118,17 +122,46 @@ test('un fichier du mois se télécharge par la porte, service datagouv_fichiers
     $client = MockClient::global([TelechargerFichier::class => MockResponse::make('PK-unites', 200, ['Content-Type' => 'application/zip'])]);
 
     try {
-        FichiersSirene::telecharger(app(Porte::class), DataGouvPayload::UNITES_LEGALES, $dossier.'/2026-11/StockUniteLegale.zip');
-
-        expect(file_get_contents($dossier.'/2026-11/StockUniteLegale.zip'))->toBe('PK-unites');
+        expect(FichiersSirene::telecharger(app(Porte::class), DataGouvPayload::UNITES_LEGALES, 9, $dossier.'/2026-11/StockUniteLegale.zip'))->toBeTrue()
+            ->and(file_get_contents($dossier.'/2026-11/StockUniteLegale.zip'))->toBe('PK-unites');
         $client->assertSent(fn ($requete, $reponse): bool => $reponse->getPendingRequest()->getUrl() === DataGouvPayload::UNITES_LEGALES
-            && $reponse->getPendingRequest()->config()->get('timeout') === 3600
-            && $reponse->getPendingRequest()->config()->get('read_timeout') === 60);
+            && $reponse->getPendingRequest()->config()->get('timeout') === 60
+            && $reponse->getPendingRequest()->config()->get('read_timeout') === 60
+            && $reponse->getPendingRequest()->config()->get('allow_redirects')['protocols'] === ['https']);
         expect(RateLimiter::attempts('appels-externes:datagouv_fichiers'))->toBe(1);
     } finally {
         File::deleteDirectory($dossier);
     }
 });
+
+test('une archive déjà présente et de la taille annoncée n\'est pas retéléchargée ; d\'une autre taille, elle l\'est', function (int $taille, bool $telechargee, string $contenu): void {
+    $dossier = sys_get_temp_dir().'/cimeo-sirene-'.bin2hex(random_bytes(6));
+    $chemin = $dossier.'/2026-11/StockUniteLegale.zip';
+    File::ensureDirectoryExists(dirname($chemin));
+    file_put_contents($chemin, 'PK-ancien');
+    $client = MockClient::global([TelechargerFichier::class => MockResponse::make('PK-unites', 200, ['Content-Type' => 'application/zip'])]);
+
+    try {
+        expect(FichiersSirene::telecharger(app(Porte::class), DataGouvPayload::UNITES_LEGALES, $taille, $chemin))->toBe($telechargee)
+            ->and(file_get_contents($chemin))->toBe($contenu);
+        $client->assertSentCount($telechargee ? 1 : 0);
+    } finally {
+        File::deleteDirectory($dossier);
+    }
+})->with([
+    'même taille' => [9, false, 'PK-ancien'],
+    'archive incomplète' => [12, true, 'PK-unites'],
+]);
+
+test('une redirection n\'est suivie que vers une adresse admise', function (string $adresse, bool $suivie): void {
+    $requete = new GuzzleRequest('GET', DataGouvPayload::UNITES_LEGALES);
+    $controle = fn () => TelechargerFichier::controlerRedirection($requete, new GuzzleResponse(302), new Uri($adresse));
+
+    $suivie ? expect($controle())->toBeNull() : expect($controle)->toThrow(GuzzleRequestException::class);
+})->with([
+    'autre fichier de data.gouv.fr' => ['https://object.files.data.gouv.fr/stock.zip', true],
+    'hors de data.gouv.fr' => ['https://exemple.test/stock.zip', false],
+]);
 
 test('une adresse hors de data.gouv.fr n\'est jamais demandée', function (string $adresse): void {
     expect(fn () => new TelechargerFichier($adresse))->toThrow(LogicException::class);

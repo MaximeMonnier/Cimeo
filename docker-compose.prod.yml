@@ -223,6 +223,6 @@ volumes:
   # Fichier de reprise de opportunities:enrich (disque local, lancé dans app) : sans volume, perdu à chaque déploiement.
   app_private:
     driver: local
-  # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : sans volume, retéléchargés à chaque déploiement.
+  # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : une archive complète est relue, pas retéléchargée, après un chargement échoué ; sans volume, perdue à chaque déploiement.
   app_sirene:
     driver: local

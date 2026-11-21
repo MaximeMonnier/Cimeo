@@ -8,6 +8,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
+use Tests\Support\Taches\TacheBorneeEssai;
 use Tests\Support\Taches\TacheParCleEssai;
 use Tests\Support\Taches\TacheParJourEssai;
 use Tests\Support\Taches\TacheQuiEchoueEssai;
@@ -213,3 +214,96 @@ test('le bilan repart de zéro à chaque passage', function (): void {
         ->and($tache->bilan()->echecs)->toBe(0)
         ->and($tache->bilan()->premiereErreur)->toBeNull();
 });
+
+/**
+ * Une entreprise par nom, dans l'ordre de la clé ; la tâche lit l'issue de chacune dans `$issues`.
+ *
+ * @param  array<string, 'passe'|'panne'|'refus'|'base'>  $issues
+ */
+function tacheBornee(array $noms, array $issues = []): TacheBorneeEssai
+{
+    foreach ($noms as $nom) {
+        Company::factory()->create(['name' => $nom]);
+    }
+
+    $tache = tacheEnregistree(new TacheBorneeEssai);
+    $tache->issues = $issues;
+
+    return $tache;
+}
+
+test('trois pannes de suite arrêtent un parcours borné, et le passage suivant reprend à la première', function (): void {
+    $tache = tacheBornee(['A', 'B', 'C', 'D', 'E'], ['B' => 'panne', 'C' => 'panne', 'D' => 'panne']);
+
+    expect(Artisan::call('essai:bornee'))->toBe(1)
+        ->and($tache->essayees)->toBe(['A', 'B', 'C', 'D'])
+        ->and($tache->bilan()->echecs)->toBe(3)
+        ->and(Artisan::output())->toContain('Arrêt après 3 échecs de suite');
+
+    $tache->issues = [];
+
+    expect(Artisan::call('essai:bornee'))->toBe(0)
+        ->and($tache->essayees)->toBe(['B', 'C', 'D', 'E']);
+});
+
+test('une ligne traitée entre deux pannes remet leur compte à zéro', function (): void {
+    $tache = tacheBornee(['A', 'B', 'C', 'D', 'E'], ['A' => 'panne', 'B' => 'panne', 'D' => 'panne', 'E' => 'panne']);
+
+    expect(Artisan::call('essai:bornee'))->toBe(1)
+        ->and($tache->essayees)->toBe(['A', 'B', 'C', 'D', 'E'])
+        ->and($tache->bilan()->echecs)->toBe(4);
+});
+
+test('un refus propre à la ligne est un échec compté, mais pas une panne : il remet leur compte à zéro', function (array $issues): void {
+    $tache = tacheBornee(['A', 'B', 'C', 'D', 'E', 'F'], $issues);
+
+    expect(Artisan::call('essai:bornee'))->toBe(1)
+        ->and($tache->essayees)->toBe(['A', 'B', 'C', 'D', 'E', 'F'])
+        ->and($tache->bilan()->echecs)->toBe(count($issues))
+        ->and($tache->bilan()->traites)->toBe(6 - count($issues));
+})->with([
+    'refus de suite' => [['A' => 'refus', 'B' => 'refus', 'C' => 'refus', 'D' => 'refus']],
+    'refus entre des pannes' => [['A' => 'panne', 'B' => 'panne', 'C' => 'refus', 'D' => 'panne', 'E' => 'panne']],
+]);
+
+test('une erreur hors appel externe compte parmi les pannes', function (): void {
+    $tache = tacheBornee(['A', 'B', 'C', 'D'], ['A' => 'base', 'B' => 'base', 'C' => 'base']);
+
+    expect(Artisan::call('essai:bornee'))->toBe(1)
+        ->and($tache->essayees)->toBe(['A', 'B', 'C'])
+        ->and($tache->bilan()->premiereErreur)->toBe('base en panne');
+});
+
+test('--limite borne les lignes essayées, échecs compris, lignes passées non comptées ; le passage suivant reprend après la dernière essayée', function (): void {
+    $tache = tacheBornee(['A', 'B', 'C', 'D'], ['A' => 'passe', 'C' => 'panne']);
+
+    expect(Artisan::call('essai:bornee', ['--limite' => 2]))->toBe(1)
+        ->and($tache->essayees)->toBe(['A', 'B', 'C']);
+
+    $tache->issues = [];
+
+    expect(Artisan::call('essai:bornee', ['--limite' => 2]))->toBe(0)
+        ->and($tache->essayees)->toBe(['D']);
+
+    expect(Artisan::call('essai:bornee', ['--limite' => 2]))->toBe(0)
+        ->and($tache->essayees)->toBe(['A', 'B']);
+});
+
+test('un parcours borné lit au-delà d\'un lot de 1000 lignes', function (): void {
+    $tache = tacheBornee([]);
+    Company::factory()->count(1001)->create(['name' => 'X']);
+    $tache->issues = ['X' => 'passe'];
+    Company::factory()->create(['name' => 'Y']);
+
+    expect(Artisan::call('essai:bornee', ['--limite' => 1]))->toBe(0)
+        ->and(array_slice($tache->essayees, -1))->toBe(['Y'])
+        ->and($tache->bilan()->traites)->toBe(1);
+});
+
+test('une limite qui n\'est pas un entier positif est un échec, sans rien parcourir', function (string $limite): void {
+    $tache = tacheBornee(['A']);
+
+    expect(Artisan::call('essai:bornee', ['--limite' => $limite]))->toBe(1)
+        ->and($tache->essayees)->toBe([])
+        ->and($tache->bilan()->premiereErreur)->toBe('--limite doit être un entier positif');
+})->with(['zéro' => '0', 'négatif' => '-3', 'texte' => 'tout']);

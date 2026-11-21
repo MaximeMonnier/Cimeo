@@ -4,13 +4,13 @@ namespace App\Domaines\Identite\Ecriture;
 
 use App\Domaines\Identite\Regles\FormesJuridiques;
 use App\Domaines\Identite\Regles\IdentiteSirene;
+use App\Domaines\Identite\Regles\PerimetreStock;
 use App\Domaines\Identite\Regles\ValeurDiffusee;
 use App\Models\SireneEntreprise;
 use App\Models\SireneSiege;
 use App\Models\SireneUniteStage;
 use App\Services\NafService;
 use App\Support\TrancheEffectif;
-use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
@@ -38,13 +38,6 @@ final class StockEntreprisesActives
     ];
 
     private const LOT = 1000;
-
-    /** Premier caractère des catégories juridiques gardées : entrepreneurs, sociétés, sociétés civiles. */
-    private const CATEGORIES_GARDEES = ['1', '5', '6'];
-
-    private const DIFFUSIONS_GARDEES = ['O', 'P'];
-
-    private const NOMENCLATURE_FAMILLES = 'NAFRev2';
 
     /** Colonnes de la table jumelle, dans l'ordre du `SELECT` de `remplirJumelle()`. */
     private const COLONNES_STOCK = [
@@ -75,9 +68,9 @@ final class StockEntreprisesActives
      * @param  iterable<array<string, string>>  $lignes  lignes de `StockEtablissement`
      * @return int sièges écrits
      */
-    public function chargerSieges(iterable $lignes, CarbonInterface $le): int
+    public function chargerSieges(iterable $lignes): int
     {
-        return $this->parLots($lignes, fn (array $ligne): ?array => $this->siege($ligne, $le), function (array $lot): void {
+        return $this->parLots($lignes, fn (array $ligne): ?array => $this->siege($ligne), function (array $lot): void {
             SireneSiege::query()->upsert($lot, ['siren']);
         });
     }
@@ -86,9 +79,9 @@ final class StockEntreprisesActives
      * @param  iterable<array<string, string>>  $lignes  lignes de `StockUniteLegale`
      * @return int unités gardées écrites
      */
-    public function chargerUnites(iterable $lignes, CarbonInterface $le): int
+    public function chargerUnites(iterable $lignes): int
     {
-        return $this->parLots($lignes, fn (array $ligne): ?array => $this->unite($ligne, $le), function (array $lot): void {
+        return $this->parLots($lignes, fn (array $ligne): ?array => $this->unite($ligne), function (array $lot): void {
             SireneUniteStage::query()->upsert($lot, ['siren']);
         });
     }
@@ -202,7 +195,7 @@ final class StockEntreprisesActives
      * @param  array<string, string>  $ligne
      * @return array<string, mixed>|null null : établissement qui n'est pas un siège
      */
-    private function siege(array $ligne, CarbonInterface $le): ?array
+    private function siege(array $ligne): ?array
     {
         $siren = ValeurDiffusee::lire($ligne['siren']);
 
@@ -210,7 +203,7 @@ final class StockEntreprisesActives
             return null;
         }
 
-        $identite = IdentiteSirene::colonnes($ligne, $le);
+        $identite = IdentiteSirene::colonnes($ligne);
 
         return [
             'siren' => $siren,
@@ -229,19 +222,16 @@ final class StockEntreprisesActives
      * @param  array<string, string>  $ligne
      * @return array<string, mixed>|null null : unité écartée du stock
      */
-    private function unite(array $ligne, CarbonInterface $le): ?array
+    private function unite(array $ligne): ?array
     {
         $siren = ValeurDiffusee::lire($ligne['siren']);
         $categorie = ValeurDiffusee::lire($ligne['categorieJuridiqueUniteLegale']);
 
-        if ($siren === null
-            || $ligne['etatAdministratifUniteLegale'] !== 'A'
-            || ! in_array($ligne['statutDiffusionUniteLegale'], self::DIFFUSIONS_GARDEES, true)
-            || ! in_array(substr((string) $categorie, 0, 1), self::CATEGORIES_GARDEES, true)) {
+        if ($siren === null || ! PerimetreStock::garde($ligne['etatAdministratifUniteLegale'], $ligne['statutDiffusionUniteLegale'], $categorie)) {
             return null;
         }
 
-        $identite = IdentiteSirene::colonnes($ligne, $le);
+        $identite = IdentiteSirene::colonnes($ligne);
         $tranche = ValeurDiffusee::lire($ligne['trancheEffectifsUniteLegale']);
         $effectif = TrancheEffectif::approxHeadcount($tranche);
         $annee = ValeurDiffusee::lire($ligne['anneeEffectifsUniteLegale']);
@@ -260,8 +250,7 @@ final class StockEntreprisesActives
             'effectif_approx' => $effectif,
             'annee_effectif' => $annee !== null && preg_match('/^\d{4}$/', $annee) === 1 ? (int) $annee : null,
             'categorie_entreprise' => self::texte($identite['category'], 3),
-            // Une tranche salariée (`01` à `53`) a seule un effectif approché non nul.
-            'est_employeur' => $ligne['caractereEmployeurUniteLegale'] === 'O' || $effectif > 0,
+            'est_employeur' => PerimetreStock::estEmployeur($ligne['caractereEmployeurUniteLegale'], $effectif),
             'economie_sociale' => $ligne['economieSocialeSolidaireUniteLegale'] === 'O',
             'societe_mission' => $ligne['societeMissionUniteLegale'] === 'O',
             'nic_siege' => self::texte(ValeurDiffusee::lire($ligne['nicSiegeUniteLegale']), 5),
@@ -281,7 +270,7 @@ final class StockEntreprisesActives
 
     private function famille(?string $naf, ?string $nomenclature): ?string
     {
-        if ($naf === null || $nomenclature !== self::NOMENCLATURE_FAMILLES) {
+        if ($naf === null || ! IdentiteSirene::nomenclatureCalculee($nomenclature)) {
             return null;
         }
 

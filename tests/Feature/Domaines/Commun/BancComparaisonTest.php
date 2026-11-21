@@ -253,6 +253,32 @@ test('une exception de ancien(), preparer() ou nouveau() compte la clé en erreu
         ->and($rapport->colonnes()['c']['identiques'])->toBe(1);
 });
 
+test('trois pannes de suite d\'un service arrêtent la comparaison ; un refus ou une clé comparée remet leur compte à zéro', function (array $statuts, int $comparees, ?string $arret): void {
+    $anciens = array_fill_keys(range(1, 6), ['c' => 'a']);
+    $comparable = new class($anciens, $anciens, $statuts) extends ComparableEssai
+    {
+        /** @param array<int, int> $statuts statut de l'échec de `preparer()`, par clé */
+        public function __construct(array $anciens, array $nouveaux, private readonly array $statuts)
+        {
+            parent::__construct($anciens, $nouveaux);
+        }
+
+        public function preparer(int|string $cle): mixed
+        {
+            return isset($this->statuts[$cle]) ? throw new EchecAppelExterne('essai', $this->statuts[$cle], 'refusée') : null;
+        }
+    };
+
+    $rapport = comparerAuBanc($comparable);
+
+    expect($rapport->colonnes()['c']['identiques'] ?? 0)->toBe($comparees)
+        ->and($rapport->arret())->toBe($arret);
+})->with([
+    'trois pannes' => [[2 => 503, 3 => 503, 4 => 503], 1, 'arrêt après 3 pannes de suite d\'un service extérieur'],
+    'un refus entre les pannes' => [[2 => 503, 3 => 400, 4 => 503, 5 => 503], 2, null],
+    'une clé comparée entre les pannes' => [[1 => 503, 2 => 503, 4 => 503, 5 => 503], 2, null],
+]);
+
 test('un domaine absent de la configuration sort avec le code 1', function (): void {
     $code = Artisan::call('domaines:comparer', ['domaine' => 'inconnu']);
 

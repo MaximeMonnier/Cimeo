@@ -1,6 +1,7 @@
 <?php
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Commun\AppelsExternes\LimiteDebit;
 use App\Domaines\Commun\AppelsExternes\Porte;
 use App\Domaines\Commun\AppelsExternes\ReponseExterne;
 use Illuminate\Support\Carbon;
@@ -233,6 +234,59 @@ test('une limite de 2 par minute fait attendre le troisième appel jusqu\'à la 
     $client->assertSentCount(3);
     Sleep::assertSequence([Sleep::for(60)->seconds()]);
 });
+
+/** Requête web : la porte suivante lit une limite qui n'attend que `attente_web_max_s`. */
+function enRequeteWeb(): void
+{
+    app()->instance(LimiteDebit::class, new LimiteDebit(enConsole: false));
+    app()->forgetInstance(Porte::class);
+    config(['appels_externes.attente_web_max_s' => 8]);
+}
+
+test('en requête web, une limite qui ne se libère pas dans l\'attente permise est une panne, sans envoi', function (): void {
+    enRequeteWeb();
+    config(['appels_externes.services.essai.par_minute' => 1]);
+    $client = new MockClient([MockResponse::make(['id' => 1]), MockResponse::make(['id' => 2])]);
+
+    envoyerAuServiceEssai($client);
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('limite de débit atteinte')
+                ->and($echec->estUnePanne())->toBeTrue();
+        });
+    $client->assertSentCount(1);
+    Sleep::assertNeverSlept();
+});
+
+test('en requête web, une relance dont la pause dépasse l\'attente permise n\'est pas faite', function (): void {
+    enRequeteWeb();
+    $client = new MockClient([MockResponse::make([], 429, ['Retry-After' => '30']), MockResponse::make(['id' => 7])]);
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->statut)->toBe(429));
+    $client->assertSentCount(1);
+    Sleep::assertNeverSlept();
+});
+
+test('en requête web, une pause courte est prise et la limite attend dans l\'attente permise', function (): void {
+    enRequeteWeb();
+    $client = new MockClient([MockResponse::make([], 503), MockResponse::make(['id' => 7])]);
+
+    expect(envoyerAuServiceEssai($client)->corps['id'])->toBe(7);
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
+});
+
+test('une panne se distingue d\'un refus de la demande', function (?int $statut, bool $panne): void {
+    expect((new EchecAppelExterne('essai', $statut, 'motif'))->estUnePanne())->toBe($panne);
+})->with([
+    'réseau' => [null, true],
+    '429' => [429, true],
+    '503' => [503, true],
+    '400' => [400, false],
+    '403' => [403, false],
+    'réponse mal formée' => [200, false],
+]);
 
 test('deux appels sur le même connecteur passent chacun par la limite', function (): void {
     $client = new MockClient([MockResponse::make(['id' => 1]), MockResponse::make(['id' => 2])]);

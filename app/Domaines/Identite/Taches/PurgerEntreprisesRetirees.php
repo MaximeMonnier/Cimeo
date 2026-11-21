@@ -3,6 +3,7 @@
 namespace App\Domaines\Identite\Taches;
 
 use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
 use App\Models\Company;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Date;
@@ -44,7 +45,7 @@ final class PurgerEntreprisesRetirees extends Tache
             function (Collection $entreprises): void {
                 foreach ($entreprises as $entreprise) {
                     try {
-                        $entreprise->forceDelete();
+                        IdentiteEntreprise::supprimerDefinitivement($entreprise);
                     } catch (Throwable $erreur) {
                         $this->echec($erreur, ['siren' => $entreprise->siren]);
 

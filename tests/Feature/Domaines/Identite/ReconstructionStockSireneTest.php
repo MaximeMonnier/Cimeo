@@ -115,7 +115,7 @@ test('les unités actives des catégories 1, 5 et 6, diffusibles ou partiellemen
 
 test('une unité garde ses colonnes, son siège et la date du fichier', function (): void {
     chargerStock(
-        [FichierSireneEssai::uniteLegale(['trancheEffectifsUniteLegale' => '12', 'anneeEffectifsUniteLegale' => '2023', 'sigleUniteLegale' => 'ALP'])],
+        [FichierSireneEssai::uniteLegale(['trancheEffectifsUniteLegale' => '12', 'anneeEffectifsUniteLegale' => '2023', 'sigleUniteLegale' => 'ALP', 'economieSocialeSolidaireUniteLegale' => 'N', 'societeMissionUniteLegale' => 'O'])],
         [
             FichierSireneEssai::etablissement(['etablissementSiege' => 'false', 'siret' => '12345678900020', 'codePostalEtablissement' => '69001']),
             FichierSireneEssai::etablissement(['complementAdresseEtablissement' => 'BATIMENT B', 'enseigne1Etablissement' => 'ALPHA CONSEIL']),
@@ -124,8 +124,8 @@ test('une unité garde ses colonnes, son siège et la date du fichier', function
 
     expect(ligneDuStock('123456789')->only([
         'raison_sociale', 'sigle', 'categorie_juridique', 'forme_juridique', 'code_naf', 'code_naf_25', 'date_creation',
-        'tranche_effectif', 'effectif_approx', 'annee_effectif', 'categorie_entreprise', 'nic_siege', 'date_derniere_maj',
-        'siret', 'adresse', 'code_postal', 'ville', 'code_commune', 'departement', 'enseigne', 'imported_at',
+        'tranche_effectif', 'effectif_approx', 'annee_effectif', 'categorie_entreprise', 'economie_sociale', 'societe_mission',
+        'nic_siege', 'date_derniere_maj', 'siret', 'adresse', 'code_postal', 'ville', 'code_commune', 'departement', 'enseigne', 'imported_at',
     ]))->toBe([
         'raison_sociale' => 'ALPHA',
         'sigle' => 'ALP',
@@ -138,6 +138,8 @@ test('une unité garde ses colonnes, son siège et la date du fichier', function
         'effectif_approx' => 35,
         'annee_effectif' => 2023,
         'categorie_entreprise' => 'PME',
+        'economie_sociale' => 0,
+        'societe_mission' => 1,
         'nic_siege' => '00012',
         'date_derniere_maj' => '2024-03-22',
         'siret' => '12345678900012',
@@ -149,12 +151,6 @@ test('une unité garde ses colonnes, son siège et la date du fichier', function
         'enseigne' => 'ALPHA CONSEIL',
         'imported_at' => '2026-11-01 00:00:00',
     ]);
-});
-
-test('une date de création hors bornes est vide', function (): void {
-    chargerStock([FichierSireneEssai::uniteLegale(['dateCreationUniteLegale' => '1900-01-01'])]);
-
-    expect(ligneDuStock('123456789')->date_creation)->toBeNull();
 });
 
 test('employeur par le caractère de l\'unité, par la tranche ou par le siège, et pas sinon', function (): void {

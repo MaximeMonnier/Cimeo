@@ -12,10 +12,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 
 /**
- * Place sur la carte, par la BAN, les entreprises qui ont une adresse et pas de point, ou dont
- * l'adresse a pu changer depuis leur dernier géocodage (ADR-013). Une adresse déjà essayée, en
- * succès comme en échec, n'est pas renvoyée : seul un changement d'adresse la fait réessayer.
- * Une entreprise relue sans changement d'adresse ne compte pas dans la limite.
+ * Place sur la carte, par la BAN, les entreprises dont l'adresse n'a jamais été essayée : sans
+ * point, avec un point de l'ancien code, ou dont l'écriture d'identité a changé l'adresse
+ * (ADR-013). Une adresse déjà essayée, en succès comme en échec, n'est pas relue : seul un
+ * changement d'adresse, qui vide son empreinte, la fait réessayer. Un échec laisse le point.
  */
 final class GeocoderEntreprises extends Tache
 {
@@ -54,22 +54,11 @@ final class GeocoderEntreprises extends Tache
     }
 
     /**
-     * @return bool faux : adresse déjà essayée, rien à faire
+     * @return true l'entreprise est essayée, qu'elle reçoive un point ou un échec daté
      */
     private function geocoder(Company $entreprise): bool
     {
         $empreinte = Geocodage::empreinte($entreprise);
-
-        if ($empreinte === $entreprise->geocodage_adresse) {
-            return false;
-        }
-
-        if ($entreprise->latitude !== null && $entreprise->geocodage_adresse === null) {
-            Geocodage::garderLePoint($entreprise, $empreinte);
-
-            return true;
-        }
-
         $adresse = (string) $entreprise->address;
 
         if (! Geocoder::accepte($adresse, $entreprise->code_commune, $entreprise->postal_code)) {
@@ -94,28 +83,18 @@ final class GeocoderEntreprises extends Tache
 
     /**
      * Lignes entières : `Provenance::ecrire()` lit les colonnes de complément dans les attributs.
-     * Une date absente compte comme plus ancienne que toute identité.
+     * L'index de `geocodage_adresse` sert la sélection, la clé primaire qu'il porte le parcours.
      *
      * @return Builder<Company>
      */
     private function aGeocoder(): Builder
     {
         return Company::query()
+            ->whereNull('geocodage_adresse')
             ->whereNotNull('address')
             ->where('address', '<>', '')
             ->where(fn (Builder $code): Builder => $code
                 ->where(fn (Builder $commune): Builder => $commune->whereNotNull('code_commune')->where('code_commune', '<>', ''))
-                ->orWhere(fn (Builder $postal): Builder => $postal->whereNotNull('postal_code')->where('postal_code', '<>', '')))
-            ->where(fn (Builder $aFaire): Builder => $aFaire
-                ->whereNull('latitude')
-                ->orWhereNull('geocodage_adresse')
-                ->orWhere(fn (Builder $identiteRecente): Builder => $identiteRecente
-                    ->whereNotNull('identite_maj_le')
-                    ->where(fn (Builder $succes): Builder => $succes
-                        ->whereNull('geocodage_maj_le')
-                        ->orWhereColumn('identite_maj_le', '>', 'geocodage_maj_le'))
-                    ->where(fn (Builder $echec): Builder => $echec
-                        ->whereNull('geocodage_echec_le')
-                        ->orWhereColumn('identite_maj_le', '>', 'geocodage_echec_le'))));
+                ->orWhere(fn (Builder $postal): Builder => $postal->whereNotNull('postal_code')->where('postal_code', '<>', '')));
     }
 }
