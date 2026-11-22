@@ -369,7 +369,7 @@ test('une annonce au SIREN mal formé n\'est pas écrite, n\'est pas un échec e
         ->and(dernierJourCouvert())->toBe('2026-11-07');
 
     Log::shouldHaveReceived('warning')
-        ->withArgs(fn (string $message, array $contexte): bool => str_contains($message, 'SIREN mal formé') && $contexte['siren'] === '552100555')
+        ->withArgs(fn (string $message, array $contexte): bool => str_contains($message, 'SIREN mal formé') && $contexte['annonce'] === 'A20251' && $contexte['siren'] === '552100555')
         ->once();
 });
 

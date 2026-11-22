@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -66,6 +67,7 @@ test('une annonce sans id ne reprend pas une ligne ancienne sans annonce_id', fu
 });
 
 test('un SIREN mal formé du registre n\'est pas écrit, n\'est pas un échec et se compte à part', function (string $registre): void {
+    Log::spy();
     Date::setTestNow('2026-11-08 10:00:00');
     Sleep::fake(syncWithCarbon: true);
     TacheAvancement::query()->create(['tache' => LECTURE_DU_REGISTRE, 'position' => '2026-11-06']);
@@ -83,4 +85,8 @@ test('un SIREN mal formé du registre n\'est pas écrit, n\'est pas un échec et
         ->and(BodaccScan::query()->pluck('annonce_id')->all())->toBe(['B202500226'])
         ->and(Artisan::all()[LECTURE_DU_REGISTRE]->bilan()->echecs)->toBe(0)
         ->and(TacheAvancement::query()->where('tache', LECTURE_DU_REGISTRE)->value('position'))->toBe('2026-11-07');
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $contexte): bool => str_contains($message, 'SIREN mal formé') && $contexte['annonce'] === 'MAL' && $contexte['siren'] === $registre)
+        ->once();
 })->with(['trop court' => '1234567', 'avec des lettres' => 'ABC123456', 'clé fausse' => '552100555']);
