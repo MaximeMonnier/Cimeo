@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -351,18 +352,25 @@ test('une annonce sans registre n\'est pas écrite, n\'est pas un échec et se c
         ->and(dernierJourCouvert())->toBe('2026-11-07');
 });
 
-test('un SIREN à clé fausse est un échec compté et la lecture continue', function (): void {
+test('une annonce au SIREN mal formé n\'est pas écrite, n\'est pas un échec et se compte à part', function (): void {
+    Log::spy();
     poserDernierJourCouvert('2026-11-06');
     bodaccSimule(fn (array $parametres): MockResponse => pageDemandee([
         annonceBodacc(1, ['registre' => '552100555']),
         annonceBodacc(2),
     ], $parametres));
 
-    expect(Artisan::call(LECTURE_BODACC))->toBe(1)
+    expect(Artisan::call(LECTURE_BODACC))->toBe(0)
+        ->and(Artisan::output())->toContain('annonces au SIREN mal formé : 1')
         ->and(BodaccAnnouncement::query()->sole()->annonce_id)->toBe('A20252')
-        ->and(bilanLecture()->echecs)->toBe(1)
+        ->and(bilanLecture()->echecs)->toBe(0)
         ->and(bilanLecture()->traites)->toBe(1)
+        ->and(RattachementEnAttente::query()->count())->toBe(1)
         ->and(dernierJourCouvert())->toBe('2026-11-07');
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $contexte): bool => str_contains($message, 'SIREN mal formé') && $contexte['siren'] === '552100555')
+        ->once();
 });
 
 test('une même annonce lue deux fois donne une ligne, inchangée', function (): void {
