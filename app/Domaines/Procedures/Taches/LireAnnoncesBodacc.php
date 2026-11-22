@@ -11,6 +11,7 @@ use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Procedures\Ecriture\AnnoncesProcedures;
 use App\Domaines\Procedures\Ecriture\AnnoncesRegistre;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Lit le BODACC jour par jour : les procédures collectives vont chez leur entreprise, les autres
@@ -40,6 +41,8 @@ final class LireAnnoncesBodacc extends Tache
 
     private int $sansSiren = 0;
 
+    private int $sirenMalForme = 0;
+
     public function __construct(private readonly Porte $porte)
     {
         parent::__construct();
@@ -54,10 +57,12 @@ final class LireAnnoncesBodacc extends Tache
     {
         $this->connecteur = new BodaccConnecteur;
         $this->sansSiren = 0;
+        $this->sirenMalForme = 0;
 
         $this->couvrirLesJours();
 
         $this->line("annonces sans SIREN : {$this->sansSiren}");
+        $this->line("annonces au SIREN mal formé : {$this->sirenMalForme}");
     }
 
     private function couvrirLesJours(): void
@@ -218,7 +223,10 @@ final class LireAnnoncesBodacc extends Tache
             try {
                 $resultat = $famille === self::FAMILLE_PROCEDURES ? AnnoncesProcedures::ecrire($champs) : AnnoncesRegistre::ecrire($champs);
             } catch (SirenInvalide $erreur) {
-                $this->echec($erreur, ['annonce' => $champs['id'] ?? null]);
+                // Faute de saisie du BODACC : un échec ferait échouer la tâche à chaque passage, et
+                // la chaîne de nuit sauterait les tâches suivantes (ADR-012, § Lecture).
+                $this->sirenMalForme++;
+                Log::warning("Tâche {$this->getName()} : annonce au SIREN mal formé, non écrite", ['annonce' => $champs['id'] ?? null, 'siren' => $erreur->siren]);
 
                 continue;
             }

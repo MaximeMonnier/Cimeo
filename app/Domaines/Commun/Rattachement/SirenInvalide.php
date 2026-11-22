@@ -5,7 +5,8 @@ namespace App\Domaines\Commun\Rattachement;
 use InvalidArgumentException;
 
 /**
- * SIREN mal formé : la tâche appelante le compte comme un échec, rien n'est écrit (ADR-011).
+ * SIREN mal formé : rien n'est écrit ; la lecture du BODACC compte l'annonce à part (ADR-012),
+ * les portes de l'identité tiennent le SIREN pour introuvable (ADR-013).
  */
 final class SirenInvalide extends InvalidArgumentException
 {

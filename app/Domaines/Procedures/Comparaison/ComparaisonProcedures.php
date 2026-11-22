@@ -131,7 +131,7 @@ final class ComparaisonProcedures implements Comparable
             try {
                 AnnoncesProcedures::ecrire($champs);
             } catch (SirenInvalide) {
-                // La tâche de nuit écarte l'annonce et compte son échec : le rapport le compte aussi.
+                // La tâche de nuit écarte l'annonce et la compte à part : le rapport la compte aussi.
                 $sirenInvalides++;
             }
         }
