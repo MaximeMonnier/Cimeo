@@ -121,34 +121,21 @@ test('chaque intitulé relevé, au singulier comme au pluriel, donne son rôle',
     'commissaires à l\'exécution du plan' => ["Commissaires à l'exécution du plan", 'commissaire_plan'],
 ]);
 
-test('un second rôle annoncé après « . » ou « , » donne son contact, et la désignation du premier s\'arrête avant lui', function (string $separateur): void {
+test('un second rôle annoncé après « . » ou « , » donne son contact, et la désignation du premier s\'arrête avant lui', function (string $separateur, string $intitule, string $role): void {
     $entreprise = Company::factory()->create();
-    jugementAvecContact($entreprise, "Ouvre la procédure - Administrateur : SAS ETUDE ESSAI, En la personne de Maître Jeanne EXEMPLE 1 Rue de l'Essai, 67000 STRASBOURG{$separateur}Mandataire judiciaire : SELARL MANDATAIRES ESSAI, 2 Rue de l'Exemple, 67000 STRASBOURG");
+    jugementAvecContact($entreprise, "Ouvre la procédure - Administrateur : SAS ETUDE ESSAI, En la personne de Maître Jeanne EXEMPLE 1 Rue de l'Essai, 67000 STRASBOURG{$separateur}{$intitule} : SELARL SECOND ESSAI, 2 Rue de l'Exemple, 67000 STRASBOURG");
 
     extraireLesContacts();
 
     $contacts = ContactJudiciaire::query()->orderBy('id')->get();
 
-    expect($contacts->pluck('role')->all())->toBe(['administrateur', 'mandataire'])
+    expect($contacts->pluck('role')->all())->toBe(['administrateur', $role])
         ->and($contacts[0]->designation)->toBe("SAS ETUDE ESSAI, En la personne de Maître Jeanne EXEMPLE 1 Rue de l'Essai, 67000 STRASBOURG")
-        ->and($contacts[1]->nom)->toBe('SELARL MANDATAIRES ESSAI');
+        ->and($contacts[1]->nom)->toBe('SELARL SECOND ESSAI');
 })->with([
-    'point' => ['. '],
-    'virgule' => [', '],
+    'point' => ['. ', 'Mandataire judiciaire', 'mandataire'],
+    'virgule, apostrophe courbe' => [', ', 'Commissaires à l’exécution du plan', 'commissaire_plan'],
 ]);
-
-test('un second rôle à apostrophe courbe, après une virgule, donne son contact', function (): void {
-    $entreprise = Company::factory()->create();
-    jugementAvecContact($entreprise, 'Arrête un plan - Administrateur : SAS ETUDE ESSAI, 1 Rue de l\'Essai, 67000 STRASBOURG, Commissaires à l’exécution du plan : SELARL PLAN ESSAI, 4 Rue du Test');
-
-    extraireLesContacts();
-
-    $contacts = ContactJudiciaire::query()->orderBy('id')->get();
-
-    expect($contacts->pluck('role')->all())->toBe(['administrateur', 'commissaire_plan'])
-        ->and($contacts[0]->designation)->toBe('SAS ETUDE ESSAI, 1 Rue de l\'Essai, 67000 STRASBOURG')
-        ->and($contacts[1]->nom)->toBe('SELARL PLAN ESSAI');
-});
 
 test('une virgule qui ne précède pas un intitulé suivi de « : » ne découpe pas le complément', function (): void {
     $entreprise = Company::factory()->create();
