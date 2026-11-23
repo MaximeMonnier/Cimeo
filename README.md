@@ -90,7 +90,7 @@ docker compose exec app php artisan valuation:calculate --no-interaction
 ## Pipeline de données
 
 ```
-BODACC → taches:enchainer nuit (lecture, rattachement, requalification : health_status, is_target ; identité)
+BODACC → taches:enchainer nuit (lecture, rattachement, requalification : health_status, is_target)
    → companies existantes (SIREN absents : rattachements_en_attente, lot 5) → enrichissement (Annuaire / INPI / Pappers / DECP)
    → scoring:calculate (0-100) → valuation:calculate → Interface (carte, modules)
 ```

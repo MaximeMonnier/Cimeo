@@ -432,8 +432,8 @@ Tous les services doivent être **Up** :
 # Accéder au container app
 docker exec -it laravel-inertia-app-prod sh
 
-# Lancer à la main la chaîne de nuit (procédures puis identité), hors du passage de 01:15 (voir cron_runs)
-docker exec laravel-inertia-app-prod php artisan taches:enchainer nuit
+# Lancer à la main la chaîne de nuit (procédures, puis identité des entreprises), hors du passage de 01:15 (voir cron_runs)
+docker exec -u www-data laravel-inertia-app-prod php artisan taches:enchainer nuit
 
 # Vérifier les crons planifiés
 docker exec laravel-inertia-app-prod php artisan schedule:list
