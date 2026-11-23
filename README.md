@@ -72,7 +72,7 @@ docker compose exec node npm install
 docker compose exec node npm run build
 
 # 4. Lecture du BODACC, enrichissement, scoring
-docker compose exec app php artisan taches:enchainer procedures
+docker compose exec app php artisan taches:enchainer nuit
 docker compose exec app php artisan enrich:annuaire
 docker compose exec app php artisan scoring:calculate
 docker compose exec app php artisan valuation:calculate --no-interaction
@@ -90,7 +90,7 @@ docker compose exec app php artisan valuation:calculate --no-interaction
 ## Pipeline de données
 
 ```
-BODACC → taches:enchainer procedures (lecture, rattachement, requalification : health_status, is_target)
+BODACC → taches:enchainer nuit (lecture, rattachement, requalification : health_status, is_target)
    → companies existantes (SIREN absents : rattachements_en_attente, lot 5) → enrichissement (Annuaire / INPI / Pappers / DECP)
    → scoring:calculate (0-100) → valuation:calculate → Interface (carte, modules)
 ```

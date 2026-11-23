@@ -233,7 +233,7 @@ nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handl
 les deux tables résiduelles avant de relancer : reconstruction normale, résidus supprimés.
 
 ⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** (passage de rattrapage de
-`taches:enchainer procedures`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
+`taches:enchainer nuit`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
 restent ceux du dernier rebuild jusqu'à 00h45 — cf. `CLAUDE.md` §8.5.
 
 À lancer hors heure de pointe : le `RENAME` prend un verrou de métadonnées exclusif et attend les
@@ -432,8 +432,8 @@ Tous les services doivent être **Up** :
 # Accéder au container app
 docker exec -it laravel-inertia-app-prod sh
 
-# Lancer à la main la chaîne des procédures (lecture du BODACC, rattachement, requalification), hors du passage de 21:00 (voir cron_runs)
-docker exec laravel-inertia-app-prod php artisan taches:enchainer procedures
+# Lancer à la main la chaîne de nuit (procédures, puis identité des entreprises), hors du passage de 01:15 (voir cron_runs)
+docker exec -u www-data laravel-inertia-app-prod php artisan taches:enchainer nuit
 
 # Vérifier les crons planifiés
 docker exec laravel-inertia-app-prod php artisan schedule:list
