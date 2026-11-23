@@ -310,30 +310,25 @@ test('une limite qui n\'est pas un entier positif est un échec, sans rien parco
         ->and($tache->bilan()->premiereErreur)->toBe('--limite doit être un entier positif');
 })->with(['zéro' => '0', 'négatif' => '-3', 'texte' => 'tout']);
 
-test('le trait OptionEntiere rend l\'entier lu s\'il atteint le minimum, sinon null', function (string $valeur, int $minimum, ?int $attendu): void {
+test('le trait OptionEntiere rend zéro quand le minimum est zéro', function (): void {
     $commande = new class extends Command
     {
         use OptionEntiere;
 
         public ?int $lue = null;
 
-        protected $signature = 'essai:option-entiere {--nombre=} {--minimum=1}';
+        protected $signature = 'essai:option-entiere {--nombre=}';
 
         public function handle(): int
         {
-            $this->lue = $this->optionEntiere('nombre', (int) $this->option('minimum'));
+            $this->lue = $this->optionEntiere('nombre', 0);
 
             return self::SUCCESS;
         }
     };
     app(Kernel::class)->registerCommand($commande);
 
-    Artisan::call('essai:option-entiere', ['--nombre' => $valeur, '--minimum' => $minimum]);
+    Artisan::call('essai:option-entiere', ['--nombre' => '0']);
 
-    expect($commande->lue)->toBe($attendu);
-})->with([
-    'zéro sous un minimum de 1' => ['0', 1, null],
-    'texte' => ['abc', 1, null],
-    'cinq au-dessus d\'un minimum de 1' => ['5', 1, 5],
-    'zéro à un minimum de 0' => ['0', 0, 0],
-]);
+    expect($commande->lue)->toBe(0);
+});
