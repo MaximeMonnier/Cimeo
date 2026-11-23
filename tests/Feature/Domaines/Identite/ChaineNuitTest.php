@@ -66,22 +66,53 @@ function statutsDeLaNuit(): array
     return CronRun::query()->orderBy('id')->pluck('status', 'command')->all();
 }
 
-test('la chaîne est planifiée chaque jour à 21:00, heure de Paris, sans chevauchement', function (): void {
+/**
+ * Le planning ne s'enregistre qu'une fois par test : un second appel le rendrait vide.
+ *
+ * @return list<Event>
+ */
+function planning(): array
+{
     // Le planning de `bootstrap/app.php` s'enregistre à chaque démarrage d'Artisan : la migration
     // de la base de test l'a déjà démarré une fois quand ce test passe le premier.
     app()->forgetInstance(Schedule::class);
     Artisan::call('schedule:list');
 
-    $evenements = collect(app(Schedule::class)->events())
-        ->filter(fn (Event $evenement): bool => str_ends_with((string) $evenement->command, 'taches:enchainer nuit'))
-        ->values();
+    return app(Schedule::class)->events();
+}
+
+/**
+ * @param  list<Event>  $planning
+ * @return list<Event> les tâches dont la commande finit par `$commande`
+ */
+function planifiees(array $planning, string $commande): array
+{
+    return array_values(array_filter($planning, fn (Event $evenement): bool => str_ends_with((string) $evenement->command, $commande)));
+}
+
+test('la chaîne est planifiée chaque jour à 01:15, heure de Paris, sans chevauchement', function (): void {
+    $evenements = planifiees(planning(), 'taches:enchainer nuit');
 
     expect($evenements)->toHaveCount(1)
-        ->and($evenements[0]->expression)->toBe('0 21 * * *')
+        ->and($evenements[0]->expression)->toBe('15 1 * * *')
         ->and($evenements[0]->timezone)->toBe('Europe/Paris')
         ->and($evenements[0]->withoutOverlapping)->toBeTrue()
         ->and($evenements[0]->expiresAt)->toBe(720);
 });
+
+test('les calculs de minuit partent avant la chaîne, qu\'ils bloqueraient (#480)', function (string $commande): void {
+    $midi = '2026-11-08 12:00:00';
+    $planning = planning();
+    $calcul = planifiees($planning, $commande);
+
+    expect($calcul)->toHaveCount(1)
+        ->and($calcul[0]->nextRunDate($midi))->toBeLessThan(planifiees($planning, 'taches:enchainer nuit')[0]->nextRunDate($midi));
+})->with([
+    'scoring:calculate',
+    'vendeur:calculate-scores',
+    'vendeur:rebuild-potentiels',
+    'valuation:calculate --only-targets --force --no-interaction',
+]);
 
 test('la chaîne lit, puis rattache et qualifie, puis lance les cinq tâches de l\'identité', function (): void {
     servicesDeLaNuit();
