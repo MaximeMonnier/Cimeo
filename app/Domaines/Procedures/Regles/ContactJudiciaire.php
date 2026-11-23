@@ -61,7 +61,7 @@ final class ContactJudiciaire
     }
 
     /**
-     * Le complément, coupé sur chaque « - » et devant chaque intitulé connu suivi de « : » que précède « . »
+     * Le complément, coupé sur chaque ` - ` (tiret entouré d'une espace) et devant chaque intitulé connu suivi de « : » que précède « . »
      * ou « , » : jamais sur toute virgule, une adresse en contient.
      *
      * @return list<string>
@@ -73,7 +73,7 @@ final class ContactJudiciaire
             array_keys(self::ROLES),
         );
 
-        return preg_split('/\s+-\s+|[.,]\s+(?=(?:'.implode('|', $intitules).')\s*:)/iu', $complement) ?: [];
+        return preg_split('/ - |[.,]\s+(?=(?:'.implode('|', $intitules).')\s*:)/iu', $complement) ?: [];
     }
 
     private static function nom(string $designation): string
