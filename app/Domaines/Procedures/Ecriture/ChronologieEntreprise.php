@@ -19,6 +19,11 @@ final class ChronologieEntreprise
         DB::transaction(function () use ($entreprise, $evenements): void {
             $entreprise->procedureTimeline()->withTrashed()->forceDelete();
             $entreprise->procedureTimeline()->createMany($evenements);
+
+            // Entreprise retirée : mêmes lignes à la corbeille que par `Company::booted()` au retrait.
+            if ($entreprise->trashed()) {
+                $entreprise->procedureTimeline()->delete();
+            }
         });
     }
 }
