@@ -40,9 +40,9 @@ final class PurgerEntreprisesRetirees extends Tache
 
     protected function executer(): void
     {
-        $jours = filter_var($this->option('jours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $jours = $this->optionEntiere('jours', 1);
 
-        if ($jours === false) {
+        if ($jours === null) {
             $this->echec('--jours doit être un entier positif');
 
             return;

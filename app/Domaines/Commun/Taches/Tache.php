@@ -19,6 +19,8 @@ use Throwable;
  */
 abstract class Tache extends Command
 {
+    use OptionEntiere;
+
     /** Atteint dans un parcours borné, le service appelé est tenu pour en panne (ADR-013). */
     private const ECHECS_DE_SUITE_MAX = 3;
 
@@ -139,9 +141,9 @@ abstract class Tache extends Command
      */
     protected function limite(): ?int
     {
-        $limite = filter_var($this->option('limite'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $limite = $this->optionEntiere('limite', 1);
 
-        if ($limite === false) {
+        if ($limite === null) {
             $this->echec('--limite doit être un entier positif');
 
             return null;
