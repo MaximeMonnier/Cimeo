@@ -22,12 +22,7 @@ beforeEach(function (): void {
 
 function ouvrirUneLiquidation(Company $entreprise, ?string $texte = null): void
 {
-    BodaccAnnouncement::query()->create([
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('qualifier-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create([
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
         'content' => $texte,
@@ -93,12 +88,7 @@ test('une entreprise en échec est comptée sans arrêter les suivantes, et le p
 
 test('une panne des contacts garde les anciens contacts et laisse l\'entreprise à recalculer', function (): void {
     $entreprise = Company::factory()->create();
-    $annonce = BodaccAnnouncement::query()->create([
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('qualifier-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    $annonce = BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create([
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
         'complement_jugement' => 'Liquidateur : SELARL NOUVELLE, 1 Rue du Test',

@@ -49,12 +49,7 @@ function entrepriseAvecJugements(array $jugements): Company
 
     foreach ($jugements as $rang => $jugement) {
         [$nature, $complement] = $jugement;
-        BodaccAnnouncement::query()->create([
-            'company_id' => $entreprise->id,
-            'siren' => $entreprise->siren,
-            'external_id' => uniqid('parite-', true),
-            'famille_avis' => 'collective',
-            'is_collective_procedure' => true,
+        BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create([
             'date' => $jugement[3] ?? sprintf('2025-01-%02d', $rang + 1),
             'date_jugement' => $jugement[2] ?? null,
             'nature_jugement' => $nature,
