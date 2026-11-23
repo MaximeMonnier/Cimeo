@@ -26,7 +26,7 @@
 --         population vendeur.
 --   État de procédure, lu par MD1, MC1 et MV1 : même règle que `NatureJugement` et `EtatProcedure`
 --         (`app/Domaines/Procedures/Regles`, ADR-012). Pour chaque entreprise, la dernière annonce
---         (par `date` puis `id`) de `bodacc_announcements` de la famille d'avis « Procédures
+--         (par `date`, `date_jugement` puis `id`) de `bodacc_announcements` de la famille d'avis « Procédures
 --         collectives » (2e segment de `content`) dont le jugement (3e segment, JSON) change l'état
 --         donne l'état : `cessee` (clôture pour insuffisance d'actif ; `close` dans le code),
 --         `close` (autre clôture, fin de procédure, rétractation d'un jugement d'ouverture),
@@ -204,8 +204,8 @@ LEFT JOIN (SELECT r.company_id,
                                 OVER (PARTITION BY o.company_id ORDER BY o.ordre ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 10) AS type_avant
                        FROM (SELECT d.company_id, SUBSTRING_INDEX(d.effet, ' ', 1) AS sorte,
                                     IF(LOCATE(' ', d.effet) > 0, SUBSTRING_INDEX(d.effet, ' ', -1), '') AS type,
-                                    ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.id) AS ordre
-                             FROM (SELECT a.id, a.company_id, a.date,
+                                    ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.date_jugement, d.id) AS ordre
+                             FROM (SELECT a.id, a.company_id, a.date, a.date_jugement,
                                           CASE
                                             WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de (sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?|traitement de sortie de crise)$' THEN 'ouverture sauvegarde'
                                             WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
@@ -240,10 +240,10 @@ LEFT JOIN (SELECT r.company_id,
                                             WHEN a.debut REGEXP '^(cl.ture pour extinction du passif|cl.ture la proc.dure)' THEN 'fin'
                                             ELSE 'sans_effet'
                                           END AS effet
-                                   FROM (SELECT x.id, x.company_id, x.date,
+                                   FROM (SELECT x.id, x.company_id, x.date, x.date_jugement,
                                                 LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')), '')) AS nature,
                                                 REGEXP_REPLACE(LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.complementJugement')), '')), '^[[:space:]-]+', '') AS debut
-                                         FROM (SELECT b.id, b.company_id, b.date,
+                                         FROM (SELECT b.id, b.company_id, b.date, b.date_jugement,
                                                       IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
                                                          SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
                                                FROM bodacc_announcements b
@@ -284,8 +284,8 @@ LEFT JOIN (SELECT r.company_id,
                                 OVER (PARTITION BY o.company_id ORDER BY o.ordre ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 10) AS type_avant
                        FROM (SELECT d.company_id, SUBSTRING_INDEX(d.effet, ' ', 1) AS sorte,
                                     IF(LOCATE(' ', d.effet) > 0, SUBSTRING_INDEX(d.effet, ' ', -1), '') AS type,
-                                    ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.id) AS ordre
-                             FROM (SELECT a.id, a.company_id, a.date,
+                                    ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.date_jugement, d.id) AS ordre
+                             FROM (SELECT a.id, a.company_id, a.date, a.date_jugement,
                                           CASE
                                             WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de (sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?|traitement de sortie de crise)$' THEN 'ouverture sauvegarde'
                                             WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
@@ -320,10 +320,10 @@ LEFT JOIN (SELECT r.company_id,
                                             WHEN a.debut REGEXP '^(cl.ture pour extinction du passif|cl.ture la proc.dure)' THEN 'fin'
                                             ELSE 'sans_effet'
                                           END AS effet
-                                   FROM (SELECT x.id, x.company_id, x.date,
+                                   FROM (SELECT x.id, x.company_id, x.date, x.date_jugement,
                                                 LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')), '')) AS nature,
                                                 REGEXP_REPLACE(LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.complementJugement')), '')), '^[[:space:]-]+', '') AS debut
-                                         FROM (SELECT b.id, b.company_id, b.date,
+                                         FROM (SELECT b.id, b.company_id, b.date, b.date_jugement,
                                                       IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
                                                          SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
                                                FROM bodacc_announcements b
@@ -381,8 +381,8 @@ FROM (SELECT COALESCE(s.categorie_juridique IN ('6521', '6534', '6536', '6539', 
                                       OVER (PARTITION BY o.company_id ORDER BY o.ordre ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 10) AS type_avant
                              FROM (SELECT d.company_id, SUBSTRING_INDEX(d.effet, ' ', 1) AS sorte,
                                           IF(LOCATE(' ', d.effet) > 0, SUBSTRING_INDEX(d.effet, ' ', -1), '') AS type,
-                                          ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.id) AS ordre
-                                   FROM (SELECT a.id, a.company_id, a.date,
+                                          ROW_NUMBER() OVER (PARTITION BY d.company_id ORDER BY d.date, d.date_jugement, d.id) AS ordre
+                                   FROM (SELECT a.id, a.company_id, a.date, a.date_jugement,
                                                 CASE
                                                   WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de (sauvegarde( acc.l.r.e| financi.re acc.l.r.e)?|traitement de sortie de crise)$' THEN 'ouverture sauvegarde'
                                                   WHEN a.nature REGEXP '^jugement d.(ouverture|extension) d.une proc.dure de redressement judiciaire$' THEN 'ouverture redressement'
@@ -417,10 +417,10 @@ FROM (SELECT COALESCE(s.categorie_juridique IN ('6521', '6534', '6536', '6539', 
                                                   WHEN a.debut REGEXP '^(cl.ture pour extinction du passif|cl.ture la proc.dure)' THEN 'fin'
                                                   ELSE 'sans_effet'
                                                 END AS effet
-                                         FROM (SELECT x.id, x.company_id, x.date,
+                                         FROM (SELECT x.id, x.company_id, x.date, x.date_jugement,
                                                       LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.nature')), '')) AS nature,
                                                       REGEXP_REPLACE(LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x.j, '$.complementJugement')), '')), '^[[:space:]-]+', '') AS debut
-                                               FROM (SELECT b.id, b.company_id, b.date,
+                                               FROM (SELECT b.id, b.company_id, b.date, b.date_jugement,
                                                             IF(JSON_VALID(SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1)),
                                                                SUBSTRING_INDEX(SUBSTRING_INDEX(b.content, ' | ', 3), ' | ', -1), NULL) AS j
                                                      FROM bodacc_announcements b
