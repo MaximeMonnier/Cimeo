@@ -14,7 +14,6 @@ class DifficultyReason extends Model
     protected $fillable = [
         'company_id',
         'reason',
-        'description',
         'confidence',
         'source_type',
         'source_excerpt',
