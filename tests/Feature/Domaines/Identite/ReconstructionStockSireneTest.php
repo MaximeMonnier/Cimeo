@@ -19,7 +19,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
-use Saloon\Http\PendingRequest;
 use Tests\Support\DataGouvPayload;
 use Tests\Support\FichierSireneEssai;
 
@@ -37,34 +36,13 @@ beforeEach(function (): void {
     Sleep::fake();
     Date::setTestNow('2026-11-21 03:00:00');
 
-    $this->stockage = sys_get_temp_dir().'/cimeo-stock-'.bin2hex(random_bytes(6));
-    File::ensureDirectoryExists($this->stockage);
-    $this->app->useStoragePath($this->stockage);
+    $this->stockage = FichierSireneEssai::stockageTemporaire($this->app);
 });
 
 afterEach(function (): void {
     MockClient::destroyGlobal();
     File::deleteDirectory($this->stockage);
 });
-
-/**
- * Répond au jeu SIRENE de novembre 2026 et sert les deux archives données.
- *
- * @param  string|MockResponse  $unites  octets du zip des unités légales, ou réponse à servir
- */
-function stockRepondu(string|MockResponse $unites, string|MockResponse $etablissements): MockClient
-{
-    $servir = fn (string|MockResponse $fichier): MockResponse => $fichier instanceof MockResponse
-        ? $fichier
-        : MockResponse::make($fichier, 200, ['Content-Type' => 'application/zip']);
-
-    return MockClient::global([
-        LireJeuSirene::class => MockResponse::make(DataGouvPayload::jeuSirene()),
-        TelechargerFichier::class => fn (PendingRequest $requete): MockResponse => $requete->getUrl() === DataGouvPayload::UNITES_LEGALES
-            ? $servir($unites)
-            : $servir($etablissements),
-    ]);
-}
 
 /**
  * Charge le stock depuis les lignes données et rend le code de sortie de la tâche.
@@ -76,9 +54,7 @@ function chargerStock(array $unites, ?array $etablissements = null): int
 {
     $etablissements ??= array_map(fn (array $unite): array => FichierSireneEssai::etablissement(['siren' => $unite['siren']]), $unites);
 
-    stockRepondu(FichierSireneEssai::zip($unites), FichierSireneEssai::zip($etablissements));
-
-    return Artisan::call(TACHE_STOCK);
+    return FichierSireneEssai::charger($unites, $etablissements);
 }
 
 function ligneDuStock(string $siren): ?SireneEntreprise
@@ -245,7 +221,7 @@ test('le stock précédent est remplacé en entier', function (): void {
 
 test('une erreur pendant la lecture laisse le stock précédent intact et sort en échec', function (string $unites): void {
     stockPrecedent();
-    stockRepondu($unites, FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
+    FichierSireneEssai::servir($unites, FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
 
     expect(Artisan::call(TACHE_STOCK))->toBe(1)
         ->and(SireneEntreprise::query()->pluck('raison_sociale')->all())->toBe(['ANCIEN STOCK'])
@@ -292,7 +268,7 @@ test('un échange coupé entre deux renommages est fini au passage suivant', fun
     }
 
     TacheAvancement::query()->create(['tache' => TACHE_STOCK, 'position' => '2026-11-01']);
-    stockRepondu(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
+    FichierSireneEssai::servir(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
 
     expect(Artisan::call(TACHE_STOCK))->toBe(0)
         ->and(Schema::hasTable('sirene_entreprises_ancien'))->toBeFalse()
@@ -305,7 +281,7 @@ test('un échange coupé entre deux renommages est fini au passage suivant', fun
 
 test('un téléchargement refusé sort en échec, sans toucher au stock', function (): void {
     stockPrecedent();
-    stockRepondu(MockResponse::make('', 404), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
+    FichierSireneEssai::servir(MockResponse::make('', 404), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
 
     expect(Artisan::call(TACHE_STOCK))->toBe(1)
         ->and(SireneEntreprise::query()->pluck('raison_sociale')->all())->toBe(['ANCIEN STOCK']);
@@ -314,7 +290,7 @@ test('un téléchargement refusé sort en échec, sans toucher au stock', functi
 test('un mois déjà chargé n\'est ni téléchargé ni relu', function (): void {
     stockPrecedent();
     TacheAvancement::query()->create(['tache' => TACHE_STOCK, 'position' => '2026-11-01']);
-    $client = stockRepondu(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
+    $client = FichierSireneEssai::servir(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
 
     expect(Artisan::call(TACHE_STOCK))->toBe(0)
         ->and(SireneEntreprise::query()->pluck('raison_sociale')->all())->toBe(['ANCIEN STOCK']);
@@ -337,7 +313,7 @@ test('un chargement change la génération des caches du stock et oublie ses cl�
 
 test('un verrou tenu fait échouer la tâche sans rien toucher', function (): void {
     stockPrecedent();
-    $client = stockRepondu(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
+    $client = FichierSireneEssai::servir(FichierSireneEssai::zip([FichierSireneEssai::uniteLegale()]), FichierSireneEssai::zip([FichierSireneEssai::etablissement()]));
     $verrou = Cache::lock(TACHE_STOCK, 60);
     $verrou->get();
 
