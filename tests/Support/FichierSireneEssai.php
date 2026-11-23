@@ -2,13 +2,22 @@
 
 namespace Tests\Support;
 
+use App\Domaines\Commun\AppelsExternes\DataGouv\LireJeuSirene;
+use App\Domaines\Commun\AppelsExternes\DataGouv\TelechargerFichier;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use RuntimeException;
+use Saloon\Http\Faking\MockClient;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
 use ZipArchive;
 
 /**
  * Archives d'essai au format des fichiers mensuels de l'INSEE : un seul CSV dans un zip, en-tête
  * aux noms de variables du dessin 3.11. Les valeurs par défaut décrivent une SAS active, diffusible,
- * non employeuse, siège à Paris.
+ * non employeuse, siège à Paris. Porte aussi la préparation commune des tests qui chargent le fichier
+ * mensuel : stockage temporaire, faux serveur data.gouv.fr, appel de la tâche de chargement.
  */
 final class FichierSireneEssai
 {
@@ -68,6 +77,53 @@ final class FichierSireneEssai
             'enseigne1Etablissement' => '',
             'caractereEmployeurEtablissement' => 'N',
         ];
+    }
+
+    /**
+     * Dossier de stockage temporaire de l'application de test, à supprimer en fin de test par
+     * `File::deleteDirectory()`.
+     */
+    public static function stockageTemporaire(Application $app): string
+    {
+        $chemin = sys_get_temp_dir().'/cimeo-sirene-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists($chemin);
+        $app->useStoragePath($chemin);
+
+        return $chemin;
+    }
+
+    /**
+     * Répond au jeu SIRENE de novembre 2026 et sert les deux archives données.
+     *
+     * @param  string|MockResponse  $unites  octets du zip des unités légales, ou réponse à servir
+     * @param  string|MockResponse  $etablissements  octets du zip des établissements, ou réponse à servir
+     */
+    public static function servir(string|MockResponse $unites, string|MockResponse $etablissements): MockClient
+    {
+        $servir = fn (string|MockResponse $fichier): MockResponse => $fichier instanceof MockResponse
+            ? $fichier
+            : MockResponse::make($fichier, 200, ['Content-Type' => 'application/zip']);
+
+        return MockClient::global([
+            LireJeuSirene::class => MockResponse::make(DataGouvPayload::jeuSirene()),
+            TelechargerFichier::class => fn (PendingRequest $requete): MockResponse => $requete->getUrl() === DataGouvPayload::UNITES_LEGALES
+                ? $servir($unites)
+                : $servir($etablissements),
+        ]);
+    }
+
+    /**
+     * Sert les deux archives et lance le chargement du stock ; rend le code de sortie de la tâche.
+     *
+     * @param  non-empty-list<array<string, string>>  $unites
+     * @param  non-empty-list<array<string, string>>  $etablissements
+     * @param  list<string>  $colonnesRetirees  colonnes absentes du fichier des unités
+     */
+    public static function charger(array $unites, array $etablissements, array $colonnesRetirees = []): int
+    {
+        self::servir(self::zip($unites, $colonnesRetirees), self::zip($etablissements));
+
+        return Artisan::call('identite:charger-stock-sirene');
     }
 
     /**

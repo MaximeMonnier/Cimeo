@@ -1,7 +1,5 @@
 <?php
 
-use App\Domaines\Commun\AppelsExternes\DataGouv\LireJeuSirene;
-use App\Domaines\Commun\AppelsExternes\DataGouv\TelechargerFichier;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Models\BodaccScan;
 use App\Models\Company;
@@ -14,8 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
-use Saloon\Http\Faking\MockResponse;
-use Saloon\Http\PendingRequest;
 use Tests\Support\DataGouvPayload;
 use Tests\Support\FichierSireneEssai;
 
@@ -31,9 +27,7 @@ beforeEach(function (): void {
     Sleep::fake();
     Date::setTestNow('2026-11-21 03:00:00');
 
-    $this->stockage = sys_get_temp_dir().'/cimeo-identite-'.bin2hex(random_bytes(6));
-    File::ensureDirectoryExists($this->stockage);
-    $this->app->useStoragePath($this->stockage);
+    $this->stockage = FichierSireneEssai::stockageTemporaire($this->app);
 });
 
 afterEach(function (): void {
@@ -59,16 +53,7 @@ function chargerLeFichier(array $unites, array $sansSiege = [], array $colonnesR
     );
     $sieges = $sieges === [] ? [FichierSireneEssai::etablissement(['siren' => '999999999'])] : $sieges;
 
-    MockClient::global([
-        LireJeuSirene::class => MockResponse::make(DataGouvPayload::jeuSirene()),
-        TelechargerFichier::class => fn (PendingRequest $requete): MockResponse => MockResponse::make(
-            $requete->getUrl() === DataGouvPayload::UNITES_LEGALES ? FichierSireneEssai::zip($unites, $colonnesRetirees) : FichierSireneEssai::zip($sieges),
-            200,
-            ['Content-Type' => 'application/zip'],
-        ),
-    ]);
-
-    return Artisan::call('identite:charger-stock-sirene');
+    return FichierSireneEssai::charger($unites, $sieges, $colonnesRetirees);
 }
 
 /**
