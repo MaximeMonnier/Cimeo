@@ -131,6 +131,17 @@ test('à parution égale, le jugement le plus récent l\'emporte, en code comme 
         ->and(etatsSelonLeSql())->toBe([$entreprise->id => Etat::CLOSE]);
 });
 
+test('à parution égale, une date de jugement absente passe avant une date connue, en code comme en SQL', function (): void {
+    $entreprise = entrepriseAvecJugements([
+        [CLOTURE_IA, null, '2025-08-28', '2025-09-01'],
+        [OUVERTURE_R, null, null, '2025-09-01'],
+    ]);
+
+    expect(EtatProcedure::calculer($entreprise->bodaccAnnouncements()->get()))
+        ->valeur->toBe(Etat::CLOSE)
+        ->and(etatsSelonLeSql())->toBe([$entreprise->id => Etat::CLOSE]);
+});
+
 test('un plan sans ouverture connue est de type inconnu, en code comme en SQL', function (): void {
     $entreprise = entrepriseAvecJugements([[PLAN_SEUL, null]]);
 

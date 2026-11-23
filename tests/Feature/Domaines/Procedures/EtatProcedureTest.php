@@ -135,7 +135,7 @@ test('un plan de sortie de crise est un plan', function (): void {
     expect(etatEcrit($entreprise))->toBe([false, 'in_difficulty', 'sous_plan', 'sauvegarde', '2025-09-01']);
 });
 
-test('la résolution du plan et la liquidation refont une cible, à date égale l\'ordre étant celui des lignes', function (): void {
+test('la résolution du plan et la liquidation refont une cible, à parution égale et sans date de jugement l\'ordre étant celui des lignes', function (): void {
     $entreprise = Company::factory()->create();
     annonceDeProcedure($entreprise, '2025-03-20', OUVERTURE_REDRESSEMENT);
     annonceDeProcedure($entreprise, '2025-09-01', PLAN_REDRESSEMENT);
