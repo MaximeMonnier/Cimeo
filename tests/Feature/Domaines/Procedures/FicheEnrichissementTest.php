@@ -14,12 +14,7 @@ uses(RefreshDatabase::class);
  */
 function evenementDeFiche(Company $entreprise, string $date, array $colonnes): void
 {
-    $annonce = BodaccAnnouncement::query()->create($colonnes + [
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('fiche-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    $annonce = BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create($colonnes + [
         'date' => $date,
     ]);
 

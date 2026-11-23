@@ -18,12 +18,7 @@ beforeEach(function (): void {
  */
 function jugementDeChronologie(Company $entreprise, string $date, ?string $nature, array $colonnes = []): BodaccAnnouncement
 {
-    return BodaccAnnouncement::query()->create($colonnes + [
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('chronologie-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    return BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create($colonnes + [
         'date' => $date,
         'nature_jugement' => $nature,
     ]);

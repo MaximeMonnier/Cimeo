@@ -18,12 +18,7 @@ beforeEach(function (): void {
  */
 function jugementAvecContact(Company $entreprise, ?string $complement, array $colonnes = []): BodaccAnnouncement
 {
-    return BodaccAnnouncement::query()->create($colonnes + [
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('contact-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    return BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create($colonnes + [
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture d'une procédure de redressement judiciaire",
         'complement_jugement' => $complement,
