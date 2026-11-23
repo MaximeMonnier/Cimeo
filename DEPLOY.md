@@ -233,7 +233,7 @@ nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handl
 les deux tables résiduelles avant de relancer : reconstruction normale, résidus supprimés.
 
 ⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** (passage de rattrapage de
-`taches:enchainer procedures`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
+`taches:enchainer nuit`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
 restent ceux du dernier rebuild jusqu'à 00h45 — cf. `CLAUDE.md` §8.5.
 
 À lancer hors heure de pointe : le `RENAME` prend un verrou de métadonnées exclusif et attend les
