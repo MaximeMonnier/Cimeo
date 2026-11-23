@@ -154,6 +154,16 @@ test('un complément sans contact ne donne aucune ligne', function (): void {
     expect(ContactJudiciaire::query()->count())->toBe(0);
 });
 
+test('une annonce sans aucune date ne donne aucun contact, et la qualification écrit le reste', function (): void {
+    $entreprise = Company::factory()->create();
+    jugementAvecContact($entreprise, 'Liquidateur : SELARL SANS DATE, 1 Rue du Test', ['date' => null, 'date_jugement' => null]);
+    jugementAvecContact($entreprise, 'Liquidateur : SELARL DATEE, 1 Rue du Test');
+
+    extraireLesContacts();
+
+    expect($entreprise->contactsJudiciaires()->pluck('nom')->all())->toBe(['SELARL DATEE']);
+});
+
 test('les contacts de l\'entreprise sont remplacés au recalcul (#198), ceux des autres gardés', function (): void {
     $entreprise = Company::factory()->create();
     $voisine = Company::factory()->create();

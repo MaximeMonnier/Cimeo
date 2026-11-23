@@ -16,7 +16,9 @@ final class ContactsJudiciaires
 {
     public static function calculer(Company $entreprise): void
     {
+        // `contacts_judiciaires.date` est NOT NULL : une annonce sans aucune date n'a pas de contact.
         $contacts = EtatProcedure::annoncesDeLaFamille($entreprise->bodaccAnnouncements)
+            ->filter(fn (BodaccAnnouncement $annonce): bool => EtatProcedure::dateDuJugement($annonce) !== null)
             ->flatMap(fn (BodaccAnnouncement $annonce): array => array_map(
                 fn (array $contact): array => $contact + [
                     'bodacc_announcement_id' => $annonce->id,
