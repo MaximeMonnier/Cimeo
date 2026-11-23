@@ -13,7 +13,7 @@
 -- Dev :
 --   docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < database/audit/reprise-identite.sql > database/audit/reprise-identite-dev-avant.txt
 --
--- Créneau : hors de 01:15, heure de Paris, à la fin de la chaîne de nuit (`taches:enchainer nuit`,
+-- Créneau : jamais de 01:15, heure de Paris, à la fin de la chaîne de nuit (`taches:enchainer nuit`,
 -- voir `cron_runs`), qui écrit alors companies, bodacc_scan, rattachements_en_attente et
 -- sirene_entreprises.
 -- Coût : I6 lit toute la table bodacc_scan (environ 2 millions de lignes en dev, une à quelques

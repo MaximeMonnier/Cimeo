@@ -160,6 +160,7 @@ return Application::configure(basePath: dirname(__DIR__))
         //    de verrou (#480). Mesuré en prod cette nuit-là : reconstruction finie à 00:47, valorisation
         //    à 01:02. Une chaîne longue croise `bodacc:enrich-inpi` (05:00) : tous deux n'écrivent
         //    `bodacc_scan` que par `UPDATE … WHERE siren`, hors transaction, aux verrous brefs.
+        //    Prix accepté (ADR-013) : scores et valorisation lisent la qualification de la veille.
         $schedule->command('taches:enchainer nuit')
             ->dailyAt('01:15')
             ->timezone('Europe/Paris')
