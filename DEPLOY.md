@@ -432,7 +432,7 @@ Tous les services doivent être **Up** :
 # Accéder au container app
 docker exec -it laravel-inertia-app-prod sh
 
-# Lancer à la main la chaîne des procédures (lecture du BODACC, rattachement, requalification), hors du passage de 21:00 (voir cron_runs)
+# Lancer à la main la chaîne des procédures (lecture du BODACC, rattachement, requalification), hors du passage de 01:15 (voir cron_runs)
 docker exec laravel-inertia-app-prod php artisan taches:enchainer procedures
 
 # Vérifier les crons planifiés
