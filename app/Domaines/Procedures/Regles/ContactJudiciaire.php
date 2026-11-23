@@ -18,7 +18,18 @@ final class ContactJudiciaire
         'mandataire judiciaire' => 'mandataire',
         'liquidateur' => 'liquidateur',
         'liquidateur judiciaire' => 'liquidateur',
+        'administrateur judiciaire avec mission d\'assistance' => 'administrateur',
+        'administrateurs' => 'administrateur',
+        'administrateurs judiciaires' => 'administrateur',
+        'mandataires' => 'mandataire',
+        'mandataires judiciaires' => 'mandataire',
+        'représentant des créanciers' => 'mandataire',
+        'liquidateurs' => 'liquidateur',
+        'liquidateurs judiciaires' => 'liquidateur',
+        'mandataire liquidateur' => 'liquidateur',
+        'mandataire judiciaire à la liquidation des entreprises' => 'liquidateur',
         "commissaire à l'exécution du plan" => 'commissaire_plan',
+        "commissaires à l'exécution du plan" => 'commissaire_plan',
     ];
 
     /**
@@ -28,7 +39,7 @@ final class ContactJudiciaire
     {
         $contacts = [];
 
-        foreach (explode(' - ', (string) $complement) as $morceau) {
+        foreach (self::morceaux((string) $complement) as $morceau) {
             if (preg_match('/^[\s-]*(.+?)\s*:\s*(.+)$/su', rtrim($morceau), $parties) !== 1) {
                 continue;
             }
@@ -47,6 +58,22 @@ final class ContactJudiciaire
         }
 
         return $contacts;
+    }
+
+    /**
+     * Le complément, coupé sur chaque « - » et devant chaque intitulé connu suivi de « : » que précède « . »
+     * ou « , » : jamais sur toute virgule, une adresse en contient.
+     *
+     * @return list<string>
+     */
+    private static function morceaux(string $complement): array
+    {
+        $intitules = array_map(
+            fn (string $intitule): string => str_replace("'", "['’]", preg_quote($intitule, '/')),
+            array_keys(self::ROLES),
+        );
+
+        return preg_split('/\s+-\s+|[.,]\s+(?=(?:'.implode('|', $intitules).')\s*:)/iu', $complement) ?: [];
     }
 
     private static function nom(string $designation): string
