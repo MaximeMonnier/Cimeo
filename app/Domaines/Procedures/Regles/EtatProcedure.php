@@ -67,7 +67,7 @@ final class EtatProcedure
     {
         return collect($annonces)
             ->filter(fn (BodaccAnnouncement $annonce): bool => $annonce->famille_avis === self::FAMILLE)
-            ->sortBy([['date', 'asc'], ['id', 'asc']])
+            ->sortBy([['date', 'asc'], ['date_jugement', 'asc'], ['id', 'asc']])
             ->values();
     }
 

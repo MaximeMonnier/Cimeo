@@ -201,10 +201,10 @@ test('une annonce au SIREN invalide est écartée et comptée, sans mettre l\'en
         ->and($rapport->colonnes()['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '1']]);
 });
 
-test('deux annonces du même jour s\'écrivent dans l\'ordre de la tâche de nuit, quel que soit l\'ordre de lecture', function (): void {
+test('deux annonces du même jour et du même jugement s\'écrivent dans l\'ordre de la tâche de nuit, quel que soit l\'ordre de lecture', function (): void {
     $entreprise = entrepriseComparee();
     $ouverture = jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-01-06', '2025-01-15', ['numeroannonce' => 5]);
-    $cloture = jugementPublie("Jugement de clôture pour insuffisance d'actif", '2025-01-07', '2025-01-15', ['numeroannonce' => 9]);
+    $cloture = jugementPublie("Jugement de clôture pour insuffisance d'actif", '2025-01-06', '2025-01-15', ['numeroannonce' => 9]);
     bodaccPublie([$ouverture, $cloture]);
 
     $premiereLecture = comparerLesProcedures()->colonnes()['is_target'];
