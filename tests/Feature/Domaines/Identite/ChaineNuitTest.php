@@ -67,7 +67,8 @@ function statutsDeLaNuit(): array
 }
 
 /**
- * Le planning ne s'enregistre qu'une fois par test : un second appel le rendrait vide.
+ * Le planning ne se lit qu'une fois par test : `bootstrap/app.php` ne l'enregistre qu'au premier
+ * démarrage d'Artisan du test, et un second appel rendrait un planning vide.
  *
  * @return list<Event>
  */

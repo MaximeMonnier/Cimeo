@@ -157,7 +157,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // ⚠️ Après les calculs de 00:00 à 01:00 : l'`INSERT … SELECT` de `vendeur:rebuild-potentiels`
         //    verrouille les lignes de `bodacc_scan` qu'il lit. Partie à 21:00, la chaîne l'a croisé
         //    le 22/11/2026 et une écriture de `identite:completer-registre` a échoué sur l'attente
-        //    de verrou (#480).
+        //    de verrou (#480). Mesuré en prod cette nuit-là : reconstruction finie à 00:47, valorisation
+        //    à 01:02. Une chaîne longue croise `bodacc:enrich-inpi` (05:00) : tous deux n'écrivent
+        //    `bodacc_scan` que par `UPDATE … WHERE siren`, hors transaction, aux verrous brefs.
         $schedule->command('taches:enchainer nuit')
             ->dailyAt('01:15')
             ->timezone('Europe/Paris')
