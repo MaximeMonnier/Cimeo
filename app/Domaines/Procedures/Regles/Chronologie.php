@@ -15,7 +15,7 @@ final class Chronologie
 
     /**
      * @param  iterable<BodaccAnnouncement>  $annonces
-     * @return list<array{event_type: string, event_date: CarbonInterface|null, details: string|null, source: string, bodacc_announcement_id: int}>
+     * @return list<array{event_type: string, event_date: CarbonInterface, details: string|null, source: string, bodacc_announcement_id: int}>
      */
     public static function evenements(iterable $annonces): array
     {
@@ -30,8 +30,13 @@ final class Chronologie
 
             $date = EtatProcedure::dateDuJugement($annonce);
 
+            // `procedure_timeline.event_date` est NOT NULL : une annonce sans aucune date n'a pas d'événement.
+            if ($date === null) {
+                continue;
+            }
+
             // Un jugement republié (rectificatif) reste un événement, lié à sa dernière annonce.
-            $evenements[$type.'|'.$date?->toDateString()] = [
+            $evenements[$type.'|'.$date->toDateString()] = [
                 'event_type' => $type,
                 'event_date' => $date,
                 'details' => $annonce->nature_jugement,
