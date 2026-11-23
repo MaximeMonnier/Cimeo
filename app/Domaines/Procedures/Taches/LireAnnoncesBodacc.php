@@ -177,7 +177,8 @@ final class LireAnnoncesBodacc extends Tache
      */
     private function envoyer(LireAnnoncesDuJour $requete): array
     {
-        return $this->porte->envoyer('bodacc', $this->connecteur, $requete, ['nhits', 'records'])->corps;
+        // Aucun statut introuvable : un jour demandé doit répondre, un 404 est un refus.
+        return $this->porte->envoyer('bodacc', $this->connecteur, $requete, ['nhits', 'records'], [])->corps;
     }
 
     /**

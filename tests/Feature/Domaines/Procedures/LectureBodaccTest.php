@@ -252,6 +252,17 @@ test('une réponse 500 est un échec, sans ligne, et le jour reste à couvrir', 
         ->and(bilanLecture()->echecs)->toBe(1);
 });
 
+test('une réponse 404 est un échec compté, sans ligne, et le jour reste à couvrir', function (): void {
+    poserDernierJourCouvert('2026-11-06');
+    bodaccSimule(fn (): MockResponse => MockResponse::make(['erreur' => 'introuvable'], 404));
+
+    expect(Artisan::call(LECTURE_BODACC))->toBe(1)
+        ->and(dernierJourCouvert())->toBe('2026-11-06')
+        ->and(BodaccAnnouncement::query()->count())->toBe(0)
+        ->and(bilanLecture()->echecs)->toBe(1)
+        ->and(bilanLecture()->premiereErreur)->toContain('Appel externe en échec (bodacc)');
+});
+
 test('une réponse sans records est un échec, sans ligne', function (): void {
     poserDernierJourCouvert('2026-11-06');
     bodaccSimule(fn (): MockResponse => MockResponse::make(['nhits' => 1]));
