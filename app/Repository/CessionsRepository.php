@@ -1451,9 +1451,7 @@ class CessionsRepository
                     DB::raw("COALESCE(
                         NULLIF(TRIM(raison_sociale), ''),
                         JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination')),
-                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.nomprenom')),
-                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].denominationUniteLegale')),
-                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].nomUniteLegale'))
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.nomprenom'))
                     ) AS raison_sociale"),
                     DB::raw('type_annonce AS type_signal'),
                     DB::raw("COALESCE(
@@ -1463,13 +1461,9 @@ class CessionsRepository
                     DB::raw('date_publication AS date_signal'),
                     DB::raw("COALESCE(
                         NULLIF(TRIM(code_naf), ''),
-                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.activiteprincipaleetablissement')),
-                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].activitePrincipaleUniteLegale'))
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.activiteprincipaleetablissement'))
                     ) AS code_naf"),
-                    DB::raw("COALESCE(
-                        NULLIF(TRIM(tranche_effectif), ''),
-                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.trancheEffectifsUniteLegale'))
-                    ) AS tranche_effectif"),
+                    DB::raw("NULLIF(TRIM(tranche_effectif), '') AS tranche_effectif"),
                     'code_postal',
                     'forme_juridique',
                     DB::raw('CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_enriched'),
