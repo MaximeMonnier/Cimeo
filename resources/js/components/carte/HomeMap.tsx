@@ -1,7 +1,6 @@
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import {
     cleanText,
-    deptFromPostalCode,
     formatDateShort,
     formatEuro,
     isDeptLevelLocation,
@@ -515,7 +514,7 @@ function companyToRow(item: CompanyMapItem, layer: CarteLayer): CarteTableRow {
         lng: item.longitude,
         // Repli de localisation quand `city` est absente — `rowLocation()` affiche alors le nom
         // du département (aligné sur `listingToRow`, qui renseigne déjà `dept`).
-        dept: deptFromPostalCode(item.postal_code),
+        dept: item.departement,
         effectifs: item.effectifs,
     };
 }

@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Domaines\Identite\Regles\Departement;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
@@ -196,7 +197,8 @@ class SireneRepository
         }
 
         if (! empty($filters['departement'])) {
-            $query->whereIn('departement', $this->normaliserDepartements((array) $filters['departement']));
+            // Clés des cartes seules (Corse `20`, stockée ainsi par le chargement mensuel, ADR-013).
+            $query->whereIn('departement', Departement::filtrerDemandes((array) $filters['departement']));
         }
 
         // Codes NAF : la saisie est acceptée avec ou sans point (« 62.01 » et « 6201 »).
@@ -286,32 +288,6 @@ class SireneRepository
         }
 
         return $query;
-    }
-
-    /**
-     * Codes département du filtre, tels que la colonne les stocke.
-     *
-     * Le chargement mensuel (ADR-013) stocke la Corse `20`, code canonique des cercles de la carte
-     * d'accueil, de `departmentCoordinates` (front) et de `VendeurRepository::listingDeptSql()` ;
-     * les codes du filtre passent donc sans traduction, seulement nettoyés. Le dropdown du Module
-     * « Entreprises actives » les envoie tels que `getDistinctDepartements()` les rend.
-     *
-     * @param  array<int, mixed>  $codes
-     * @return array<int, string>
-     */
-    private function normaliserDepartements(array $codes): array
-    {
-        $out = [];
-
-        foreach ($codes as $code) {
-            $code = strtoupper(trim((string) $code));
-
-            if ($code !== '') {
-                $out[] = $code;
-            }
-        }
-
-        return array_values(array_unique($out));
     }
 
     /**

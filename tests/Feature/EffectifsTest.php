@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Fige le filtre « effectif maximum » des listes, avant que D4 (#195) ne le corrige.
+ * Fige le filtre « effectif maximum » des listes, avant que le lot 7 (#345, qui reprend D4) ne le corrige.
  */
 class EffectifsTest extends TestCase
 {

@@ -42,6 +42,26 @@ final class Departement
     }
 
     /**
+     * Codes d'un filtre reçu (URL, signet), réduits aux clés des cartes : une valeur `%` ou `_`
+     * ne devient pas un motif. `97` et `98`, que les listes à deux chiffres proposaient, valent
+     * tous les codes d'outre-mer qui commencent par eux.
+     *
+     * @param  array<int, mixed>  $demandes
+     * @return list<string>
+     */
+    public static function filtrerDemandes(array $demandes): array
+    {
+        $demandes = array_map(fn (mixed $demande): string => is_scalar($demande) ? trim((string) $demande) : '', $demandes);
+        $prefixes = array_intersect($demandes, ['97', '98']);
+
+        return array_values(array_filter(
+            self::CODES,
+            fn (string $code): bool => in_array($code, $demandes, true)
+                || (strlen($code) === 3 && in_array(substr($code, 0, 2), $prefixes, true)),
+        ));
+    }
+
+    /**
      * @param  ?string  $code  un code commune ou postal de forme valable, ou `null`
      */
     private static function duCode(?string $code): ?string

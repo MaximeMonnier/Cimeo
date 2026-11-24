@@ -22,23 +22,17 @@ class CessionsDetailController extends Controller
                 COALESCE(
                     NULLIF(TRIM(raison_sociale), ''),
                     JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination')),
-                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.nomprenom')),
-                    JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].denominationUniteLegale')),
-                    JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].nomUniteLegale'))
+                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.nomprenom'))
                 ) AS raison_sociale_resolved,
                 COALESCE(
                     NULLIF(TRIM(code_naf), ''),
-                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.activiteprincipaleetablissement')),
-                    JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].activitePrincipaleUniteLegale'))
+                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.activiteprincipaleetablissement'))
                 ) AS code_naf_resolved,
                 COALESCE(
                     NULLIF(TRIM(sous_type), ''),
                     JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.typeavis'))
                 ) AS sous_type_resolved,
-                COALESCE(
-                    NULLIF(TRIM(tranche_effectif), ''),
-                    JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.trancheEffectifsUniteLegale'))
-                ) AS tranche_effectif_resolved
+                NULLIF(TRIM(tranche_effectif), '') AS tranche_effectif_resolved
             ")
             ->orderByDesc('date_publication')
             ->get();
