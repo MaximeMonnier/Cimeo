@@ -8,7 +8,7 @@
 
 - Docker + Docker Compose installés
 - Nginx externe (Portainer) configuré en reverse proxy vers `172.17.0.1:8080` (passerelle `docker0` : le seul endroit où `docker-compose.prod.yml` publie le port)
-- Au minimum **20 GB** d'espace disque disponible (app + BDD 6GB)
+- Au minimum **40 GB** d'espace disque disponible (app, BDD, et le chargement mensuel du fichier SIRENE : environ 30 GB au plus fort, ADR-013)
 - Git installé
 
 ---
@@ -183,8 +183,7 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
   SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;"
 ```
 
-⚠️ **Ne pas déployer pendant un import SIRENE** — `sirene_unites_stage` est hors périmètre des
-migrations, un import à cheval laisserait des libellés dans la table finale.
+⚠️ **Ne pas déployer pendant le chargement du fichier SIRENE** (`identite:charger-stock-sirene`, chaîne de nuit, plusieurs heures la nuit qui suit la parution) — `deploy.sh` arrête les conteneurs ; le chargement interrompu laisse le stock précédent intact et repart la nuit suivante.
 
 ### 1. `./deploy.sh`
 
@@ -203,21 +202,7 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
 
 ### 2. Reclasser les familles stockées
 
-```bash
-docker exec laravel-inertia-app-prod php artisan naf:recompute-familles --dry-run
-docker exec laravel-inertia-app-prod php artisan naf:recompute-familles
-```
-
-⚠️ **Lancer dans un `screen` / `tmux`**, jamais dans une session SSH nue : la commande retire les
-2 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
-la commande les recrée, y compris quand il ne reste plus rien à reclasser** — et `--dry-run` signale
-les index manquants sans rien écrire. Idempotente.
-
-⚠️ Cette réparation inconditionnelle **date de `a1b47bc` seulement**. Avant, la commande sortait dès
-« 0 ligne à reclasser », c'est-à-dire précisément dans l'état que laisse une coupure pendant la
-reconstruction des index (~53 s, lignes déjà toutes réécrites) : elle rendait SUCCESS en laissant les
-trois index absents sur 4,3 M de lignes. Si la version déployée est antérieure, vérifier à la main
-avec le `SHOW INDEX` de l'étape 1.
+`naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second). Cette étape remplace le lancement de `naf:recompute-familles`, qui ne reclasse plus que `vendeur_potentiels` : l'étape 3 s'en charge.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 
@@ -302,6 +287,8 @@ classe `Warm*` (`git grep -l 'class Warm' app/Console/Commands`) doit porter un 
 bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deploy.sh`.
 
 ### 6. Vérifier
+
+À lancer une fois le chargement de l'étape 2 terminé (`cron_runs`) : avant, `sirene_entreprises` garde les anciennes familles.
 
 ```sql
 SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;
