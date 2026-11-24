@@ -93,7 +93,7 @@ class GreffeScraperService
                     $this->processRow($row, $dryRun, $stats);
                 } catch (\Throwable $e) {
                     Log::warning('GreffeScraperService: erreur traitement ligne', [
-                        'url'   => $row['url'] ?? '?',
+                        'url' => $row['url'] ?? '?',
                         'error' => $e->getMessage(),
                     ]);
                     $stats['errors']++;
@@ -119,6 +119,7 @@ class GreffeScraperService
             if ($dryRun) {
                 Log::info('GreffeScraperService [dry-run] already exists', ['external_id' => $row['external_id']]);
             }
+
             return;
         }
 
@@ -128,6 +129,7 @@ class GreffeScraperService
         if ($detailHtml === null) {
             Log::warning('GreffeScraperService: impossible de fetcher détail', ['url' => $row['url']]);
             $stats['errors']++;
+
             return;
         }
 
@@ -143,22 +145,22 @@ class GreffeScraperService
         $titre = $detail['cedant_nom'] ?? ($titreListe ?: $row['titre']);
 
         // Enrichir commune/département depuis l'adresse du cédant si disponible
-        $commune     = $detail['commune']     ?? $row['commune'];
+        $commune = $detail['commune'] ?? $row['commune'];
         $departement = $detail['departement'] ?? $row['departement'];
 
         $dto = new ScrapedListingDto(
-            source:          'greffe',
-            externalId:      $row['external_id'],
-            url:             $row['url'],
-            titre:           $titre,
-            secteurRaw:      $detail['activite'],   // activité du fonds — utile pour SirenResolverService
-            commune:         $commune,
-            departement:     $departement,
-            region:          null,
-            caMin:           null,
-            caMax:           null,
-            prixDemande:     $detail['prix_demande'],
-            motifCession:    $detail['motif'],
+            source: 'greffe',
+            externalId: $row['external_id'],
+            url: $row['url'],
+            titre: $titre,
+            secteurRaw: $detail['activite'],   // activité du fonds — utile pour SirenResolverService
+            commune: $commune,
+            departement: $departement,
+            region: null,
+            caMin: null,
+            caMax: null,
+            prixDemande: $detail['prix_demande'],
+            motifCession: $detail['motif'],
             datePublication: $row['date'],
         );
 
@@ -167,6 +169,7 @@ class GreffeScraperService
                 'siren_found' => $detail['siren'],
             ]));
             $stats['inserted']++;
+
             return;
         }
 
@@ -195,9 +198,9 @@ class GreffeScraperService
      */
     private function fetchPage(string $type, int $page): ?string
     {
-        $path = "/annonces-publiees/{$type}" . ($page > 1 ? "/{$page}" : '');
+        $path = "/annonces-publiees/{$type}".($page > 1 ? "/{$page}" : '');
 
-        return $this->httpGet(self::BASE_URL . $path);
+        return $this->httpGet(self::BASE_URL.$path);
     }
 
     /**
@@ -216,27 +219,28 @@ class GreffeScraperService
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS      => 3,
-            CURLOPT_TIMEOUT        => 15,          // timeout total (secondes)
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_TIMEOUT => 15,          // timeout total (secondes)
             CURLOPT_CONNECTTIMEOUT => 8,           // timeout connexion
-            CURLOPT_USERAGENT      => self::USER_AGENT,
-            CURLOPT_HTTPHEADER     => [
+            CURLOPT_USERAGENT => self::USER_AGENT,
+            CURLOPT_HTTPHEADER => [
                 'Accept: text/html,application/xhtml+xml',
                 'Accept-Language: fr-FR,fr;q=0.9',
             ],
             CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_ENCODING       => 'gzip, deflate',
+            CURLOPT_ENCODING => 'gzip, deflate',
         ]);
 
-        $html  = curl_exec($ch);
+        $html = curl_exec($ch);
         $error = curl_error($ch);
-        $code  = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
         if ($error || $html === false || $code >= 400) {
             if ($error) {
                 Log::warning("GreffeScraperService: curl error on {$url} — {$error}");
             }
+
             return null;
         }
 
@@ -256,7 +260,7 @@ class GreffeScraperService
 
         // Extraire tous les liens vers les pages détail
         // Pattern URL détail : /annonce/autres/{type}/{numericId}
-        $pattern = '#href=["\'](' . preg_quote('/annonce/autres/' . $type . '/', '#') . '(\d+))["\']#i';
+        $pattern = '#href=["\']('.preg_quote('/annonce/autres/'.$type.'/', '#').'(\d+))["\']#i';
 
         if (! preg_match_all($pattern, $html, $matches, PREG_SET_ORDER)) {
             return $annonces;
@@ -266,7 +270,7 @@ class GreffeScraperService
         $seen = [];
 
         foreach ($matches as $match) {
-            $path       = $match[1];
+            $path = $match[1];
             $externalId = $match[2];
 
             if (isset($seen[$externalId])) {
@@ -274,19 +278,19 @@ class GreffeScraperService
             }
             $seen[$externalId] = true;
 
-            $url = self::BASE_URL . $path;
+            $url = self::BASE_URL.$path;
 
             // Extraire le contexte autour du lien pour récupérer date, titre, département
             $context = $this->extractLinkContext($html, $path);
 
             $annonces[] = [
                 'external_id' => $externalId,
-                'url'         => $url,
-                'titre'       => $context['titre']       ?? 'Cession de fonds',
-                'commune'     => $context['commune']     ?? null,
+                'url' => $url,
+                'titre' => $context['titre'] ?? 'Cession de fonds',
+                'commune' => $context['commune'] ?? null,
                 'departement' => $context['departement'] ?? null,
-                'date'        => $context['date']        ?? now()->format('Y-m-d'),
-                'type'        => $type,
+                'date' => $context['date'] ?? now()->format('Y-m-d'),
+                'type' => $type,
             ];
         }
 
@@ -307,9 +311,9 @@ class GreffeScraperService
         }
 
         // Extraire une fenêtre de ~800 caractères autour du lien
-        $start   = max(0, $pos - 600);
-        $window  = substr($html, $start, 1000);
-        $text    = preg_replace('/\s+/', ' ', strip_tags($window));
+        $start = max(0, $pos - 600);
+        $window = substr($html, $start, 1000);
+        $text = preg_replace('/\s+/', ' ', strip_tags($window));
 
         // Date : format dd/mm/yyyy
         if (preg_match('#(\d{2}/\d{2}/\d{4})#', $text, $m)) {
@@ -322,7 +326,7 @@ class GreffeScraperService
         }
 
         // Titre : texte du lien <a> lui-même
-        if (preg_match('#href=["\']' . preg_quote($linkPath, '#') . '["\'][^>]*>(.*?)</a>#si', $html, $m)) {
+        if (preg_match('#href=["\']'.preg_quote($linkPath, '#').'["\'][^>]*>(.*?)</a>#si', $html, $m)) {
             $titre = trim(strip_tags($m[1]));
             // Nettoyer "/ RELAX DISTRIBUTION MORZINE" → "RELAX DISTRIBUTION MORZINE"
             $titre = ltrim($titre, "/ \t\n");
@@ -362,12 +366,12 @@ class GreffeScraperService
         $text = preg_replace('/\s+/', ' ', $text) ?? $text;
 
         return [
-            'siren'       => $this->extractSiren($text),
+            'siren' => $this->extractSiren($text),
             'prix_demande' => $this->extractPrix($text),
-            'motif'       => $this->extractMotif($text),
-            'activite'    => $this->extractActivite($text),
-            'cedant_nom'  => $this->extractCedantNom($text),
-            'commune'     => $this->extractCommune($text),
+            'motif' => $this->extractMotif($text),
+            'activite' => $this->extractActivite($text),
+            'cedant_nom' => $this->extractCedantNom($text),
+            'commune' => $this->extractCommune($text),
             'departement' => $this->extractDepartement($text),
         ];
     }
@@ -453,15 +457,15 @@ class GreffeScraperService
     {
         $motifs = [
             'départ à la retraite' => 'retraite',
-            'retraite'             => 'retraite',
-            'nouveau projet'       => 'nouveau projet',
-            'mutation'             => 'mutation',
-            'raisons famili'       => 'raisons familiales',
-            'raisons de san'       => 'raisons de santé',
-            'succession'           => 'succession',
-            'développement'        => 'développement',
-            'restructur'           => 'restructuration',
-            'dissolution'          => 'dissolution',
+            'retraite' => 'retraite',
+            'nouveau projet' => 'nouveau projet',
+            'mutation' => 'mutation',
+            'raisons famili' => 'raisons familiales',
+            'raisons de san' => 'raisons de santé',
+            'succession' => 'succession',
+            'développement' => 'développement',
+            'restructur' => 'restructuration',
+            'dissolution' => 'dissolution',
         ];
 
         $lower = mb_strtolower($text);
@@ -563,6 +567,7 @@ class GreffeScraperService
     {
         if (preg_match('/\b(\d{5})\s+[A-Z]/u', $text, $m)) {
             $cp = $m[1];
+
             return (str_starts_with($cp, '97') || str_starts_with($cp, '98'))
                 ? substr($cp, 0, 3)
                 : substr($cp, 0, 2);

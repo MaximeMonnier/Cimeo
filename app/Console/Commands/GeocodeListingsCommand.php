@@ -28,8 +28,8 @@ class GeocodeListingsCommand extends Command
     {
         set_time_limit(0);
 
-        $limit  = (int) $this->option('limit');
-        $force  = (bool) $this->option('force');
+        $limit = (int) $this->option('limit');
+        $force = (bool) $this->option('force');
         $dryRun = (bool) $this->option('dry-run');
 
         $query = DB::table('listings')
@@ -52,13 +52,13 @@ class GeocodeListingsCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->info("{$rows->count()} annonce(s) à géocoder" . ($dryRun ? ' [DRY-RUN]' : ''));
+        $this->info("{$rows->count()} annonce(s) à géocoder".($dryRun ? ' [DRY-RUN]' : ''));
 
         $bar = $this->output->createProgressBar($rows->count());
         $bar->start();
 
         $stats = ['success' => 0, 'failed' => 0];
-        $i     = 0;
+        $i = 0;
 
         foreach ($rows as $row) {
             try {
@@ -74,10 +74,10 @@ class GeocodeListingsCommand extends Command
                     $stats['success']++;
                     if (! $dryRun) {
                         DB::table('listings')->where('id', $row->id)->update([
-                            'latitude'    => $coords['lat'],
-                            'longitude'   => $coords['lng'],
+                            'latitude' => $coords['lat'],
+                            'longitude' => $coords['lng'],
                             'geocoded_at' => now(),
-                            'updated_at'  => now(),
+                            'updated_at' => now(),
                         ]);
                     }
                 }

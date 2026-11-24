@@ -64,15 +64,15 @@ class EnrichFromAnnuaireCommand extends Command
             $this->info('Critères : toutes entreprises sans adresse');
         } else {
             // Toutes les entreprises non encore enrichies
-            if (!$this->option('force')) {
+            if (! $this->option('force')) {
                 // Exclure les entreprises déjà enrichies (avec enrichment_logs source=annuaire)
                 $query->whereDoesntHave('enrichmentLogs', function ($q) {
                     $q->where('source_type', 'annuaire')
-                      ->where('status', 'success');
+                        ->where('status', 'success');
                 });
             }
 
-            $this->info('Critères : ' . ($this->option('force') ? 'Toutes (force)' : 'Non enrichies uniquement'));
+            $this->info('Critères : '.($this->option('force') ? 'Toutes (force)' : 'Non enrichies uniquement'));
         }
 
         // Filtre additionnel composable avec tous les modes ci-dessus : restreindre aux cibles M&A.
@@ -95,6 +95,7 @@ class EnrichFromAnnuaireCommand extends Command
 
         if ($total === 0) {
             $this->info('✅ Aucune entreprise à enrichir');
+
             return self::SUCCESS;
         }
 
@@ -144,7 +145,7 @@ class EnrichFromAnnuaireCommand extends Command
                 ['Total traité', $stats['total']],
                 ['Succès', "<fg=green>{$stats['success']}</>"],
                 ['Échecs', $stats['failed'] > 0 ? "<fg=red>{$stats['failed']}</>" : $stats['failed']],
-                ['Taux de succès', round(($stats['success'] / $stats['total']) * 100, 2) . '%'],
+                ['Taux de succès', round(($stats['success'] / $stats['total']) * 100, 2).'%'],
             ]
         );
 

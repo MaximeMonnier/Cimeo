@@ -35,33 +35,33 @@ class MaNewsWatcherService
      *   – fusions_acquisitions : articles analytiques (interviews, numéros de revue) → 0 % exploitable
      */
     private const SOURCES = [
-        'latribune'       => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
-        'google_news_ma'  => 'https://news.google.com/rss/search?q=acquisition+fusion+cession+rachat+entreprise+france&hl=fr&gl=FR&ceid=FR:fr',
+        'latribune' => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
+        'google_news_ma' => 'https://news.google.com/rss/search?q=acquisition+fusion+cession+rachat+entreprise+france&hl=fr&gl=FR&ceid=FR:fr',
         'google_news_opa' => 'https://news.google.com/rss/search?q=OPA+offre+publique+achat+bourse+france&hl=fr&gl=FR&ceid=FR:fr',
         'google_news_pme' => 'https://news.google.com/rss/search?q=reprise+cession+acquisition+PME+ETI+france&hl=fr&gl=FR&ceid=FR:fr',
-        'maddyness'       => 'https://www.maddyness.com/feed/',
+        'maddyness' => 'https://www.maddyness.com/feed/',
     ];
 
     public function __construct(
-        private readonly MaNewsRepository  $repository,
-        private readonly MaNewsExtractor   $extractor,
+        private readonly MaNewsRepository $repository,
+        private readonly MaNewsExtractor $extractor,
         private readonly SirenResolverService $sirenResolver,
     ) {}
 
     /**
      * Lance la veille RSS + extraction Claude pour une ou toutes les sources.
      *
-     * @param  string  $source   'all' ou l'un des identifiants de SOURCES
-     * @param  bool    $dryRun   Affiche les articles sans écrire en BDD
-     * @param  bool    $skipClaude  Fetch + persist sans appeler Claude
+     * @param  string  $source  'all' ou l'un des identifiants de SOURCES
+     * @param  bool  $dryRun  Affiche les articles sans écrire en BDD
+     * @param  bool  $skipClaude  Fetch + persist sans appeler Claude
      * @param  int|null  $limit  Nombre max d'articles à traiter par source
      * @return array{inserted: int, updated: int, claude_processed: int, siren_resolved: int, errors: int}
      */
     public function watch(
-        string $source      = 'all',
-        bool   $dryRun      = false,
-        bool   $skipClaude  = false,
-        ?int   $limit       = null,
+        string $source = 'all',
+        bool $dryRun = false,
+        bool $skipClaude = false,
+        ?int $limit = null,
     ): array {
         $sources = $source === 'all'
             ? self::SOURCES
@@ -69,6 +69,7 @@ class MaNewsWatcherService
 
         if (empty($sources)) {
             Log::warning("[MaNewsWatcherService] Source inconnue : {$source}");
+
             return ['inserted' => 0, 'updated' => 0, 'claude_processed' => 0, 'siren_resolved' => 0, 'errors' => 0];
         }
 
@@ -85,8 +86,8 @@ class MaNewsWatcherService
         if (! $dryRun && ! $skipClaude) {
             $claudeStats = $this->runClaudeExtraction();
             $totals['claude_processed'] += $claudeStats['processed'];
-            $totals['siren_resolved']   += $claudeStats['resolved'];
-            $totals['errors']           += $claudeStats['errors'];
+            $totals['siren_resolved'] += $claudeStats['resolved'];
+            $totals['errors'] += $claudeStats['errors'];
         }
 
         return $totals;
@@ -117,10 +118,11 @@ class MaNewsWatcherService
             $items = $this->fetchRss($url);
         } catch (\Exception $e) {
             Log::error("[MaNewsWatcherService] Erreur fetch RSS {$sourceKey}", [
-                'url'     => $url,
+                'url' => $url,
                 'message' => $e->getMessage(),
             ]);
             $stats['errors']++;
+
             return $stats;
         }
 
@@ -133,6 +135,7 @@ class MaNewsWatcherService
                 if ($dryRun) {
                     Log::info("[MaNewsWatcherService][DRY-RUN] {$sourceKey} : {$item['titre']}");
                     $stats['inserted']++;
+
                     continue;
                 }
 
@@ -141,7 +144,7 @@ class MaNewsWatcherService
 
             } catch (\Exception $e) {
                 Log::warning("[MaNewsWatcherService] Erreur upsert article {$sourceKey}", [
-                    'titre'   => $item['titre'] ?? '?',
+                    'titre' => $item['titre'] ?? '?',
                     'message' => $e->getMessage(),
                 ]);
                 $stats['errors']++;
@@ -163,17 +166,17 @@ class MaNewsWatcherService
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_TIMEOUT => 15,
             CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; M&A-Platform/1.0; veille M&A)',
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; M&A-Platform/1.0; veille M&A)',
             CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_MAXREDIRS => 3,
             CURLOPT_SSL_VERIFYPEER => ! $disableSslVerification,
             CURLOPT_SSL_VERIFYHOST => $disableSslVerification ? 0 : 2,
-            CURLOPT_ENCODING       => 'gzip,deflate',
+            CURLOPT_ENCODING => 'gzip,deflate',
         ]);
 
-        $body  = curl_exec($ch);
+        $body = curl_exec($ch);
         $errno = curl_errno($ch);
         $error = curl_error($ch);
         curl_close($ch);
@@ -216,7 +219,7 @@ class MaNewsWatcherService
         $entries = $feed->channel->item ?? $feed->entry ?? [];
 
         foreach ($entries as $entry) {
-            $link  = (string) ($entry->link ?? $entry->id ?? '');
+            $link = (string) ($entry->link ?? $entry->id ?? '');
             $titre = (string) ($entry->title ?? '');
 
             if (empty($link) || empty($titre)) {
@@ -224,7 +227,7 @@ class MaNewsWatcherService
             }
 
             // Nettoyage CDATA et espaces
-            $titre  = trim(strip_tags($titre));
+            $titre = trim(strip_tags($titre));
             $resume = trim(strip_tags((string) ($entry->description ?? $entry->summary ?? '')));
 
             // Google News : la description contient du HTML inutile après strip_tags.
@@ -247,10 +250,10 @@ class MaNewsWatcherService
             }
 
             $items[] = [
-                'external_id'      => md5($link),
-                'url'              => $link,
-                'titre'            => mb_substr($titre, 0, 500),
-                'resume'           => $resume !== '' ? mb_substr($resume, 0, 2000) : null,
+                'external_id' => md5($link),
+                'url' => $link,
+                'titre' => mb_substr($titre, 0, 500),
+                'resume' => $resume !== '' ? mb_substr($resume, 0, 2000) : null,
                 'date_publication' => $datePublished,
             ];
         }
@@ -265,7 +268,7 @@ class MaNewsWatcherService
      */
     private function runClaudeExtraction(): array
     {
-        $stats     = ['processed' => 0, 'resolved' => 0, 'errors' => 0];
+        $stats = ['processed' => 0, 'resolved' => 0, 'errors' => 0];
         $unprocessed = $this->repository->getUnprocessed(200);
 
         if ($unprocessed->isEmpty()) {
@@ -274,7 +277,7 @@ class MaNewsWatcherService
 
         // Préparer le payload pour Claude (titre + résumé tronqué)
         $articles = $unprocessed->map(fn ($row) => [
-            'titre'  => $row->titre,
+            'titre' => $row->titre,
             'resume' => mb_substr((string) ($row->resume ?? ''), 0, 300),
         ])->toArray();
 
@@ -283,6 +286,7 @@ class MaNewsWatcherService
         } catch (\Exception $e) {
             Log::error('[MaNewsWatcherService] Extraction Claude échouée', ['message' => $e->getMessage()]);
             $stats['errors']++;
+
             return $stats;
         }
 
@@ -300,8 +304,8 @@ class MaNewsWatcherService
                 // Tenter la résolution SIREN si l'article est pertinent et a une cible nommée
                 if ($data['is_relevant'] && ! empty($data['cible'])) {
                     $resolved = $this->sirenResolver->resolve(
-                        nom:        $data['cible'],
-                        commune:    $data['ville'] ?? null,
+                        nom: $data['cible'],
+                        commune: $data['ville'] ?? null,
                         departement: null,
                     );
 
@@ -320,7 +324,7 @@ class MaNewsWatcherService
 
             } catch (\Exception $e) {
                 Log::warning('[MaNewsWatcherService] Erreur markProcessed', [
-                    'id'      => $row->id,
+                    'id' => $row->id,
                     'message' => $e->getMessage(),
                 ]);
                 $stats['errors']++;

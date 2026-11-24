@@ -22,7 +22,7 @@ class SirenResolverService
 
     public function __construct()
     {
-        $this->connector = new AnnuaireEntreprisesConnector();
+        $this->connector = new AnnuaireEntreprisesConnector;
     }
 
     /**
@@ -66,9 +66,9 @@ class SirenResolverService
 
         } catch (\Throwable $e) {
             Log::warning('SirenResolverService: échec résolution', [
-                'nom'       => $nom,
-                'commune'   => $commune,
-                'error'     => $e->getMessage(),
+                'nom' => $nom,
+                'commune' => $commune,
+                'error' => $e->getMessage(),
             ]);
 
             return null;
@@ -121,8 +121,8 @@ class SirenResolverService
      */
     private function pickBestMatch(array $results, string $queriedNom, ?string $queriedCommune): ?array
     {
-        $best       = null;
-        $bestScore  = -1;
+        $best = null;
+        $bestScore = -1;
 
         foreach ($results as $result) {
             $siren = $result['siren'] ?? null;
@@ -130,19 +130,19 @@ class SirenResolverService
                 continue;
             }
 
-            $resultNom    = $result['nom_raison_sociale'] ?? $result['nom_complet'] ?? '';
-            $resultVille  = $result['siege']['libelle_commune'] ?? '';
-            $etat         = $result['etat_administratif'] ?? 'A';
+            $resultNom = $result['nom_raison_sociale'] ?? $result['nom_complet'] ?? '';
+            $resultVille = $result['siege']['libelle_commune'] ?? '';
+            $etat = $result['etat_administratif'] ?? 'A';
 
             $score = $this->computeConfidence($queriedNom, $queriedCommune, $resultNom, $resultVille, $etat);
 
             if ($score > $bestScore) {
                 $bestScore = $score;
-                $best      = [
-                    'siren'      => $siren,
+                $best = [
+                    'siren' => $siren,
                     'confidence' => $score,
-                    'name'       => $resultNom,
-                    'commune'    => $resultVille,
+                    'name' => $resultNom,
+                    'commune' => $resultVille,
                 ];
             }
         }
@@ -168,7 +168,7 @@ class SirenResolverService
         $score = 0;
 
         // Similarité nom (60 pts)
-        $normQuery  = $this->normalize($queriedNom);
+        $normQuery = $this->normalize($queriedNom);
         $normResult = $this->normalize($resultNom);
 
         if ($normQuery !== '' && $normResult !== '') {
@@ -179,7 +179,7 @@ class SirenResolverService
         // Correspondance commune (30 pts)
         if ($queriedCommune !== null && $resultVille !== '') {
             $normCommune = $this->normalize($queriedCommune);
-            $normVille   = $this->normalize($resultVille);
+            $normVille = $this->normalize($resultVille);
 
             if ($normCommune === $normVille) {
                 $score += 30;

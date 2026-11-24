@@ -22,31 +22,33 @@ class ResolveListingSirensCommand extends Command
         set_time_limit(0);
 
         $source = (string) $this->option('source');
-        $limit  = max(1, (int) $this->option('limit'));
+        $limit = max(1, (int) $this->option('limit'));
         $dryRun = (bool) $this->option('dry-run');
 
         $validSources = ['jal', 'greffe', 'transentreprise', 'all'];
 
         if (! in_array($source, $validSources, true)) {
-            $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
+            $this->error("Source inconnue : {$source}. Disponibles : ".implode(', ', $validSources));
+
             return Command::FAILURE;
         }
 
-        $this->info("listings:resolve-sirens — source={$source} limit={$limit}" . ($dryRun ? ' [DRY-RUN]' : ''));
+        $this->info("listings:resolve-sirens — source={$source} limit={$limit}".($dryRun ? ' [DRY-RUN]' : ''));
 
         $listings = $repository->getUnresolved($source, $limit);
-        $total    = $listings->count();
+        $total = $listings->count();
 
         if ($total === 0) {
             $this->line('Aucun listing sans SIREN à traiter.');
+
             return Command::SUCCESS;
         }
 
         $this->line("→ {$total} listings à traiter…");
 
-        $attempted      = 0;
-        $resolved       = 0;
-        $failed         = 0;
+        $attempted = 0;
+        $resolved = 0;
+        $failed = 0;
         $resolvedSirens = []; // SIRENs nouvellement résolus dans cette session
 
         $bar = $this->output->createProgressBar($total);
@@ -54,18 +56,18 @@ class ResolveListingSirensCommand extends Command
 
         foreach ($listings as $row) {
             $dto = new ScrapedListingDto(
-                source:          $row->source,
-                externalId:      $row->external_id,
-                url:             $row->url,
-                titre:           $row->titre,
-                secteurRaw:      $row->secteur_raw,
-                commune:         $row->commune,
-                departement:     $row->departement,
-                region:          $row->region ?? null,
-                caMin:           null,
-                caMax:           null,
-                prixDemande:     null,
-                motifCession:    null,
+                source: $row->source,
+                externalId: $row->external_id,
+                url: $row->url,
+                titre: $row->titre,
+                secteurRaw: $row->secteur_raw,
+                commune: $row->commune,
+                departement: $row->departement,
+                region: $row->region ?? null,
+                caMin: null,
+                caMax: null,
+                prixDemande: null,
+                motifCession: null,
                 datePublication: $row->date_publication ?? now()->format('Y-m-d'),
             );
 
@@ -110,7 +112,7 @@ class ResolveListingSirensCommand extends Command
                 ['Listings traités',   $attempted],
                 ['SIREN résolus',      $resolved],
                 ['Non résolus',        $failed],
-                ['Taux de résolution', $attempted > 0 ? round($resolved / $attempted * 100, 1) . '%' : '—'],
+                ['Taux de résolution', $attempted > 0 ? round($resolved / $attempted * 100, 1).'%' : '—'],
             ]
         );
 
@@ -142,13 +144,13 @@ class ResolveListingSirensCommand extends Command
             })
             ->select([
                 'm.siren',
-                DB::raw("MAX(m.raison_sociale) AS raison_sociale"),
-                DB::raw("MAX(m.code_naf) AS code_naf"),
-                DB::raw("MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant"),
-                DB::raw("MAX(m.date_creation_entreprise) AS date_creation_entreprise"),
-                DB::raw("COUNT(DISTINCT m.id) AS nb_signaux"),
-                DB::raw("MAX(m.date_publication) AS dernier_signal"),
-                DB::raw("MAX(c.id) AS company_id"),
+                DB::raw('MAX(m.raison_sociale) AS raison_sociale'),
+                DB::raw('MAX(m.code_naf) AS code_naf'),
+                DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
+                DB::raw('MAX(m.date_creation_entreprise) AS date_creation_entreprise'),
+                DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
+                DB::raw('MAX(m.date_publication) AS dernier_signal'),
+                DB::raw('MAX(c.id) AS company_id'),
             ])
             ->whereIn('m.siren', $sirens)
             ->whereIn('m.scan_year', $scanYears)
@@ -161,6 +163,7 @@ class ResolveListingSirensCommand extends Command
 
         if ($vendeurData->isEmpty()) {
             $this->line('  → Aucun SIREN parmi les résolus n\'est un vendeur potentiel actif.');
+
             return;
         }
 
@@ -177,14 +180,14 @@ class ResolveListingSirensCommand extends Command
                 DB::table('vendeur_scores')->updateOrInsert(
                     ['siren' => $row->siren],
                     [
-                        'score'          => $score->score,
-                        'level'          => $score->level,
-                        'confidence'     => $score->confidence,
-                        'details'        => json_encode($score->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
+                        'score' => $score->score,
+                        'level' => $score->level,
+                        'confidence' => $score->confidence,
+                        'details' => json_encode($score->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
                         'recommendation' => $score->recommendation,
-                        'calculated_at'  => $timestamp,
-                        'updated_at'     => $timestamp,
-                        'created_at'     => $existingCreatedAtBySiren->get($row->siren, $timestamp),
+                        'calculated_at' => $timestamp,
+                        'updated_at' => $timestamp,
+                        'created_at' => $existingCreatedAtBySiren->get($row->siren, $timestamp),
                     ]
                 );
                 $recalculated++;
