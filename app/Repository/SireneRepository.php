@@ -196,7 +196,7 @@ class SireneRepository
         }
 
         if (! empty($filters['departement'])) {
-            $query->whereIn('departement', $this->expandDepartements((array) $filters['departement']));
+            $query->whereIn('departement', $this->normaliserDepartements((array) $filters['departement']));
         }
 
         // Codes NAF : la saisie est acceptée avec ou sans point (« 62.01 » et « 6201 »).
@@ -289,41 +289,26 @@ class SireneRepository
     }
 
     /**
-     * Codes département acceptés par le filtre, dans le vocabulaire de la colonne.
+     * Codes département du filtre, tels que la colonne les stocke.
      *
-     * ⚠️ **La Corse a deux vocabulaires, le temps d'un chargement.** Le chargement mensuel
-     * (ADR-013) stocke `20`, code canonique des cercles de la carte d'accueil, de
-     * `departmentCoordinates` (front) et de `VendeurRepository::listingDeptSql()` ; l'ancien
-     * import stockait `2A` et `2B`, que le stock de prod garde jusqu'à son premier rechargement.
-     * Un filtre sur « 20 » vise donc les trois codes.
-     *
-     * Les autres codes traversent inchangés : métropole sur 2 caractères et DOM sur 3 sont déjà
-     * écrits pareil des deux côtés. Le dropdown du Module « Entreprises actives », qui envoie
-     * les codes tels quels (ils viennent de `getDistinctDepartements()`), continue donc de marcher.
+     * Le chargement mensuel (ADR-013) stocke la Corse `20`, code canonique des cercles de la carte
+     * d'accueil, de `departmentCoordinates` (front) et de `VendeurRepository::listingDeptSql()` ;
+     * les codes du filtre passent donc sans traduction, seulement nettoyés. Le dropdown du Module
+     * « Entreprises actives » les envoie tels que `getDistinctDepartements()` les rend.
      *
      * @param  array<int, mixed>  $codes
      * @return array<int, string>
      */
-    private function expandDepartements(array $codes): array
+    private function normaliserDepartements(array $codes): array
     {
         $out = [];
 
         foreach ($codes as $code) {
             $code = strtoupper(trim((string) $code));
 
-            if ($code === '') {
-                continue;
+            if ($code !== '') {
+                $out[] = $code;
             }
-
-            if ($code === '20') {
-                $out[] = '20';
-                $out[] = '2A';
-                $out[] = '2B';
-
-                continue;
-            }
-
-            $out[] = $code;
         }
 
         return array_values(array_unique($out));
@@ -462,13 +447,5 @@ class SireneRepository
         $value = DB::table('sirene_entreprises')->value('imported_at');
 
         return $value ? substr((string) $value, 0, 10) : null;
-    }
-
-    /** Purge les caches dérivés — à appeler après un import. */
-    public function forgetCaches(): void
-    {
-        foreach (CacheKeys::STOCK_SIRENE as $cle) {
-            Cache::forget($cle);
-        }
     }
 }

@@ -7,9 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Registre des annonces BODACC hors procédures, toutes années (ADR-012). Colonnes BODACC écrites
- * par `AnnoncesRegistre` (domaine des procédures) ; colonnes SIRENE par `IdentiteRegistre`
- * (domaine de l'identité, ADR-013), et encore par `BodaccScanService::enrichWithSirene()` tant que
- * l'ancien code de l'identité n'est pas retiré (lot 5).
+ * par `AnnoncesRegistre` (domaine des procédures) ; colonnes SIRENE par `IdentiteRegistre` seul
+ * (domaine de l'identité, ADR-013).
  */
 class BodaccScan extends Model
 {

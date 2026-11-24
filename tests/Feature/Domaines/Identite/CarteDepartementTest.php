@@ -8,8 +8,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 /*
  * Carte d'accueil, écran gardé (ADR-013) : cercles, filtre et ligne des reprises lisent le
- * département stocké par le domaine de l'identité, avec repli sur le code postal tant qu'il est
- * vide ; la forme juridique s'affiche en libellé.
+ * département stocké par le domaine de l'identité, sans repli sur le code postal ; la forme
+ * juridique s'affiche en libellé.
  */
 
 uses(RefreshDatabase::class);
@@ -76,15 +76,14 @@ test('la ligne de Saint-Barthélemy porte le département 977', function (): voi
     expect(array_column(lignesDuTableau($this), 'dept'))->toBe(['977']);
 });
 
-test('un département vide se replie sur le code postal dans le cercle, le filtre et la ligne', function (): void {
+test('un département vide ne se déduit plus du code postal : ni cercle, ni filtre, ni ligne placée', function (): void {
     $sansDepartement = reprise(['postal_code' => '97133', 'departement' => null]);
 
-    $this->get('/')->assertInertia(fn (Assert $page) => expect(cerclesDeLaCarte($page))->toBe(['971' => 1]));
+    $this->get('/')->assertInertia(fn (Assert $page) => expect(cerclesDeLaCarte($page))->toBe([]));
 
-    $lignes = lignesDuTableau($this, ['departements' => ['971']]);
-
-    expect(array_column($lignes, 'siren'))->toBe([$sansDepartement->siren])
-        ->and(array_column($lignes, 'dept'))->toBe(['971']);
+    expect(array_column(lignesDuTableau($this, ['departements' => ['971']]), 'siren'))->toBe([])
+        ->and(array_column(lignesDuTableau($this), 'dept'))->toBe([null])
+        ->and(array_column(lignesDuTableau($this), 'siren'))->toBe([$sansDepartement->siren]);
 });
 
 test('un département `%` est ignoré par le filtre', function (): void {
@@ -110,7 +109,6 @@ test('le département 97 de la liste d\'Opportunités garde tout l\'outre-mer', 
     $outreMer = [
         reprise(['postal_code' => '97110', 'departement' => '971']),
         reprise(['postal_code' => '97133', 'departement' => '977']),
-        reprise(['postal_code' => '97200', 'departement' => null]),
     ];
     $paris = reprise(['postal_code' => '75002', 'departement' => '75']);
 
