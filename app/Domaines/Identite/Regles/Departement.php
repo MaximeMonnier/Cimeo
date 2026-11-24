@@ -50,7 +50,8 @@ final class Departement
             return null;
         }
 
-        if (in_array(substr($code, 0, 2), ['2A', '2B'], true)) {
+        // Seul un code commune corse commence par des lettres (forme : `CodesGeographiques`).
+        if (! ctype_digit(substr($code, 0, 2))) {
             return '20';
         }
 

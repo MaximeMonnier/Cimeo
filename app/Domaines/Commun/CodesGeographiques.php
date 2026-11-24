@@ -28,10 +28,16 @@ final class CodesGeographiques
     }
 
     /**
-     * Le code postal, ou `null` s'il n'a pas la bonne forme.
+     * Le code postal sans ses blancs, ou `null` s'il n'a pas la bonne forme.
      */
     public static function codePostal(?string $code): ?string
     {
-        return $code !== null && preg_match(self::FORME_CODE_POSTAL, $code) === 1 ? $code : null;
+        if ($code === null) {
+            return null;
+        }
+
+        $code = trim($code);
+
+        return preg_match(self::FORME_CODE_POSTAL, $code) === 1 ? $code : null;
     }
 }

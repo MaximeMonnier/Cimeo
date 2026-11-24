@@ -29,6 +29,7 @@ test('un code commune a la même forme valable pour la BAN et pour le départeme
 })->with([
     'Corse-du-Sud' => ['2A004', true],
     'Corse en minuscules' => ['2a004', true],
+    'blancs autour' => [' 2b033 ', true],
     'Paris' => ['75056', true],
     'quatre chiffres' => ['7505', false],
     'outre-mer' => ['97133', true],
@@ -41,6 +42,7 @@ test('un code postal a la même forme valable pour la BAN et pour le départemen
         ->and(Departement::de(null, $code) !== null)->toBe($valable);
 })->with([
     'Paris' => ['75001', true],
+    'blancs autour' => [' 75001 ', true],
     'quatre chiffres' => ['7500', false],
     'code commune corse' => ['2A004', false],
     'outre-mer' => ['97133', true],
