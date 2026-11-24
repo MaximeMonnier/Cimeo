@@ -19,11 +19,7 @@ final class RaisonsEntreprise
         DB::transaction(function () use ($entreprise, $raisons): void {
             $entreprise->difficultyReasons()->withTrashed()->forceDelete();
             $entreprise->difficultyReasons()->createMany($raisons);
-
-            // Entreprise retirée : mêmes lignes à la corbeille que par `Company::booted()` au retrait.
-            if ($entreprise->trashed()) {
-                $entreprise->difficultyReasons()->delete();
-            }
+            $entreprise->suivreSaCorbeille($entreprise->difficultyReasons());
         });
     }
 }

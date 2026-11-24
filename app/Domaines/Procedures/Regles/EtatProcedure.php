@@ -72,6 +72,20 @@ final class EtatProcedure
     }
 
     /**
+     * Les annonces de la famille qui portent une date : une annonce sans date de jugement ni de
+     * parution ne donne ni événement ni contact (ADR-012), leurs colonnes de date étant NOT NULL.
+     *
+     * @param  iterable<BodaccAnnouncement>  $annonces
+     * @return Collection<int, BodaccAnnouncement> de la plus ancienne à la plus récente
+     */
+    public static function annoncesDatees(iterable $annonces): Collection
+    {
+        return self::annoncesDeLaFamille($annonces)
+            ->filter(fn (BodaccAnnouncement $annonce): bool => self::dateDuJugement($annonce) !== null)
+            ->values();
+    }
+
+    /**
      * @return CarbonInterface|null la date du jugement, sinon celle de la parution
      */
     public static function dateDuJugement(BodaccAnnouncement $annonce): ?CarbonInterface

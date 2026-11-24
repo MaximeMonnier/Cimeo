@@ -21,19 +21,15 @@ final class Chronologie
     {
         $evenements = [];
 
-        foreach (EtatProcedure::annoncesDeLaFamille($annonces) as $annonce) {
+        foreach (EtatProcedure::annoncesDatees($annonces) as $annonce) {
             $type = self::typeEvenement(NatureJugement::effet($annonce->nature_jugement, $annonce->complement_jugement));
 
             if ($type === null) {
                 continue;
             }
 
+            /** @var CarbonInterface $date annonce datée */
             $date = EtatProcedure::dateDuJugement($annonce);
-
-            // `procedure_timeline.event_date` est NOT NULL : une annonce sans aucune date n'a pas d'événement.
-            if ($date === null) {
-                continue;
-            }
 
             // Un jugement republié (rectificatif) reste un événement, lié à sa dernière annonce.
             $evenements[$type.'|'.$date->toDateString()] = [
