@@ -1,0 +1,40 @@
+d	command	status	minutes	ran_at	traites	echecs	erreur
+D1	procedures:lire-annonces-bodacc	success	186	2026-11-22 23:05:44	996348	0	NULL
+D1	procedures:rattacher-annonces	success	0	2026-11-22 23:06:05	0	0	NULL
+D1	procedures:qualifier-entreprises	success	40	2026-11-22 23:45:36	414481	0	NULL
+D1	identite:charger-stock-sirene	failed	0	2026-11-22 23:45:40	0	1	Appel externe en échec (datagouv) : réseau
+D1	identite:completer-registre	failed	1	2026-11-22 23:46:32	0	1	SQLSTATE[HY000]: General error: 1205 Lock wait timeout exceeded; try restarting transaction (Connection: mysql, Host: db, Port: 3306, Database: laravel, SQL: update `bodacc_scan` set `code_naf` = 47.11D, `tranche_effectif` = 12, `forme_juridique` = 5710, `date_creation_entreprise` = 1973-01-01, `enr
+D1	identite:creer-entreprises-en-attente	failed	81	2026-11-23 01:07:39	1190	13	Appel externe en échec (insee) : refusée
+D1	identite:geocoder-entreprises	failed	0	2026-11-23 01:07:52	0	3	Appel externe en échec (ban) : réseau
+D1	identite:purger-entreprises-retirees	success	0	2026-11-23 01:07:53	0	0	NULL
+D1	taches:enchainer	failed	NULL	2026-11-23 01:07:53	NULL	NULL	NULL
+D1	procedures:lire-annonces-bodacc	success	210	2026-11-23 23:30:01	1127832	0	NULL
+D1	procedures:rattacher-annonces	success	1	2026-11-23 23:30:33	9545	0	NULL
+D1	procedures:qualifier-entreprises	success	3	2026-11-23 23:33:32	18130	0	NULL
+D1	identite:completer-registre	success	0	2026-11-24 04:30:20	0	0	NULL
+D1	identite:charger-stock-sirene	success	297	2026-11-24 04:30:20	48278777	0	NULL
+D1	identite:creer-entreprises-en-attente	failed	0	2026-11-24 04:30:30	24	3	Appel externe en échec (insee) : refusée
+D1	identite:geocoder-entreprises	success	50	2026-11-24 05:20:44	30000	0	NULL
+D1	taches:enchainer	failed	NULL	2026-11-24 05:20:45	NULL	NULL	NULL
+D1	identite:purger-entreprises-retirees	success	0	2026-11-24 05:20:45	0	0	NULL
+d	maj_le	retiree	lignes	i2_activity	i3_nom_vide	i3_non_diffuse	i4_1900	i5_sans_adresse	i5_diffusion_vide
+D2	NULL	0	68	11	26	5	1	0	68
+D2	2026-11-01	0	663373	0	8442	0	0	2104	0
+d	diffusion	nom_vide
+D3	P	8442
+D3	NULL	26
+d	sans_adresse	avec_code_postal	fermees	dans_stock_actif
+D4	2104	698	1468	589
+d	au_stock_actif	siege_absent	siege_sans_adresse	siege_avec_code_postal
+D4b	589	1	588	426
+d	scan_year	sans_enriched_at	siren_vide	dans_stock_actif
+D5	2022	520	0	0
+D5	2023	402	0	0
+d	cree_le	lignes
+D6	2026-11-21	250594
+D6	2026-11-22	306296
+d	vu_le	en_attente	avec_entreprise	essayes	essayes_sans_entreprise
+D7	2026-11-20	89915	89883	26	26
+D7	2026-11-21	31341	31333	0	0
+D7	2026-11-22	67453	67428	0	0
+D7	2026-11-23	59149	59128	0	0

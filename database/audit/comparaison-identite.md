@@ -144,23 +144,27 @@ Mesures : `reprise-identite-prod-avant.txt` (2026-11-21), `reprise-identite-prod
 (2026-11-24, après le premier chargement réussi de `identite:charger-stock-sirene`, nuit du 24,
 fichier du 2026-11-01). I1 (`0`), I4 dates futures (`0`) et I8 (employeurs 2 389 848, formes
 juridiques vides `0`, familles hors slug `0`, `imported_at` au 2026-11-01) ont la valeur attendue.
-Les autres écarts sont expliqués par un relevé de prod en lecture seule du même jour, hors dépôt
-(répartition par `identite_maj_le`, `diffusion`, présence dans `sirene_entreprises` et dans
-`companies`) :
+Les autres écarts sont expliqués par `reprise-identite-diagnostic.sql`, lancé le même jour
+(sortie `reprise-identite-diagnostic-prod.txt`, lignes D1 à D7) :
 
-- I2 (11), I3 `[ND]` (4 noms, 4 codes postaux), I4 1900 (1), I5 diffusion vide (68) : tous parmi
-  les 68 entreprises à `identite_maj_le` vide, absentes du fichier (unités purgées par l'INSEE).
-  Décision : ADR-013, une entreprise absente du fichier garde ses valeurs.
+- I2 (11), I3 `[ND]` (4 noms, 4 codes postaux, 5 entreprises), I4 1900 (1), I5 diffusion vide
+  (68) : tous parmi les 68 entreprises à `identite_maj_le` vide (D2), absentes du fichier (unités
+  purgées ou devenues non diffusibles). Le chargement ne les réécrit pas (bilan de
+  `ChargerStockSirene`) : elles gardent leurs valeurs.
 - I3 noms vides (8 468) : 8 442 ont `diffusion` = `P`, noms non diffusés écrits vides (ADR-013,
-  R24) ; les 26 autres sont parmi les 68 absentes du fichier.
-- I5 diffusibles sans adresse (2 104) : 1 468 fermées ; 698 ont un code postal. Supposé, non
-  mesuré : siège fermé ou adresse du siège non diffusée, l'unité restant diffusible.
-- I6 sans `enriched_at` (2022 : 520, 2023 : 402) : aucun de ces SIREN n'est au stock des
-  entreprises actives ; unités cessées, que le chargement du stock ne lit pas. Les lignes 2023
-  passent de 533 206 à 839 502 : 306 296 lignes de 2023 créées le 22/11, après la mesure d'avant.
+  R24) ; les 26 autres sont parmi les 68 absentes du fichier (D3).
+- I5 diffusibles sans adresse (2 104) : 1 468 fermées, 698 avec un code postal, 589 au stock des
+  actives (D4). Parmi ces 589, 588 sièges sont au stock avec une adresse vide, dont 426 avec un
+  code postal (D4b) : le fichier ne donne pas de voie. Cause inconnue (siège sans voie, adresse
+  d'établissement non diffusée, ou champ de l'INSEE que la règle ne lit pas) : #512.
+- I6 sans `enriched_at` (2022 : 520, 2023 : 402) : aucun de ces SIREN n'est au stock des actives
+  (D5). Le chargement écrit chaque SIREN du fichier, cessés compris (`ChargerStockSirene`,
+  ADR-013, Registre) : ces SIREN sont absents du fichier (supposé : unités purgées ou non
+  diffusibles). Les lignes 2023 passent de 533 206 à 839 502 : 306 296 lignes de 2023 créées le
+  22/11, après la mesure d'avant (D6).
 - I7 en attente (247 858) : 247 772 SIREN ont déjà leur entreprise, créée par le chargement ;
   `procedures:rattacher-annonces`, passé avant lui cette nuit-là, les retire la nuit suivante
   (en-tête de `reprise-identite.sql`). Restent 86 SIREN sans entreprise, dont 26 essayés et
-  introuvables. `identite:creer-entreprises-en-attente` est en échec les nuits du 23 (refus de
-  l'INSEE, #481) et du 24 (échec au départ, cause non lue, supposée la même) : le reste de la
-  file attend ce correctif.
+  introuvables (D7). `identite:creer-entreprises-en-attente` est en échec les nuits du 23 (13
+  refus de l'INSEE) et du 24 (3 refus de l'INSEE, après 24 SIREN traités) (D1) : #481 ; les
+  60 SIREN jamais essayés attendent ce correctif.
