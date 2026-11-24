@@ -1,22 +1,33 @@
-import { useRef, useState } from 'react';
-import { router } from '@inertiajs/react';
+import GeographicMap, {
+    type GeographicMapHandle,
+} from '@/components/analytics/GeographicMap';
+import SectorChart from '@/components/analytics/SectorChart';
+import TimelineChart from '@/components/analytics/TimelineChart';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
-    TrendingUp,
-    Target,
-    Sparkles,
+    LEVEL_TEXT_CLASSES,
+    getLevelFromScore,
+    getLevelLabel,
+    getLevelRange,
+} from '@/lib/utils';
+import { familleColor, familleLabel } from '@/utils/nafUtils';
+import { router } from '@inertiajs/react';
+import {
+    BarChart2,
     CheckCircle2,
     MapPin,
-    BarChart2,
+    Sparkles,
+    Target,
+    TrendingUp,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import TimelineChart from '@/components/analytics/TimelineChart';
-import SectorChart from '@/components/analytics/SectorChart';
-import GeographicMap, { type GeographicMapHandle } from '@/components/analytics/GeographicMap';
-import { LEVEL_TEXT_CLASSES, getLevelFromScore, getLevelLabel, getLevelRange } from '@/lib/utils';
-import { familleColor, familleLabel } from '@/utils/nafUtils';
+import { useRef, useState } from 'react';
 
-import type { AnalyticsStats, GeographicDataPoint, TimelineDataPoint } from '@/types';
+import type {
+    AnalyticsStats,
+    GeographicDataPoint,
+    TimelineDataPoint,
+} from '@/types';
 
 interface NafCodeRow {
     code: string;
@@ -34,8 +45,14 @@ interface AnalyticsProps {
     scoreDistribution: Record<string, number>;
     scoreRanges: Record<string, number>;
     confidenceDistribution: Record<string, number>;
-    topSectors: Record<string, { count: number; avg_score: number; label?: string }>;
-    topRegions: Record<string, { count: number; avg_score: number; department: string }>;
+    topSectors: Record<
+        string,
+        { count: number; avg_score: number; label?: string }
+    >;
+    topRegions: Record<
+        string,
+        { count: number; avg_score: number; department: string }
+    >;
     geographicData: GeographicDataPoint[];
     timelineData: TimelineDataPoint[];
     timeline_months: number;
@@ -146,22 +163,25 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
     const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
 
     const displayed = selectedFamille
-        ? rows.filter(r => r.famille === selectedFamille)
+        ? rows.filter((r) => r.famille === selectedFamille)
         : rows;
 
-    const maxCount = Math.max(...displayed.map(r => r.count), 1);
+    const maxCount = Math.max(...displayed.map((r) => r.count), 1);
 
     return (
         <Card>
             <CardHeader className="pb-2">
-                <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="flex items-center gap-2 text-base">
                         <BarChart2 className="h-5 w-5" />
                         {selectedFamille ? (
                             <>
                                 <span
-                                    className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
-                                    style={{ background: familleColor(selectedFamille) }}
+                                    className="inline-block h-2.5 w-2.5 flex-shrink-0 rounded-full"
+                                    style={{
+                                        background:
+                                            familleColor(selectedFamille),
+                                    }}
                                 />
                                 Codes NAF — {familleLabel(selectedFamille)}
                             </>
@@ -173,7 +193,7 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
                         {selectedFamille && (
                             <button
                                 onClick={() => setSelectedFamille(null)}
-                                className="text-xs text-muted-foreground hover:text-foreground underline"
+                                className="text-xs text-muted-foreground underline hover:text-foreground"
                             >
                                 Voir toutes les familles
                             </button>
@@ -185,76 +205,122 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
                         </span>
                     </div>
                 </div>
-                <p className="text-sm text-muted-foreground mt-1">
-                    Top {rows.length} codes NAF parmi les entreprises-cibles avec un score M&A calculé
+                <p className="mt-1 text-sm text-muted-foreground">
+                    Top {rows.length} codes NAF parmi les entreprises-cibles
+                    avec un score M&A calculé
                 </p>
             </CardHeader>
             <CardContent className="pt-0">
                 {displayed.length === 0 ? (
-                    <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                    <div className="py-6 text-center text-sm text-muted-foreground">
+                        Aucune donnée
+                    </div>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="border-b text-left">
-                                    <th className="pb-2 font-medium text-muted-foreground w-24">Code NAF</th>
-                                    <th className="pb-2 font-medium text-muted-foreground">Activité</th>
+                                    <th className="w-24 pb-2 font-medium text-muted-foreground">
+                                        Code NAF
+                                    </th>
+                                    <th className="pb-2 font-medium text-muted-foreground">
+                                        Activité
+                                    </th>
                                     {!selectedFamille && (
-                                        <th className="pb-2 font-medium text-muted-foreground">Famille</th>
+                                        <th className="pb-2 font-medium text-muted-foreground">
+                                            Famille
+                                        </th>
                                     )}
-                                    <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
-                                    <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Score moy.</th>
-                                    <th className="pb-2 font-medium text-muted-foreground text-right">% du total</th>
+                                    <th className="pr-4 pb-2 text-right font-medium text-muted-foreground">
+                                        Volume
+                                    </th>
+                                    <th className="pr-4 pb-2 text-right font-medium text-muted-foreground">
+                                        Score moy.
+                                    </th>
+                                    <th className="pb-2 text-right font-medium text-muted-foreground">
+                                        % du total
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {displayed.map((row) => {
                                     const color = familleColor(row.famille);
-                                    const barWidth = Math.min(100, (row.count / maxCount) * 100);
-                                    const scoreColor = LEVEL_TEXT_CLASSES[getLevelFromScore(row.avg_score) ?? 'low'];
+                                    const barWidth = Math.min(
+                                        100,
+                                        (row.count / maxCount) * 100,
+                                    );
+                                    const scoreColor =
+                                        LEVEL_TEXT_CLASSES[
+                                            getLevelFromScore(row.avg_score) ??
+                                                'low'
+                                        ];
                                     return (
-                                        <tr key={row.code} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                        <tr
+                                            key={row.code}
+                                            className="border-b transition-colors last:border-0 hover:bg-muted/30"
+                                        >
                                             <td className="py-2 pr-3">
-                                                <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-foreground">
+                                                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                                                     {row.code}
                                                 </code>
                                             </td>
-                                            <td className="py-2 pr-4 max-w-xs">
-                                                <span className="text-sm">{row.label}</span>
+                                            <td className="max-w-xs py-2 pr-4">
+                                                <span className="text-sm">
+                                                    {row.label}
+                                                </span>
                                             </td>
                                             {!selectedFamille && (
                                                 <td className="py-2 pr-4">
                                                     <button
                                                         className="flex items-center gap-1.5 text-xs hover:underline"
-                                                        onClick={() => setSelectedFamille(row.famille)}
+                                                        onClick={() =>
+                                                            setSelectedFamille(
+                                                                row.famille,
+                                                            )
+                                                        }
                                                     >
                                                         <span
-                                                            className="inline-block w-2 h-2 rounded-full flex-shrink-0"
-                                                            style={{ background: color }}
+                                                            className="inline-block h-2 w-2 flex-shrink-0 rounded-full"
+                                                            style={{
+                                                                background:
+                                                                    color,
+                                                            }}
                                                         />
-                                                        {familleLabel(row.famille)}
+                                                        {familleLabel(
+                                                            row.famille,
+                                                        )}
                                                     </button>
                                                 </td>
                                             )}
-                                            <td className="py-2 text-right pr-4 tabular-nums font-medium">
+                                            <td className="py-2 pr-4 text-right font-medium tabular-nums">
                                                 <div className="flex items-center justify-end gap-2">
-                                                    <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+                                                    <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
                                                         <div
                                                             className="h-full rounded-full transition-all"
-                                                            style={{ width: `${barWidth}%`, background: color }}
+                                                            style={{
+                                                                width: `${barWidth}%`,
+                                                                background:
+                                                                    color,
+                                                            }}
                                                         />
                                                     </div>
-                                                    {row.count.toLocaleString('fr-FR')}
+                                                    {row.count.toLocaleString(
+                                                        'fr-FR',
+                                                    )}
                                                 </div>
                                             </td>
-                                            <td className="py-2 text-right pr-4 tabular-nums">
-                                                <span className={`font-semibold ${scoreColor}`}>
+                                            <td className="py-2 pr-4 text-right tabular-nums">
+                                                <span
+                                                    className={`font-semibold ${scoreColor}`}
+                                                >
                                                     {row.avg_score}
                                                 </span>
-                                                <span className="text-xs text-muted-foreground">/100</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    /100
+                                                </span>
                                             </td>
                                             <td className="py-2 text-right">
-                                                <span className="text-xs tabular-nums text-muted-foreground">
+                                                <span className="text-xs text-muted-foreground tabular-nums">
                                                     {row.pct}%
                                                 </span>
                                             </td>
@@ -282,7 +348,7 @@ function Analytics({
     timeline_months,
     topNafCodes,
 }: AnalyticsProps) {
-    const geoMapRef   = useRef<GeographicMapHandle>(null);
+    const geoMapRef = useRef<GeographicMapHandle>(null);
     const mapSectionRef = useRef<HTMLDivElement>(null);
 
     const handleMonthsChange = (months: number) => {
@@ -295,7 +361,10 @@ function Analytics({
     };
 
     const flyToDept = (dept: string) => {
-        mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        mapSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+        });
         setTimeout(() => geoMapRef.current?.flyToDepartment(dept), 400);
     };
 
@@ -305,9 +374,8 @@ function Analytics({
                 {/* Header */}
                 <div>
                     <h2 className="text-3xl font-bold">Analytics Dashboard</h2>
-                    <p className="text-muted-foreground mt-1">
-                        Analyse des reprises et scoring des entreprises
-                        cibles
+                    <p className="mt-1 text-muted-foreground">
+                        Analyse des reprises et scoring des entreprises cibles
                     </p>
                 </div>
 
@@ -315,7 +383,7 @@ function Analytics({
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     {/* Entreprises scorées */}
                     <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-blue-50 to-blue-100/50 dark:from-blue-950/40 dark:to-blue-900/20">
-                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-blue-200/40 dark:bg-blue-700/20" />
+                        <div className="absolute top-0 right-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-blue-200/40 dark:bg-blue-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium text-blue-800 dark:text-blue-300">
                                 Entreprises scorées
@@ -332,11 +400,18 @@ function Analytics({
                                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blue-200 dark:bg-blue-800">
                                     <div
                                         className="h-full rounded-full bg-blue-500"
-                                        style={{ width: `${Math.round((stats.total_scored / stats.total_companies) * 100)}%` }}
+                                        style={{
+                                            width: `${Math.round((stats.total_scored / stats.total_companies) * 100)}%`,
+                                        }}
                                     />
                                 </div>
                                 <span className="text-xs text-blue-600/80 dark:text-blue-400">
-                                    {Math.round((stats.total_scored / stats.total_companies) * 100)}% des cibles
+                                    {Math.round(
+                                        (stats.total_scored /
+                                            stats.total_companies) *
+                                            100,
+                                    )}
+                                    % des cibles
                                 </span>
                             </div>
                         </CardContent>
@@ -344,7 +419,7 @@ function Analytics({
 
                     {/* Score moyen */}
                     <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-violet-50 to-violet-100/50 dark:from-violet-950/40 dark:to-violet-900/20">
-                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-violet-200/40 dark:bg-violet-700/20" />
+                        <div className="absolute top-0 right-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-violet-200/40 dark:bg-violet-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium text-violet-800 dark:text-violet-300">
                                 Score Moyen
@@ -358,7 +433,9 @@ function Analytics({
                                 <span className="text-3xl font-bold text-violet-900 dark:text-violet-100">
                                     {stats.avg_score}
                                 </span>
-                                <span className="text-sm font-medium text-violet-400">/100</span>
+                                <span className="text-sm font-medium text-violet-400">
+                                    /100
+                                </span>
                             </div>
                             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-violet-200 dark:bg-violet-800">
                                 <div
@@ -371,7 +448,7 @@ function Analytics({
 
                     {/* Reprises excellentes */}
                     <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-emerald-50 to-emerald-100/50 dark:from-emerald-950/40 dark:to-emerald-900/20">
-                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-emerald-200/40 dark:bg-emerald-700/20" />
+                        <div className="absolute top-0 right-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-emerald-200/40 dark:bg-emerald-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
                                 Reprises Excellentes
@@ -387,7 +464,12 @@ function Analytics({
                             <p className="mt-1 text-xs text-emerald-700/70 dark:text-emerald-400">
                                 Score ≥ 75 •{' '}
                                 <span className="font-medium">
-                                    {Math.round((stats.excellent_count / stats.total_scored) * 100)}%
+                                    {Math.round(
+                                        (stats.excellent_count /
+                                            stats.total_scored) *
+                                            100,
+                                    )}
+                                    %
                                 </span>{' '}
                                 du total
                             </p>
@@ -396,7 +478,7 @@ function Analytics({
 
                     {/* Haute confiance */}
                     <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-amber-50 to-amber-100/50 dark:from-amber-950/40 dark:to-amber-900/20">
-                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-amber-200/40 dark:bg-amber-700/20" />
+                        <div className="absolute top-0 right-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-amber-200/40 dark:bg-amber-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium text-amber-800 dark:text-amber-300">
                                 Confiance Élevée
@@ -407,10 +489,17 @@ function Analytics({
                         </CardHeader>
                         <CardContent>
                             <div className="text-3xl font-bold text-amber-900 dark:text-amber-100">
-                                {stats.high_confidence_count.toLocaleString('fr-FR')}
+                                {stats.high_confidence_count.toLocaleString(
+                                    'fr-FR',
+                                )}
                             </div>
                             <p className="mt-1 text-xs text-amber-700/70 dark:text-amber-400">
-                                {Math.round((stats.high_confidence_count / stats.total_scored) * 100)}% des scores validés
+                                {Math.round(
+                                    (stats.high_confidence_count /
+                                        stats.total_scored) *
+                                        100,
+                                )}
+                                % des scores validés
                             </p>
                         </CardContent>
                     </Card>
@@ -431,21 +520,24 @@ function Analytics({
                 {/* Score Distribution */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Distribution des Scores par Niveau</CardTitle>
+                        <CardTitle>
+                            Distribution des Scores par Niveau
+                        </CardTitle>
                     </CardHeader>
                     <CardContent>
                         <div className="space-y-4">
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        {getLevelLabel('excellent')} ({getLevelRange('excellent')})
+                                        {getLevelLabel('excellent')} (
+                                        {getLevelRange('excellent')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.excellent_count} (
                                         {Math.round(
                                             (stats.excellent_count /
                                                 stats.total_scored) *
-                                                100
+                                                100,
                                         )}
                                         %)
                                     </span>
@@ -463,14 +555,15 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        {getLevelLabel('good')} ({getLevelRange('good')})
+                                        {getLevelLabel('good')} (
+                                        {getLevelRange('good')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.good_count} (
                                         {Math.round(
                                             (stats.good_count /
                                                 stats.total_scored) *
-                                                100
+                                                100,
                                         )}
                                         %)
                                     </span>
@@ -488,14 +581,15 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        {getLevelLabel('medium')} ({getLevelRange('medium')})
+                                        {getLevelLabel('medium')} (
+                                        {getLevelRange('medium')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.medium_count} (
                                         {Math.round(
                                             (stats.medium_count /
                                                 stats.total_scored) *
-                                                100
+                                                100,
                                         )}
                                         %)
                                     </span>
@@ -513,14 +607,15 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        {getLevelLabel('low')} ({getLevelRange('low')})
+                                        {getLevelLabel('low')} (
+                                        {getLevelRange('low')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.low_count} (
                                         {Math.round(
                                             (stats.low_count /
                                                 stats.total_scored) *
-                                                100
+                                                100,
                                         )}
                                         %)
                                     </span>
@@ -541,11 +636,13 @@ function Analytics({
                 {/* Distribution par Tranches */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Distribution par Tranches de Score</CardTitle>
-                        <p className="text-sm text-muted-foreground mt-1">
+                        <CardTitle>
+                            Distribution par Tranches de Score
+                        </CardTitle>
+                        <p className="mt-1 text-sm text-muted-foreground">
                             Répartition détaillée des entreprises par tranche de
-                            10 points. Plus le score est élevé, plus
-                            la reprise est attractive.
+                            10 points. Plus le score est élevé, plus la reprise
+                            est attractive.
                         </p>
                     </CardHeader>
                     <CardContent>
@@ -569,10 +666,12 @@ function Analytics({
                                                         ? 'Très bonnes'
                                                         : range.startsWith('60')
                                                           ? 'Bonnes'
-                                                          : range.startsWith('5')
+                                                          : range.startsWith(
+                                                                  '5',
+                                                              )
                                                             ? 'Moyennes'
                                                             : range.startsWith(
-                                                                    '4'
+                                                                    '4',
                                                                 )
                                                               ? 'Risquées'
                                                               : 'Faibles'}
@@ -582,7 +681,7 @@ function Analytics({
                                             {count}
                                         </span>
                                     </div>
-                                )
+                                ),
                             )}
                         </div>
                     </CardContent>
@@ -592,45 +691,45 @@ function Analytics({
                 <Card>
                     <CardHeader>
                         <CardTitle>Top Départements</CardTitle>
-                        <p className="text-sm text-muted-foreground mt-1">
-                            Départements français avec le plus
-                            de reprises qualifiées (score 60+). Basé sur
-                            le code postal des entreprises.
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Départements français avec le plus de reprises
+                            qualifiées (score 60+). Basé sur le code postal des
+                            entreprises.
                         </p>
                     </CardHeader>
                     <CardContent>
                         <div className="space-y-3">
-                            {Object.entries(topRegions).map(
-                                ([key, data]) => (
-                                    <button
-                                        key={key}
-                                        onClick={() => flyToDept(data.department)}
-                                        className="group flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-left transition-colors hover:bg-accent hover:border-primary/30"
-                                    >
-                                        <div>
-                                            <div className="flex items-center gap-1.5 font-medium">
-                                                {data.department} -{' '}
-                                                {departmentNames[data.department] || 'Département'}
-                                                <MapPin className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                                            </div>
-                                            <div className="text-sm text-muted-foreground">
-                                                {data.count} reprises qualifiées (score 60+)
-                                            </div>
+                            {Object.entries(topRegions).map(([key, data]) => (
+                                <button
+                                    key={key}
+                                    onClick={() => flyToDept(data.department)}
+                                    className="group flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-left transition-colors hover:border-primary/30 hover:bg-accent"
+                                >
+                                    <div>
+                                        <div className="flex items-center gap-1.5 font-medium">
+                                            {data.department} -{' '}
+                                            {departmentNames[data.department] ||
+                                                'Département'}
+                                            <MapPin className="h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                                         </div>
-                                        <div className="text-right">
-                                            <div className="text-lg font-bold">
-                                                {data.avg_score}
-                                                <span className="text-xs text-muted-foreground">
-                                                    /100
-                                                </span>
-                                            </div>
-                                            <div className="text-xs text-muted-foreground">
-                                                score moyen
-                                            </div>
+                                        <div className="text-sm text-muted-foreground">
+                                            {data.count} reprises qualifiées
+                                            (score 60+)
                                         </div>
-                                    </button>
-                                )
-                            )}
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="text-lg font-bold">
+                                            {data.avg_score}
+                                            <span className="text-xs text-muted-foreground">
+                                                /100
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-muted-foreground">
+                                            score moyen
+                                        </div>
+                                    </div>
+                                </button>
+                            ))}
                         </div>
                     </CardContent>
                 </Card>
