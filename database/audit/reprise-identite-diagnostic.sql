@@ -39,7 +39,7 @@ FROM companies
 WHERE name IS NULL OR name = ''
 GROUP BY diffusion;
 
--- D4. Adresses vides des diffusibles : siège connu du stock, code postal ou ville présents.
+-- D4. Adresses vides des diffusibles : code postal présent, fermées, présentes au stock des actives.
 SELECT 'D4' AS d,
        COUNT(*) AS sans_adresse,
        SUM(CASE WHEN postal_code IS NOT NULL AND postal_code <> '' THEN 1 ELSE 0 END) AS avec_code_postal,
@@ -59,7 +59,7 @@ FROM companies c
 JOIN sirene_entreprises s ON s.siren = c.siren
 WHERE c.diffusion = 'O' AND (c.address IS NULL OR c.address = '');
 
--- D5. Registre 2022-2023 sans identité : SIREN vide, présent dans companies, présent au stock actif.
+-- D5. Registre 2022-2023 sans identité : SIREN vide, présent au stock des actives.
 SELECT 'D5' AS d, b.scan_year,
        COUNT(*) AS sans_enriched_at,
        SUM(CASE WHEN b.siren IS NULL OR b.siren = '' THEN 1 ELSE 0 END) AS siren_vide,

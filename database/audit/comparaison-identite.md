@@ -153,14 +153,17 @@ Les autres écarts sont expliqués par `reprise-identite-diagnostic.sql`, lancé
   `ChargerStockSirene`) : elles gardent leurs valeurs.
 - I3 noms vides (8 468) : 8 442 ont `diffusion` = `P`, noms non diffusés écrits vides (ADR-013,
   R24) ; les 26 autres sont parmi les 68 absentes du fichier (D3).
-- I5 diffusibles sans adresse (2 104) : 1 468 fermées, 698 avec un code postal, 589 au stock des
-  actives (D4). Parmi ces 589, 588 sièges sont au stock avec une adresse vide, dont 426 avec un
-  code postal (D4b) : le fichier ne donne pas de voie. Cause inconnue (siège sans voie, adresse
-  d'établissement non diffusée, ou champ de l'INSEE que la règle ne lit pas) : #512.
+- I5 diffusibles sans adresse (2 104, D4 ; comptes qui se recoupent) : 1 468 fermées, 698 avec un
+  code postal, 589 au stock des actives. Parmi ces 589, 588 sièges sont au stock avec une adresse
+  vide, dont 426 avec un code postal (D4b) : le fichier ne donne pas de voie. Les 1 515 autres
+  (fermées, ou actives hors du stock) : cause non mesurable après coup, `sirene_sieges` étant
+  vidée à la fin du chargement (siège absent du fichier, où l'adresse stockée reste, ou siège sans
+  voie). Cause inconnue pour les 2 104 (siège sans voie, adresse d'établissement non diffusée, ou
+  champ de l'INSEE que la règle ne lit pas) : #512.
 - I6 sans `enriched_at` (2022 : 520, 2023 : 402) : aucun de ces SIREN n'est au stock des actives
-  (D5). Le chargement écrit chaque SIREN du fichier, cessés compris (`ChargerStockSirene`,
-  ADR-013, Registre) : ces SIREN sont absents du fichier (supposé : unités purgées ou non
-  diffusibles). Les lignes 2023 passent de 533 206 à 839 502 : 306 296 lignes de 2023 créées le
+  (D5), ce qui écarte une entreprise active. Le chargement pose `enriched_at` sur chaque SIREN du
+  fichier, cessés compris (`ChargerStockSirene`, `IdentiteRegistre`, ADR-013, Registre) : ces
+  SIREN sont donc absents du fichier (supposé : unités purgées ou non diffusibles). Les lignes 2023 passent de 533 206 à 839 502 : 306 296 lignes de 2023 créées le
   22/11, après la mesure d'avant (D6).
 - I7 en attente (247 858) : 247 772 SIREN ont déjà leur entreprise, créée par le chargement ;
   `procedures:rattacher-annonces`, passé avant lui cette nuit-là, les retire la nuit suivante
