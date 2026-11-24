@@ -54,7 +54,7 @@ class VendeurScoresHorsScorerTest extends TestCase
     {
         $this->annonceChangementDeDirigeant('300000001');
 
-        // Une seule annonce : la commande attend 300 ms après chacune.
+        // Une seule annonce suffit : la porte tient la limite de débit.
         DB::table('listings')->insert([
             'source' => 'jal',
             'external_id' => 'JAL-TEST-1',
@@ -76,6 +76,7 @@ class VendeurScoresHorsScorerTest extends TestCase
                 'name' => 'BOULANGERIE DU TEST',
                 'commune' => 'Lyon',
             ]);
+            $mock->shouldReceive('panne')->andReturnNull();
         });
 
         $this->artisan('listings:resolve-sirens', ['--source' => 'all'])->assertSuccessful();

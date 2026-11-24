@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\GreffeScraperService;
 use App\Services\JalScraperService;
 use App\Services\RssWatcherService;
+use App\Services\SirenResolverService;
 use Illuminate\Console\Command;
 
 class ScrapeListingsCommand extends Command
@@ -15,7 +16,7 @@ class ScrapeListingsCommand extends Command
 
     protected $description = 'Scrape les annonces de cession (Transentreprise RSS + JAL annonces-legales.fr + Greffes lelegaliste.fr) vers la table listings';
 
-    public function handle(RssWatcherService $rssService, JalScraperService $jalService, GreffeScraperService $greffeService): int
+    public function handle(RssWatcherService $rssService, JalScraperService $jalService, GreffeScraperService $greffeService, SirenResolverService $resolveur): int
     {
         set_time_limit(0);
 
@@ -25,11 +26,12 @@ class ScrapeListingsCommand extends Command
         $validSources = ['transentreprise', 'jal', 'greffe', 'all'];
 
         if (! in_array($source, $validSources, true)) {
-            $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
+            $this->error("Source inconnue : {$source}. Disponibles : ".implode(', ', $validSources));
+
             return Command::FAILURE;
         }
 
-        $this->info('listings:scrape — source=' . $source . ($dryRun ? ' [DRY-RUN]' : ''));
+        $this->info('listings:scrape — source='.$source.($dryRun ? ' [DRY-RUN]' : ''));
 
         $totals = ['inserted' => 0, 'updated' => 0, 'resolved' => 0, 'errors' => 0];
 
@@ -78,6 +80,12 @@ class ScrapeListingsCommand extends Command
 
         $this->info('Terminé.');
 
+        if ($resolveur->panne() !== null) {
+            $this->error("Recherche d'entreprises en panne ({$resolveur->panne()->motif}) : les annonces collectées ensuite restent sans SIREN, reprises par listings:resolve-sirens.");
+
+            return Command::FAILURE;
+        }
+
         // Échec UNIQUEMENT en cas de panne réelle : la commande n'a produit aucun travail
         // (aucune annonce insérée ni mise à jour) alors que des erreurs sont survenues
         // → toutes les sources sont vraisemblablement injoignables/bloquées. Les erreurs
@@ -88,6 +96,7 @@ class ScrapeListingsCommand extends Command
 
         if (! $producedWork && $totals['errors'] > 0) {
             $this->error('Aucune annonce traitée alors que des erreurs sont survenues — sources probablement injoignables.');
+
             return Command::FAILURE;
         }
 

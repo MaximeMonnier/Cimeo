@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Integrations\AnnuaireEntreprises\Requests\GetCompanyRequest as LireAnnuaire;
+use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises as LireAnnuaire;
 use App\Http\Integrations\Pappers\Requests\GetCompanyRequest as LirePappers;
 use App\Models\Company;
 use App\Services\AnnuaireEntreprisesService;

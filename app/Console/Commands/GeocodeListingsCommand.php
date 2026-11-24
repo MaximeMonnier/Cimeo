@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Services\BanGeocoderService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -28,8 +29,8 @@ class GeocodeListingsCommand extends Command
     {
         set_time_limit(0);
 
-        $limit  = (int) $this->option('limit');
-        $force  = (bool) $this->option('force');
+        $limit = (int) $this->option('limit');
+        $force = (bool) $this->option('force');
         $dryRun = (bool) $this->option('dry-run');
 
         $query = DB::table('listings')
@@ -52,42 +53,51 @@ class GeocodeListingsCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->info("{$rows->count()} annonce(s) à géocoder" . ($dryRun ? ' [DRY-RUN]' : ''));
+        $this->info("{$rows->count()} annonce(s) à géocoder".($dryRun ? ' [DRY-RUN]' : ''));
 
         $bar = $this->output->createProgressBar($rows->count());
         $bar->start();
 
         $stats = ['success' => 0, 'failed' => 0];
-        $i     = 0;
+        $i = 0;
 
-        foreach ($rows as $row) {
-            try {
-                if ((++$i % 100) === 0) {
-                    DB::reconnect();
-                }
-
-                $coords = $service->geocodeCommune((string) $row->commune, $row->departement);
-
-                if ($coords === null) {
-                    $stats['failed']++;
-                } else {
-                    $stats['success']++;
-                    if (! $dryRun) {
-                        DB::table('listings')->where('id', $row->id)->update([
-                            'latitude'    => $coords['lat'],
-                            'longitude'   => $coords['lng'],
-                            'geocoded_at' => now(),
-                            'updated_at'  => now(),
-                        ]);
+        // Une panne sort de la boucle : la BAN ne se rappelle pas pour les annonces suivantes.
+        try {
+            foreach ($rows as $row) {
+                try {
+                    if ((++$i % 100) === 0) {
+                        DB::reconnect();
                     }
-                }
-            } catch (\Throwable $e) {
-                report($e);
-                $stats['failed']++;
-            }
 
-            $bar->advance();
-            usleep(300_000); // 300ms — rate limit BAN (data.gouv)
+                    $coords = $service->geocodeCommune((string) $row->commune, $row->departement);
+
+                    if ($coords === null) {
+                        $stats['failed']++;
+                    } else {
+                        $stats['success']++;
+                        if (! $dryRun) {
+                            DB::table('listings')->where('id', $row->id)->update([
+                                'latitude' => $coords['lat'],
+                                'longitude' => $coords['lng'],
+                                'geocoded_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    EchecAppelExterne::arreterSurPanne($e);
+                    report($e);
+                    $stats['failed']++;
+                }
+
+                $bar->advance();
+            }
+        } catch (EchecAppelExterne $echec) {
+            $bar->finish();
+            $this->newLine(2);
+            $this->error("Arrêt : {$echec->getMessage()}, après {$stats['success']} annonce(s) géocodée(s).");
+
+            return self::FAILURE;
         }
 
         $bar->finish();

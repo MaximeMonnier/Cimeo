@@ -1,8 +1,8 @@
 <?php
 
+use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
 use App\Domaines\Commun\AppelsExternes\Insee\LireEtablissement;
 use App\Domaines\Commun\AppelsExternes\Insee\LireUniteLegale;
-use App\Http\Integrations\AnnuaireEntreprises\Requests\GetCompanyRequest;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,7 +38,7 @@ function portesInseeConnait(): void
     MockClient::global([
         LireUniteLegale::class => MockResponse::make(InseePayload::uniteLegale()),
         LireEtablissement::class => MockResponse::make(InseePayload::etablissement()),
-        GetCompanyRequest::class => MockResponse::make(['results' => []]),
+        ChercherEntreprises::class => MockResponse::make(['results' => []]),
     ]);
 }
 
