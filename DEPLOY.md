@@ -127,7 +127,9 @@ git push origin "$TAG"
 ```
 
 Le script rebuild l'image et réapplique les migrations automatiquement. Si `./deploy.sh` échoue,
-ne pas poser le repère : l'ancienne image tourne encore, et le repère ferait écarter la relance.
+ne pas poser le repère : il ferait écarter la relance. Un échec au build ou au téléchargement des
+images laisse l'ancienne version en ligne ; plus loin, les conteneurs sont déjà arrêtés (étape 2)
+et le site reste fermé jusqu'à une relance réussie.
 
 ⚠️ **`deploy.sh` ferme le site de l'arrêt des conteneurs à l'étape 7b, et c'est voulu.** Les
 numéros sont ceux des commentaires du script : le build (étape 1) se fait site ouvert ; nginx, le
