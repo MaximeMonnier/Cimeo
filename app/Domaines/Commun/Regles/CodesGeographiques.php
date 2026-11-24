@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domaines\Commun;
+namespace App\Domaines\Commun\Regles;
 
 /**
  * La forme valable d'un code commune INSEE et d'un code postal, écrite ici une seule fois : lue par

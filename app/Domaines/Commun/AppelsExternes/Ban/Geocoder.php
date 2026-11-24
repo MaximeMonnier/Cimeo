@@ -2,7 +2,7 @@
 
 namespace App\Domaines\Commun\AppelsExternes\Ban;
 
-use App\Domaines\Commun\CodesGeographiques;
+use App\Domaines\Commun\Regles\CodesGeographiques;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 

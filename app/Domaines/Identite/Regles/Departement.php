@@ -2,7 +2,7 @@
 
 namespace App\Domaines\Identite\Regles;
 
-use App\Domaines\Commun\CodesGeographiques;
+use App\Domaines\Commun\Regles\CodesGeographiques;
 
 /**
  * Département d'une adresse, sous les clés des cartes : `resources/js/lib/departmentCoordinates.ts`
@@ -27,16 +27,16 @@ final class Departement
     ];
 
     /**
-     * Le code commune décide ; sans lui, le code postal. Limite du repli : Saint-Barthélemy et
-     * Saint-Martin ont des codes postaux en 971xx, lus `971` sans leur code commune.
+     * Le code commune décide ; absent, non diffusé ou mal formé, le code postal, comme pour la BAN
+     * (`Geocoder`). Limite du repli : Saint-Barthélemy et Saint-Martin ont des codes postaux en
+     * 971xx, lus `971` sans leur code commune.
      */
     public static function de(?string $codeCommune, ?string $codePostal): ?string
     {
-        $commune = ValeurDiffusee::lire($codeCommune);
-
-        $code = self::duCode($commune !== null
-            ? CodesGeographiques::codeCommune($commune)
-            : CodesGeographiques::codePostal(ValeurDiffusee::lire($codePostal)));
+        $code = self::duCode(
+            CodesGeographiques::codeCommune(ValeurDiffusee::lire($codeCommune))
+                ?? CodesGeographiques::codePostal(ValeurDiffusee::lire($codePostal))
+        );
 
         return in_array($code, self::CODES, true) ? $code : null;
     }
