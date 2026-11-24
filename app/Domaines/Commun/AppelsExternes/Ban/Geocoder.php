@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Commun\AppelsExternes\Ban;
 
+use App\Domaines\Commun\CodesGeographiques;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 
@@ -14,11 +15,6 @@ final class Geocoder extends Request
     public const SERVICE = 'ban';
 
     public const CHAMP_ATTENDU = 'features';
-
-    /** Code commune INSEE : deux chiffres (ou `2A`, `2B` pour la Corse), puis trois chiffres. */
-    private const FORME_CODE_COMMUNE = '/^(\d{2}|2A|2B)\d{3}$/';
-
-    private const FORME_CODE_POSTAL = '/^\d{5}$/';
 
     protected Method $method = Method::GET;
 
@@ -62,14 +58,14 @@ final class Geocoder extends Request
      */
     private static function code(?string $codeCommune, ?string $codePostal): ?array
     {
-        if ($codeCommune !== null && preg_match(self::FORME_CODE_COMMUNE, $codeCommune) === 1) {
-            return ['citycode' => $codeCommune];
+        $commune = CodesGeographiques::codeCommune($codeCommune);
+
+        if ($commune !== null) {
+            return ['citycode' => $commune];
         }
 
-        if ($codePostal !== null && preg_match(self::FORME_CODE_POSTAL, $codePostal) === 1) {
-            return ['postcode' => $codePostal];
-        }
+        $postal = CodesGeographiques::codePostal($codePostal);
 
-        return null;
+        return $postal !== null ? ['postcode' => $postal] : null;
     }
 }

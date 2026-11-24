@@ -176,6 +176,7 @@ test('un code commune mal formé laisse chercher par code postal, la Corse est u
 })->with([
     'mal formé' => ['2C004', ['postcode' => '20000']],
     'Corse' => ['2A004', ['citycode' => '2A004']],
+    'Corse en minuscules' => ['2a004', ['citycode' => '2A004']],
 ]);
 
 test('un échec de la BAN est journalisé avec le SIREN de l\'entreprise', function (): void {
