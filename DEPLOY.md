@@ -18,8 +18,8 @@
 ### 1. Cloner le repo
 
 ```bash
-git clone https://github.com/VOTRE_USER/VOTRE_REPO.git /opt/ma-platform
-cd /opt/ma-platform
+git clone https://github.com/VOTRE_USER/VOTRE_REPO.git ~/docker/apps/Cimeo
+cd ~/docker/apps/Cimeo
 ```
 
 ### 2. Créer le fichier `.env`
@@ -56,7 +56,7 @@ Uploader et importer le dump depuis ta machine locale :
 
 ```bash
 # Upload (depuis ta machine)
-scp dump.sql.gz user@serveur:/opt/ma-platform/
+scp dump.sql.gz user@serveur:docker/apps/Cimeo/
 
 # Import sur le serveur
 source .env
@@ -104,8 +104,7 @@ l'ancien à sa place.
 
 Un commit que le dernier repère `deploy-*` contient déjà (ancienne CI relancée) n'est pas déployé.
 Redéployer le même commit passe donc par la voie de secours. Cette garde ne voit que les tags :
-après la voie de secours, ou un déploiement automatique en échec (code déjà en place, tag non
-posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer :
+après un déploiement automatique en échec (code déjà en place, tag non posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer :
 
 ```bash
 TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
@@ -119,12 +118,16 @@ l'historique de l'ancien schéma, qui en posait un par déploiement ; il n'en es
 Voie de secours, à la main sur le serveur :
 
 ```bash
-cd /opt/ma-platform
+cd ~/docker/apps/Cimeo
 git pull origin main
 ./deploy.sh
+TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
+git tag -a "$TAG" HEAD -m "Déploiement manuel"
+git push origin "$TAG"
 ```
 
-Le script rebuild l'image et réapplique les migrations automatiquement.
+Le script rebuild l'image et réapplique les migrations automatiquement. Si `./deploy.sh` échoue,
+ne pas poser le repère : l'ancienne image tourne encore, et le repère ferait écarter la relance.
 
 ⚠️ **`deploy.sh` ferme le site de l'arrêt des conteneurs à l'étape 7b, et c'est voulu.** Les
 numéros sont ceux des commentaires du script : le build (étape 1) se fait site ouvert ; nginx, le
