@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
-use Tests\Support\DataGouvPayload;
 use Tests\Support\FichierSireneEssai;
 
 /*

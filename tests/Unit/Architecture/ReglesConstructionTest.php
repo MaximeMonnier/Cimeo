@@ -223,6 +223,22 @@ test('tâches · la classe se déduit du chemin, sous-dossiers compris', functio
         ->toBe('App\\Domaines\\Vente\\Taches\\Import\\Annonces');
 });
 
+test('tâches · une option entière se lit par OptionEntiere seul', function () use ($racine, $domaines, $fichiersPhp): void {
+    $trait = $domaines.'/Commun/Taches/OptionEntiere.php';
+    $fautifs = [];
+
+    foreach ($fichiersPhp($domaines) as $chemin) {
+        if ($chemin !== $trait && str_contains((string) file_get_contents($chemin), 'FILTER_VALIDATE_INT')) {
+            $fautifs[] = substr($chemin, strlen($racine) + 1);
+        }
+    }
+
+    sort($fautifs);
+
+    expect(file_get_contents($trait))->toContain('FILTER_VALIDATE_INT')
+        ->and($fautifs)->toBe([], "Lectures d'option entière hors d'OptionEntiere :\n".implode("\n", $fautifs));
+});
+
 arch('rangement · fonctions interdites')
     ->expect('App\Domaines')
     ->not->toUse(['env', 'dd', 'dump', 'var_dump']);
