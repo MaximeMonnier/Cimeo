@@ -29,9 +29,6 @@ class PappersService
     use HandlesNetworkErrors;
     use LogsEnrichment;
 
-    // Pas de EnrichesCompaniesBatch : enrichCompanies() accepte un $delayMs configurable
-    // via l'option --delay de la commande opportunities:enrich
-
     protected PappersConnector $connector;
 
     public function __construct()
@@ -296,8 +293,7 @@ class PappersService
     /**
      * Enrichit plusieurs entreprises en batch.
      *
-     * Signature étendue par rapport au trait EnrichesCompaniesBatch :
-     * le $delayMs est configurable via l'option --delay de opportunities:enrich.
+     * Le $delayMs est configurable via l'option --delay de opportunities:enrich.
      *
      * @param  iterable<Company>  $companies
      * @return array{total: int, success: int, failed: int}

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\DTO\Listing\ScrapedListingDto;
 use App\Repository\ListingRepository;
 use Illuminate\Support\Carbon;
@@ -102,6 +103,7 @@ class RssWatcherService
                     }
 
                 } catch (\Throwable $e) {
+                    EchecAppelExterne::arreterSurPanne($e);
                     Log::warning("RssWatcherService: erreur item {$sourceName}", [
                         'error' => $e->getMessage(),
                     ]);
@@ -110,6 +112,7 @@ class RssWatcherService
             }
 
         } catch (\Throwable $e) {
+            EchecAppelExterne::arreterSurPanne($e);
             Log::error("RssWatcherService: erreur source {$sourceName}", [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),

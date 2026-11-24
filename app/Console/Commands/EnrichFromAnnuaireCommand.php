@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Models\Company;
 use App\Services\AnnuaireEntreprisesService;
 use Illuminate\Console\Command;
@@ -114,24 +115,28 @@ class EnrichFromAnnuaireCommand extends Command
             'total' => $total,
         ];
 
-        // Utiliser chunk() pour éviter les problèmes de mémoire
-        $query->chunk(100, function ($companies) use ($service, $bar, &$stats) {
-            DB::reconnect(); // Évite les timeouts MySQL sur les batchs longs
-            foreach ($companies as $company) {
-                $bar->setMessage("SIREN {$company->siren}");
+        // Utiliser chunk() pour éviter les problèmes de mémoire ; la porte tient la limite de débit.
+        try {
+            $query->chunk(100, function ($companies) use ($service, $bar, &$stats) {
+                DB::reconnect(); // Évite les timeouts MySQL sur les batchs longs
+                foreach ($companies as $company) {
+                    $bar->setMessage("SIREN {$company->siren}");
 
-                if ($service->enrichCompany($company)) {
-                    $stats['success']++;
-                } else {
-                    $stats['failed']++;
+                    if ($service->enrichCompany($company)) {
+                        $stats['success']++;
+                    } else {
+                        $stats['failed']++;
+                    }
+
+                    $bar->advance();
                 }
+            });
+        } catch (EchecAppelExterne $echec) {
+            $this->newLine(2);
+            $this->error("Arrêt : {$echec->getMessage()}, après {$stats['success']} succès et {$stats['failed']} échec(s).");
 
-                $bar->advance();
-
-                // Respect du rate limit (200 req/min = 300ms entre requêtes)
-                usleep(300000);
-            }
-        });
+            return self::FAILURE;
+        }
 
         $bar->setMessage('Terminé');
         $bar->finish();

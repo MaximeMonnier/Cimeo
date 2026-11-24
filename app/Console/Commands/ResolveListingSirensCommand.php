@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\DTO\Listing\ScrapedListingDto;
 use App\Repository\ListingRepository;
 use App\Services\Scoring\VendeurScorer;
@@ -94,12 +95,11 @@ class ResolveListingSirensCommand extends Command
                         $failed++;
                     }
                 } catch (\Throwable $e) {
+                    EchecAppelExterne::arreterSurPanne($e);
                     $failed++;
                 }
             }
 
-            // Rate-limit : 300ms entre appels Annuaire Entreprises
-            usleep(300_000);
             $bar->advance();
         }
 

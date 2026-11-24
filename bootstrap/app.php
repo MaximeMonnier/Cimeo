@@ -311,7 +311,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // RÉSOLUTION SIREN LISTINGS — 08:00 (après le scrape de 07:00)
-        // Traite les listings sans SIREN via l'Annuaire Entreprises (300ms/appel).
+        // Traite les listings sans SIREN via l'Annuaire Entreprises, par la porte (ADR-011).
         // JAL : nom réel disponible → taux de résolution estimé 60-70%.
         // ========================
         $schedule->command('listings:resolve-sirens --source=all --limit=200')

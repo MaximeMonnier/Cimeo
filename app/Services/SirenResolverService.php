@@ -2,33 +2,35 @@
 
 namespace App\Services;
 
-use App\Http\Integrations\AnnuaireEntreprises\AnnuaireEntreprisesConnector;
-use App\Http\Integrations\AnnuaireEntreprises\Requests\SearchByNameRequest;
+use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Commun\AppelsExternes\Porte;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Résout un SIREN à partir d'un nom d'entreprise + commune/département.
+ * Résout un SIREN à partir d'un nom d'entreprise + commune/département, par la recherche
+ * d'entreprises appelée par la porte (ADR-011).
  * Utilisé pour lier les annonces de cession (Transentreprise, JAL…) aux entreprises en base.
  *
  * Retourne un score de confiance 0–100 :
  *   ≥ 70 → SIREN accepté pour liaison
  *   < 70 → SIREN conservé dans listings mais sans liaison companies
+ *
+ * Une panne du service remonte à l'appelant, pour qu'une tâche s'arrête au lieu de rappeler un
+ * service qui ne répond plus ; un autre échec rend null.
  */
 class SirenResolverService
 {
     private const ACCEPTANCE_THRESHOLD = 70;
 
-    private AnnuaireEntreprisesConnector $connector;
-
-    public function __construct()
-    {
-        $this->connector = new AnnuaireEntreprisesConnector;
-    }
+    public function __construct(private readonly Porte $porte) {}
 
     /**
      * Tente de résoudre un SIREN depuis un nom d'activité et une commune.
      *
      * @return array{siren: string, confidence: int, name: string, commune: string}|null
+     *
+     * @throws EchecAppelExterne panne du service
      */
     public function resolve(string $nom, ?string $commune, ?string $departement = null): ?array
     {
@@ -37,34 +39,10 @@ class SirenResolverService
             return null;
         }
 
-        $dept = $this->normalizeDepartement($departement, $commune);
-
         try {
-            usleep(300_000); // respect rate limit 300ms Annuaire Entreprises
-
-            $request = new SearchByNameRequest($nom, $dept);
-            $request->config()->merge(['timeout' => 8]);
-            $response = $this->connector->send($request);
-
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $results = $response->json('results') ?? [];
-
-            if (empty($results)) {
-                return null;
-            }
-
-            $best = $this->pickBestMatch($results, $nom, $commune);
-
-            if ($best === null || $best['confidence'] < self::ACCEPTANCE_THRESHOLD) {
-                return null;
-            }
-
-            return $best;
-
-        } catch (\Throwable $e) {
+            $results = ChercherEntreprises::resultats($this->porte, $nom, 5, $this->normalizeDepartement($departement, $commune));
+        } catch (EchecAppelExterne $e) {
+            EchecAppelExterne::arreterSurPanne($e);
             Log::warning('SirenResolverService: échec résolution', [
                 'nom' => $nom,
                 'commune' => $commune,
@@ -73,45 +51,14 @@ class SirenResolverService
 
             return null;
         }
-    }
 
-    /**
-     * Identique à resolve() mais retourne le résultat même sous le seuil d'acceptation,
-     * utile pour les analyses de qualité et le dry-run.
-     *
-     * @return array{siren: string, confidence: int, name: string, commune: string}|null
-     */
-    public function resolveWithScore(string $nom, ?string $commune, ?string $departement = null): ?array
-    {
-        $nom = trim($nom);
-        if (empty($nom)) {
+        $best = $this->pickBestMatch($results, $nom, $commune);
+
+        if ($best === null || $best['confidence'] < self::ACCEPTANCE_THRESHOLD) {
             return null;
         }
 
-        $dept = $this->normalizeDepartement($departement, $commune);
-
-        try {
-            usleep(300_000);
-
-            $request = new SearchByNameRequest($nom, $dept);
-            $request->config()->merge(['timeout' => 8]);
-            $response = $this->connector->send($request);
-
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $results = $response->json('results') ?? [];
-
-            if (empty($results)) {
-                return null;
-            }
-
-            return $this->pickBestMatch($results, $nom, $commune);
-
-        } catch (\Throwable $e) {
-            return null;
-        }
+        return $best;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\DTO\Listing\ScrapedListingDto;
 use App\Repository\ListingRepository;
 use Illuminate\Support\Carbon;
@@ -38,9 +39,6 @@ class JalScraperService
 
     /** Délai entre requêtes HTTP (ms) — politesse envers le serveur */
     private const HTTP_DELAY_US = 800_000; // 800ms
-
-    /** Délai entre résolutions SIREN (ms) — rate-limit Annuaire Entreprises */
-    private const SIREN_DELAY_US = 300_000; // 300ms
 
     public function __construct(
         protected ListingRepository $listingRepository,
@@ -87,6 +85,7 @@ class JalScraperService
                 try {
                     $this->processRow($row, $dryRun, $stats);
                 } catch (\Throwable $e) {
+                    EchecAppelExterne::arreterSurPanne($e);
                     Log::warning('JalScraperService: erreur traitement ligne', [
                         'url' => $row['url'] ?? '?',
                         'error' => $e->getMessage(),
@@ -166,8 +165,6 @@ class JalScraperService
             // Fallback : tentative via Annuaire Entreprises (nom + commune)
             $isNew = $this->listingRepository->upsertListing($dto);
             $isNew ? $stats['inserted']++ : $stats['updated']++;
-
-            usleep(self::SIREN_DELAY_US);
 
             if ($this->listingRepository->tryResolveSiren($dto)) {
                 $stats['resolved']++;

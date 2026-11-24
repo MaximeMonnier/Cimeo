@@ -35,6 +35,10 @@ return [
         // 50 appels par seconde et par adresse IP, au-delà 429 pendant 5 s,
         // https://www.data.gouv.fr/dataservices/api-adresse-base-adresse-nationale-ban/
         'ban' => ['par_minute' => 600, 'envois' => 3, 'pause_ms' => 500, 'frontal' => 'datagouv'],
+        // 7 appels par seconde, « L'administration s'autorise à baisser cette limite en cas de
+        // surcharge des serveurs » : 4 par seconde,
+        // https://www.data.gouv.fr/dataservices/api-recherche-dentreprises/
+        'annuaire' => ['par_minute' => 240, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],
     ],
 
     /*

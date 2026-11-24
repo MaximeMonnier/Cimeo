@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Company;
 
+use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Identite\Portes\AjouterEntreprise;
 use App\Http\Controllers\Concerns\ApiResponds;
@@ -135,7 +136,13 @@ class CompanyLookupController extends Controller
         }
 
         // 2. Appel Annuaire Entreprises (API publique, sans clé)
-        $apiData = $this->fetchFromAnnuaire($siren);
+        try {
+            $apiData = $this->fetchFromAnnuaire($siren);
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Recherche par SIREN : la recherche d\'entreprises ne répond pas', ['siren' => $siren, 'statut' => $echec->statut, 'motif' => $echec->motif]);
+
+            return $this->apiError(ChercherEntreprises::MESSAGE_PANNE, 503);
+        }
 
         if ($apiData) {
             return $this->apiSuccess([

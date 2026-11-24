@@ -2,6 +2,7 @@
 
 namespace App\Services\MaNews;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Repository\MaNewsRepository;
 use App\Services\SirenResolverService;
 use Illuminate\Support\Facades\Log;
@@ -317,12 +318,10 @@ class MaNewsWatcherService
                         );
                         $stats['resolved']++;
                     }
-
-                    // Rate limit Annuaire Entreprises : 300ms
-                    usleep(300_000);
                 }
 
             } catch (\Exception $e) {
+                EchecAppelExterne::arreterSurPanne($e);
                 Log::warning('[MaNewsWatcherService] Erreur markProcessed', [
                     'id' => $row->id,
                     'message' => $e->getMessage(),
