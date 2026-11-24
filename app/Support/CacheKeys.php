@@ -14,6 +14,14 @@ use Illuminate\Support\Facades\Cache;
  */
 final class CacheKeys
 {
+    // ── Appels externes — écrit et lu par `App\Domaines\Commun\AppelsExternes\LimiteDebit` ──
+
+    /** Instant, en millisecondes, du dernier envoi compté dans une limite qui espace ses envois. */
+    public static function dernierAppelExterne(string $limite): string
+    {
+        return 'appels-externes.dernier.'.$limite;
+    }
+
     // ── Dashboard (/tableau-de-bord) — réchauffé par `dashboard:warm` ─────────────────────
 
     const DASHBOARD_STATS = 'dashboard.stats';

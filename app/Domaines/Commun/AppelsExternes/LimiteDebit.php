@@ -2,6 +2,8 @@
 
 namespace App\Domaines\Commun\AppelsExternes;
 
+use App\Support\CacheKeys;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
 
@@ -21,25 +23,42 @@ final class LimiteDebit
     /**
      * L'appel n'est compté qu'une fois toutes ses limites libres, et dans chacune.
      *
-     * @param  non-empty-array<string, int>  $limites  envois par minute, sous le nom de chaque limite
+     * @param  non-empty-array<string, array{par_minute: int, espacement_ms?: int}>  $limites  sous le nom de chaque limite
      * @return bool faux : une limite ne se libère pas dans l'attente permise, rien n'est compté
      */
     public function attendre(array $limites): bool
     {
-        $permise = $this->attentePermise();
-        $attendu = 0;
+        $permiseMs = $this->attentePermise() === null ? null : $this->attentePermise() * 1000;
+        $attenduMs = 0;
 
-        while (($pause = $this->pause($limites)) > 0) {
-            if ($permise !== null && $attendu + $pause > $permise) {
+        while (($pauseMs = $this->pauseMinuteMs($limites)) > 0) {
+            if ($permiseMs !== null && $attenduMs + $pauseMs > $permiseMs) {
                 return false;
             }
 
-            Sleep::for($pause)->seconds();
-            $attendu += $pause;
+            Sleep::for($pauseMs)->milliseconds();
+            $attenduMs += $pauseMs;
         }
 
-        foreach (array_keys($limites) as $nom) {
+        // Pris une fois, après la minute : un délai de moins d'une seconde n'a pas à se recompter.
+        $espacementMs = $this->pauseEspacementMs($limites);
+
+        if ($espacementMs > 0) {
+            if ($permiseMs !== null && $attenduMs + $espacementMs > $permiseMs) {
+                return false;
+            }
+
+            Sleep::for($espacementMs)->milliseconds();
+        }
+
+        $maintenant = self::maintenantMs();
+
+        foreach ($limites as $nom => $limite) {
             RateLimiter::hit(self::cle($nom), 60);
+
+            if (($limite['espacement_ms'] ?? 0) > 0) {
+                Cache::put(CacheKeys::dernierAppelExterne($nom), $maintenant, 60);
+            }
         }
 
         return true;
@@ -58,20 +77,49 @@ final class LimiteDebit
     }
 
     /**
-     * @param  array<string, int>  $limites
-     * @return int secondes avant que la plus longue des limites atteintes se libère ; 0 : aucune
+     * @param  array<string, array{par_minute: int, espacement_ms?: int}>  $limites
+     * @return int millisecondes avant que la plus longue des limites par minute atteintes se libère ; 0 : aucune
      */
-    private function pause(array $limites): int
+    private function pauseMinuteMs(array $limites): int
     {
         $pause = 0;
 
-        foreach ($limites as $nom => $parMinute) {
-            if (RateLimiter::tooManyAttempts(self::cle($nom), $parMinute)) {
-                $pause = max($pause, 1, RateLimiter::availableIn(self::cle($nom)));
+        foreach ($limites as $nom => $limite) {
+            if (RateLimiter::tooManyAttempts(self::cle($nom), $limite['par_minute'])) {
+                $pause = max($pause, 1000 * max(1, RateLimiter::availableIn(self::cle($nom))));
             }
         }
 
         return $pause;
+    }
+
+    /**
+     * Le plafond par minute ne dit rien du débit par seconde : une limite qui porte
+     * `espacement_ms` sépare aussi deux envois d'au moins ce délai, rafale comprise.
+     *
+     * @param  array<string, array{par_minute: int, espacement_ms?: int}>  $limites
+     * @return int millisecondes qui restent avant le prochain envoi permis ; 0 : aucun délai
+     */
+    private function pauseEspacementMs(array $limites): int
+    {
+        $pause = 0;
+        $maintenant = self::maintenantMs();
+
+        foreach ($limites as $nom => $limite) {
+            $espacement = $limite['espacement_ms'] ?? 0;
+            $dernier = $espacement > 0 ? Cache::get(CacheKeys::dernierAppelExterne($nom)) : null;
+
+            if (is_int($dernier)) {
+                $pause = max($pause, $dernier + $espacement - $maintenant);
+            }
+        }
+
+        return $pause;
+    }
+
+    private static function maintenantMs(): int
+    {
+        return (int) now()->getPreciseTimestamp(3);
     }
 
     private static function cle(string $nom): string

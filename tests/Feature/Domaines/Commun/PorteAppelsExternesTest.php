@@ -398,7 +398,7 @@ function reponsesReussies(int $nombre): array
 }
 
 test('un appel ban attend quand des appels datagouv ont atteint la limite commune du frontal, la sienne non', function (): void {
-    config(['appels_externes.frontaux.datagouv.par_minute' => 2]);
+    config(['appels_externes.frontaux.datagouv' => ['par_minute' => 2, 'espacement_ms' => 0]]);
     $client = new MockClient(reponsesReussies(3));
 
     envoyerAuService('datagouv', $client);
@@ -442,4 +442,26 @@ test('un service dont le frontal n\'est pas déclaré est refusé, sans envoi', 
 
     expect(fn () => envoyerAuServiceEssai($client))->toThrow(LogicException::class, 'Frontal non déclaré : inconnu');
     $client->assertSentCount(0);
+});
+
+test('deux appels du frontal en rafale sont séparés de l\'espacement déclaré, même de deux services', function (): void {
+    config(['appels_externes.frontaux.datagouv.espacement_ms' => 200]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuService('annuaire', $client);
+    envoyerAuService('ban', $client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(200)->milliseconds()]);
+});
+
+test('un espacement déjà écoulé ne fait pas attendre', function (): void {
+    config(['appels_externes.frontaux.datagouv.espacement_ms' => 200]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuService('annuaire', $client);
+    Carbon::setTestNow(now()->addMilliseconds(250));
+    envoyerAuService('annuaire', $client);
+
+    Sleep::assertNeverSlept();
 });

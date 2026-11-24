@@ -36,7 +36,7 @@ return [
         // https://www.data.gouv.fr/dataservices/api-adresse-base-adresse-nationale-ban/
         'ban' => ['par_minute' => 600, 'envois' => 3, 'pause_ms' => 500, 'frontal' => 'datagouv'],
         // 7 appels par seconde, « L'administration s'autorise à baisser cette limite en cas de
-        // surcharge des serveurs » : 4 par seconde,
+        // surcharge des serveurs » : 240 par minute, que le frontal espace à 5 par seconde au plus,
         // https://www.data.gouv.fr/dataservices/api-recherche-dentreprises/
         'annuaire' => ['par_minute' => 240, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],
     ],
@@ -46,11 +46,12 @@ return [
     | datagouv : wildcard-api.infra.data.gouv.fr (plage 37.59.183.0/24) sert data.gouv.fr,
     | api-adresse et la recherche d'entreprises, et bloque l'adresse du serveur pour tous à la
     | fois. Le blocage du 2026-11-19 a suivi des appelants simultanés dont chacun restait sous
-    | son quota (#482) : la somme ne dépasse pas 5 par seconde, sous le plus petit quota publié
-    | (7 par seconde, recherche d'entreprises).
+    | son quota (#482) : au plus 300 par minute, et deux envois séparés d'au moins 200 ms, soit
+    | 5 par seconde même en rafale, sous le plus petit quota publié (7 par seconde, recherche
+    | d'entreprises). `espacement_ms` est facultatif ; sans lui, seule la minute est bornée.
     */
     'frontaux' => [
-        'datagouv' => ['par_minute' => 300],
+        'datagouv' => ['par_minute' => 300, 'espacement_ms' => 200],
     ],
 
 ];
