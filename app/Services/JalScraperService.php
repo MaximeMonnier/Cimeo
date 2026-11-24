@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\DTO\Listing\ScrapedListingDto;
 use App\Repository\ListingRepository;
 use Illuminate\Support\Carbon;
@@ -85,7 +84,6 @@ class JalScraperService
                 try {
                     $this->processRow($row, $dryRun, $stats);
                 } catch (\Throwable $e) {
-                    EchecAppelExterne::arreterSurPanne($e);
                     Log::warning('JalScraperService: erreur traitement ligne', [
                         'url' => $row['url'] ?? '?',
                         'error' => $e->getMessage(),

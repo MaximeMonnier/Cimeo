@@ -1,7 +1,6 @@
 <?php
 
 use App\Domaines\Commun\AppelsExternes\Ban\GeocoderCommune;
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
@@ -69,8 +68,7 @@ test('listings:geocode s\'arrête au premier refus réseau, sans géocoder l\'an
         );
     }]);
 
-    expect(fn () => $this->artisan('listings:geocode')->run())
-        ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->motif)->toBe('réseau'));
+    $this->artisan('listings:geocode')->assertFailed();
 
     expect(array_unique($communes))->toHaveCount(1);
 });

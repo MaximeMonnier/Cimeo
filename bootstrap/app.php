@@ -324,7 +324,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // GÉOCODAGE LISTINGS — 08:30 (commune → lat/lng pour les markers carte d'accueil)
-        // 300ms/appel BAN, max 300/run. Après la résolution SIREN de 08:00.
+        // par la porte (ADR-011), max 300/run. Après la résolution SIREN de 08:00.
         // ========================
         $schedule->command('listings:geocode --limit=300')
             ->dailyAt('08:30')

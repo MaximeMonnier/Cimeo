@@ -61,34 +61,43 @@ class GeocodeListingsCommand extends Command
         $stats = ['success' => 0, 'failed' => 0];
         $i = 0;
 
-        foreach ($rows as $row) {
-            try {
-                if ((++$i % 100) === 0) {
-                    DB::reconnect();
-                }
-
-                $coords = $service->geocodeCommune((string) $row->commune, $row->departement);
-
-                if ($coords === null) {
-                    $stats['failed']++;
-                } else {
-                    $stats['success']++;
-                    if (! $dryRun) {
-                        DB::table('listings')->where('id', $row->id)->update([
-                            'latitude' => $coords['lat'],
-                            'longitude' => $coords['lng'],
-                            'geocoded_at' => now(),
-                            'updated_at' => now(),
-                        ]);
+        // Une panne sort de la boucle : la BAN ne se rappelle pas pour les annonces suivantes.
+        try {
+            foreach ($rows as $row) {
+                try {
+                    if ((++$i % 100) === 0) {
+                        DB::reconnect();
                     }
-                }
-            } catch (\Throwable $e) {
-                EchecAppelExterne::arreterSurPanne($e);
-                report($e);
-                $stats['failed']++;
-            }
 
-            $bar->advance();
+                    $coords = $service->geocodeCommune((string) $row->commune, $row->departement);
+
+                    if ($coords === null) {
+                        $stats['failed']++;
+                    } else {
+                        $stats['success']++;
+                        if (! $dryRun) {
+                            DB::table('listings')->where('id', $row->id)->update([
+                                'latitude' => $coords['lat'],
+                                'longitude' => $coords['lng'],
+                                'geocoded_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    EchecAppelExterne::arreterSurPanne($e);
+                    report($e);
+                    $stats['failed']++;
+                }
+
+                $bar->advance();
+            }
+        } catch (EchecAppelExterne $echec) {
+            $bar->finish();
+            $this->newLine(2);
+            $this->error("Arrêt : {$echec->getMessage()}, après {$stats['success']} annonce(s) géocodée(s).");
+
+            return self::FAILURE;
         }
 
         $bar->finish();

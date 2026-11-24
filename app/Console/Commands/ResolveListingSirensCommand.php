@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\DTO\Listing\ScrapedListingDto;
 use App\Repository\ListingRepository;
 use App\Services\Scoring\VendeurScorer;
+use App\Services\SirenResolverService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +18,7 @@ class ResolveListingSirensCommand extends Command
 
     protected $description = 'Tente de résoudre les SIREN des listings sans SIREN via l\'Annuaire Entreprises';
 
-    public function handle(ListingRepository $repository, VendeurScorer $vendeurScorer): int
+    public function handle(ListingRepository $repository, VendeurScorer $vendeurScorer, SirenResolverService $resolveur): int
     {
         set_time_limit(0);
 
@@ -95,12 +95,16 @@ class ResolveListingSirensCommand extends Command
                         $failed++;
                     }
                 } catch (\Throwable $e) {
-                    EchecAppelExterne::arreterSurPanne($e);
                     $failed++;
                 }
             }
 
             $bar->advance();
+
+            // Plus aucune annonce ne se résout après une panne : les suivantes attendent le prochain passage.
+            if ($resolveur->panne() !== null) {
+                break;
+            }
         }
 
         $bar->finish();
@@ -121,6 +125,12 @@ class ResolveListingSirensCommand extends Command
             $this->info('Recalcul des scores vendeur pour les SIRENs nouvellement résolus…');
             $resolvedSirens = array_values(array_unique($resolvedSirens));
             $this->recalculateVendeurScores(array_slice($resolvedSirens, 0, 200), $vendeurScorer);
+        }
+
+        if ($resolveur->panne() !== null) {
+            $this->error("Recherche d'entreprises en panne ({$resolveur->panne()->motif}) : arrêt après {$attempted} annonce(s).");
+
+            return Command::FAILURE;
         }
 
         $this->info('Terminé.');

@@ -35,7 +35,7 @@ final class ChercherEntreprises extends Request
     {
         $reponse = $porte->envoyer(self::SERVICE, new AnnuaireConnecteur, new self($texte, $parPage, $departement), [self::CHAMP_ATTENDU]);
 
-        $resultats = $reponse->corps[self::CHAMP_ATTENDU] ?? [];
+        $resultats = $reponse->corps[self::CHAMP_ATTENDU];
 
         if (! is_array($resultats)) {
             throw new EchecAppelExterne(self::SERVICE, $reponse->statut, 'résultats mal formés');

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\GreffeScraperService;
 use App\Services\JalScraperService;
 use App\Services\RssWatcherService;
+use App\Services\SirenResolverService;
 use Illuminate\Console\Command;
 
 class ScrapeListingsCommand extends Command
@@ -15,7 +16,7 @@ class ScrapeListingsCommand extends Command
 
     protected $description = 'Scrape les annonces de cession (Transentreprise RSS + JAL annonces-legales.fr + Greffes lelegaliste.fr) vers la table listings';
 
-    public function handle(RssWatcherService $rssService, JalScraperService $jalService, GreffeScraperService $greffeService): int
+    public function handle(RssWatcherService $rssService, JalScraperService $jalService, GreffeScraperService $greffeService, SirenResolverService $resolveur): int
     {
         set_time_limit(0);
 
@@ -78,6 +79,12 @@ class ScrapeListingsCommand extends Command
         }
 
         $this->info('Terminé.');
+
+        if ($resolveur->panne() !== null) {
+            $this->error("Recherche d'entreprises en panne ({$resolveur->panne()->motif}) : les annonces collectées ensuite restent sans SIREN, reprises par listings:resolve-sirens.");
+
+            return Command::FAILURE;
+        }
 
         // Échec UNIQUEMENT en cas de panne réelle : la commande n'a produit aucun travail
         // (aucune annonce insérée ni mise à jour) alors que des erreurs sont survenues

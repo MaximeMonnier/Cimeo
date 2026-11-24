@@ -2,7 +2,6 @@
 
 namespace App\Services\MaNews;
 
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Repository\MaNewsRepository;
 use App\Services\SirenResolverService;
 use Illuminate\Support\Facades\Log;
@@ -321,7 +320,6 @@ class MaNewsWatcherService
                 }
 
             } catch (\Exception $e) {
-                EchecAppelExterne::arreterSurPanne($e);
                 Log::warning('[MaNewsWatcherService] Erreur markProcessed', [
                     'id' => $row->id,
                     'message' => $e->getMessage(),

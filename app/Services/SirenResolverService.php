@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Porte;
+use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -16,33 +17,45 @@ use Illuminate\Support\Facades\Log;
  *   ≥ 70 → SIREN accepté pour liaison
  *   < 70 → SIREN conservé dans listings mais sans liaison companies
  *
- * Une panne du service remonte à l'appelant, pour qu'une tâche s'arrête au lieu de rappeler un
- * service qui ne répond plus ; un autre échec rend null.
+ * Un échec rend null. Après une panne du service, plus aucun appel ne part pendant la commande,
+ * la requête ou le job en cours (instance partagée, `Scoped`) : la collecte qui résout au passage
+ * continue sans SIREN, et sa commande lit `panne()` pour sortir en échec à la fin.
  */
+#[Scoped]
 class SirenResolverService
 {
     private const ACCEPTANCE_THRESHOLD = 70;
 
+    private ?EchecAppelExterne $panne = null;
+
     public function __construct(private readonly Porte $porte) {}
+
+    /**
+     * La première panne de la recherche d'entreprises depuis le début de la commande, ou null.
+     */
+    public function panne(): ?EchecAppelExterne
+    {
+        return $this->panne;
+    }
 
     /**
      * Tente de résoudre un SIREN depuis un nom d'activité et une commune.
      *
      * @return array{siren: string, confidence: int, name: string, commune: string}|null
-     *
-     * @throws EchecAppelExterne panne du service
      */
     public function resolve(string $nom, ?string $commune, ?string $departement = null): ?array
     {
         $nom = trim($nom);
-        if (empty($nom)) {
+        if (empty($nom) || $this->panne !== null) {
             return null;
         }
 
         try {
             $results = ChercherEntreprises::resultats($this->porte, $nom, 5, $this->normalizeDepartement($departement, $commune));
         } catch (EchecAppelExterne $e) {
-            EchecAppelExterne::arreterSurPanne($e);
+            if ($e->estUnePanne()) {
+                $this->panne = $e;
+            }
             Log::warning('SirenResolverService: échec résolution', [
                 'nom' => $nom,
                 'commune' => $commune,

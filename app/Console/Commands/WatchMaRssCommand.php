@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\MaNews\MaNewsWatcherService;
+use App\Services\SirenResolverService;
 use Illuminate\Console\Command;
 
 class WatchMaRssCommand extends Command
@@ -15,7 +16,7 @@ class WatchMaRssCommand extends Command
 
     protected $description = 'Agrège les flux RSS presse économique et extrait les entités M&A via Claude Haiku';
 
-    public function handle(MaNewsWatcherService $service): int
+    public function handle(MaNewsWatcherService $service, SirenResolverService $resolveur): int
     {
         set_time_limit(0);
 
@@ -73,6 +74,12 @@ class WatchMaRssCommand extends Command
         }
 
         $this->info('Terminé.');
+
+        if ($resolveur->panne() !== null) {
+            $this->error("Recherche d'entreprises en panne ({$resolveur->panne()->motif}) : les articles traités ensuite restent sans SIREN.");
+
+            return Command::FAILURE;
+        }
 
         return $stats['errors'] > 0 ? Command::FAILURE : Command::SUCCESS;
     }
