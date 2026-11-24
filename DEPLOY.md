@@ -202,7 +202,7 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
 
 ### 2. Reclasser les familles stockées
 
-`naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second).
+`naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second). Cette étape remplace le lancement de `naf:recompute-familles`, qui ne reclasse plus que `vendeur_potentiels` : l'étape 3 s'en charge.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 
@@ -287,6 +287,8 @@ classe `Warm*` (`git grep -l 'class Warm' app/Console/Commands`) doit porter un 
 bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deploy.sh`.
 
 ### 6. Vérifier
+
+À lancer une fois le chargement de l'étape 2 terminé (`cron_runs`) : avant, `sirene_entreprises` garde les anciennes familles.
 
 ```sql
 SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;

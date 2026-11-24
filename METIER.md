@@ -147,7 +147,7 @@ Validée par l'utilisateur le 2026-11-03.
   20:32:56, lancée par Claude à la demande de l'utilisateur, hors du créneau de l'en-tête :
   `bodacc:scan-year 2026` démarre à 20:00 UTC et a pu tourner pendant la mesure ; il n'écrit que
   les lignes 2026 de `bodacc_scan`, que ne lisent ni MD1, ni MC1, ni MT6 (2024 et 2025) —
-  `git grep -n "'scan_year' *=>" 5985162 -- app/Services/BodaccScanService.php` (`currentYear`, code de la mesure) ;
+  `git grep -n "'scan_year' *=>" 437151b -- app/Services/BodaccScanService.php` (`currentYear`, code de la mesure) ;
   `docker compose exec -T app php artisan schedule:list --timezone=UTC`.
   `enrich:annuaire`, lancée à 11:00 UTC et dont le verrou n'expire qu'après 16 heures
   (`withoutOverlapping(960)`), a pu écrire encore `companies.status`, et la file d'attente comme
@@ -390,8 +390,8 @@ Validée par l'utilisateur le 2026-11-04.
   pas.
 - Depuis le lot 5, entrepreneurs individuels et sociétés civiles sont dans cette table ; les unités
   non diffusibles n'y sont pas, l'INSEE en interdisant la rediffusion : seule `companies` connaît
-  celles qui y sont déjà (`status`, `effectifs`, où 0 veut dire « non renseigné »). La mesure MV1,
-  écrite avant le lot 5, ne compte pas les entrepreneurs individuels ni les sociétés civiles.
+  celles qui y sont déjà (`status`, `effectifs`, où 0 veut dire « non renseigné »). Les chiffres de
+  MV1, mesurés avant le lot 5, ne comptent pas les entrepreneurs individuels ni les sociétés civiles.
 - Chiffre d'affaires : `financial_data.revenue` du dernier exercice (`fiscal_year_end` le plus
   récent), pour les seules entreprises de `companies` (section Entreprise en difficulté, § Donnée
   et source).
