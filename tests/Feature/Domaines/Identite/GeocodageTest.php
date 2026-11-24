@@ -166,17 +166,18 @@ test('sans code commune ni code postal bien formé, l\'adresse est un échec dat
     'code commune mal formé' => ['9X123', '99'],
 ]);
 
-test('un code commune mal formé laisse chercher par code postal, la Corse est un code commune', function (string $codeCommune, array $attendu): void {
+test('un code commune mal formé laisse chercher par code postal, la Corse est un code commune', function (string $codeCommune, string $codePostal, array $attendu): void {
     $envois = banRepond();
-    entrepriseSansPoint(['code_commune' => $codeCommune, 'postal_code' => '20000']);
+    entrepriseSansPoint(['code_commune' => $codeCommune, 'postal_code' => $codePostal]);
 
     Artisan::call(TACHE_GEOCODAGE);
 
     expect(array_diff_key($envois[0], ['q' => true, 'limit' => true]))->toBe($attendu);
 })->with([
-    'mal formé' => ['2C004', ['postcode' => '20000']],
-    'Corse' => ['2A004', ['citycode' => '2A004']],
-    'Corse en minuscules' => ['2a004', ['citycode' => '2A004']],
+    'mal formé' => ['2C004', '20000', ['postcode' => '20000']],
+    'code postal entouré de blancs' => ['2C004', ' 20000 ', ['postcode' => '20000']],
+    'Corse' => ['2A004', '20000', ['citycode' => '2A004']],
+    'Corse en minuscules' => ['2a004', '20000', ['citycode' => '2A004']],
 ]);
 
 test('un échec de la BAN est journalisé avec le SIREN de l\'entreprise', function (): void {

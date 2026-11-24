@@ -12,6 +12,7 @@ test('le département se lit au code commune, sinon au code postal', function (?
     'Guadeloupe' => ['97105', '97100', '971'],
     'Saint-Barthélemy' => ['97701', '97133', '977'],
     'Nouvelle-Calédonie' => ['98818', '98800', '988'],
+    'lettre inconnue en tête du code commune' => ['2C004', '20000', null],
     'Paris' => ['75056', '75001', '75'],
     'code commune avant code postal' => ['13202', '75001', '13'],
     'code commune vide, code postal corse' => ['', '20090', '20'],
