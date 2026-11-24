@@ -42,7 +42,7 @@ final class Departement
     }
 
     /**
-     * @param  ?string  $code  un code commune ou postal de forme valable
+     * @param  ?string  $code  un code commune ou postal de forme valable, ou `null`
      */
     private static function duCode(?string $code): ?string
     {
@@ -50,7 +50,7 @@ final class Departement
             return null;
         }
 
-        // Seul un code commune corse commence par des lettres (forme : `CodesGeographiques`).
+        // Seul un code commune corse a une lettre dans ses deux premiers caractères (forme : `CodesGeographiques`).
         if (! ctype_digit(substr($code, 0, 2))) {
             return '20';
         }
