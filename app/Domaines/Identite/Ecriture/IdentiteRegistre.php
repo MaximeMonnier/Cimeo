@@ -11,8 +11,7 @@ use Illuminate\Support\Facades\Date;
 
 /**
  * Seul code du domaine qui écrit les colonnes SIRENE de `bodacc_scan` (règle 1 de l'ADR-010,
- * ADR-013 ; `BodaccScanService` les écrit encore jusqu'au retrait de l'ancien code, lot 5), sur
- * toutes les lignes d'un SIREN, `enriched_at` pour date. `raison_sociale` (source BODACC seule) et
+ * ADR-013), sur toutes les lignes d'un SIREN, `enriched_at` pour date. `raison_sociale` (source BODACC seule) et
  * `sirene_raw` (plus écrite) ne sont jamais touchées.
  */
 final class IdentiteRegistre

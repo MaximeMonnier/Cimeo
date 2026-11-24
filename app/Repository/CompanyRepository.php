@@ -3,7 +3,6 @@
 namespace App\Repository;
 
 use App\Domaines\Identite\Regles\Departement;
-use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Models\Favorite;
 use App\Services\NafService;
@@ -295,17 +294,8 @@ class CompanyRepository
         ));
 
         if ($depts !== []) {
-            // Département stocké par le domaine de l'identité ; repli sur le code postal pour une
-            // ligne que le premier chargement n'a pas encore écrite, retiré en J11.
-            $query->where(fn ($q) => $q
-                ->whereIn('departement', $depts)
-                ->orWhere(fn ($q) => $q
-                    ->where(fn ($q) => $q->whereNull('departement')->orWhere('departement', ''))
-                    ->where(function ($q) use ($depts) {
-                        foreach ($depts as $dept) {
-                            $q->orWhere('postal_code', 'LIKE', $dept.'%');
-                        }
-                    })));
+            // Département stocké par le domaine de l'identité (ADR-013).
+            $query->whereIn('departement', $depts);
         }
 
         // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur procedure_date.
@@ -596,38 +586,6 @@ class CompanyRepository
             'avg_score' => round((float) ($scoreRow->avg_score ?? 0), 1),
             'recent_3months' => (int) ($row->recent_3months ?? 0),
         ];
-    }
-
-    // Synchronisation INSEE
-
-    /**
-     * N'écrit que l'identité : annonces et état de procédure relèvent du domaine procédures (ADR-012).
-     */
-    public function upsertFromDto(CompanyDto $dto): Company
-    {
-        $company = Company::withTrashed()->updateOrCreate(
-            ['siren' => $dto->siren],
-            [
-                'name' => $dto->name,
-                'activity' => $dto->activity,
-                'category' => $dto->category,
-                'effectifs' => $dto->effectifs,
-                'creation_date' => $dto->creationDate,
-                'address' => $dto->address,
-                'status' => $dto->status,
-                'ape_label' => $dto->apeLabel,
-                'postal_code' => $dto->postalCode,
-                'city' => $dto->city,
-                'naf_code' => $dto->nafCode,
-            ]
-        );
-
-        // Restaurer si l'entreprise avait été soft-deleted
-        if ($company->trashed()) {
-            $company->restore();
-        }
-
-        return $company->fresh(['bodaccAnnouncements' => fn ($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
     }
 
     /**

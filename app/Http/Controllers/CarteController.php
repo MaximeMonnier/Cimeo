@@ -6,7 +6,6 @@ use App\Domaines\Identite\Regles\FormesJuridiques;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use App\Http\Controllers\Concerns\StreamsCsv;
-use App\Models\Company;
 use App\Models\SavedSearch;
 use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
@@ -880,7 +879,7 @@ class CarteController extends Controller
             'name' => $c->name,
             'location' => $c->city,
             'postal_code' => $c->postal_code,
-            'dept' => $this->departement($c),
+            'dept' => $c->departement ?: null,
             'score' => $c->opportunityScore?->score,
             'level' => $c->opportunityScore?->level,
             'url' => "/entreprise/{$c->siren}",
@@ -931,8 +930,8 @@ class CarteController extends Controller
             // Ville (figée au rebuild depuis companies.city) — `code_postal` est un code
             // DÉPARTEMENT : sans ville, le front affiche le nom du département via `dept`.
             'location' => $r->ville,
-            // Code canonique précalculé (DOM sur 3 car.) — `extractDept(code_postal)` renverrait
-            // « 97 » pour tous les DOM (la colonne est un char(2)), donc aucun centroïde côté front.
+            // Code canonique précalculé (DOM sur 3 car.) — `code_postal` (un char(2)) vaudrait
+            // « 97 » pour tous les DOM, donc aucun centroïde côté front.
             'dept' => $r->departement_carte,
             'score' => $r->vendeur_score,
             'level' => $r->vendeur_level,
@@ -1060,7 +1059,7 @@ class CarteController extends Controller
             'name' => $r['raison_sociale'],
             'location' => $r['ville'],
             'postal_code' => $r['code_postal'],
-            'dept' => $this->canonicalDept($r['departement']),
+            'dept' => $r['departement'] ?: null,
             'url' => "/entreprises-actives/{$r['siren']}",
             'sector' => $r['famille'],
             'naf_code' => $r['code_naf'],
@@ -1110,25 +1109,6 @@ class CarteController extends Controller
             'effectif_max' => $o['effMax'],
             'creee_apres' => \App\Support\Freshness::cutoffFor($o['sinceDays']),
         ];
-    }
-
-    /**
-     * Code département canonique à partir du code INSEE de `sirene_entreprises`.
-     *
-     * ⚠️ L'INSEE écrit la Corse `2A`/`2B` ; la carte, `departmentCoordinates` et les trois autres
-     * couches ne connaissent que `20`. Sans cette conversion, une ligne corse n'a pas de centroïde
-     * côté front et le clic « localiser » ne mène nulle part. Réciproque de l'expansion faite par
-     * `SireneRepository::expandDepartements()` sur le filtre.
-     */
-    private function canonicalDept(?string $code): ?string
-    {
-        $code = strtoupper(trim((string) $code));
-
-        if ($code === '') {
-            return null;
-        }
-
-        return in_array($code, ['2A', '2B'], true) ? '20' : $code;
     }
 
     /**
@@ -1420,40 +1400,5 @@ class CarteController extends Controller
         $effectifs = (int) $value;
 
         return $effectifs > TrancheEffectif::maxPlausible() ? null : $effectifs;
-    }
-
-    /**
-     * Département stocké par le domaine de l'identité (ADR-013) ; repli sur le code postal tant
-     * que le premier chargement ne l'a pas écrit, retiré en J11.
-     */
-    private function departement(Company $entreprise): ?string
-    {
-        $departement = $entreprise->getAttribute('departement');
-
-        if (is_string($departement) && $departement !== '') {
-            return $departement;
-        }
-
-        return $entreprise->postal_code ? $this->extractDept((string) $entreprise->postal_code) : null;
-    }
-
-    /**
-     * Extrait le code département depuis un code postal.
-     * Gère les DOM-TOM : codes 97x et 98x → 3 caractères ; métropole → 2 caractères.
-     */
-    private function extractDept(string $postalCode): ?string
-    {
-        // Les codes postaux non diffusibles de l'INSEE (`[ND]`, `[NON-DIFFUSIBLE]` — 285 reprises)
-        // produisaient un pseudo-département `[N`, absent de `departmentCoordinates` : ni centroïde
-        // de repli au clic, ni entrée valide dans le filtre. On renvoie null plutôt qu'un code faux.
-        if (! preg_match('/^\d{2}/', $postalCode)) {
-            return null;
-        }
-
-        $prefix = substr($postalCode, 0, 2);
-
-        return in_array($prefix, ['97', '98'], true)
-            ? substr($postalCode, 0, 3)
-            : $prefix;
     }
 }

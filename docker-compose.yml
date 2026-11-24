@@ -72,7 +72,7 @@ services:
     logging: *logging
     restart: unless-stopped
     working_dir: /var/www
-    # Un seul worker : SyncCompanyJob appelle l'API SIRENE, limitée en débit par IP ; un second worker doublerait le débit.
+    # Un seul worker : les services qu'appelle la file sont limités en débit par IP ; un second worker doublerait le débit.
     # queue:work garde le code en mémoire : `docker compose restart queue` après avoir modifié un job.
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     volumes:

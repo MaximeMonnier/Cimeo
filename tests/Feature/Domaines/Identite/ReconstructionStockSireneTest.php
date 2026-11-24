@@ -179,7 +179,7 @@ test('chaque catégorie juridique du niveau III a son libellé, 5200 et 5400 cel
         ->and(FormesJuridiques::libelle('0'))->toBeNull();
 });
 
-test('la Corse est stockée 20, et le filtre 20 rend aussi les lignes 2A et 2B de l\'ancien stock', function (): void {
+test('la Corse est stockée 20, et le filtre 20 ne rend que les lignes 20', function (): void {
     chargerStock(
         [FichierSireneEssai::uniteLegale(['siren' => '400000001'])],
         [FichierSireneEssai::etablissement(['siren' => '400000001', 'codeCommuneEtablissement' => '2A004', 'codePostalEtablissement' => '20000'])],
@@ -192,7 +192,7 @@ test('la Corse est stockée 20, et le filtre 20 rend aussi les lignes 2A et 2B d
     $sirens = collect(app(SireneRepository::class)->getEntreprisesActives(['departement' => ['20']])->items())->pluck('siren')->sort()->values()->all();
 
     expect(ligneDuStock('400000001')->departement)->toBe('20')
-        ->and($sirens)->toBe(['400000001', '400000002', '400000003']);
+        ->and($sirens)->toBe(['400000001']);
 });
 
 test('à la fin, les tables de transit et la jumelle sont vides, le mois noté et les mois antérieurs supprimés', function (): void {

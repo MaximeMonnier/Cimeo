@@ -2,10 +2,10 @@ FROM php:8.4.27-fpm-alpine3.24
 
 # Install system dependencies
 # ⚠️ `unzip` est une dépendance RUNTIME, pas un confort de développement :
-# `inpi:import-formalites`, `sirene:import-etablissements` et `sirene:import-unites-legales`
-# streament leurs archives via `unzip -p` (les fichiers font de 1 à 15 Go, on ne les extrait
-# jamais sur disque). Il était jusqu'ici présent par dépendance transitive uniquement —
-# donc susceptible de disparaître à une mise à jour d'image, en cassant ces imports.
+# `inpi:import-formalites` streame ses archives via `unzip -p` (les fichiers font de 1 à 15 Go,
+# on ne les extrait jamais sur disque). Il était jusqu'ici présent par dépendance transitive
+# uniquement — donc susceptible de disparaître à une mise à jour d'image, en cassant cet import.
+# Le fichier SIRENE, lui, est lu par `ZipArchive` (extension `zip`).
 RUN apk add --no-cache git curl unzip libpng libpng-dev libjpeg-turbo-dev libwebp-dev zlib-dev libxpm-dev gd-dev zip libzip-dev oniguruma-dev libxslt-dev icu-dev
 
 # Install PHP extensions
