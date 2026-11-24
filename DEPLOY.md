@@ -18,8 +18,8 @@
 ### 1. Cloner le repo
 
 ```bash
-git clone https://github.com/VOTRE_USER/VOTRE_REPO.git /opt/ma-platform
-cd /opt/ma-platform
+git clone https://github.com/VOTRE_USER/VOTRE_REPO.git ~/docker/apps/Cimeo
+cd ~/docker/apps/Cimeo
 ```
 
 ### 2. Créer le fichier `.env`
@@ -56,7 +56,7 @@ Uploader et importer le dump depuis ta machine locale :
 
 ```bash
 # Upload (depuis ta machine)
-scp dump.sql.gz user@serveur:/opt/ma-platform/
+scp dump.sql.gz user@serveur:docker/apps/Cimeo/
 
 # Import sur le serveur
 source .env
@@ -119,9 +119,12 @@ l'historique de l'ancien schéma, qui en posait un par déploiement ; il n'en es
 Voie de secours, à la main sur le serveur :
 
 ```bash
-cd /opt/ma-platform
+cd ~/docker/apps/Cimeo
 git pull origin main
 ./deploy.sh
+TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
+git tag -a "$TAG" HEAD -m "Déploiement manuel"
+git push origin "$TAG"
 ```
 
 Le script rebuild l'image et réapplique les migrations automatiquement.
