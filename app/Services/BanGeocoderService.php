@@ -2,79 +2,75 @@
 
 namespace App\Services;
 
-use App\Http\Integrations\Ban\BanConnector;
-use App\Http\Integrations\Ban\Requests\GetGeocodeRequest;
+use App\Domaines\Commun\AppelsExternes\Ban\BanConnecteur;
+use App\Domaines\Commun\AppelsExternes\Ban\GeocoderCommune;
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Commun\AppelsExternes\Porte;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service de géocodage via l'API BAN (Base Adresse Nationale)
+ * Géocodage d'une commune par la BAN, appelée par la porte (ADR-011).
  *
- * API gratuite, sans authentification, sans limite officielle
- * Recommandation : 100ms entre requêtes pour éviter les 429
+ * Une panne du service remonte à l'appelant, pour qu'une tâche s'arrête au lieu de rappeler un
+ * service qui ne répond plus ; un autre échec rend null.
  */
 class BanGeocoderService
 {
-    protected BanConnector $connector;
-
-    public function __construct()
-    {
-        $this->connector = new BanConnector;
-    }
+    public function __construct(private readonly Porte $porte) {}
 
     /**
      * Géocode une commune (centroïde BAN, type=municipality) → ['lat' => float, 'lng' => float] ou null.
      *
      * Les annonces (`listings`) n'ont pas de code postal — on désambiguïse par département en
      * filtrant les résultats dont le citycode/postcode correspond (gère Corse 2A/2B et DOM 97x/98x).
+     *
+     * @return array{lat: float, lng: float}|null
+     *
+     * @throws EchecAppelExterne panne du service
      */
     public function geocodeCommune(string $commune, ?string $dept): ?array
     {
-        $commune = trim($commune);
-        if ($commune === '') {
+        if (! GeocoderCommune::accepte($commune)) {
             return null;
         }
 
         try {
-            $request = new GetGeocodeRequest($commune, '', 'municipality', 8);
-            $response = $this->connector->send($request);
-
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $features = $response->json('features') ?? [];
-            $fallback = null;
-
-            foreach ($features as $feature) {
-                $coords = $feature['geometry']['coordinates'] ?? null;
-                if (! $coords || count($coords) < 2) {
-                    continue;
-                }
-
-                // 1er résultat valable conservé en repli si aucun ne matche le département.
-                $fallback ??= $coords;
-
-                $citycode = (string) ($feature['properties']['citycode'] ?? '');
-                $postcode = (string) ($feature['properties']['postcode'] ?? '');
-
-                if ($this->matchesDept($citycode, $postcode, $dept)) {
-                    // GeoJSON : [longitude, latitude]
-                    return ['lng' => (float) $coords[0], 'lat' => (float) $coords[1]];
-                }
-            }
-
-            if ($fallback === null) {
-                return null;
-            }
-
-            return ['lng' => (float) $fallback[0], 'lat' => (float) $fallback[1]];
-        } catch (\Throwable $e) {
+            $reponse = $this->porte->envoyer(GeocoderCommune::SERVICE, new BanConnecteur, new GeocoderCommune($commune), [GeocoderCommune::CHAMP_ATTENDU]);
+        } catch (EchecAppelExterne $e) {
+            EchecAppelExterne::arreterSurPanne($e);
             Log::warning("BAN commune geocoding failed for {$commune}", [
                 'error' => $e->getMessage(),
             ]);
 
             return null;
         }
+
+        $features = $reponse->corps[GeocoderCommune::CHAMP_ATTENDU] ?? [];
+        $fallback = null;
+
+        foreach (is_array($features) ? $features : [] as $feature) {
+            $coords = $feature['geometry']['coordinates'] ?? null;
+            if (! is_array($coords) || count($coords) < 2) {
+                continue;
+            }
+
+            // 1er résultat valable conservé en repli si aucun ne matche le département.
+            $fallback ??= $coords;
+
+            $citycode = (string) ($feature['properties']['citycode'] ?? '');
+            $postcode = (string) ($feature['properties']['postcode'] ?? '');
+
+            if ($this->matchesDept($citycode, $postcode, $dept)) {
+                // GeoJSON : [longitude, latitude]
+                return ['lng' => (float) $coords[0], 'lat' => (float) $coords[1]];
+            }
+        }
+
+        if ($fallback === null) {
+            return null;
+        }
+
+        return ['lng' => (float) $fallback[0], 'lat' => (float) $fallback[1]];
     }
 
     /** Le citycode/postcode BAN appartient-il au département donné ? (Corse 2A/2B, DOM 97x/98x). */

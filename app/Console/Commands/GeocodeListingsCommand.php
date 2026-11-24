@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Services\BanGeocoderService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -82,12 +83,12 @@ class GeocodeListingsCommand extends Command
                     }
                 }
             } catch (\Throwable $e) {
+                EchecAppelExterne::arreterSurPanne($e);
                 report($e);
                 $stats['failed']++;
             }
 
             $bar->advance();
-            usleep(300_000); // 300ms — rate limit BAN (data.gouv)
         }
 
         $bar->finish();

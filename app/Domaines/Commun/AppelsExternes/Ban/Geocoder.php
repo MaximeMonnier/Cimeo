@@ -31,13 +31,18 @@ final class Geocoder extends Request
      */
     public static function accepte(string $adresse, ?string $codeCommune, ?string $codePostal): bool
     {
-        $adresse = trim($adresse);
-        $longueur = mb_strlen($adresse);
+        return self::texteAccepte($adresse) && self::code($codeCommune, $codePostal) !== null;
+    }
 
-        return $longueur >= 3
-            && $longueur <= 200
-            && preg_match('/^[\p{L}\p{N}]/u', $adresse) === 1
-            && self::code($codeCommune, $codePostal) !== null;
+    /**
+     * Texte cherché que la BAN accepte : de 3 à 200 caractères, commençant par une lettre ou un chiffre.
+     */
+    public static function texteAccepte(string $texte): bool
+    {
+        $texte = trim($texte);
+        $longueur = mb_strlen($texte);
+
+        return $longueur >= 3 && $longueur <= 200 && preg_match('/^[\p{L}\p{N}]/u', $texte) === 1;
     }
 
     public function resolveEndpoint(): string
