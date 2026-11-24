@@ -6,10 +6,10 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
 
 /**
- * Limite de débit d'un service, commune aux process app, scheduler et queue (cache partagé).
+ * Limites de débit des services, communes aux process app, scheduler et queue (cache partagé).
  *
- * Une tâche ou un job attend que la limite se libère ; une requête web n'attend qu'au plus
- * `appels_externes.attente_web_max_s` secondes, pour répondre avant le délai de nginx.
+ * Une tâche ou un job attend que chaque limite d'un appel se libère ; une requête web n'attend
+ * qu'au plus `appels_externes.attente_web_max_s` secondes, pour répondre avant le délai de nginx.
  */
 final class LimiteDebit
 {
@@ -19,17 +19,17 @@ final class LimiteDebit
     public function __construct(private readonly ?bool $enConsole = null) {}
 
     /**
-     * @return bool faux : la limite ne se libère pas dans l'attente permise, rien n'est compté
+     * L'appel n'est compté qu'une fois toutes ses limites libres, et dans chacune.
+     *
+     * @param  non-empty-array<string, int>  $limites  envois par minute, sous le nom de chaque limite
+     * @return bool faux : une limite ne se libère pas dans l'attente permise, rien n'est compté
      */
-    public function attendre(string $service, int $parMinute): bool
+    public function attendre(array $limites): bool
     {
-        $cle = "appels-externes:{$service}";
         $permise = $this->attentePermise();
         $attendu = 0;
 
-        while (RateLimiter::tooManyAttempts($cle, $parMinute)) {
-            $pause = max(1, RateLimiter::availableIn($cle));
-
+        while (($pause = $this->pause($limites)) > 0) {
             if ($permise !== null && $attendu + $pause > $permise) {
                 return false;
             }
@@ -38,7 +38,9 @@ final class LimiteDebit
             $attendu += $pause;
         }
 
-        RateLimiter::hit($cle, 60);
+        foreach (array_keys($limites) as $nom) {
+            RateLimiter::hit(self::cle($nom), 60);
+        }
 
         return true;
     }
@@ -53,5 +55,27 @@ final class LimiteDebit
         }
 
         return (int) config('appels_externes.attente_web_max_s');
+    }
+
+    /**
+     * @param  array<string, int>  $limites
+     * @return int secondes avant que la plus longue des limites atteintes se libère ; 0 : aucune
+     */
+    private function pause(array $limites): int
+    {
+        $pause = 0;
+
+        foreach ($limites as $nom => $parMinute) {
+            if (RateLimiter::tooManyAttempts(self::cle($nom), $parMinute)) {
+                $pause = max($pause, 1, RateLimiter::availableIn(self::cle($nom)));
+            }
+        }
+
+        return $pause;
+    }
+
+    private static function cle(string $nom): string
+    {
+        return "appels-externes:{$nom}";
     }
 }

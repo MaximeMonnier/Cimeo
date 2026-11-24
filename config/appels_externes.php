@@ -22,19 +22,31 @@ return [
     | Quota publié : chaque service de data.gouv.fr cite sa source, lue le 2026-11-23. Son frontal,
     | qui sert aussi api.gouv.fr, bloque sans prévenir l'adresse d'un serveur qui l'appelle trop
     | (juin et novembre 2026, #482) : rester sous le quota publié, et sous 60 par minute quand
-    | aucun n'est publié.
+    | aucun n'est publié. Un service qui porte `frontal` compte aussi dans la limite de ce frontal.
     */
     'services' => [
         'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
         'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
         // Aucun quota publié : « Limite d'appels non documentée »,
         // https://www.data.gouv.fr/fr/dataservices/api-catalogue-des-donnees-ouvertes-data-gouv-fr/
-        'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
+        'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],
         // Aucun quota publié pour les fichiers ; deux archives SIRENE par mois.
-        'datagouv_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000],
+        'datagouv_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000, 'frontal' => 'datagouv'],
         // 50 appels par seconde et par adresse IP, au-delà 429 pendant 5 s,
         // https://www.data.gouv.fr/dataservices/api-adresse-base-adresse-nationale-ban/
-        'ban' => ['par_minute' => 600, 'envois' => 3, 'pause_ms' => 500],
+        'ban' => ['par_minute' => 600, 'envois' => 3, 'pause_ms' => 500, 'frontal' => 'datagouv'],
+    ],
+
+    /*
+    | Limite commune aux services servis par un même frontal, en plus de la limite de chacun.
+    | datagouv : wildcard-api.infra.data.gouv.fr (plage 37.59.183.0/24) sert data.gouv.fr,
+    | api-adresse et la recherche d'entreprises, et bloque l'adresse du serveur pour tous à la
+    | fois. Le blocage du 2026-11-19 a suivi des appelants simultanés dont chacun restait sous
+    | son quota (#482) : la somme ne dépasse pas 5 par seconde, sous le plus petit quota publié
+    | (7 par seconde, recherche d'entreprises).
+    */
+    'frontaux' => [
+        'datagouv' => ['par_minute' => 300],
     ],
 
 ];

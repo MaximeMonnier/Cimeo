@@ -117,7 +117,7 @@ final class Porte
     }
 
     /**
-     * @return array{par_minute: int, envois: int, pause_ms: int}
+     * @return array{par_minute: int, envois: int, pause_ms: int, frontal?: string}
      */
     private function declaration(string $service): array
     {
@@ -131,11 +131,32 @@ final class Porte
             throw new LogicException("Service extérieur non déclaré : {$service}.");
         }
 
+        if (isset($declaration['frontal']) && ! is_int(config("appels_externes.frontaux.{$declaration['frontal']}.par_minute"))) {
+            throw new LogicException("Frontal non déclaré : {$declaration['frontal']}, pour le service {$service}.");
+        }
+
         return $declaration;
     }
 
     /**
-     * @param  array{par_minute: int, envois: int, pause_ms: int}  $declaration
+     * Limite du service, et celle de son frontal s'il en déclare un.
+     *
+     * @param  array{par_minute: int, envois: int, pause_ms: int, frontal?: string}  $declaration
+     * @return non-empty-array<string, int>
+     */
+    private function limites(string $service, array $declaration): array
+    {
+        $limites = [$service => $declaration['par_minute']];
+
+        if (isset($declaration['frontal'])) {
+            $limites["frontal:{$declaration['frontal']}"] = (int) config("appels_externes.frontaux.{$declaration['frontal']}.par_minute");
+        }
+
+        return $limites;
+    }
+
+    /**
+     * @param  array{par_minute: int, envois: int, pause_ms: int, frontal?: string}  $declaration
      *
      * @throws EchecAppelExterne
      */
@@ -149,8 +170,9 @@ final class Porte
         $this->couperLeCache($requete);
 
         // Posé sur la requête : le connecteur, réutilisé d'un appel à l'autre, ne garde rien d'un service.
-        $requete->middleware()->onRequest(function () use ($service, $declaration): void {
-            if (! $this->limite->attendre($service, $declaration['par_minute'])) {
+        $limites = $this->limites($service, $declaration);
+        $requete->middleware()->onRequest(function () use ($service, $limites): void {
+            if (! $this->limite->attendre($limites)) {
                 throw $this->echec($service, null, 'limite de débit atteinte');
             }
         }, self::INTERMEDIAIRE_LIMITE);
