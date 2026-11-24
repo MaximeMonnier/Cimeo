@@ -19,24 +19,31 @@ class WatchMaRssCommand extends Command
     {
         set_time_limit(0);
 
-        $source     = (string) $this->option('source');
-        $dryRun     = (bool)   $this->option('dry-run');
-        $skipClaude = (bool)   $this->option('skip-claude');
-        $limit      = $this->option('limit') !== null ? (int) $this->option('limit') : null;
+        $source = (string) $this->option('source');
+        $dryRun = (bool) $this->option('dry-run');
+        $skipClaude = (bool) $this->option('skip-claude');
+        $limit = $this->option('limit') !== null ? (int) $this->option('limit') : null;
 
         $validSources = array_merge(['all'], $service->availableSources());
 
         if (! in_array($source, $validSources, true)) {
-            $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
+            $this->error("Source inconnue : {$source}. Disponibles : ".implode(', ', $validSources));
+
             return Command::FAILURE;
         }
 
         $flags = [];
-        if ($dryRun)     $flags[] = 'DRY-RUN';
-        if ($skipClaude) $flags[] = 'SKIP-CLAUDE';
-        if ($limit)      $flags[] = "LIMIT={$limit}";
+        if ($dryRun) {
+            $flags[] = 'DRY-RUN';
+        }
+        if ($skipClaude) {
+            $flags[] = 'SKIP-CLAUDE';
+        }
+        if ($limit) {
+            $flags[] = "LIMIT={$limit}";
+        }
 
-        $flagStr = $flags ? ' [' . implode(', ', $flags) . ']' : '';
+        $flagStr = $flags ? ' ['.implode(', ', $flags).']' : '';
         $this->info("ma:watch-rss — source={$source}{$flagStr}");
 
         if (! $skipClaude && ! $dryRun && ! config('services.anthropic.key')) {

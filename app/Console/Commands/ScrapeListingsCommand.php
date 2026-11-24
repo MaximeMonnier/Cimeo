@@ -25,11 +25,12 @@ class ScrapeListingsCommand extends Command
         $validSources = ['transentreprise', 'jal', 'greffe', 'all'];
 
         if (! in_array($source, $validSources, true)) {
-            $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
+            $this->error("Source inconnue : {$source}. Disponibles : ".implode(', ', $validSources));
+
             return Command::FAILURE;
         }
 
-        $this->info('listings:scrape — source=' . $source . ($dryRun ? ' [DRY-RUN]' : ''));
+        $this->info('listings:scrape — source='.$source.($dryRun ? ' [DRY-RUN]' : ''));
 
         $totals = ['inserted' => 0, 'updated' => 0, 'resolved' => 0, 'errors' => 0];
 
@@ -88,6 +89,7 @@ class ScrapeListingsCommand extends Command
 
         if (! $producedWork && $totals['errors'] > 0) {
             $this->error('Aucune annonce traitée alors que des erreurs sont survenues — sources probablement injoignables.');
+
             return Command::FAILURE;
         }
 
