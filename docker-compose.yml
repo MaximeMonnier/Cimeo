@@ -39,6 +39,8 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-scheduler
+    # Comme en prod : schedule:work en PID 1 ne recupere pas ses enfants termines (zombies).
+    init: true
     logging: *logging
     restart: unless-stopped
     working_dir: /var/www
