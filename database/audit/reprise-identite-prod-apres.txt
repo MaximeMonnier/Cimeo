@@ -1,0 +1,17 @@
+mesure	siren_vide
+I1	0
+mesure	activity_non_vide
+I2	11
+mesure	nom_vide	nom_non_diffuse	code_postal_non_diffuse
+I3	8468	4	4
+mesure	creation_1900	creation_future
+I4	1	0
+mesure	diffusibles	diffusibles_sans_adresse	diffusion_vide
+I5	654274	2104	68
+mesure	scan_year	lignes	sans_enriched_at
+I6	2022	914409	520
+I6	2023	839502	402
+mesure	en_attente	essayes
+I7	247858	26
+mesure	lignes	employeurs	forme_juridique_vide	famille_hors_slug	imported_at_min	imported_at_max
+I8	14726592	2389848	0	0	2026-11-01 00:00:00	2026-11-01 00:00:00
