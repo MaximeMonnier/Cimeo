@@ -1,10 +1,10 @@
 name: Notion Sync
 
+# Pas d'événement d'issue : chaque retouche (label, fermeture, édition) lançait une exécution
+# facturée, et la boucle kickster en fait des dizaines par jour (#510).
 on:
-  issues:
-    types: [opened, edited, closed, reopened, labeled, unlabeled, assigned, unassigned, deleted, transferred]
   schedule:
-    - cron: "0 */2 * * *"   # filet de sécurité toutes les 2 h (rattrape les ajouts de sub-issues)
+    - cron: "0 */6 * * *"   # toutes les 6 h, synchro complète (rattrape aussi les sub-issues)
   workflow_dispatch:         # bouton "Run workflow" pour lancer à la main
 
 permissions:
