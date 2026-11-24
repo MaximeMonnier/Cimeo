@@ -2,6 +2,8 @@
 
 namespace App\Domaines\Identite\Regles;
 
+use App\Domaines\Commun\CodesGeographiques;
+
 /**
  * Département d'une adresse, sous les clés des cartes : `resources/js/lib/departmentCoordinates.ts`
  * (Corse `20`, outre-mer sur trois caractères). Un code hors de cette liste est vide : les cartes
@@ -32,37 +34,27 @@ final class Departement
     {
         $commune = ValeurDiffusee::lire($codeCommune);
 
-        $code = $commune !== null
-            ? self::duCodeCommune(mb_strtoupper($commune))
-            : self::duCodePostal(ValeurDiffusee::lire($codePostal));
+        $code = self::duCode($commune !== null
+            ? CodesGeographiques::codeCommune($commune)
+            : CodesGeographiques::codePostal(ValeurDiffusee::lire($codePostal)));
 
         return in_array($code, self::CODES, true) ? $code : null;
     }
 
-    private static function duCodeCommune(string $commune): ?string
+    /**
+     * @param  ?string  $code  un code commune ou postal de forme valable, ou `null`
+     */
+    private static function duCode(?string $code): ?string
     {
-        if (preg_match('/^2[AB]\d{3}$/', $commune) === 1) {
+        if ($code === null) {
+            return null;
+        }
+
+        // Seul un code commune corse a une lettre dans ses deux premiers caractères (forme : `CodesGeographiques`).
+        if (! ctype_digit(substr($code, 0, 2))) {
             return '20';
         }
 
-        if (preg_match('/^\d{5}$/', $commune) !== 1) {
-            return null;
-        }
-
-        return self::duCodeAChiffres($commune);
-    }
-
-    private static function duCodePostal(?string $codePostal): ?string
-    {
-        if ($codePostal === null || preg_match('/^\d{5}$/', $codePostal) !== 1) {
-            return null;
-        }
-
-        return self::duCodeAChiffres($codePostal);
-    }
-
-    private static function duCodeAChiffres(string $code): string
-    {
         return str_starts_with($code, '97') || str_starts_with($code, '98')
             ? substr($code, 0, 3)
             : substr($code, 0, 2);
