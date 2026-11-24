@@ -121,15 +121,13 @@ class CompanyRepository
 
     public function getDistinctDepartments(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
+        // Département stocké par le domaine de l'identité (ADR-013), celui que lisent les filtres.
         return Company::query()
             ->when($onlyScoredCompanies, fn ($q) => $q->whereHas('opportunityScore'))
-            ->whereNotNull('postal_code')
-            ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
+            ->whereIn('departement', Departement::CODES)
             ->distinct()
-            ->orderBy('dept')
-            ->get()
-            ->pluck('dept')
-            ->filter()
+            ->orderBy('departement')
+            ->pluck('departement')
             ->values();
     }
 
@@ -179,13 +177,11 @@ class CompanyRepository
             }
         }
 
-        if (! empty($filters['departments'])) {
-            $depts = (array) $filters['departments'];
-            $query->where(function ($q) use ($depts) {
-                foreach ($depts as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', $dept.'%');
-                }
-            });
+        $depts = Departement::filtrerDemandes((array) ($filters['departments'] ?? []));
+
+        if ($depts !== []) {
+            // Département stocké par le domaine de l'identité (ADR-013).
+            $query->whereIn('departement', $depts);
         }
 
         if ($this->hasValidNumericFilter($filters, 'effectifs_min')) {
@@ -283,15 +279,7 @@ class CompanyRepository
             $query->whereRaw("({$familleSql}) IN ({$ph})", $familles);
         }
 
-        // Seules les clés des cartes (ADR-013) : une valeur `%` ou `_` ne devient pas un motif (#417).
-        // `97` et `98`, que propose la liste à deux chiffres de `getDistinctDepartments()` (écran
-        // Opportunités), valent tous les codes d'outre-mer qui commencent par eux.
-        $demandes = array_map('strval', (array) ($filters['departments'] ?? []));
-        $depts = array_values(array_filter(
-            Departement::CODES,
-            fn (string $code): bool => in_array($code, $demandes, true)
-                || (strlen($code) === 3 && in_array(substr($code, 0, 2), array_intersect($demandes, ['97', '98']), true)),
-        ));
+        $depts = Departement::filtrerDemandes((array) ($filters['departments'] ?? []));
 
         if ($depts !== []) {
             // Département stocké par le domaine de l'identité (ADR-013).

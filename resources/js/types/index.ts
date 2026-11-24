@@ -260,7 +260,7 @@ export interface CompanyMapItem {
     siren: string;
     name: string;
     city: string | null;
-    postal_code: string | null; // → code département (repli de localisation quand `city` est absente)
+    departement: string | null; // repli de localisation quand `city` est absente
     health_status: HealthStatus;
     effectifs: number | null;
     score: number | null;

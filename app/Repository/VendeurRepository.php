@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Domaines\Identite\Regles\Departement;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -1486,14 +1487,22 @@ class VendeurRepository
      * Filtre sur les companies qui ont un score vendeur (vendeur_scores) ET des coordonnées,
      * dans les départements visibles passés en paramètre. Max 300 résultats, triés par score desc.
      * Le score vendeur remplace le score M&A dans CompanyMapData.score/level côté frontend.
+     * Départements demandés réduits aux clés des cartes (`Departement::filtrerDemandes()`) ;
+     * aucune clé valable, aucun point.
+     *
+     * @param  array<int, mixed>  $departments
+     * @param  array{north: float, south: float, east: float, west: float}|null  $bounds
+     * @return list<array<string, mixed>>
      */
     public function getVendeurCompaniesMap(array $departments, ?array $bounds = null): array
     {
-        if (empty($departments)) {
+        $departements = Departement::filtrerDemandes($departments);
+
+        if ($departements === []) {
             return [];
         }
 
-        $build = function () use ($departments, $bounds) {
+        $build = function () use ($departements, $bounds) {
             $query = DB::table('companies AS c')
                 ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
                 // Les cercles agrégés écartent les sociétés de détention : sans cette jointure
@@ -1511,13 +1520,10 @@ class VendeurRepository
                 ->whereNull('c.deleted_at')
                 ->whereNotNull('c.latitude')
                 ->whereNotNull('c.longitude')
-                ->where(function ($q) use ($departments) {
-                    foreach ($departments as $dept) {
-                        $q->orWhere('c.postal_code', 'LIKE', substr((string) $dept, 0, 2).'%');
-                    }
-                })
+                // Département stocké par le domaine de l'identité (ADR-013).
+                ->whereIn('c.departement', $departements)
                 ->select([
-                    'c.siren', 'c.name', 'c.city', 'c.postal_code', 'c.health_status', 'c.effectifs',
+                    'c.siren', 'c.name', 'c.city', 'c.departement', 'c.health_status', 'c.effectifs',
                     'c.latitude', 'c.longitude',
                     'vs.score AS vendeur_score', 'vs.level AS vendeur_level',
                 ])
@@ -1536,7 +1542,7 @@ class VendeurRepository
                 'name' => $c->name,
                 'city' => $c->city,
                 // Repli de localisation côté carte quand `city` est absente (nom du département).
-                'postal_code' => $c->postal_code,
+                'departement' => $c->departement ?: null,
                 'health_status' => $c->health_status,
                 'effectifs' => $c->effectifs,
                 'score' => $c->vendeur_score !== null ? (int) $c->vendeur_score : null,
@@ -1551,9 +1557,7 @@ class VendeurRepository
             return $build();
         }
 
-        // v2 (août 2026) : le payload porte désormais `postal_code` (repli de localisation carte)
-        // → bump obligatoire, sinon les entrées v1 sans ce champ survivent jusqu'au TTL (1 h).
-        $cacheKey = CacheKeys::vendeurCompaniesMap($departments);
+        $cacheKey = CacheKeys::vendeurCompaniesMap($departements);
 
         return Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, $build);
     }

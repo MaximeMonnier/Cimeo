@@ -145,18 +145,6 @@ export function cleanText(v?: string | null): string | null {
     return t === '' || /^\[.*\]$/.test(t) ? null : t;
 }
 
-/**
- * Code département depuis un code postal — miroir de `CarteController::extractDept()` et de la
- * garde DOM-TOM SQL : DOM/COM (97x, 98x) sur 3 caractères, métropole sur 2. Renvoie null si le
- * code postal est absent ou non numérique (`[NON-DIFFUSIBLE]`), pour ne pas fabriquer un
- * pseudo-département absent de `departmentCoordinates`.
- */
-export function deptFromPostalCode(cp?: string | null): string | null {
-    if (!cp || !/^\d{2}/.test(cp)) return null;
-    const prefix = cp.slice(0, 2);
-    return prefix === '97' || prefix === '98' ? cp.slice(0, 3) : prefix;
-}
-
 /** Ligne minimale de la carte d'accueil, du point de vue de la localisation. */
 type LocatableRow = { location?: string | null; dept?: string | null };
 
