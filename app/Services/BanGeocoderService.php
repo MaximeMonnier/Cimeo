@@ -20,7 +20,7 @@ class BanGeocoderService
 
     public function __construct()
     {
-        $this->connector = new BanConnector();
+        $this->connector = new BanConnector;
     }
 
     /**
@@ -38,11 +38,12 @@ class BanGeocoderService
         }
 
         try {
-            $request  = new GetGeocodeRequest($company->address, $company->postal_code);
+            $request = new GetGeocodeRequest($company->address, $company->postal_code);
             $response = $this->connector->send($request);
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 $this->logEnrichment($company, 'failed', "API error: {$response->status()}", $startTime);
+
                 return false;
             }
 
@@ -50,19 +51,21 @@ class BanGeocoderService
 
             if (empty($data['features'])) {
                 $this->logEnrichment($company, 'failed', "No geocoding result for {$company->siren}", $startTime);
+
                 return false;
             }
 
             $coords = $data['features'][0]['geometry']['coordinates'] ?? null;
 
-            if (!$coords || count($coords) < 2) {
+            if (! $coords || count($coords) < 2) {
                 $this->logEnrichment($company, 'failed', "Invalid coordinates for {$company->siren}", $startTime);
+
                 return false;
             }
 
             // GeoJSON : [longitude, latitude]
             $company->longitude = $coords[0];
-            $company->latitude  = $coords[1];
+            $company->latitude = $coords[1];
             $company->save();
 
             $this->logEnrichment($company, 'success', null, $startTime);
@@ -75,6 +78,7 @@ class BanGeocoderService
             ]);
 
             $this->logEnrichment($company, 'failed', $e->getMessage(), $startTime);
+
             return false;
         }
     }
@@ -83,7 +87,7 @@ class BanGeocoderService
      * Géocode un batch d'entreprises avec 100ms entre chaque requête.
      *
      * @param  int  $limit  Nombre maximum d'entreprises à traiter
-     * @param  bool $force  Si true, re-géocode même si lat/lng déjà présents
+     * @param  bool  $force  Si true, re-géocode même si lat/lng déjà présents
      * @return array{success: int, failed: int, skipped: int, total: int}
      */
     public function enrichCompanies(int $limit = 500, bool $force = false): array
@@ -96,7 +100,7 @@ class BanGeocoderService
             ->whereNotNull('postal_code')
             ->where('postal_code', '!=', '');
 
-        if (!$force) {
+        if (! $force) {
             $query->whereNull('latitude');
         }
 
@@ -136,7 +140,7 @@ class BanGeocoderService
         }
 
         try {
-            $request  = new GetGeocodeRequest($commune, '', 'municipality', 8);
+            $request = new GetGeocodeRequest($commune, '', 'municipality', 8);
             $response = $this->connector->send($request);
 
             if (! $response->successful()) {
@@ -198,6 +202,7 @@ class BanGeocoderService
                 if (substr($code, 0, 3) === $dept) {
                     return true;
                 }
+
                 continue;
             }
             // Métropole + Corse (citycode 2A/2B comparé tel quel au dept brut de l'annonce).
@@ -214,14 +219,14 @@ class BanGeocoderService
         $durationMs = (int) round((microtime(true) - $startTime) * 1000);
 
         EnrichmentLog::create([
-            'company_id'        => $company->id,
-            'source_type'       => 'ban',
-            'status'            => $status,
-            'records_added'     => 0,
-            'records_updated'   => $status === 'success' ? 1 : 0,
-            'records_deleted'   => 0,
-            'error_message'     => $error,
-            'duration_ms'       => $durationMs,
+            'company_id' => $company->id,
+            'source_type' => 'ban',
+            'status' => $status,
+            'records_added' => 0,
+            'records_updated' => $status === 'success' ? 1 : 0,
+            'records_deleted' => 0,
+            'error_message' => $error,
+            'duration_ms' => $durationMs,
         ]);
     }
 }
