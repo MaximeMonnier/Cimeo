@@ -65,15 +65,16 @@ test('enrich:annuaire s\'arrête au premier refus réseau, sans appeler l\'entre
         ->and(EnrichmentLog::where('company_id', $seconde->id)->exists())->toBeFalse();
 });
 
-test('enrich:annuaire passe à l\'entreprise suivante sur un refus de la demande', function (): void {
+test('enrich:annuaire passe à l\'entreprise suivante sur un refus de la demande', function (int $statut): void {
     Company::factory()->count(2)->create();
     sansReconnexion();
-    $client = MockClient::global([ChercherEntreprises::class => MockResponse::make(['erreur' => 'requête invalide'], 400)]);
+    $client = MockClient::global([ChercherEntreprises::class => MockResponse::make(['erreur' => 'requête invalide'], $statut)]);
 
     $this->artisan('enrich:annuaire')->assertSuccessful();
 
     $client->assertSentCount(2);
-});
+    expect(EnrichmentLog::where('status', 'failed')->count())->toBe(2);
+})->with(['400' => 400, '404' => 404]);
 
 test('listings:resolve-sirens s\'arrête au premier refus réseau et sort en échec, sans chercher l\'annonce suivante', function (): void {
     foreach (['BOULANGERIE DUPONT', 'GARAGE MARTIN'] as $rang => $titre) {

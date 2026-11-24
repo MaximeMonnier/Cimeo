@@ -132,6 +132,7 @@ class EnrichFromAnnuaireCommand extends Command
                 }
             });
         } catch (EchecAppelExterne $echec) {
+            $stats['failed']++;
             $this->newLine(2);
             $this->error("Arrêt : {$echec->getMessage()}, après {$stats['success']} succès et {$stats['failed']} échec(s).");
 

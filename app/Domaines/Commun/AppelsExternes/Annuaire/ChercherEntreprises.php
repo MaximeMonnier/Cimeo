@@ -33,7 +33,8 @@ final class ChercherEntreprises extends Request
      */
     public static function resultats(Porte $porte, string $texte, int $parPage, ?string $departement = null): array
     {
-        $reponse = $porte->envoyer(self::SERVICE, new AnnuaireConnecteur, new self($texte, $parPage, $departement), [self::CHAMP_ATTENDU]);
+        // Une recherche sans résultat rend 200 et une liste vide : un 404 est un refus, pas un introuvable.
+        $reponse = $porte->envoyer(self::SERVICE, new AnnuaireConnecteur, new self($texte, $parPage, $departement), [self::CHAMP_ATTENDU], []);
 
         $resultats = $reponse->corps[self::CHAMP_ATTENDU];
 
