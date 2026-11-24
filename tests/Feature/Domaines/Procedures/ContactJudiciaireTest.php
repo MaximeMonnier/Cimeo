@@ -164,6 +164,16 @@ test('une annonce sans aucune date ne donne aucun contact, et la qualification �
     expect($entreprise->contactsJudiciaires()->pluck('nom')->all())->toBe(['SELARL DATEE']);
 });
 
+test('le contact en cours est celui de la dernière annonce, dans l\'ordre de l\'état de procédure', function (): void {
+    $entreprise = Company::factory()->create();
+    jugementAvecContact($entreprise, 'Liquidateur : SELARL DERNIERE, 1 Rue du Test', ['date' => '2025-01-10', 'date_jugement' => '2025-01-05']);
+    jugementAvecContact($entreprise, 'Liquidateur : SELARL PRECEDENTE, 1 Rue du Test', ['date' => '2025-01-08', 'date_jugement' => null]);
+
+    extraireLesContacts();
+
+    expect($entreprise->contactsJudiciaires()->pluck('nom')->all())->toBe(['SELARL DERNIERE', 'SELARL PRECEDENTE']);
+});
+
 test('les contacts de l\'entreprise sont remplacés au recalcul (#198), ceux des autres gardés', function (): void {
     $entreprise = Company::factory()->create();
     $voisine = Company::factory()->create();

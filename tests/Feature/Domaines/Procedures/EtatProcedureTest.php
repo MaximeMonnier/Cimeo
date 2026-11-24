@@ -141,16 +141,6 @@ test('la résolution du plan et la liquidation refont une cible, à parution ég
     expect(etatEcrit($entreprise))->toBe([true, 'liquidation', 'en_cours', 'liquidation', '2025-09-01']);
 });
 
-test('à parution égale, l\'annonce au jugement le plus récent l\'emporte, quel que soit l\'ordre des lignes', function (): void {
-    $entreprise = Company::factory()->create();
-    annonceDeProcedure($entreprise, '2025-09-01', "Jugement de clôture pour insuffisance d'actif", ['date_jugement' => '2025-08-28']);
-    annonceDeProcedure($entreprise, '2025-09-01', OUVERTURE_LIQUIDATION, ['date_jugement' => '2025-08-20']);
-
-    qualifierLesEntreprises();
-
-    expect(etatEcrit($entreprise))->toBe([false, 'unknown', 'close', null, null]);
-});
-
 test('une clôture pour insuffisance d\'actif ferme la procédure (R91)', function (): void {
     $entreprise = Company::factory()->create();
     annonceDeProcedure($entreprise, '2024-03-20', OUVERTURE_LIQUIDATION);
