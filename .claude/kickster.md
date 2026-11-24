@@ -54,5 +54,6 @@ script_deploiement: ./deploy.sh
   mode auto avant de commencer, l'utilisateur la lance lui-même.
 - Le déploiement passe par la PR preprod → main, mergée par l'utilisateur seul : un merge dans
   `main` déploie en production après la CI (`.github/workflows/deploy.yml`).
-- Un push direct sur `preprod` est fait par l'utilisateur seul ; aucune CI ne tourne sur ce push
-  (`grep -n -A8 '^on:' .github/workflows/ci.yml`), la PR preprod → main la rattrape.
+- Un push direct sur `preprod` est fait par l'utilisateur seul. Aucune CI ne tourne sur ce push
+  ni sur une PR vers `preprod`, mergée sur la vérification complète locale
+  (`grep -n -A8 '^on:' .github/workflows/ci.yml`) ; la PR preprod → main la rattrape.
