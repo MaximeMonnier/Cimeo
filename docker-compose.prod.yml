@@ -102,7 +102,7 @@ services:
     restart: unless-stopped
     working_dir: /var/www
     user: www-data
-    # Un seul worker : les jobs de la file appellent des services limités en débit par IP.
+    # Un seul worker : les services qu'appelle la file sont limités en débit par IP ; un second worker doublerait le débit.
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     networks:
       - laravelnet
