@@ -1,0 +1,22 @@
+# Essais du lot 6 (#471) : database/audit/essais-sources-entreprise.php storage/app/audit/echantillon-sources-prod.txt
+# dernière passe, début (UTC) : 2026-11-25 21:58:34 ; fin (UTC) : 2026-11-25 21:58:34
+# au plus 100 SIREN par population, en tête de l'échantillon ; exercices clos depuis le 2024-11-25 (24 mois)
+# Pappers : jetons d'abonnement restants 0, jetons à l'unité 0 ; non essayé
+# clés d'essai de storage/app/audit/cles-essai.json : aucune ; sources payantes non essayées
+# ESSAI ARRÊTÉ : Claude : HTTP 400, Your credit balance is too low to access the Anthropic API. Please go to Plans & ; comptes partiels
+mesure	source	population	essayes	trouves	compte_resultat_24_mois	bilan_24_mois	actionnaires	dirigeant_date	effectif	signal_risque	en_echec	autres
+ES1	inpi	cible	100	100	-	-	-	93	-	-	0	capital=93
+ES2	inpi	vendeur	100	100	-	-	-	90	-	-	0	capital=76
+ES3	annuaire	cible	100	100	15	-	-	92	63	-	0	-
+ES4	annuaire	vendeur	100	100	15	-	-	87	36	-	0	-
+ES5	bodacc	cible	100	100	-	-	-	-	-	100	0	changements_dirigeant_36_mois_2_ou_plus=6 depot_comptes_24_mois=38 cession_comme_cedant=9 annonce_vente_ou_achat=25 depot_en_retard=62
+ES6	bodacc	vendeur	100	100	-	-	-	-	-	1	0	changements_dirigeant_36_mois_2_ou_plus=7 depot_comptes_24_mois=49 depot_en_retard=26 cession_comme_cedant=8 annonce_vente_ou_achat=15
+ES7	ratios	cible	100	45	12	-	-	-	-	-	0	dernier_non_public=10 ebe_24_mois=12
+ES8	ratios	vendeur	100	26	15	-	-	-	-	-	0	dernier_non_public=8 ebe_24_mois=15
+ES9	sirene	cible	100	84	-	-	-	-	59	-	0	annee_effectif_2024_ou_apres=62
+ES10	sirene	vendeur	100	82	-	-	-	-	32	-	0	annee_effectif_2024_ou_apres=34
+mesure	valeurs
+PDF1	essayes=50 telecharges=50 en_echec=0
+PDF2	lus=41 avec_texte=17 scannes=24 non_lus=9 telecharges_sans_police=23
+PDF3	montants_lus=151/164 comparables_datainfogreffe=5 justes_datainfogreffe=5 comparables_ratios=59 justes_ratios=55 absents_dev=12
+PDF4	modele=claude-sonnet-5-5 jetons_entree_moyens=37314 jetons_sortie_moyens=426 cout_moyen_usd=0.0789 cout_total_usd=3.23
