@@ -1,0 +1,46 @@
+# Mesure INPI du lot 6 (#470) : database/audit/mesure-comptes-inpi.php storage/app/audit/echantillon-sources-prod.txt
+# dernière passe, début (UTC) : 2026-11-25 18:36:17 ; fin (UTC) : 2026-11-25 18:36:17
+# réponses gardées : 797, pour 797 SIREN distincts dans l'échantillon (un SIREN cible et vendeur compte dans MI1 et MI2) ; la plus ancienne du 2026-11-25 13:26:17 (UTC)
+# bilans clos depuis le 2024-11-25 (24 mois) et depuis le 2023-11-25 (36 mois)
+# champ de la date de clôture : dateCloture
+# champ de la confidentialité : confidentiality
+# bilans marqués `deleted` écartés : 0
+mesure	population	lus	introuvables	en_echec	avec_bilan_24_mois	avec_bilan_36_mois	dont_tous_publics	dont_un_non_public	dont_tous_pdf_seul	sans_bilan_36_mois	dont_saisi_sans_pdf
+MI1	cible	400	6	0	45	75	43	32	0	319	0
+MI2	vendeur	400	0	0	98	116	86	30	1	284	0
+mesure	valeur	bilans
+MI3	Partiellement confidentiel	242
+MI3	Partiellement confidentiel (RAPCAC)	24
+MI3	Public	1175
+mesure	champ	elements
+MI4	bilans.confidentiality	1441
+MI4	bilans.dateCloture	1440
+MI4	bilans.dateDepot	1441
+MI4	bilans.deleted	1441
+MI4	bilans.denomination	1441
+MI4	bilans.id	1441
+MI4	bilans.libelle	1
+MI4	bilans.nomDocument	1441
+MI4	bilans.numChrono	1098
+MI4	bilans.numNat	343
+MI4	bilans.siren	1441
+MI4	bilans.typeBilan	1440
+MI4	bilans.typeDocument	1
+MI4	bilans.updatedAt	1441
+MI4	bilans.version	1440
+MI4	bilansSaisis.bilanSaisi	1540
+MI4	bilansSaisis.confidentiality	1540
+MI4	bilansSaisis.dateCloture	1540
+MI4	bilansSaisis.dateDepot	1540
+MI4	bilansSaisis.deleted	1540
+MI4	bilansSaisis.denomination	1540
+MI4	bilansSaisis.id	1540
+MI4	bilansSaisis.numChrono	1012
+MI4	bilansSaisis.numDepot	85
+MI4	bilansSaisis.numNat	338
+MI4	bilansSaisis.siren	1540
+MI4	bilansSaisis.typeBilan	1540
+MI4	bilansSaisis.updatedAt	1540
+MI4	reponse.actes	715
+MI4	reponse.bilans	296
+MI4	reponse.bilansSaisis	299
