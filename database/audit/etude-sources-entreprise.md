@@ -397,8 +397,7 @@ Sans décision : le choix des sources est écrit par #473.
    de défaillance, les retards de paiement, les privilèges et les actionnaires. Pappers,
    Société.com et Altares interdisent, d'après leurs conditions, de montrer leurs données à des
    tiers sans accord : un usage dans Cimeo, montré à des investisseurs, demande une licence de
-   rediffusion à négocier. Leurs essais sont reportés faute de budget (issue « Essayer les sources
-   payantes des données d'entreprise et des coordonnées »).
+   rediffusion à négocier. Leurs essais sont reportés faute de budget (#524).
 4. **Niveau d'accès de l'INPI.** Les comptes saisis (`bilansSaisis`) rendraient la lecture des PDF
    inutile pour les comptes publics (supposé : leur contenu n'a pas pu être lu) : demander à l'INPI le
    niveau d'habilitation qui les ouvre coûte moins qu'un abonnement.
