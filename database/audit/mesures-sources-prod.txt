@@ -1,4 +1,4 @@
-mesure	lu_utc	sirene_dernier_chargement_utc	rattachements_procedures
+mesure	lu_utc	sirene_date_fichier	rattachements_procedures
 MS0	2026-11-25 10:19:55	2026-11-01 00:00:00	252825
 mesure	lu_utc	cibles	avec_comptes	avec_ca_carte	ca_carte_ee	ca_carte_hors_ee	ca_carte_hors_ee_inpi	ca_carte_hors_ee_datainfogreffe	ca_carte_hors_ee_autre	dernier_avec_ca	dernier_ca_ee	dernier_ca_hors_ee	dernier_ca_hors_ee_inpi	dernier_ca_hors_ee_datainfogreffe	dernier_ca_hors_ee_autre	dernier_exercice_moins_24_mois	dernier_exercice_moins_36_mois	avec_dirigeant_actif_date	avec_contact_judiciaire
 MS1	2026-11-25 10:20:04	35592	8859	8728	3655	5073	1516	3558	0	8625	3628	4997	1494	3503	0	1481	3695	18323	2598
@@ -6,3 +6,5 @@ mesure	lu_utc	vendeurs	lies_a_une_entreprise	avec_comptes	avec_ca_carte	ca_carte
 MS2	2026-11-25 10:20:08	382226	118523	36203	34059	827	33232	388	32844	0	32800	808	31992	351	31641	0	9730	22602	86518
 mesure	lu_utc	lignes	noms_distincts	noms_administrateur	noms_mandataire	noms_liquidateur	noms_commissaire_plan	lignes_autre_role	cibles_avec_contact
 MS3	2026-11-25 10:20:14	4348	564	101	371	317	57	0	2598
+# MS3 : borne basse tant que #490 (recalcul des contacts déjà calculés) n'est pas fait.
+# Règle 8 (METHODE.md) : la collecte INPI de 05:00 n'écrit que bodacc_scan, que ces requêtes ne lisent pas ; la fin de la chaîne de nuit (cron_runs) n'a pas été vérifiée avant la lecture.

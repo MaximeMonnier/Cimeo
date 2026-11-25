@@ -1,12 +1,13 @@
 # Mesure INPI du lot 6 (#470) : database/audit/mesure-comptes-inpi.php storage/app/audit/echantillon-sources-prod.txt
-# début (UTC) : 2026-11-25 17:32:24 ; fin (UTC) : 2026-11-25 18:24:38
+# dernière passe, début (UTC) : 2026-11-25 18:32:33 ; fin (UTC) : 2026-11-25 18:32:33
+# réponses gardées : 797, la plus ancienne du 2026-11-25 13:26:17 (UTC)
 # bilans clos depuis le 2024-11-25 (24 mois) et depuis le 2023-11-25 (36 mois)
 # champ de la date de clôture : dateCloture
 # champ de la confidentialité : confidentiality
 # bilans marqués `deleted` écartés : 0
-mesure	population	lus	introuvables	en_echec	avec_bilan_24_mois	avec_bilan_36_mois	dont_tous_publics	dont_un_non_public	dont_tous_pdf_seul	sans_bilan_36_mois
-MI1	cible	400	6	0	45	75	43	32	0	319
-MI2	vendeur	400	0	0	98	116	86	30	1	284
+mesure	population	lus	introuvables	en_echec	avec_bilan_24_mois	avec_bilan_36_mois	dont_tous_publics	dont_un_non_public	dont_tous_pdf_seul	sans_bilan_36_mois	dont_saisi_sans_pdf
+MI1	cible	400	6	0	45	75	43	32	0	319	0
+MI2	vendeur	400	0	0	98	116	86	30	1	284	0
 mesure	valeur	bilans
 MI3	Partiellement confidentiel	242
 MI3	Partiellement confidentiel (RAPCAC)	24

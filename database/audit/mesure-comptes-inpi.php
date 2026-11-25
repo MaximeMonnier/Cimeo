@@ -16,7 +16,8 @@
  *   MI1 (cibles), MI2 (vendeurs) — SIREN lus ; introuvables (404) ; en échec ; avec au moins un
  *       bilan clos dans les 24 mois avant la mesure ; dans les 36 mois ; parmi ces derniers, dont
  *       tous les bilans des 36 mois sont publics ; dont au moins un n'est pas public (confidentiel ou
- *       partiellement) ; dont tous n'existent qu'en PDF ; sans aucun bilan dans les 36 mois.
+ *       partiellement) ; dont tous n'existent qu'en PDF ; sans aucun bilan PDF dans les 36 mois ;
+ *       parmi ces derniers, dont des comptes saisis (`bilansSaisis`) sont clos dans les 36 mois.
  *   MI3 — une ligne par valeur brute du champ de confidentialité (tous les bilans lus), avec son
  *       compte ; `(absent)` pour un bilan sans valeur.
  *   MI4 — une ligne par nom de champ d'un élément de `bilans` et de `bilansSaisis`, et par clé de
@@ -39,6 +40,7 @@
 
 declare(strict_types=1);
 
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Http\Integrations\Inpi\InpiConnector;
 use App\Http\Integrations\Inpi\Requests\CheckBilansRequest;
 use Saloon\Http\Response;
@@ -60,7 +62,7 @@ final class MesureComptesInpi
     public const PAUSE_S = 600;
 
     private const COLONNES = ['lus', 'introuvables', 'en_echec', 'avec_bilan_24_mois', 'avec_bilan_36_mois',
-        'dont_tous_publics', 'dont_un_non_public', 'dont_tous_pdf_seul', 'sans_bilan_36_mois'];
+        'dont_tous_publics', 'dont_un_non_public', 'dont_tous_pdf_seul', 'sans_bilan_36_mois', 'dont_saisi_sans_pdf'];
 
     /** @var array<string, array<string, int>> */
     private array $comptes = [];
@@ -110,7 +112,15 @@ final class MesureComptesInpi
         $statut = $reponse?->status();
 
         if ($reponse !== null && ($statut === 404 || $reponse->successful())) {
-            $corps = $statut === 404 ? null : $reponse->json();
+            try {
+                $corps = $statut === 404 ? null : $reponse->json();
+            } catch (JsonException) {
+                // Une page HTML (Cloudflare) en 200 : ce SIREN reste en échec, sans panne.
+                fwrite(STDERR, "SIREN {$siren} : échec, réponse {$statut} qui n'est pas du JSON\n");
+
+                return false;
+            }
+
             file_put_contents($this->cheminReponse($siren), json_encode(['statut' => $statut, 'corps' => $corps], JSON_THROW_ON_ERROR));
 
             return false;
@@ -118,7 +128,7 @@ final class MesureComptesInpi
 
         fwrite(STDERR, "SIREN {$siren} : échec, HTTP ".($statut ?? 'aucune réponse')."\n");
 
-        return EchantillonSources::estPanne($statut);
+        return (new EchecAppelExterne('inpi', $statut, 'mesure #470'))->estUnePanne();
     }
 
     /**
@@ -164,7 +174,8 @@ final class MesureComptesInpi
     {
         $lignes = [
             "# Mesure INPI du lot 6 (#470) : database/audit/mesure-comptes-inpi.php {$echantillon}",
-            "# début (UTC) : {$debutUtc} ; fin (UTC) : ".now()->toDateTimeString(),
+            "# dernière passe, début (UTC) : {$debutUtc} ; fin (UTC) : ".now()->toDateTimeString(),
+            $this->reponsesGardees(),
             "# bilans clos depuis le {$this->seuil24} (24 mois) et depuis le {$this->seuil36} (36 mois)",
             '# champ de la date de clôture : '.($this->champDate ?? '(aucun bilan lu)'),
             '# champ de la confidentialité : '.($this->champConfidentialite ?? '(aucun bilan lu)'),
@@ -204,6 +215,18 @@ final class MesureComptesInpi
     public function bilansPdf(): array
     {
         return $this->bilansPdf;
+    }
+
+    /**
+     * Les réponses viennent de plusieurs passes : leur nombre et la date de la plus ancienne.
+     */
+    private function reponsesGardees(): string
+    {
+        $dates = array_map(filemtime(...), glob("{$this->dossierReponses}/*.json") ?: []);
+
+        return $dates === []
+            ? '# réponses gardées : 0'
+            : sprintf('# réponses gardées : %d, la plus ancienne du %s (UTC)', count($dates), gmdate('Y-m-d H:i:s', min($dates)));
     }
 
     private function cheminReponse(string $siren): string
@@ -280,6 +303,10 @@ final class MesureComptesInpi
 
         if ($recents === []) {
             $compte['sans_bilan_36_mois']++;
+            $compte['dont_saisi_sans_pdf'] += array_filter(
+                array_keys($datesSaisies),
+                fn (string|int $date): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $date) === 1 && (string) $date >= $this->seuil36,
+            ) !== [] ? 1 : 0;
 
             return;
         }

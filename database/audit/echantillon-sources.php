@@ -81,14 +81,6 @@ final class EchantillonSources
         return $cles;
     }
 
-    /**
-     * Une panne : aucune réponse (statut nul), 429 ou 5xx.
-     */
-    public static function estPanne(?int $statut): bool
-    {
-        return $statut === null || $statut === 429 || $statut >= 500;
-    }
-
     public function nombre(): int
     {
         return count($this->lignes);

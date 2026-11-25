@@ -11,7 +11,9 @@
 --
 -- Quatre mesures, une ligne de résultat chacune (pas de `GROUP BY` : une colonne par valeur) ;
 -- aucune valeur de texte des données ne sort, comptes seulement :
---   MS0 — état du lot 5 : dernier chargement de `sirene_entreprises` (`MAX(imported_at)`) ; lignes
+--   MS0 — état du lot 5 : date du fichier INSEE chargé dans `sirene_entreprises`
+--         (`MAX(imported_at)` : chaque ligne porte la date du stock mensuel, `AAAA-MM-01`, pas
+--         l'heure du chargement ; `StockEntreprisesActives`) ; lignes
 --         de `rattachements_en_attente` du domaine `procedures`.
 --   MS1 — cibles : total ; avec au moins une ligne `financial_data` ; CA selon les deux définitions
 --         de FD3 (`database/audit/complement-entreprises.sql`), chacune séparée en CA « EE » et
@@ -72,7 +74,7 @@ SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 
 SELECT 'MS0' AS mesure, NOW() AS lu_utc,
-       (SELECT MAX(s.imported_at) FROM sirene_entreprises s) AS sirene_dernier_chargement_utc,
+       (SELECT MAX(s.imported_at) FROM sirene_entreprises s) AS sirene_date_fichier,
        (SELECT COUNT(*) FROM rattachements_en_attente r WHERE r.domaine = 'procedures') AS rattachements_procedures;
 
 WITH dig AS (
