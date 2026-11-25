@@ -23,7 +23,9 @@
  *       avec un signal de risque (BODACC : une annonce de procédure collective) ; en échec ; puis
  *       les comptes propres à la source, `nom=valeur`. `-` : la source ne rend pas cette donnée.
  *       BODACC, `depot_en_retard` : dernier dépôt de comptes clos depuis plus de 19 mois (dépôt dû
- *       dans les 7 mois après la clôture, un exercice dure 12 mois).
+ *       dans les 7 mois après la clôture, un exercice dure 12 mois) ;
+ *       `changements_dirigeant_36_mois_2_ou_plus` : au moins deux annonces de modification de
+ *       l'administration, du gérant ou du représentant dans les 36 mois.
  *   PDF1 à PDF4 — au plus 25 cibles et 25 vendeurs pris en tête de `bilans-pdf-<base>.txt` (#470) :
  *       PDF téléchargés par l'API du RNE (`GET /api/bilans/{id}/download`) ; lus par Claude, avec
  *       texte ou scannés d'après sa réponse, contrôlée par le nombre de PDF sans police ; montants lus (CA, résultat net, total du bilan,
@@ -145,9 +147,13 @@ final class EssaisSourcesEntreprise
 
     private bool $arrete = false;
 
+    private bool $inpiArrete = false;
+
     private readonly string $seuil24;
 
     private readonly string $seuilRetard;
+
+    private readonly string $seuil36;
 
     private float $coutUsd = 0.0;
 
@@ -158,11 +164,20 @@ final class EssaisSourcesEntreprise
     ) {
         $this->seuil24 = now()->subMonths(24)->toDateString();
         $this->seuilRetard = now()->subMonths(19)->toDateString();
+        $this->seuil36 = now()->subMonths(36)->toDateString();
     }
 
     public function arrete(): bool
     {
         return $this->arrete;
+    }
+
+    /**
+     * L'INPI a refusé l'accès : ses appels s'arrêtent, les autres sources continuent.
+     */
+    public function inpiArrete(): bool
+    {
+        return $this->inpiArrete;
     }
 
     public function seuil24(): string
@@ -206,7 +221,7 @@ final class EssaisSourcesEntreprise
         }
 
         if ($reponse === null) {
-            return $this->arrete ? null : true;
+            return $source === 'inpi' && $this->inpiArrete ? null : true;
         }
 
         file_put_contents($this->chemin($source, $siren), json_encode($reponse, JSON_THROW_ON_ERROR));
@@ -228,12 +243,10 @@ final class EssaisSourcesEntreprise
     }
 
     /**
-     * @return ?array<string, ?bool>
+     * @return ?array<string, ?bool> null si le SIREN manque à `sirene_entreprises`
      */
-    public function classerSirene(string $siren): ?array
+    public function classerSirene(?SireneEntreprise $ligne): ?array
     {
-        $ligne = SireneEntreprise::query()->where('siren', $siren)->first(['tranche_effectif', 'annee_effectif']);
-
         if ($ligne === null) {
             return null;
         }
@@ -273,7 +286,7 @@ final class EssaisSourcesEntreprise
         if ($reponse === null || ! $reponse->successful() || ! str_starts_with($reponse->body(), '%PDF')) {
             fwrite(STDERR, "PDF {$bilan} : échec, HTTP ".($reponse?->status() ?? 'aucune réponse')."\n");
 
-            return $this->arrete ? null : $reponse === null || (new EchecAppelExterne('inpi', $reponse->status(), 'PDF'))->estUnePanne();
+            return $this->inpiArrete ? null : $reponse === null || (new EchecAppelExterne('inpi', $reponse->status(), 'PDF'))->estUnePanne();
         }
 
         file_put_contents($chemin, $reponse->body());
@@ -301,9 +314,18 @@ final class EssaisSourcesEntreprise
         }
 
         if (! $reponse->successful()) {
-            fwrite(STDERR, "Claude {$pdf} : échec, HTTP {$reponse->status()} ".mb_substr($reponse->body(), 0, 200)."\n");
+            $statut = $reponse->status();
+            fwrite(STDERR, "Claude {$pdf} : échec, HTTP {$statut} ".mb_substr($reponse->body(), 0, 200)."\n");
 
-            return (new EchecAppelExterne('claude', $reponse->status(), 'PDF'))->estUnePanne();
+            // Un 4xx autre qu'un document trop gros (413) ou une limite (429) refuse le compte
+            // (crédit épuisé, clé refusée) : chaque PDF suivant aurait le même refus.
+            if ($statut >= 400 && $statut < 500 && ! in_array($statut, [413, 429], true)) {
+                $this->arreter("Claude : HTTP {$statut}, ".mb_substr((string) $reponse->json('error.message'), 0, 80));
+
+                return null;
+            }
+
+            return (new EchecAppelExterne('claude', $statut, 'PDF'))->estUnePanne();
         }
 
         $corps = $reponse->json();
@@ -325,17 +347,16 @@ final class EssaisSourcesEntreprise
     /**
      * Montants de référence, à exercice égal : DataInfogreffe dans `financial_data`, et le jeu des
      * ratios (comptes sociaux seulement) ; null pour DataInfogreffe si l'entreprise manque à la dev.
+     * `$entreprise` porte ses lignes DataInfogreffe, chargées avant la boucle.
      *
      * @return array{datainfogreffe: ?array{ca: ?int, resultat: ?int}, ratios: ?array{ca: ?int, resultat: ?int}}
      */
-    public function references(string $siren, string $cloture): array
+    public function references(?Company $entreprise, string $siren, string $cloture): array
     {
-        $entreprise = Company::query()->where('siren', $siren)->first(['id']);
         $datainfogreffe = null;
 
         if ($entreprise !== null) {
-            $ligne = FinancialData::query()->where('company_id', $entreprise->id)->where('source', 'datainfogreffe')
-                ->whereDate('fiscal_year_end', $cloture)->first(['revenue', 'profit']);
+            $ligne = $entreprise->financialData->first(fn (FinancialData $f): bool => $f->fiscal_year_end?->toDateString() === $cloture);
             $datainfogreffe = ['ca' => $ligne?->revenue, 'resultat' => $ligne?->profit];
         }
 
@@ -477,6 +498,7 @@ final class EssaisSourcesEntreprise
                 $reponse = $this->inpi->send($requete);
 
                 if ($reponse->status() === 401) {
+                    $this->inpiArrete = true;
                     $this->arreter('INPI : accès refusé (HTTP 401) juste après une reconnexion');
                 }
             }
@@ -539,8 +561,19 @@ final class EssaisSourcesEntreprise
             return is_array($depot) && is_string($depot['dateCloture'] ?? null) ? $depot['dateCloture'] : null;
         }, $depots));
 
+        // Changement de dirigeant : annonce de modification qui touche l'administration, le gérant ou
+        // le représentant, parmi les 100 plus récentes, dans les 36 mois.
+        $changements = array_filter(array_map(fn (mixed $r): ?array => is_array($r) ? $r['fields'] ?? null : null, $corps['records'] ?? []),
+            function (?array $champs): bool {
+                $modification = is_string($champs['modificationsgenerales'] ?? null) ? json_decode($champs['modificationsgenerales'], true) : null;
+
+                return ($champs['familleavis'] ?? null) === 'modification' && ($champs['dateparution'] ?? '') >= $this->seuil36
+                    && preg_match('/administration|g[ée]ran|repr[ée]sentant|dirigeant|pr[ée]sident/i', (string) ($modification['descriptif'] ?? '')) === 1;
+            });
+
         return [
             'signal_risque' => ($familles['collective'] ?? 0) > 0,
+            'changements_dirigeant_36_mois_2_ou_plus' => count($changements) >= 2,
             'depot_comptes_24_mois' => array_filter($depots, fn (array $champs): bool => ($champs['dateparution'] ?? '') >= $this->seuil24) !== [],
             'depot_en_retard' => $clotures === [] ? null : max($clotures) < $this->seuilRetard,
             'vente_cession' => ($familles['vente'] ?? 0) > 0,
@@ -677,11 +710,10 @@ foreach ($rythmes as $source => [$espacement, $paquet, $pause]) {
     if (! $complet) {
         $essais->arreter("{$source} : ".EchantillonSources::PANNES_DE_SUITE_MAX.' pannes de suite');
     }
-
-    if ($essais->arrete() && $source === 'inpi') {
-        break;
-    }
 }
+
+$sirene = SireneEntreprise::query()->whereIn('siren', array_map(fn (string $cle): string => explode("\t", $cle)[1], array_keys($retenus)))
+    ->get(['siren', 'tranche_effectif', 'annee_effectif'])->keyBy('siren');
 
 $sorties = [];
 
@@ -701,7 +733,7 @@ foreach ($echantillon->lignes() as [$population, $siren]) {
         $compte->essayes++;
 
         if ($source === 'sirene') {
-            $donnees = $essais->classerSirene($siren);
+            $donnees = $essais->classerSirene($sirene->get($siren));
         } elseif (is_file($essais->chemin($source, $siren))) {
             $gardee = json_decode((string) file_get_contents($essais->chemin($source, $siren)), true, flags: JSON_THROW_ON_ERROR);
             $donnees = ($gardee['statut'] ?? null) === 404 || ! is_array($gardee['corps'] ?? null) ? null : $essais->classer($source, $siren, $gardee['corps']);
@@ -755,8 +787,9 @@ $etapesPdf = [
 ];
 
 foreach ($etapesPdf as $etape => [[$espacement, $paquet, $pause], $fait, $faire]) {
-    if ($essais->arrete() && $etape === 'téléchargement') {
-        break;
+    // L'INPI a refusé l'accès : seuls les PDF déjà téléchargés se lisent.
+    if ($etape === 'téléchargement' && $essais->inpiArrete()) {
+        continue;
     }
 
     fwrite(STDERR, "PDF : {$etape}\n");
@@ -774,6 +807,10 @@ $pdfComptes = array_fill_keys(['essayes', 'telecharges', 'en_echec', 'sans_polic
 $jetons = ['entree' => 0, 'sortie' => 0];
 $coutTotal = 0.0;
 $juste = fn (int $lu, int $reference): bool => abs($lu - $reference) <= abs($reference) / 100;
+
+$entreprises = Company::query()->whereIn('siren', array_column($bilans, 'siren'))
+    ->with(['financialData' => fn ($requete) => $requete->where('source', 'datainfogreffe')])
+    ->get(['id', 'siren'])->keyBy('siren');
 
 foreach ($bilans as $b) {
     $pdfComptes['essayes']++;
@@ -807,7 +844,7 @@ foreach ($bilans as $b) {
     $pdfComptes['montants_lus'] += count(array_filter([$lus['ca'], $lus['resultat'],
         $essais->entier($outil['total_bilan'] ?? null), $essais->entier($outil['capitaux_propres'] ?? null)], fn (?int $m): bool => $m !== null));
 
-    $references = $essais->references($b['siren'], $b['cloture']);
+    $references = $essais->references($entreprises->get($b['siren']), $b['siren'], $b['cloture']);
     $pdfComptes['absents_dev'] += $references['datainfogreffe'] === null ? 1 : 0;
 
     foreach (['datainfogreffe', 'ratios'] as $reference) {
