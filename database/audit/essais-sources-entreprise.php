@@ -25,10 +25,13 @@
  *       BODACC, `depot_en_retard` : dernier dépôt de comptes clos depuis plus de 19 mois (dépôt dû
  *       dans les 7 mois après la clôture, un exercice dure 12 mois) ;
  *       `changements_dirigeant_36_mois_2_ou_plus` : au moins deux annonces de modification de
- *       l'administration, du gérant ou du représentant dans les 36 mois.
+ *       l'administration, du gérant ou du représentant dans les 36 mois ; `cession_comme_cedant` :
+ *       une annonce de vente dont le précédent propriétaire est le SIREN (le SIREN d'une annonce de
+ *       vente est souvent l'acquéreur) ; `annonce_vente_ou_achat` : toute annonce de vente.
  *   PDF1 à PDF4 — au plus 25 cibles et 25 vendeurs pris en tête de `bilans-pdf-<base>.txt` (#470) :
  *       PDF téléchargés par l'API du RNE (`GET /api/bilans/{id}/download`) ; lus par Claude, avec
- *       texte ou scannés d'après sa réponse, contrôlée par le nombre de PDF sans police ; montants lus (CA, résultat net, total du bilan,
+ *       texte ou scannés d'après sa réponse, contrôlée par le nombre de PDF sans police ; montants
+ *       lus (CA, résultat net, total du bilan,
  *       capitaux propres) et justes à 1 % près, à exercice égal, contre DataInfogreffe
  *       (`financial_data`) et contre le jeu des ratios ; jetons et coût moyen par PDF.
  * Hors du dépôt, à côté de l'échantillon : `reponses/<source>/<siren>.json` (réponses brutes
@@ -236,7 +239,7 @@ final class EssaisSourcesEntreprise
     {
         return match ($source) {
             'annuaire' => $this->classerAnnuaire($siren, $corps),
-            'bodacc' => $this->classerBodacc($corps),
+            'bodacc' => $this->classerBodacc($siren, $corps),
             'ratios' => $this->classerRatios($corps),
             'inpi' => ['dirigeant_date' => $this->porteCle($corps, 'dateDeNaissance'), 'capital' => $this->porteCle($corps, 'montantCapital')],
         };
@@ -317,10 +320,12 @@ final class EssaisSourcesEntreprise
             $statut = $reponse->status();
             fwrite(STDERR, "Claude {$pdf} : échec, HTTP {$statut} ".mb_substr($reponse->body(), 0, 200)."\n");
 
-            // Un 4xx autre qu'un document trop gros (413) ou une limite (429) refuse le compte
-            // (crédit épuisé, clé refusée) : chaque PDF suivant aurait le même refus.
-            if ($statut >= 400 && $statut < 500 && ! in_array($statut, [413, 429], true)) {
-                $this->arreter("Claude : HTTP {$statut}, ".mb_substr((string) $reponse->json('error.message'), 0, 80));
+            // Compte refusé (clé en 401 ou 403, crédit épuisé en 400) : chaque PDF suivant aurait le
+            // même refus. Tout autre 4xx ne vise que ce document.
+            $message = (string) $reponse->json('error.message');
+
+            if (in_array($statut, [401, 403], true) || ($statut === 400 && str_contains(strtolower($message), 'credit'))) {
+                $this->arreter("Claude : HTTP {$statut}, ".mb_substr($message, 0, 80));
 
                 return null;
             }
@@ -539,7 +544,7 @@ final class EssaisSourcesEntreprise
      * @param  array<array-key, mixed>  $corps
      * @return ?array<string, ?bool>
      */
-    private function classerBodacc(array $corps): ?array
+    private function classerBodacc(string $siren, array $corps): ?array
     {
         if ((int) ($corps['nhits'] ?? 0) === 0) {
             return null;
@@ -553,8 +558,8 @@ final class EssaisSourcesEntreprise
             }
         }
 
-        $depots = array_values(array_filter(array_map(fn (mixed $r): ?array => is_array($r) ? $r['fields'] ?? null : null, $corps['records'] ?? []),
-            fn (?array $champs): bool => ($champs['familleavis'] ?? null) === 'dpc'));
+        $champsDesAnnonces = array_map(fn (mixed $r): ?array => is_array($r) ? $r['fields'] ?? null : null, $corps['records'] ?? []);
+        $depots = array_values(array_filter($champsDesAnnonces, fn (?array $champs): bool => ($champs['familleavis'] ?? null) === 'dpc'));
         $clotures = array_filter(array_map(function (array $champs): ?string {
             $depot = is_string($champs['depot'] ?? null) ? json_decode($champs['depot'], true) : null;
 
@@ -563,20 +568,23 @@ final class EssaisSourcesEntreprise
 
         // Changement de dirigeant : annonce de modification qui touche l'administration, le gérant ou
         // le représentant, parmi les 100 plus récentes, dans les 36 mois.
-        $changements = array_filter(array_map(fn (mixed $r): ?array => is_array($r) ? $r['fields'] ?? null : null, $corps['records'] ?? []),
-            function (?array $champs): bool {
-                $modification = is_string($champs['modificationsgenerales'] ?? null) ? json_decode($champs['modificationsgenerales'], true) : null;
+        $changements = array_filter($champsDesAnnonces, function (?array $champs): bool {
+            $modification = is_string($champs['modificationsgenerales'] ?? null) ? json_decode($champs['modificationsgenerales'], true) : null;
 
-                return ($champs['familleavis'] ?? null) === 'modification' && ($champs['dateparution'] ?? '') >= $this->seuil36
-                    && preg_match('/administration|g[ée]ran|repr[ée]sentant|dirigeant|pr[ée]sident/i', (string) ($modification['descriptif'] ?? '')) === 1;
-            });
+            return ($champs['familleavis'] ?? null) === 'modification' && ($champs['dateparution'] ?? '') >= $this->seuil36
+                && preg_match('/administration|g[ée]ran|repr[ée]sentant|dirigeant|pr[ée]sident/iu', (string) ($modification['descriptif'] ?? '')) === 1;
+        });
 
         return [
             'signal_risque' => ($familles['collective'] ?? 0) > 0,
             'changements_dirigeant_36_mois_2_ou_plus' => count($changements) >= 2,
             'depot_comptes_24_mois' => array_filter($depots, fn (array $champs): bool => ($champs['dateparution'] ?? '') >= $this->seuil24) !== [],
             'depot_en_retard' => $clotures === [] ? null : max($clotures) < $this->seuilRetard,
-            'vente_cession' => ($familles['vente'] ?? 0) > 0,
+            // Le SIREN d'une annonce de vente est souvent celui de l'acquéreur : seule compte celle
+            // dont le précédent propriétaire porte le SIREN, parmi les 100 plus récentes (plancher).
+            'cession_comme_cedant' => array_filter($champsDesAnnonces, fn (?array $champs): bool => ($champs['familleavis'] ?? null) === 'vente'
+                && str_contains(preg_replace('/(?<=\d) (?=\d)/', '', (string) ($champs['listeprecedentproprietaire'] ?? '')) ?? '', $siren)) !== [],
+            'annonce_vente_ou_achat' => ($familles['vente'] ?? 0) > 0,
         ];
     }
 
