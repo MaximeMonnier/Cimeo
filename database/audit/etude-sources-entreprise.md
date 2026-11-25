@@ -26,7 +26,7 @@ sources payantes est donc « annoncée », jamais mesurée.
 | Stock des comptes annuels (INPI) | gratuit | comme l'API, en masse | comme l'API | - | - | - | - | annoncée : comptes non confidentiels déposés depuis 2017 | gratuit, licence à demander | licence RNE | non vérifiées |
 | API Recherche d'entreprises | gratuit | CA et résultat net, dernière année | - | forme juridique | identité, qualité, mois de naissance, sans mandat | tranche et année | - | CA récent 15 et 15, dirigeant daté 92 et 87, effectif 63 et 36 sur 100 (ES3, ES4) | gratuit | Licence Ouverte 2.0 | 7 appels par seconde |
 | Open data DataInfogreffe | gratuit | plus publié | plus publié | - | - | - | statistiques seulement | jeux de chiffres clés retirés (404) | gratuit | Licence Ouverte | - |
-| BODACC | gratuit | - | - | - | - | - | procédures collectives, dépôts des comptes (date de clôture, confidentialité), ventes et cessions, changements de dirigeant | procédure 100 cibles et 1 vendeur, dépôt récent 38 et 49, dépôt en retard 62 et 26, cession comme cédant 9 et 8 (achats compris 25 et 15), deux changements de dirigeant ou plus en 36 mois 6 et 7 sur 100 (ES5, ES6) | gratuit | Licence Ouverte | 100 lignes par page, 10 000 par recherche |
+| BODACC | gratuit | - | - | - | - | - | procédures collectives, dépôts des comptes (date de clôture, confidentialité), ventes et cessions, changements de dirigeant | procédure 100 cibles et 1 vendeur, dépôt récent 38 et 49, dépôt en retard 62 et 26, cession comme cédant 9 et 8 (toutes annonces de vente, achats et locations-gérances compris, 25 et 15), deux changements de dirigeant ou plus en 36 mois 6 et 7 sur 100 (ES5, ES6) | gratuit | Licence Ouverte | 100 lignes par page, 10 000 par recherche |
 | Répertoire SIRENE (INSEE) | gratuit | - | - | forme juridique | - | tranche au 2024-12-31 | - | effectif 59 cibles et 32 vendeurs sur 100 ; 84 et 82 présents dans `sirene_entreprises` de dev (ES9, ES10) | gratuit | Licence Ouverte 2.0 | 30 appels par minute (API) ; stock mensuel |
 | Ratios financiers BCE / INPI | gratuit | CA, marge, EBE, EBIT, résultat net, ratios | ratios seulement | - | - | - | délais clients et fournisseurs (ratios) | trouvés 45 et 26, compte récent 12 et 15 sur 100 (ES7, ES8) | gratuit | Licence Ouverte 2.0 | non publiées |
 | Données financières détaillées (Signaux Faibles) | gratuit | liasse complète | liasse complète | - | - | - | - | annoncée : comptes publics de l'INPI ; non essayée | gratuit | Licence Ouverte 2.0 | fichier de 2,6 Go |
@@ -372,7 +372,7 @@ demandent des montants. Sources gratuites :
   effectif daté, non essayé.
 - **Vente d'une partie de l'activité** : BODACC, annonce de vente dont l'entreprise est le
   précédent propriétaire ; 9 cibles et 8 vendeurs sur 100 (`cession_comme_cedant`, ES5, ES6 ;
-  plancher : 100 annonces lues). Toutes annonces de vente comptées, achats compris : 25 et 15. Le
+  plancher : 100 annonces lues). Toutes annonces de vente comptées, achats et locations-gérances compris : 25 et 15. Le
   BODACC ne dit pas si le fonds cédé est toute l'activité ou une partie : vente partielle et vente
   totale restent indistinctes, comme `METIER.md` le note.
 - **Perte ou capitaux propres négatifs au dernier exercice** (déjà dans la définition) : jeu des

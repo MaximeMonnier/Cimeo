@@ -31,8 +31,8 @@
  *   PDF1 à PDF4 — au plus 25 cibles et 25 vendeurs pris en tête de `bilans-pdf-<base>.txt` (#470) :
  *       PDF téléchargés par l'API du RNE (`GET /api/bilans/{id}/download`) ; lus par Claude, avec
  *       texte ou scannés d'après sa réponse, contrôlée par le nombre de PDF sans police ; montants
- *       lus (CA, résultat net, total du bilan,
- *       capitaux propres) et justes à 1 % près, à exercice égal, contre DataInfogreffe
+ *       lus (CA, résultat net, total du bilan, capitaux propres) et justes à 1 % près, à exercice
+ *       égal, contre DataInfogreffe
  *       (`financial_data`) et contre le jeu des ratios ; jetons et coût moyen par PDF.
  * Hors du dépôt, à côté de l'échantillon : `reponses/<source>/<siren>.json` (réponses brutes
  * réussies ou introuvables, relues par #472 ; une relance ne redemande que ce qui manque),
