@@ -26,7 +26,7 @@ sources payantes est donc « annoncée », jamais mesurée.
 | Stock des comptes annuels (INPI) | gratuit | comme l'API, en masse | comme l'API | - | - | - | - | annoncée : comptes non confidentiels déposés depuis 2017 | gratuit, licence à demander | licence RNE | non vérifiées |
 | API Recherche d'entreprises | gratuit | CA et résultat net, dernière année | - | forme juridique | identité, qualité, mois de naissance, sans mandat | tranche et année | - | CA récent 15 et 15, dirigeant daté 92 et 87, effectif 63 et 36 sur 100 (ES3, ES4) | gratuit | Licence Ouverte 2.0 | 7 appels par seconde |
 | Open data DataInfogreffe | gratuit | plus publié | plus publié | - | - | - | statistiques seulement | jeux de chiffres clés retirés (404) | gratuit | Licence Ouverte | - |
-| BODACC | gratuit | - | - | - | - | - | procédures collectives, dépôts des comptes (date de clôture, confidentialité), ventes et cessions | procédure 100 cibles et 1 vendeur, dépôt récent 38 et 49, dépôt en retard 62 et 26, vente 25 et 15 sur 100 (ES5, ES6) | gratuit | Licence Ouverte | 100 lignes par page, 10 000 par recherche |
+| BODACC | gratuit | - | - | - | - | - | procédures collectives, dépôts des comptes (date de clôture, confidentialité), ventes et cessions, changements de dirigeant | procédure 100 cibles et 1 vendeur, dépôt récent 38 et 49, dépôt en retard 62 et 26, vente 25 et 15, deux changements de dirigeant ou plus en 36 mois 6 et 7 sur 100 (ES5, ES6) | gratuit | Licence Ouverte | 100 lignes par page, 10 000 par recherche |
 | Répertoire SIRENE (INSEE) | gratuit | - | - | forme juridique | - | tranche au 2024-12-31 | - | effectif 59 cibles et 32 vendeurs sur 100 ; 84 et 82 présents dans `sirene_entreprises` de dev (ES9, ES10) | gratuit | Licence Ouverte 2.0 | 30 appels par minute (API) ; stock mensuel |
 | Ratios financiers BCE / INPI | gratuit | CA, marge, EBE, EBIT, résultat net, ratios | ratios seulement | - | - | - | délais clients et fournisseurs (ratios) | trouvés 45 et 26, compte récent 12 et 15 sur 100 (ES7, ES8) | gratuit | Licence Ouverte 2.0 | non publiées |
 | Données financières détaillées (Signaux Faibles) | gratuit | liasse complète | liasse complète | - | - | - | - | annoncée : comptes publics de l'INPI ; non essayée | gratuit | Licence Ouverte 2.0 | fichier de 2,6 Go |
@@ -309,29 +309,30 @@ confirmer à la main avant un abonnement.
 
 Pour une petite entreprise, le PDF déposé est souvent la seule trace de ses comptes : les comptes
 saisis de l'INPI sont refusés au niveau d'accès de Cimeo, et les montants publiés en clair
-(Annuaire, ratios) ne couvrent qu'un compte de résultat récent sur sept ou huit (ES3, ES4, ES7,
-ES8). L'essai mesure si ces PDF se lisent.
+(Annuaire, ratios) ne couvrent un compte de résultat récent que pour 12 à 15 entreprises sur 100
+(ES3, ES4, ES7, ES8). L'essai mesure si ces PDF se lisent.
 
 - **Téléchargement.** `GET https://registre-national-entreprises.inpi.fr/api/bilans/{id}/download`
   rend le PDF en binaire — documentation comptes annuels v4, p. 42,
   https://www.inpi.fr/sites/default/files/documentation%20technique%20API_comptes_annuels%20v4_0.pdf (lu le 2026-11-25).
-  Sur 50 bilans (25 cibles, 25 vendeurs, en tête de la liste de #470), 45 téléchargés ; les 5
-  autres refusés en 401 : l'INPI a coupé l'accès après 245 appels de la soirée, comme pendant
-  #470 (PDF1).
+  Sur 50 bilans (25 cibles, 25 vendeurs, en tête de la liste de #470), les 50 sont téléchargés
+  (PDF1) ; à la première passe, l'INPI a coupé l'accès en 401 après 245 appels de la soirée, comme
+  pendant #470, et les 5 derniers sont venus à la relance, vingt minutes plus tard.
 - **Lecture.** Par Claude seul (`claude-sonnet-5-5`), le PDF joint en document base64, les
   montants rendus par un outil. L'API convertit chaque page en image et en extrait aussi le texte ;
   128 Mo et 600 pages au plus par requête (100 sous 1 million de jetons de contexte) —
   https://platform.claude.com/docs/en/build-with-claude/pdf-support (lu le 2026-11-25). 41 PDF lus ;
-  les 4 derniers refusés : crédit du compte de l'API épuisé. L'utilisateur a gardé ces 41 lectures
-  le 2026-11-25 plutôt que de racheter du crédit (PDF2).
-- **Scans.** 24 des 41 PDF lus sont des scans d'après Claude ; 20 des 45 téléchargés n'ont aucune
+  les 9 autres refusés : crédit du compte de l'API épuisé (note d'arrêt de la sortie).
+  L'utilisateur a gardé ces 41 lectures le 2026-11-25 plutôt que de racheter du crédit (PDF2).
+- **Scans.** 24 des 41 PDF lus sont des scans d'après Claude ; 23 des 50 téléchargés n'ont aucune
   police, donc aucune couche texte (plancher : un objet compressé peut cacher la sienne) (PDF2).
   Une lecture par extraction de texte seule perdrait donc la moitié des comptes.
 - **Montants.** 151 des 164 montants demandés lus (CA, résultat net, total du bilan, capitaux
   propres). Justesse, à exercice égal et à 1 % près : 55 sur 59 contre le jeu des ratios, 5 sur 5
   contre DataInfogreffe, dont les montants ne couvrent que d'anciens exercices (PDF3). Sur les
   4 écarts, trois sont d'un facteur supérieur à 10 000, signe d'une unité (milliers d'euros) ou
-  d'une référence aberrante, cause non vérifiée ; le quatrième est de 77 % sur un résultat net.
+  d'une référence aberrante, cause non vérifiée (relevé sur les réponses gardées hors du dépôt, non
+  versionné) ; le quatrième est de 77 % sur un résultat net.
   12 des 41 entreprises manquent à la base de dev (`absents_dev`).
 - **Coût.** 37 314 jetons d'entrée et 426 de sortie en moyenne, soit 0,079 $ par PDF au prix de
   2 $ et 10 $ par million de jetons — https://platform.claude.com/docs/en/about-claude/pricing (lu
@@ -348,14 +349,37 @@ ES8). L'essai mesure si ces PDF se lisent.
   `codeConfidentialite`) : la lecture ne rend pas ce que l'entreprise n'a pas publié. 32 cibles et
   30 vendeurs de l'échantillon ont au moins un bilan non public dans les 36 mois (MI1, MI2).
 
+## Signaux de fragilité renvoyés au lot 6
+
+`METIER.md` (§ Difficulté, « Fragile ») attend l'étude pour cinq signaux. Sources gratuites :
+
+- **Retard de dépôt des comptes** : BODACC, date de clôture du dernier dépôt ; 62 cibles et 26
+  vendeurs sur 100 ont un dernier dépôt clos depuis plus de 19 mois (ES5, ES6).
+- **Changements répétés de dirigeant** : BODACC, annonces de modification de l'administration, du
+  gérant ou du représentant ; 6 cibles et 7 vendeurs sur 100 en ont au moins deux dans les 36 mois
+  (ES5, ES6 ; plancher : 100 annonces lues par entreprise, libellé libre). L'historique des pouvoirs
+  du RNE (`historique`, état à une date) les daterait plus finement, non essayé.
+- **Baisse des effectifs** : aucune source gratuite essayée ne la mesure. SIRENE et l'Annuaire ne
+  rendent que la dernière tranche, avec son année (ES3, ES4, ES9, ES10) ; le fichier d'historique
+  des unités légales de SIRENE (`StockUniteLegaleHistorique`, base SIRENE de data.gouv.fr, lu le
+  2026-11-25) n'a pas été ouvert : s'il ne porte pas la tranche, la baisse ne se lira qu'en gardant
+  chaque mois la tranche chargée (supposé). Payant : Societeinfo et Société.com annoncent un
+  effectif daté, non essayé.
+- **Vente d'une partie de l'activité** : BODACC, annonces de vente et cession ; 25 cibles et 15
+  vendeurs sur 100 (ES5, ES6).
+- **Perte ou capitaux propres négatifs au dernier exercice** (déjà dans la définition) : jeu des
+  ratios pour le résultat net, lecture des PDF pour les deux (§ Comptes en PDF).
+
 ## Recommandation
 
 Sans décision : le choix des sources est écrit par #473.
 
 1. **Gratuit d'abord, pour tout ce qui n'est pas un montant.** Dirigeants et âge par l'INPI ou
    l'Annuaire (87 à 93 sur 100) ; effectif par SIRENE, déjà chargé (59 cibles, 32 vendeurs sur
-   100) ; signaux de risque par le BODACC : procédure, retard de dépôt des comptes, vente d'une
-   partie de l'activité. Aucune source payante n'est nécessaire pour ces besoins de `METIER.md`.
+   100) ; signaux de risque par le BODACC : procédure, retard de dépôt des comptes, changements de
+   dirigeant, vente d'une partie de l'activité. Aucune source payante n'est nécessaire pour ces
+   quatre signaux de `METIER.md` ; la baisse des effectifs reste sans source gratuite mesurée
+   (§ Signaux de fragilité renvoyés au lot 6).
 2. **Montants : le jeu des ratios BCE / INPI, puis la lecture des PDF.** Le jeu des ratios donne le
    compte de résultat publié, gratuitement, mais pour peu d'entreprises récentes ; la lecture des
    PDF de l'INPI par Claude complète, scans compris, juste à plus de 90 %, pour environ 8 centimes
