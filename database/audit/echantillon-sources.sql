@@ -5,7 +5,9 @@
 -- Populations, celles de MS1 et MS2 (`database/audit/mesures-sources.sql`) : cibles = `companies`
 -- non supprimées, `is_target = 1` ; vendeurs = `vendeur_potentiels`, `is_patrimonial = 0`. SIREN de
 -- 9 chiffres seulement. Ordre fixe et reproductible : `MD5(CONCAT(siren, 'lot6'))`, qui existe
--- aussi sous PostgreSQL ; deux tirages sur la même base rendent les mêmes SIREN.
+-- aussi sous PostgreSQL ; deux tirages sur la même base rendent les mêmes SIREN. Les deux tirages
+-- sont indépendants : un SIREN cible et vendeur peut sortir dans les deux (3 sur la prod, le
+-- 2026-11-25).
 --
 -- Sortie : une ligne `<population>\t<siren>` par SIREN, `<population>` à `cible` ou `vendeur`,
 -- sans ligne de titres (`mysql -N`).

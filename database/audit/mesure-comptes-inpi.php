@@ -8,7 +8,7 @@
  * Par SIREN, un appel `GET /api/companies/{siren}/attachments` (`CheckBilansRequest`) ; sa réponse
  * porte `bilans` (comptes déposés, en PDF) et `bilansSaisis` (comptes saisis), absents quand ils sont
  * vides. Aucun code du dépôt ne lit la date de clôture ni la confidentialité d'un bilan : leurs noms
- * se relèvent sur le premier bilan lu et s'écrivent en tête de la sortie ; un bilan sans l'un d'eux
+ * se relèvent sur le premier bilan lu, PDF ou saisi, et s'écrivent en tête de la sortie ; un bilan sans l'un d'eux
  * arrête la mesure. Un bilan marqué `deleted` est écarté. Un bilan est « saisi » si `bilansSaisis`
  * porte la même date de clôture ; sinon il n'existe qu'en PDF.
  *
@@ -170,12 +170,12 @@ final class MesureComptesInpi
         return $this->champDate !== null;
     }
 
-    public function ecrireSortie(string $debutUtc, string $echantillon): string
+    public function ecrireSortie(string $debutUtc, string $echantillon, int $sirenDistincts): string
     {
         $lignes = [
             "# Mesure INPI du lot 6 (#470) : database/audit/mesure-comptes-inpi.php {$echantillon}",
             "# dernière passe, début (UTC) : {$debutUtc} ; fin (UTC) : ".now()->toDateTimeString(),
-            $this->reponsesGardees(),
+            $this->reponsesGardees($sirenDistincts),
             "# bilans clos depuis le {$this->seuil24} (24 mois) et depuis le {$this->seuil36} (36 mois)",
             '# champ de la date de clôture : '.($this->champDate ?? '(aucun bilan lu)'),
             '# champ de la confidentialité : '.($this->champConfidentialite ?? '(aucun bilan lu)'),
@@ -218,15 +218,15 @@ final class MesureComptesInpi
     }
 
     /**
-     * Les réponses viennent de plusieurs passes : leur nombre et la date de la plus ancienne.
+     * Les réponses viennent de plusieurs passes : leur nombre et la date de la plus ancienne. Une
+     * réponse par SIREN : un SIREN tiré dans les deux populations compte dans MI1 et dans MI2.
      */
-    private function reponsesGardees(): string
+    private function reponsesGardees(int $sirenDistincts): string
     {
         $dates = array_map(filemtime(...), glob("{$this->dossierReponses}/*.json") ?: []);
+        $tete = sprintf('# réponses gardées : %d, pour %d SIREN distincts dans l\'échantillon (un SIREN cible et vendeur compte dans MI1 et MI2)', count($dates), $sirenDistincts);
 
-        return $dates === []
-            ? '# réponses gardées : 0'
-            : sprintf('# réponses gardées : %d, la plus ancienne du %s (UTC)', count($dates), gmdate('Y-m-d H:i:s', min($dates)));
+        return $dates === [] ? $tete : $tete.sprintf(' ; la plus ancienne du %s (UTC)', gmdate('Y-m-d H:i:s', min($dates)));
     }
 
     private function cheminReponse(string $siren): string
@@ -270,11 +270,15 @@ final class MesureComptesInpi
         $bilans = $this->elements($donnees['bilans'] ?? [], 'bilans');
         $saisis = $this->elements($donnees['bilansSaisis'] ?? [], 'bilansSaisis');
 
-        if ($bilans !== [] && $this->champDate === null) {
-            $this->releverChamps($bilans[0]);
+        // Les champs se relèvent sur le premier élément lu, PDF ou saisi : une réponse qui n'a que des
+        // comptes saisis passe parfois avant la première qui a des bilans PDF.
+        $premier = $bilans[0] ?? $saisis[0] ?? null;
+
+        if ($premier !== null && $this->champDate === null) {
+            $this->releverChamps($premier);
         }
 
-        if ($bilans !== [] && ($this->champDate === null || $this->champConfidentialite === null)) {
+        if ($premier !== null && ($this->champDate === null || $this->champConfidentialite === null)) {
             return;
         }
 
@@ -417,7 +421,8 @@ if ($arretCollecte === null && $mesure->arret() === null && ! $mesure->champTrou
     $mesure->arreter('aucun bilan dans aucune réponse : champs de date et de confidentialité non relevés');
 }
 
-fwrite(STDOUT, $mesure->ecrireSortie($debutUtc, $cheminEchantillon));
+$sirenDistincts = count(array_unique(array_column($echantillon->lignes(), 1)));
+fwrite(STDOUT, $mesure->ecrireSortie($debutUtc, $cheminEchantillon, $sirenDistincts));
 
 $cheminPdf = dirname($cheminEchantillon).'/'.str_replace('echantillon-sources', 'bilans-pdf', $base).'.txt';
 file_put_contents($cheminPdf, $mesure->bilansPdf() === [] ? '' : implode("\n", $mesure->bilansPdf())."\n");

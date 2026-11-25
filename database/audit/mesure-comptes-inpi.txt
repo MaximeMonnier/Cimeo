@@ -1,6 +1,6 @@
 # Mesure INPI du lot 6 (#470) : database/audit/mesure-comptes-inpi.php storage/app/audit/echantillon-sources-prod.txt
-# dernière passe, début (UTC) : 2026-11-25 18:32:33 ; fin (UTC) : 2026-11-25 18:32:33
-# réponses gardées : 797, la plus ancienne du 2026-11-25 13:26:17 (UTC)
+# dernière passe, début (UTC) : 2026-11-25 18:36:17 ; fin (UTC) : 2026-11-25 18:36:17
+# réponses gardées : 797, pour 797 SIREN distincts dans l'échantillon (un SIREN cible et vendeur compte dans MI1 et MI2) ; la plus ancienne du 2026-11-25 13:26:17 (UTC)
 # bilans clos depuis le 2024-11-25 (24 mois) et depuis le 2023-11-25 (36 mois)
 # champ de la date de clôture : dateCloture
 # champ de la confidentialité : confidentiality
