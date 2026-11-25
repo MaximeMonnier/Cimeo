@@ -26,7 +26,7 @@ sources payantes est donc « annoncée », jamais mesurée.
 | Stock des comptes annuels (INPI) | gratuit | comme l'API, en masse | comme l'API | - | - | - | - | annoncée : comptes non confidentiels déposés depuis 2017 | gratuit, licence à demander | licence RNE | non vérifiées |
 | API Recherche d'entreprises | gratuit | CA et résultat net, dernière année | - | forme juridique | identité, qualité, mois de naissance, sans mandat | tranche et année | - | CA récent 15 et 15, dirigeant daté 92 et 87, effectif 63 et 36 sur 100 (ES3, ES4) | gratuit | Licence Ouverte 2.0 | 7 appels par seconde |
 | Open data DataInfogreffe | gratuit | plus publié | plus publié | - | - | - | statistiques seulement | jeux de chiffres clés retirés (404) | gratuit | Licence Ouverte | - |
-| BODACC | gratuit | - | - | - | - | - | procédures collectives, dépôts des comptes (date de clôture, confidentialité), ventes et cessions, changements de dirigeant | procédure 100 cibles et 1 vendeur, dépôt récent 38 et 49, dépôt en retard 62 et 26, vente 25 et 15, deux changements de dirigeant ou plus en 36 mois 6 et 7 sur 100 (ES5, ES6) | gratuit | Licence Ouverte | 100 lignes par page, 10 000 par recherche |
+| BODACC | gratuit | - | - | - | - | - | procédures collectives, dépôts des comptes (date de clôture, confidentialité), ventes et cessions, changements de dirigeant | procédure 100 cibles et 1 vendeur, dépôt récent 38 et 49, dépôt en retard 62 et 26, cession comme cédant 9 et 8 (achats compris 25 et 15), deux changements de dirigeant ou plus en 36 mois 6 et 7 sur 100 (ES5, ES6) | gratuit | Licence Ouverte | 100 lignes par page, 10 000 par recherche |
 | Répertoire SIRENE (INSEE) | gratuit | - | - | forme juridique | - | tranche au 2024-12-31 | - | effectif 59 cibles et 32 vendeurs sur 100 ; 84 et 82 présents dans `sirene_entreprises` de dev (ES9, ES10) | gratuit | Licence Ouverte 2.0 | 30 appels par minute (API) ; stock mensuel |
 | Ratios financiers BCE / INPI | gratuit | CA, marge, EBE, EBIT, résultat net, ratios | ratios seulement | - | - | - | délais clients et fournisseurs (ratios) | trouvés 45 et 26, compte récent 12 et 15 sur 100 (ES7, ES8) | gratuit | Licence Ouverte 2.0 | non publiées |
 | Données financières détaillées (Signaux Faibles) | gratuit | liasse complète | liasse complète | - | - | - | - | annoncée : comptes publics de l'INPI ; non essayée | gratuit | Licence Ouverte 2.0 | fichier de 2,6 Go |
@@ -149,9 +149,10 @@ confirmer à la main avant un abonnement.
 - BODACC A (ventes, procédures), B (modifications, radiations), C (dépôts des comptes), cinq
   parutions par semaine, Licence Ouverte, demandes de mise à jour à prendre en compte —
   https://www.data.gouv.fr/datasets/bodacc (lu le 2026-11-25).
-- Seule source gratuite de trois besoins de `METIER.md` : le retard de dépôt des comptes (date de
-  clôture du dernier dépôt), la vente d'une partie de l'activité (annonces de vente et cession) et
-  la procédure collective. Mesuré : ES5 et ES6.
+- Seule source gratuite de quatre besoins de `METIER.md` : le retard de dépôt des comptes (date de
+  clôture du dernier dépôt), les changements de dirigeant (annonces de modification), la cession
+  d'un fonds (annonces de vente dont l'entreprise est le précédent propriétaire : le SIREN d'une
+  annonce de vente est souvent celui de l'acquéreur) et la procédure collective. Mesuré : ES5 et ES6.
 
 ### Répertoire SIRENE (INSEE) — gratuit
 
@@ -322,7 +323,8 @@ saisis de l'INPI sont refusés au niveau d'accès de Cimeo, et les montants publ
   montants rendus par un outil. L'API convertit chaque page en image et en extrait aussi le texte ;
   128 Mo et 600 pages au plus par requête (100 sous 1 million de jetons de contexte) —
   https://platform.claude.com/docs/en/build-with-claude/pdf-support (lu le 2026-11-25). 41 PDF lus ;
-  les 9 autres refusés : crédit du compte de l'API épuisé (note d'arrêt de la sortie).
+  9 non lus : crédit du compte de l'API épuisé, l'essai s'arrête au premier refus (note d'arrêt de
+  la sortie).
   L'utilisateur a gardé ces 41 lectures le 2026-11-25 plutôt que de racheter du crédit (PDF2).
 - **Scans.** 24 des 41 PDF lus sont des scans d'après Claude ; 23 des 50 téléchargés n'ont aucune
   police, donc aucune couche texte (plancher : un objet compressé peut cacher la sienne) (PDF2).
@@ -351,7 +353,10 @@ saisis de l'INPI sont refusés au niveau d'accès de Cimeo, et les montants publ
 
 ## Signaux de fragilité renvoyés au lot 6
 
-`METIER.md` (§ Difficulté, « Fragile ») attend l'étude pour cinq signaux. Sources gratuites :
+`METIER.md` attend l'étude pour trois signaux de fragilité (§ Difficulté, « Fragile » : retard de
+dépôt, changements de dirigeant, baisse des effectifs) et pour la vente d'une partie de l'activité
+(liste des défauts connus) ; la perte et les capitaux propres négatifs, déjà dans la définition,
+demandent des montants. Sources gratuites :
 
 - **Retard de dépôt des comptes** : BODACC, date de clôture du dernier dépôt ; 62 cibles et 26
   vendeurs sur 100 ont un dernier dépôt clos depuis plus de 19 mois (ES5, ES6).
@@ -365,8 +370,11 @@ saisis de l'INPI sont refusés au niveau d'accès de Cimeo, et les montants publ
   2026-11-25) n'a pas été ouvert : s'il ne porte pas la tranche, la baisse ne se lira qu'en gardant
   chaque mois la tranche chargée (supposé). Payant : Societeinfo et Société.com annoncent un
   effectif daté, non essayé.
-- **Vente d'une partie de l'activité** : BODACC, annonces de vente et cession ; 25 cibles et 15
-  vendeurs sur 100 (ES5, ES6).
+- **Vente d'une partie de l'activité** : BODACC, annonce de vente dont l'entreprise est le
+  précédent propriétaire ; 9 cibles et 8 vendeurs sur 100 (`cession_comme_cedant`, ES5, ES6 ;
+  plancher : 100 annonces lues). Toutes annonces de vente comptées, achats compris : 25 et 15. Le
+  BODACC ne dit pas si le fonds cédé est toute l'activité ou une partie : vente partielle et vente
+  totale restent indistinctes, comme `METIER.md` le note.
 - **Perte ou capitaux propres négatifs au dernier exercice** (déjà dans la définition) : jeu des
   ratios pour le résultat net, lecture des PDF pour les deux (§ Comptes en PDF).
 
@@ -377,9 +385,9 @@ Sans décision : le choix des sources est écrit par #473.
 1. **Gratuit d'abord, pour tout ce qui n'est pas un montant.** Dirigeants et âge par l'INPI ou
    l'Annuaire (87 à 93 sur 100) ; effectif par SIRENE, déjà chargé (59 cibles, 32 vendeurs sur
    100) ; signaux de risque par le BODACC : procédure, retard de dépôt des comptes, changements de
-   dirigeant, vente d'une partie de l'activité. Aucune source payante n'est nécessaire pour ces
-   quatre signaux de `METIER.md` ; la baisse des effectifs reste sans source gratuite mesurée
-   (§ Signaux de fragilité renvoyés au lot 6).
+   dirigeant, cession d'un fonds. Aucune source payante n'est nécessaire pour ces quatre signaux ;
+   la baisse des effectifs reste sans source gratuite mesurée, et la cession ne dit pas si elle
+   porte sur une partie de l'activité (§ Signaux de fragilité renvoyés au lot 6).
 2. **Montants : le jeu des ratios BCE / INPI, puis la lecture des PDF.** Le jeu des ratios donne le
    compte de résultat publié, gratuitement, mais pour peu d'entreprises récentes ; la lecture des
    PDF de l'INPI par Claude complète, scans compris, juste à plus de 90 %, pour environ 8 centimes
