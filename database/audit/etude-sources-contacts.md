@@ -278,6 +278,29 @@ et reste à confirmer à la main avant un abonnement.
   REST, abonnements annuels par crédits sans prix affiché, essai de 7 jours —
   https://corporama.fr/ (lu le 2026-11-26).
 
+## Consulter sans copier
+
+Demande de l'utilisateur du 2026-11-26 : quand une source ne permet pas de garder ou d'afficher
+ses données, noter où elles se consultent et comment y aller, pour qu'une fiche de Cimeo puisse
+plus tard renvoyer vers elles. Un lien ne recopie aucune donnée ; qu'il soit permis par chaque
+source est supposé (aucune condition lue n'en parle). Les adresses par SIREN n'ont pas toutes pu
+être rappelées le 2026-11-26 : le mode de permission de la session a refusé leur lecture
+automatique ; celles-là sont écrites « non vérifiée ».
+
+| Source | Limite | Où consulter | Comment y aller depuis Cimeo |
+|---|---|---|---|
+| Annuaire du CNAJMJ | copie interdite sans accord écrit, usage privé | fiche du professionnel, `https://www.cnajmj.fr/ajmj/<prénom>-<nom>-<profession>/` (lue le 2026-11-26) ; liste de tous les professionnels, `https://www.cnajmj.fr/annuaire/` | nom du contact en cours (`contacts_judiciaires.nom`) reconnu dans la page de l'annuaire, comme le fait l'essai ; garder l'adresse de la fiche, sans son contenu ; à défaut, lien vers l'annuaire et recherche par nom dans la page |
+| Société.com | extraction et stockage interdits | fiche de l'entreprise, recherche par SIREN `https://www.societe.com/cgi-bin/search?champs=<siren>` (non vérifiée) | SIREN de l'entreprise |
+| Pappers | coordonnées réservées aux utilisateurs connectés, rediffusion sur accord | fiche de l'entreprise, `https://www.pappers.fr/entreprise/<siren>` (forme vue dans une adresse lue par la recherche, non vérifiée) | SIREN ; téléphone et e-mail visibles une fois connecté |
+| Annuaire des entreprises | libre (Licence Ouverte) ; à respecter : l'opposition à la prospection | fiche de l'entreprise, `https://annuaire-entreprises.data.gouv.fr/entreprise/<siren>` (non vérifiée) | SIREN ; données aussi gardables, rien n'impose le lien |
+| BODACC | libre (Licence Ouverte) | annonce d'origine sur `https://www.bodacc.fr/`, retrouvée par le numéro d'annonce (non vérifiée) | `contacts_judiciaires.bodacc_announcement_id` mène à l'annonce gardée par Cimeo ; données gardables, le lien sert de preuve |
+| Google Places | téléphone ni gardé ni montré hors Google | fiche du lieu, URL de recherche Google Maps (`https://www.google.com/maps/search/?api=1&query=<texte>`, forme documentée par Google, non vérifiée) | nom de l'étude et ville tirés de la désignation BODACC, ou raison sociale et commune du siège |
+| Pages Jaunes | fiches interdites aux robots | recherche sur `https://www.pagesjaunes.fr/` | à la main : nom et ville |
+| Societeinfo, Dropcontact, Kaspr, Lusha | données nominatives, sous compte ; communication à des tiers interdite (Lusha), effacement en fin d'abonnement (Lusha) | application web ou extension du service, sous le compte de l'utilisateur | aucune adresse publique par SIREN : l'utilisateur cherche lui-même le dirigeant dans le service |
+
+Un lien vers une coordonnée nominative ne dispense pas des règles du § Données personnelles dès
+qu'un contact est pris : information au premier contact, opposition, durée de conservation.
+
 ## Données personnelles
 
 Le nom, la fonction et les coordonnées professionnelles d'un dirigeant ou d'un mandataire sont des
