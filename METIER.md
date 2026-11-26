@@ -85,7 +85,9 @@ Une entreprise est en difficulté à l'un de deux niveaux, toujours montrés à 
   menace : un plan de sauvegarde ou de redressement en cours d'exécution, une perte au dernier
   exercice connu, ou des capitaux propres négatifs au dernier exercice connu. D'autres signaux
   (retard de dépôt des comptes, changements répétés de dirigeant, baisse des effectifs…)
-  n'entreront qu'après l'étude des sources (lot 6, #344) et une nouvelle validation.
+  n'entreront qu'après une nouvelle validation ; sources choisies par l'ADR-014 de `DECISIONS.md` :
+  le BODACC pour le retard de dépôt et les changements de dirigeant, aucune source retenue pour la
+  baisse des effectifs.
 
 N'est pas en difficulté : une entreprise dont la procédure est close (clôture pour insuffisance
 d'actif ou pour extinction du passif, fin de la procédure), une liquidation amiable ou une
@@ -471,8 +473,10 @@ Validée par l'utilisateur le 2026-11-04.
 - Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
   `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — aucune
   réparation : #193, fermée, est reprise par le lot 7 (#345).
-- Une entreprise individuelle ou une société civile d'exercice absente de `companies` n'est connue
-  d'aucune table — aucune réparation (sources, lot 6, #344).
+- Une entreprise individuelle ou une société civile absente de `companies` est connue du stock des
+  entreprises actives (`sirene_entreprises`) depuis le lot 5, sauf si elle est non diffusible :
+  l'INSEE en interdit la rediffusion (ADR-013, § Stock des entreprises actives) — aucune source
+  retenue pour les unités non diffusibles (ADR-014 de `DECISIONS.md`).
 
 ## Entreprise qui a vendu
 
@@ -640,4 +644,5 @@ Validée par l'utilisateur le 2026-11-04.
 - Les annonces greffe et JAL de `listings`, des ventes de fonds faites, sont lues comme des mises en
   vente — réparation R74.
 - La vente d'une partie de l'activité ne se distingue pas de celle de toute l'activité, faute de
-  source — aucune réparation (sources, lot 6, #344).
+  source : le BODACC ne dit pas si le fonds cédé est toute l'activité — aucune source retenue
+  (ADR-014 de `DECISIONS.md`).
