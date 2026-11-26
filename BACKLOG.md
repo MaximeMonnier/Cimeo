@@ -105,8 +105,8 @@ sont complètes et à jour, ce qu'aucun ticket ne vérifie. Rendu : `audit-base.
 
 ### D2 — Comptes annuels justes
 
-Puis réimport, et mesure : part des sociétés avec comptes publiés, part confidentielle. Les sources
-payantes ne s'étudient qu'après cette mesure.
+Puis réimport, et mesure : part des sociétés avec comptes publiés, part confidentielle. Mesure faite
+au lot 6 (K1) ; sources choisies par l'ADR-014 de `DECISIONS.md`.
 
 - `inpi:import-comptes` lit de mauvais codes de liasse : `EE` (total du passif) est stocké comme chiffre d'affaires, `DL` (capitaux propres) comme total actif, `DI` (résultat) comme capitaux propres ; le CA est `FL` (liasse complète) ou `210`+`214`+`218` (simplifiée). Constaté le 28/09/2026 sur 3 sociétés en recoupant l'API INPI : 43 514 lignes `financial_data` (source `inpi`, 11 324 sociétés) portent un faux CA — `grep -n "private const CODE_" app/Console/Commands/ImportInpiComptesCommand.php`
 - `financial_data` : les imports INPI et DataInfogreffe font un `upsert` sur `(company_id, fiscal_year, source)` alors que l'index unique est `(company_id, fiscal_year_end)` : une source écrase l'autre pour un même exercice — `grep -n "'company_id', 'fiscal_year" app/Console/Commands/Import*.php database/migrations/2025_12_07_120000_create_financial_data_table.php`
