@@ -473,10 +473,8 @@ Validée par l'utilisateur le 2026-11-04.
 - Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
   `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — aucune
   réparation : #193, fermée, est reprise par le lot 7 (#345).
-- Une entreprise individuelle ou une société civile absente de `companies` est connue du stock des
-  entreprises actives (`sirene_entreprises`) depuis le lot 5, sauf si elle est non diffusible :
-  l'INSEE en interdit la rediffusion (ADR-013, § Stock des entreprises actives) — aucune source
-  retenue pour les unités non diffusibles (ADR-014 de `DECISIONS.md`).
+- Une entreprise individuelle ou une société civile non diffusible absente de `companies` n'est
+  connue d'aucune table (§ Donnée et source) — aucune source retenue (ADR-014 de `DECISIONS.md`).
 
 ## Entreprise qui a vendu
 
