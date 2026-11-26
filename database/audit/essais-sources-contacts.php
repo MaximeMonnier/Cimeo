@@ -9,7 +9,7 @@
  *   vendeurs, dirigeants — réponses brutes de l'API Recherche d'entreprises gardées par #471
  *       (`reponses/annuaire/<siren>.json`), relues sans nouvel appel ;
  *   cibles, mandataires  — contact en cours de la base de dev (ADR-012 : les lignes
- *       `contacts_judiciaires` de la date la plus récente de l'entreprise), sa désignation BODACC
+ *       `contacts_judiciaires` de la dernière annonce qui en nomme un), sa désignation BODACC
  *       relue, puis chaque nom distinct reconnu dans l'annuaire du CNAJMJ (son nom entier, sinon
  *       son étude), lu en une page, et la fiche de chaque professionnel reconnu.
  * Les sources payantes ne sont pas essayées (aucun compte d'essai, décision du 2026-11-25, #524) :
@@ -31,13 +31,14 @@
  * à 11:30 Paris), relancé tel quel tant qu'une ligne
  * `en_echec` n'est pas nulle :
  *   docker compose exec -T app php database/audit/essais-sources-contacts.php storage/app/audit/echantillon-sources-prod.txt > database/audit/essais-sources-contacts.txt
- * Sortie de code 1 : un essai arrêté (pannes de suite).
+ * Sortie de code 1 : un essai arrêté (pannes de suite, ou annuaire du CNAJMJ illisible).
  */
 
 declare(strict_types=1);
 
 use App\Models\Company;
 use App\Models\ContactJudiciaire;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -94,8 +95,11 @@ final class EssaisSourcesContacts
 {
     public const PAR_POPULATION = 100;
 
-    /** Aucun débit publié par le CNAJMJ : 1000 ms entre deux pages, la valeur par défaut du ticket. */
-    public const CNAJMJ = [1000, PHP_INT_MAX, 0];
+    /**
+     * Aucun débit publié par le CNAJMJ : 1000 ms entre deux fiches, la valeur par défaut du ticket,
+     * sans pause de paquet. `EchantillonSources::parcourir()` ne sert pas : il parcourt des SIREN.
+     */
+    public const ESPACEMENT_CNAJMJ_MS = 1000;
 
     public const ANNUAIRE_CNAJMJ = 'https://www.cnajmj.fr/annuaire/';
 
@@ -347,14 +351,15 @@ foreach ($retenus['vendeur'] as $siren) {
     }
 }
 
-// Mandataires : contact en cours de chaque entreprise de la dev, les lignes de la date la plus
-// récente (ADR-012), un contact par nom ; l'échantillon n'en a que peu (EC2, EC3), d'où la mesure
-// sur toute la dev, en noms distincts (EC4, EC5).
-$enCours = ContactJudiciaire::query()->get(['company_id', 'nom', 'designation', 'date'])->groupBy('company_id')
+// Mandataires : contact en cours de chaque entreprise de la dev, les lignes de la dernière annonce
+// qui en nomme un (ADR-012), celle de la ligne au plus grand `id`, qui suit l'ordre des annonces
+// quand `date` peut s'en écarter (`Company::contactsJudiciaires()`) ; un contact par nom.
+// L'échantillon n'en a que peu (EC2, EC3), d'où la mesure sur toute la dev, en noms distincts (EC4, EC5).
+$enCours = ContactJudiciaire::query()->get(['id', 'company_id', 'bodacc_announcement_id', 'nom', 'designation'])->groupBy('company_id')
     ->map(function ($lignes) {
-        $derniere = $lignes->max(fn (ContactJudiciaire $c): string => $c->date->toDateString());
+        $annonce = $lignes->sortByDesc('id')->first()->bodacc_announcement_id;
 
-        return $lignes->filter(fn (ContactJudiciaire $c): bool => $c->date->toDateString() === $derniere)
+        return $lignes->where('bodacc_announcement_id', $annonce)
             ->unique(fn (ContactJudiciaire $c): string => implode(' ', EssaisSourcesContacts::mots($c->nom)))->values();
     });
 $entreprises = Company::withTrashed()->whereIn('siren', $retenus['cible'])->pluck('id', 'siren');
@@ -389,7 +394,7 @@ $pannesDeSuite = 0;
 
 foreach (array_values($fiches) as $rang => $professionnel) {
     if ($rang > 0) {
-        usleep(EssaisSourcesContacts::CNAJMJ[0] * 1000);
+        usleep(EssaisSourcesContacts::ESPACEMENT_CNAJMJ_MS * 1000);
     }
 
     $pannesDeSuite = $essais->collecterFiche($professionnel) ? $pannesDeSuite + 1 : 0;
@@ -474,7 +479,7 @@ $cles = array_keys(EchantillonSources::clesEssai());
 $lignes = [
     "# Essais du lot 6 (#472) : database/audit/essais-sources-contacts.php {$cheminEchantillon}",
     "# dernière passe, début (UTC) : {$debutUtc} ; fin (UTC) : ".now()->toDateTimeString(),
-    '# au plus '.EssaisSourcesContacts::PAR_POPULATION.' SIREN par population, en tête de l\'échantillon ; base lue : '.config('database.connections.mysql.database'),
+    '# au plus '.EssaisSourcesContacts::PAR_POPULATION.' SIREN par population, en tête de l\'échantillon ; base lue : '.DB::connection()->getDatabaseName(),
     '# EC1 à EC3 en entreprises de l\'échantillon ; EC4 et EC5 en noms distincts du contact en cours des entreprises de la dev',
     '# clés d\'essai de storage/app/audit/cles-essai.json : '.($cles === [] ? 'aucune' : implode(', ', $cles)).' ; sources payantes non essayées',
     ...$essais->notes,
