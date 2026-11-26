@@ -16,20 +16,21 @@ Essais de ce ticket : `database/audit/essais-sources-contacts.txt`, produit par
 `database/audit/essais-sources-contacts.php` sur les 100 premières cibles et les 100 premiers
 vendeurs de l'échantillon de #470 (EC1 à EC3), lu sur la base de dev le 2026-11-26. Seules 3 de ces
 cibles ont un contact en cours dans la dev (9 en sont absentes, 88 n'en ont pas) : le BODACC et le
-CNAJMJ sont donc aussi mesurés sur les 1 110 noms distincts du contact en cours des 5 967
+CNAJMJ sont donc aussi mesurés sur les 1 101 noms distincts du contact en cours des 5 967
 entreprises de la dev qui en ont un (EC4, EC5) ; la dev en compte plus que la prod (MS3, borne
-basse). Seules les sources gratuites ont été essayées : aucun compte
+basse). Le contact en cours est celui de la dernière annonce qui en nomme un (ADR-012), lue par la
+ligne au plus grand `id` (`Company::contactsJudiciaires()`). Seules les sources gratuites ont été essayées : aucun compte
 d'essai payant n'a été ouvert (décision de l'utilisateur du 2026-11-25, faute de budget ; leurs
 essais passent par #524). La couverture des sources payantes est donc « annoncée », jamais
 mesurée.
 
 | Source | Accès | Dirigeant | Mandataire | Couverture | Fraîcheur | Coût | Conditions d'usage | Limites |
 |---|---|---|---|---|---|---|---|---|
-| Annuaire du CNAJMJ | gratuit | - | téléphone, e-mail, site et adresse de l'étude et de ses implantations (professionnels) | 632 professionnels, la profession entière ; 933 des 1 110 mandataires de la dev reconnus, 926 avec téléphone, 931 avec e-mail (EC5) ; 3 cibles sur 100 de l'échantillon (EC3) | date par fiche, plan du site du 2026-11-25 | gratuit | copie, reproduction et usage commercial interdits sans accord écrit ; usage privé seulement | aucune publiée ; pas d'API |
-| BODACC (désignation) | gratuit | - | nom, étude et adresse postale, en texte libre ; jamais de téléphone ni d'e-mail | adresse pour 1 003 des 1 110 mandataires de la dev, téléphone 0, e-mail 1 (EC4) | quotidienne (5 parutions par semaine) | gratuit | Licence Ouverte 2.0 | 5 000 000 d'appels par jour |
+| Annuaire du CNAJMJ | gratuit | - | téléphone, e-mail, site et adresse de l'étude et de ses implantations (professionnels) | 632 professionnels, la profession entière ; 926 des 1 101 mandataires de la dev reconnus, 919 avec téléphone, 924 avec e-mail (EC5) ; 3 cibles sur 100 de l'échantillon (EC3) | date par fiche, plan du site du 2026-11-25 | gratuit | copie, reproduction et usage commercial interdits sans accord écrit ; usage privé seulement | aucune publiée ; pas d'API |
+| BODACC (désignation) | gratuit | - | nom, étude et adresse postale, en texte libre ; jamais de téléphone ni d'e-mail | adresse pour 994 des 1 101 mandataires de la dev, téléphone 0, e-mail 1 (EC4) | quotidienne (5 parutions par semaine) | gratuit | Licence Ouverte 2.0 | 5 000 000 d'appels par jour |
 | API Recherche d'entreprises | gratuit | nom, prénoms, mois de naissance, qualité ; adresse du siège ; aucun téléphone ni e-mail | - | dirigeant personne physique 87 vendeurs sur 100, adresse du siège 100, téléphone et e-mail 0 ; opposition à la diffusion commerciale 65 (EC1) | quotidienne | gratuit | Licence Ouverte 2.0 ; respecter l'opposition à la diffusion commerciale | 7 par seconde par IP |
 | OpenStreetMap | gratuit | - | aucune étude de procédures collectives | 9 objets sans rapport | contributive | gratuit | ODbL | non vérifiées |
-| Pages Jaunes | gratuit | téléphone de l'entreprise | téléphone de l'étude (supposé) | non mesurée : fiches interdites aux robots | non trouvée | gratuit | conditions refusées à la lecture (403) | `robots.txt` interdit les fiches |
+| Pages Jaunes | gratuit | téléphone de l'entreprise (supposé) | téléphone de l'étude (supposé) | non mesurée : fiches interdites aux robots | non trouvée | gratuit | conditions refusées à la lecture (403) | `robots.txt` interdit les fiches |
 | Google Places | payant | téléphone et site de l'établissement | téléphone et site de l'étude | non mesurée | non trouvée | 1 000 appels gratuits par mois, puis 20 $ les 1 000 | seules la latitude et la longitude se gardent, 30 jours | plafonds par offre |
 | Pappers | payant | téléphone, e-mail et site de l'entreprise (connecté, exports sur devis) | - | non essayée (0 jeton) | non trouvée | 100 crédits offerts ; 30 € par mois pour 500 (#471) | usage propre, rediffusion sur accord écrit | non trouvées |
 | Societeinfo | payant | e-mail nominatif, LinkedIn, fonction ; standard de l'entreprise | - | annoncée : 10 millions d'entreprises et leurs contacts e-mail | quotidienne (données légales), date par contact | 25 crédits gratuits par mois ; 59 à 449 € HT par mois ; 1 crédit par contact | e-mails déduits par algorithme ; licence non trouvée | 429, sans chiffre |
@@ -42,7 +43,7 @@ mesurée.
 
 Légende : « - » la source ne rend pas cette donnée ; « annoncée » chiffre du fournisseur, non
 mesuré ; EC<n> ligne de `essais-sources-contacts.txt`, sur 100 SIREN par population (EC1 à EC3)
-ou sur les 1 110 noms de mandataires de la dev (EC4, EC5) ;
+ou sur les 1 101 noms de mandataires de la dev (EC4, EC5) ;
 « professionnel » : coordonnée de l'étude ou de l'entreprise, « nominatif » : propre à la personne.
 
 ## Sources, une par une
@@ -70,9 +71,9 @@ et reste à confirmer à la main avant un abonnement.
   https://www.justice.gouv.fr/sites/default/files/2026-04/bilan_demographique_ajmj_2026.pdf) :
   l'annuaire couvre donc la profession entière, stagiaires compris. Mesure : un contact est
   reconnu quand le nom entier d'un professionnel figure dans son nom ou sa désignation BODACC
-  (810), sinon le nom de son étude (123) ; 933 des 1 110 noms de la dev, dont 926 avec un
-  téléphone et 931 avec un e-mail sur la fiche (EC5). Contrôle à la main sur 25 contacts de la dev
-  tirés au hasard : 25 reconnus, tous à la bonne étude. Les 177 non reconnus sont supposés des
+  (804), sinon le nom de son étude (122) ; 926 des 1 101 noms de la dev, dont 919 avec un
+  téléphone et 924 avec un e-mail sur la fiche (EC5). Contrôle à la main sur 25 contacts de la dev
+  tirés au hasard : 25 reconnus, tous à la bonne étude. Les 175 non reconnus sont supposés des
   noms mal écrits ou des professionnels sortis de la liste (non vérifié).
 - **Fraîcheur.** Plan du site modifié le 2026-11-25 ; chaque fiche porte sa date de modification,
   de 2022 à 2026 — https://www.cnajmj.fr/sitemap_index.xml (lu le 2026-11-26). Aucune fréquence de
@@ -100,8 +101,8 @@ et reste à confirmer à la main avant un abonnement.
   (lu le 2026-11-26). Cimeo en garde le nom et la phrase entière (`contacts_judiciaires.nom`,
   `designation`, ADR-012). Sur les annonces de procédure collective qui citent un liquidateur
   (2 085 883), 15 portent le mot « téléphone », toutes anciennes, et aucune le mot « courriel »
-  (recherches `search(jugement, …)` sur l'API, lues le 2026-11-26). Mesure : sur les 1 110 noms
-  distincts du contact en cours de la dev, 1 003 ont une adresse (un code postal) dans leur
+  (recherches `search(jugement, …)` sur l'API, lues le 2026-11-26). Mesure : sur les 1 101 noms
+  distincts du contact en cours de la dev, 994 ont une adresse (un code postal) dans leur
   désignation, aucun un téléphone, un seul une adresse e-mail (EC4).
 - **Fraîcheur.** Cinq parutions par semaine ; annonces du jour présentes —
   https://www.data.gouv.fr/datasets/bodacc (lu le 2026-11-26). Cimeo lit le BODACC chaque jour
@@ -149,7 +150,7 @@ et reste à confirmer à la main avant un abonnement.
   des contrôles (signalé par la recherche, non lu) —
   https://www.justice.gouv.fr/sites/default/files/2025-12/JUSC2533538A.pdf.
 
-### Google Places, OpenStreetMap, Pages Jaunes — gratuit sous plafond
+### OpenStreetMap et Pages Jaunes — gratuit ; Google Places — payant au-delà de 1 000 appels par mois
 
 - **Google Places.** Téléphone et site au niveau « Place Details Enterprise », sans e-mail —
   https://developers.google.com/maps/documentation/places/web-service/data-fields (lu le
@@ -359,9 +360,10 @@ Sans décision : le choix des sources est écrit par #473.
 
 1. **Mandataires : le BODACC suffit pour l'adresse, le CNAJMJ pour le téléphone et l'e-mail, sur
    accord écrit.** Le BODACC, déjà lu chaque jour, donne le nom et le plus souvent l'adresse de
-   l'étude (EC2), jamais un téléphone ni un e-mail ; l'annuaire du CNAJMJ couvre toute la
-   profession et donne les coordonnées de l'étude (EC3), mais ses mentions légales interdisent
-   toute reproduction sans accord écrit. Demander cet accord au CNAJMJ ne coûte rien ; sans lui,
+   l'étude (994 noms sur 1 101, EC4), jamais un téléphone ni un e-mail ; l'annuaire du CNAJMJ
+   couvre toute la profession et donne les coordonnées de l'étude (919 téléphones et 924 e-mails
+   sur 1 101 noms, EC5), mais ses mentions légales interdisent toute reproduction sans accord
+   écrit. Demander cet accord au CNAJMJ ne coûte rien ; sans lui,
    l'écran peut seulement renvoyer à la fiche du site, sans rien garder. Ce sont des coordonnées
    d'étude, hors des règles de prospection quand l'adresse est générique.
 2. **Dirigeants : aucune source gratuite ne donne de coordonnées.** L'Annuaire des entreprises
@@ -374,7 +376,7 @@ Sans décision : le choix des sources est écrit par #473.
    Société.com (standard et e-mail de l'établissement, mandataire des procédures ; 200 à 500
    crédits offerts), Dropcontact (e-mail nominatif à partir d'un nom et d'une entreprise ; 50
    crédits, payés au succès), Lusha (seul téléphone nominatif sans LinkedIn ; 40 crédits par mois).
-   Kaspr est écarté : son API exige l'URL LinkedIn, et la CNIL l'a sanctionné. Liste reportée
+   Kaspr est à écarter : son API exige l'URL LinkedIn, et la CNIL l'a sanctionné. Liste reportée
    dans #524.
 4. **Conditions d'usage, pour un usage interne.** Décision de l'utilisateur du 2026-11-26 : les
    coordonnées restent internes, aucune n'est montrée à des tiers. L'interdiction de rediffusion
