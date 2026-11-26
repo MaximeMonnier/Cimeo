@@ -288,9 +288,10 @@ https://cnil.fr/sites/cnil/files/2024-06/recommandations_reutilisateurs_donnees_
 (lu le 2026-11-26). Une adresse générique de société (`contact@`) échappe aux règles de la
 prospection ; une adresse nominative (`prenom.nom@`) y reste soumise —
 https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique (lu le 2026-11-26).
-Les coordonnées de l'annuaire du CNAJMJ sont celles des études, celles de l'Annuaire des
+Les coordonnées de l'annuaire du CNAJMJ sont celles des études (supposé, vu sur deux fiches :
+l'essai ne mesure que la présence d'un e-mail, pas s'il est générique), celles de l'Annuaire des
 entreprises et de Société.com celles des établissements ; les e-mails de Societeinfo, Dropcontact
-et Lusha, et les téléphones de Lusha et Kaspr, sont nominatifs.
+et Lusha, les « direct emails » de Kaspr et les téléphones de Lusha et Kaspr sont nominatifs.
 
 - **Base légale de la prospection entre professionnels.** L'intérêt légitime, sans consentement
   préalable, par e-mail comme par téléphone, « lorsque l'objet de la sollicitation est en rapport
@@ -317,8 +318,11 @@ et Lusha, et les téléphones de Lusha et Kaspr, sont nominatifs.
   « déloyal » — recommandations de 2024, p. 46-48 (lu le 2026-11-26). Le drapeau
   `opposition_diffusion_commerciale` du RNE, que rend l'Annuaire des entreprises, est une
   opposition déjà exprimée au titre de l'article 21 : 65 vendeurs sur 100 de l'échantillon la
-  portent (EC1). Un dirigeant de ces entreprises ne se prospecte pas, quelle que soit la source
-  de ses coordonnées (supposé pour les sources payantes : leurs conditions n'en disent rien).
+  portent (EC1). Pour les 18 entrepreneurs individuels, la personne et l'entreprise ne font
+  qu'un : ils ne se prospectent pas, quelle que soit la source de leurs coordonnées (supposé pour
+  les sources payantes : leurs conditions n'en disent rien). Pour les 47 sociétés, la définition
+  vise les données « de l'unité légale » : qu'elle couvre aussi son dirigeant est supposé, aucune
+  page lue ne le dit.
 - **Durée de conservation.** Trois ans à compter de la collecte ou du dernier contact venu du
   prospect, puis suppression ou archivage — référentiel « gestion des activités commerciales »,
   délibération 2021-131, p. 10,
@@ -365,11 +369,13 @@ Sans décision : le choix des sources est écrit par #473.
    sur 1 101 noms, EC5), mais ses mentions légales interdisent toute reproduction sans accord
    écrit. Demander cet accord au CNAJMJ ne coûte rien ; sans lui,
    l'écran peut seulement renvoyer à la fiche du site, sans rien garder. Ce sont des coordonnées
-   d'étude, hors des règles de prospection quand l'adresse est générique.
+   d'étude (supposé, vu sur deux fiches), hors des règles de prospection quand l'adresse est
+   générique.
 2. **Dirigeants : aucune source gratuite ne donne de coordonnées.** L'Annuaire des entreprises
    donne le nom, la fonction et l'adresse du siège (EC1), et l'opposition à la prospection
-   inscrite au RNE, que portent 65 vendeurs sur 100 : elle réduit d'autant la population à
-   contacter, et se lit gratuitement avant tout achat de coordonnées. Sans source payante, reste le
+   inscrite au RNE, que portent 65 vendeurs sur 100 : elle réduit la population à contacter de 18
+   (les entrepreneurs individuels) à 65 sur 100 (si elle couvre aussi le dirigeant d'une société,
+   à faire préciser), et se lit gratuitement avant tout achat de coordonnées. Sans source payante, reste le
    courrier au siège, dont l'adresse est donnée pour les 100 vendeurs.
 3. **Payant : à essayer avant de choisir, dans cet ordre.** Societeinfo (seul à rendre, à partir
    d'un SIREN, l'e-mail nominatif et le LinkedIn du dirigeant ; 25 crédits gratuits par mois),
@@ -380,9 +386,10 @@ Sans décision : le choix des sources est écrit par #473.
    dans #524.
 4. **Conditions d'usage, pour un usage interne.** Décision de l'utilisateur du 2026-11-26 : les
    coordonnées restent internes, aucune n'est montrée à des tiers. L'interdiction de rediffusion
-   de Pappers, Kaspr et Lusha ne gêne donc pas ; restent l'effacement des données de Lusha à la
-   fin de l'abonnement, l'article 12.1 de Dropcontact à faire préciser, et deux interdictions que
+   de Pappers et de Lusha ne gêne donc pas ; restent l'effacement des données de Lusha à la fin
+   de l'abonnement, l'article 12.1 de Dropcontact à faire préciser, et deux interdictions que
    l'usage interne ne lève pas : Société.com interdit l'extraction et le stockage, le CNAJMJ toute
-   copie sans accord écrit et tout usage autre que privé. Toute prospection à partir de ces coordonnées demande l'information des personnes au premier
-   contact, l'opposition à chaque message, trois ans de conservation au plus, le registre et
-   probablement l'analyse d'impact (§ Données personnelles).
+   copie sans accord écrit et tout usage autre que privé. Toute prospection à partir de ces
+   coordonnées demande l'information des personnes au premier contact, l'opposition à chaque
+   message, trois ans de conservation au plus, le registre et probablement l'analyse d'impact
+   (§ Données personnelles).

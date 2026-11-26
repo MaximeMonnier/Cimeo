@@ -28,8 +28,8 @@
  * données) ; une relance ne relit que les fiches qui manquent.
  *
  * Usage (environ 7 minutes, une lecture par seconde des quelque 330 fiches reconnues ; hors de 04:30
- * à 11:30 Paris), relancé tel quel tant qu'une ligne
- * `en_echec` n'est pas nulle :
+ * à 11:30 Paris), relancé tel quel tant qu'une ligne `en_echec` n'est pas nulle (EC1 compte les
+ * réponses de #471 absentes, que seule une relance de ses essais rend) :
  *   docker compose exec -T app php database/audit/essais-sources-contacts.php storage/app/audit/echantillon-sources-prod.txt > database/audit/essais-sources-contacts.txt
  * Sortie de code 1 : un essai arrêté (pannes de suite, ou annuaire du CNAJMJ illisible).
  */
