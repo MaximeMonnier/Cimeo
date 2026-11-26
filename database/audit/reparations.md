@@ -88,7 +88,7 @@ Rattachés à une issue ouverte :
 - companies (13), score reprise figé : #196.
 - companies (16), `POST /companies/{siren}/sync` sans validation ni limite (défaut de sécurité, procédures rangées chez l'entreprise au SIREN vide) : #202.
 - company_officers (1) et (3), fonctions et âge : #194.
-- financial_data (1), (2), (4), (5), (6), comptes faux, mêlés, figés, Infogreffe et « dernier CA » : #193 ; (9), comptes Pappers disparus : sans réparation, Pappers étant une source payante à décider avec #193.
+- financial_data (1), (2), (4), (5), (6), comptes faux, mêlés, figés, Infogreffe et « dernier CA » : #193 ; (9), comptes Pappers disparus : sans réparation, Pappers étant retiré par l'ADR-014 de `DECISIONS.md` (lot 7, #345).
 - company_documents (1) et data_coverage_stats (1), tables vides : chantier B1 (#199).
 
 Trouvaille pour D1c (#288, fermé) : le dirigeant de `bodacc_scan` porte aussi le code INPI `40`
