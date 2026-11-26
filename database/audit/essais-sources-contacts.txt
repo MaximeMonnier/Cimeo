@@ -1,0 +1,11 @@
+# Essais du lot 6 (#472) : database/audit/essais-sources-contacts.php storage/app/audit/echantillon-sources-prod.txt
+# dernière passe, début (UTC) : 2026-11-26 10:56:57 ; fin (UTC) : 2026-11-26 10:56:58
+# au plus 100 SIREN par population, en tête de l'échantillon ; base lue : laravel
+# EC1 à EC3 en entreprises de l'échantillon ; EC4 et EC5 en noms distincts du contact en cours des entreprises de la dev
+# clés d'essai de storage/app/audit/cles-essai.json : aucune ; sources payantes non essayées
+mesure	source	population	essayes	trouves	avec_telephone	avec_email	en_echec	autres
+EC1	annuaire	vendeur	100	87	0	0	0	adresse_siege=100 opposition_diffusion_commerciale=65 non_diffusible=6
+EC2	bodacc	cible	100	3	0	0	0	sans_contact=88 avec_adresse=3 absentes_dev=9
+EC3	cnajmj	cible	100	3	3	3	0	sans_contact=88 reconnus_par_personne=2 absentes_dev=9 reconnus_par_etude=1
+EC4	bodacc	mandataire_dev	1101	1101	0	1	0	avec_adresse=994
+EC5	cnajmj	mandataire_dev	1101	926	919	924	0	reconnus_par_etude=122 reconnus_par_personne=804 entreprises_dev_avec_contact=5967 professionnels_annuaire=632
