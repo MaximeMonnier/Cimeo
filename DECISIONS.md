@@ -654,6 +654,83 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `sirene_sieges.employeur` | identité | SIRENE (transit) | aucun | non |
 | `sirene_entreprises_chargement` (les colonnes de `sirene_entreprises`) | identité | SIRENE (table jumelle, échangée avec le stock) | aucun | non |
 | `rattachements_en_attente.identite_essai_le` | identité | appel INSEE | aucun | non |
+| `company_officers.siren` | dirigeants | groupe `dirigeants` (RNE) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.company_id` | dirigeants | rattachement par SIREN | aucun | oui |
+| `company_officers.name` | dirigeants | groupe `dirigeants` (RNE) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.role_code` | dirigeants | groupe `dirigeants` (RNE) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.role` | dirigeants | groupe `dirigeants` (table des fonctions de l'ADR-015) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.role_type` | dirigeants | groupe `dirigeants` (table des fonctions de l'ADR-015) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.type` | dirigeants | groupe `dirigeants` (RNE) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.appointment_date` | dirigeants | groupe `dirigeants` (RNE) | aucun | oui |
+| `company_officers.removal_date` | dirigeants | groupe `dirigeants` (mandat absent d'une fiche relue) | aucun | oui |
+| `company_officers.is_active` | dirigeants | groupe `dirigeants` (mandat absent d'une fiche relue) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.birth_date` | dirigeants | groupe `dirigeants` (RNE) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.personne_cle` | dirigeants | groupe `dirigeants` (RNE) | Recherche d'entreprises, SIREN sans mandat `rne` | oui |
+| `company_officers.dirigeants_source` | dirigeants | groupe `dirigeants` | aucun | oui |
+| `company_officers.dirigeants_maj_le` | dirigeants | groupe `dirigeants` | aucun | oui |
+| `company_officers.source` | dirigeants | groupe `dirigeants` (même valeur que `dirigeants_source`) | aucun | oui |
+| `rne_entreprises.siren` | dirigeants | RNE | aucun | non |
+| `rne_entreprises.company_id` | dirigeants | rattachement par SIREN | aucun | non |
+| `rne_entreprises.capital` | dirigeants | groupe `rne` | aucun | non |
+| `rne_entreprises.devise_capital` | dirigeants | groupe `rne` | aucun | non |
+| `rne_entreprises.opposition_prospection` | dirigeants | groupe `rne` | aucun | non |
+| `rne_entreprises.rne_source` | dirigeants | groupe `rne` | aucun | non |
+| `rne_entreprises.rne_maj_le` | dirigeants | groupe `rne` | aucun | non |
+| `rne_entreprises.rne_introuvable_le` | dirigeants | appel RNE | aucun | non |
+| `rne_entreprises.annuaire_essai_le` | dirigeants | appel Recherche d'entreprises | aucun | non |
+| `companies.capital` | dirigeants | groupe `rne` | aucun | non |
+| `companies.rne_source` | dirigeants | groupe `rne` | aucun | non |
+| `companies.rne_maj_le` | dirigeants | groupe `rne` | aucun | non |
+| `bodacc_scan.nom_dirigeant` | dirigeants | RNE (dirigeant principal) | aucun | non |
+| `bodacc_scan.fonction_dirigeant` | dirigeants | RNE (dirigeant principal) | aucun | non |
+| `bodacc_scan.date_naissance_dirigeant` | dirigeants | RNE (dirigeant principal) | aucun | non |
+| `bodacc_scan.capital_social` | dirigeants | RNE | aucun | non |
+| `bodacc_scan.inpi_enriched_at` | dirigeants | RNE | aucun | non |
+| `financial_data.siren` | comptes | ratios BCE / INPI, stock des comptes de l'INPI | aucun | non |
+| `financial_data.company_id` | comptes | rattachement par SIREN | aucun | non |
+| `financial_data.fiscal_year_end` | comptes | ratios BCE / INPI, stock des comptes de l'INPI | aucun | non |
+| `financial_data.fiscal_year` | comptes | année de `fiscal_year_end` | aucun | non |
+| `financial_data.revenue` | comptes | groupe `compte_resultat` (ratios BCE / INPI) | `pdf` | non |
+| `financial_data.profit` | comptes | groupe `compte_resultat` (ratios BCE / INPI) | `pdf` | non |
+| `financial_data.ebitda` | comptes | groupe `compte_resultat` (ratios BCE / INPI) | aucun | non |
+| `financial_data.total_assets` | comptes | groupe `bilan` (stock des comptes de l'INPI) | `pdf` | non |
+| `financial_data.equity` | comptes | groupe `bilan` (stock des comptes de l'INPI) | `pdf` | non |
+| `financial_data.compte_resultat_source` | comptes | groupe `compte_resultat` | aucun | non |
+| `financial_data.compte_resultat_maj_le` | comptes | groupe `compte_resultat` | aucun | non |
+| `financial_data.bilan_source` | comptes | groupe `bilan` | aucun | non |
+| `financial_data.bilan_maj_le` | comptes | groupe `bilan` | aucun | non |
+| `financial_data.revenue_source` | comptes | complément `pdf` | aucun | non |
+| `financial_data.revenue_maj_le` | comptes | complément `pdf` | aucun | non |
+| `financial_data.profit_source` | comptes | complément `pdf` | aucun | non |
+| `financial_data.profit_maj_le` | comptes | complément `pdf` | aucun | non |
+| `financial_data.total_assets_source` | comptes | complément `pdf` | aucun | non |
+| `financial_data.total_assets_maj_le` | comptes | complément `pdf` | aucun | non |
+| `financial_data.equity_source` | comptes | complément `pdf` | aucun | non |
+| `financial_data.equity_maj_le` | comptes | complément `pdf` | aucun | non |
+| `financial_data.source` | comptes | source du groupe `compte_resultat`, sinon `bilan` | aucun | non |
+| `depots_comptes.annonce_id` | comptes | BODACC (famille `dpc`) | aucun | non |
+| `depots_comptes.siren` | comptes | BODACC (famille `dpc`) | aucun | non |
+| `depots_comptes.company_id` | comptes | rattachement par SIREN | aucun | non |
+| `depots_comptes.date_cloture` | comptes | BODACC (famille `dpc`) | aucun | non |
+| `depots_comptes.type_depot` | comptes | BODACC (famille `dpc`) | aucun | non |
+| `depots_comptes.confidentialite` | comptes | BODACC (famille `dpc`) | aucun | non |
+| `depots_comptes.date_parution` | comptes | BODACC (famille `dpc`) | aucun | non |
+| `comptes_pdf.siren` | comptes | RNE (liste des bilans) | aucun | non |
+| `comptes_pdf.company_id` | comptes | rattachement par SIREN | aucun | non |
+| `comptes_pdf.bilan_id` | comptes | RNE (liste des bilans) | aucun | non |
+| `comptes_pdf.date_cloture` | comptes | RNE (liste des bilans) | aucun | non |
+| `comptes_pdf.etat` | comptes | téléchargement et lecture des PDF | aucun | non |
+| `companies.tranche_effectif` | effectifs | groupe `effectifs` (SIRENE) | aucun | oui (`historique_tranches_effectif`) |
+| `companies.annee_effectif` | effectifs | groupe `effectifs` (SIRENE) | aucun | oui (`historique_tranches_effectif`) |
+| `companies.effectifs` | effectifs | groupe `effectifs` (`TrancheEffectif::approxHeadcount()` de la tranche) | aucun | non |
+| `companies.effectifs_source` | effectifs | groupe `effectifs` | aucun | non |
+| `companies.effectifs_maj_le` | effectifs | groupe `effectifs` | aucun | non |
+| `historique_tranches_effectif.siren` | effectifs | SIRENE | aucun | oui |
+| `historique_tranches_effectif.tranche_effectif` | effectifs | SIRENE | aucun | oui |
+| `historique_tranches_effectif.annee_effectif` | effectifs | SIRENE | aucun | oui |
+| `historique_tranches_effectif.source` | effectifs | SIRENE | aucun | oui |
+| `historique_tranches_effectif.debut_le` | effectifs | SIRENE (date du fichier) | aucun | oui |
+| `historique_tranches_effectif.fin_le` | effectifs | SIRENE (date du fichier suivant) | aucun | oui |
 
 **Alternatives écartées.**
 - Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
@@ -807,3 +884,131 @@ Date : 2026-11-26 · Statut : ⏳ décidée, branchée par le lot 7 (#345)
 - Les sept colonnes de `financial_data` que seul Pappers écrivait (`gross_profit`, `gross_result`, `ebitda`, `total_liabilities`, `debt_ratio`, `profitability_ratio`, `solvency_ratio`) : aucune source retenue ne les donne telles que Pappers les calculait ; leur sort est un chantier du lot 7, qui les remplit depuis le jeu des ratios (marge brute, EBE, EBIT, taux d'endettement, autonomie financière ; Pappers écrivait `gross_profit` depuis son résultat d'exploitation) ou depuis le stock s'il en vérifie les définitions, ou les supprime.
 - Hors des cibles, les signaux « perte » et « capitaux propres négatifs » au dernier exercice du niveau fragile (`METIER.md`) n'ont pour source que les comptes publics (jeu des ratios, stock de l'INPI) : sans le stock, les capitaux propres y sont sans source.
 - Les sources payantes se rechoisissent après les essais de #524, par une nouvelle décision.
+
+---
+
+## ADR-015 · Domaines des dirigeants, des comptes et des effectifs
+
+Date : 2026-11-29 · Statut : ⏳ décidée, construite par le lot 7 (`gh issue list --label lot:dirigeants-comptes --state all --limit 200`)
+
+**Contexte.** L'ADR-014 choisit les sources ; l'audit (`audit-base.md`, fiches `company_officers` et `financial_data`) mesure des fonctions de dirigeant fausses ou masquées, le liquidateur pris pour le dirigeant, aucune fin de mandat, des dates de naissance implausibles, un faux chiffre d'affaires de l'INPI, une source de comptes qui réécrit l'autre, deux exercices sous une même année et des comptes figés depuis le 2026-08-20 (R31, R34 à R36, R38, #193, #194) ; le jeton de l'INPI est gardé en clair dans le cache (R80) et `companies.effectifs` reçoit trois sources (#195). Le lot 7 réécrit dans `app/Domaines/Dirigeants/`, `Comptes/` et `Effectifs/` ce qui écrit ces données, selon l'ADR-010 et sur les pièces de l'ADR-011. Choix de cadrage du 2026-11-26 (#529), dont l'utilisateur a confié une partie à Claude : périmètre suivi, rattachement, clés, règles des dirigeants, des comptes et des effectifs, appels au RNE et lecteurs renvoyés ci-dessous.
+
+**Décision.**
+- **Périmètre suivi** (`App\Domaines\Commun\Regles\PerimetreSuivi`, #530). Toute entreprise de `companies`, retirées comprises, et toute unité de `sirene_entreprises` à `est_employeur` vrai : cibles et vendeurs de la définition de `METIER.md`, dont 1108907 des 1119431 vendeurs ont un salarié (MV1, `METIER.md`, § mesures). Dirigeants, capital, opposition et comptes s'y gardent par SIREN ; aucune entreprise n'est créée pour un dirigeant ou un compte.
+- **Rattachement.** `App\Domaines\Commun\Rattachement\Rattachement` rend la correspondance SIREN → id par lot (`correspondances()`, après `valider()` de chaque SIREN, `withTrashed()`), sans rien écrire. `company_id` s'écrit par `Dirigeants\Ecriture` (`company_officers`, `rne_entreprises`) et `Comptes\Ecriture` (`financial_data`, `depots_comptes`, `comptes_pdf`) : à l'écriture quand l'entreprise existe, puis chaque nuit par `dirigeants:rattacher` et `comptes:rattacher` pour une entreprise créée plus tard. Exception à l'ADR-011 (« Rattachement ») : un SIREN sans entreprise n'est pas mis en attente dans `rattachements_en_attente` ; sa donnée s'écrit par SIREN, `company_id` vide.
+- **Clés.** `company_officers` et `financial_data` reçoivent `siren` ; `company_id` y devient nullable et passe en `nullOnDelete()` : la purge d'une entreprise retirée garde les données de son SIREN. `siren` y reste nullable jusqu'au retrait de l'ancien code (#536), dont les écrivains l'ignorent ; #536 le rend `NOT NULL`. `financial_data` est unique sur `(siren, fiscal_year_end)`.
+- **Dirigeants.** Une ligne de `company_officers` par mandat (personne, fonction). `appointment_date` = date d'effet du RNE (`dateEffet` du pouvoir, sinon `dateDebut`) ; un mandat absent d'une fiche relue est fermé (`removal_date` = date de lecture, `is_active = false`), jamais supprimé : la table est l'historique des mandats (règle 3 de l'ADR-010). `role_code` garde le code du RNE, `role` son libellé, `role_type` son type, lus dans la table des fonctions ; un code absent de la table reste en code (`role_code`), libellé « Fonction non reconnue », type `board`. Un entrepreneur individuel (fiche `personnePhysique`, sans pouvoir) prend le code `101`, libellé « Entrepreneur individuel », type `executive`. `type` vaut `pp` (personne physique) ou `pm` (personne morale dirigeante, sans date de naissance). Date de naissance au mois (`birth_date` au 1er du mois), écrite vide quand `App\Support\AgeDirigeant::plausible()` refuse l'âge qu'elle donne. Personne : `personne_cle` = nom, prénoms et mois de naissance normalisés (majuscules, sans accents ni espaces doubles), qui reconnaît un mandat d'une lecture à l'autre avec `role_code`. Groupe de provenance `dirigeants` : `dirigeants_source` (`rne` ou `recherche_entreprises`) et `dirigeants_maj_le` ; `source` reçoit la même valeur, gardée pour ses lecteurs (`MesDonneesController`) jusqu'à la phase I. `nationality` et `address` ne sont plus écrites. Un mandat `rne` écrit ferme les mandats actifs des autres sources du SIREN (`recherche_entreprises`, `annuaire`, `inpi`, `inpi_formalites`, `pappers`) : une personne ne figure qu'une fois parmi les mandats actifs.
+- **Table des fonctions.** Source : feuille `roleEntreprise` du « Dictionnaire de données juin 2026 » de l'INPI (fichier `inpi_dictionnaire-données-mandataire_06-2026.xlsx`, créé le 2026-05-15, lu le 2026-11-27), publié sur la page « Accès aux API Guichet unique » (`https://www.inpi.fr/ressources/formalites-dentreprises/acces-aux-api-guichet-unique`, lien `https://www.inpi.fr/inpi-block/download-document?id=1928`) ; la classe `BlocPouvoir` y porte `roleEntreprise`. La documentation de l'API formalités du RNE (version 4.0, juin 2025, annexe 1) décrit le même champ de `BlocPouvoir` sans en donner la liste : que le RNE emploie ce référentiel est supposé (même modèle, mêmes codes dans ses exemples). Recopiée en entier, libellés tels quels, dans l'ordre du fichier (`secondRoleEntreprise` porte la même liste) ; le type est fixé ici : `executive` direction, `board` conseils, associés et autres membres, `officer` contrôle et mandats de service, `legal` mandats de justice. Un code que la source ne documente pas n'y entre pas.
+
+  | Code | Libellé | Type |
+  |---|---|---|
+  | 11 | Membre | board |
+  | 13 | Contrôleur de gestion | officer |
+  | 14 | Contrôleur des comptes | officer |
+  | 23 | Autre associé majoritaire | board |
+  | 28 | Gérant et associé indéfiniment et solidairement responsable | executive |
+  | 29 | Gérant et associé indéfiniment responsable | executive |
+  | 30 | Gérant | executive |
+  | 40 | Liquidateur | legal |
+  | 41 | Associé unique (qui participe à l’activité EURL) | board |
+  | 51 | Président du conseil d’administration | executive |
+  | 52 | Président du directoire | executive |
+  | 53 | Directeur Général | executive |
+  | 55 | Dirigeant à l’étranger d’une personne morale étrangère | executive |
+  | 56 | Dirigeant en France d’une personne morale étrangère | executive |
+  | 60 | Président du conseil d’administration et directeur général | executive |
+  | 61 | Président du conseil de surveillance | board |
+  | 63 | Membre du directoire | executive |
+  | 64 | Membre du conseil de surveillance | board |
+  | 65 | Administrateur | board |
+  | 66 | Personne ayant le pouvoir d’engager à titre habituel la société | executive |
+  | 67 | Personne ayant le pouvoir d’engager l'établissement | executive |
+  | 69 | Directeur général unique de SA à directoire | executive |
+  | 70 | Directeur général délégué | executive |
+  | 71 | Commissaire aux comptes titulaire | officer |
+  | 72 | Commissaire aux comptes suppléant | officer |
+  | 73 | Président de SAS | executive |
+  | 74 | Associé indéfiniment et solidairement responsable | board |
+  | 75 | Associé indéfiniment responsable | board |
+  | 76 | Représentant social d’une entreprise personne étrangère sans établissement en France | executive |
+  | 77 | Représentant fiscal d’une entreprise étrangère sans établissement en France | officer |
+  | 82 | Indivisaire | board |
+  | 86 | Exploitant pour le compte de l’indivision | executive |
+  | 90 | Personne physique, exploitant en commun | executive |
+  | 97 | Mandataire ad hoc | legal |
+  | 98 | Administrateur provisoire | legal |
+  | 99 | Autre | board |
+  | 94 | Membre non salarié participant aux travaux | board |
+  | 95 | Associé qui participe à la gestion | board |
+  | 96 | Associé non salarié | board |
+  | 100 | Repreneur | board |
+  | 101 | Entrepreneur | executive |
+  | 103 | Suppléant | board |
+  | 104 | Personne chargée du contrôle | officer |
+  | 105 | Personne décisionnaire désignée | executive |
+  | 106 | Comptable | officer |
+  | 107 | Héritier indivisaire | board |
+  | 108 | Loueur | board |
+  | 109 | Mandataire fiscal | officer |
+  | 110 | Vice-Président | board |
+  | 111 | Vice-Président du Directoire | executive |
+  | 120 | Vice-Président du Conseil d'Orientation et de Surveillance | board |
+  | 121 | Président du Conseil d'Orientation et de Surveillance | board |
+  | 122 | Membre du Conseil d'Orientation et de Surveillance | board |
+  | 130 | Associé unique qui récupère le patrimoine | board |
+  | 131 | Associé commandité | board |
+  | 132 | Associé commanditaire | board |
+  | 135 | Administrateurs représentant les salariés | board |
+  | 140 | Président de l'EPIC | executive |
+  | 150 | Avocat | officer |
+  | 231 | Gouverneur | executive |
+  | 232 | Premier sous-gouverneur | executive |
+  | 233 | Deuxième sous-gouverneur | executive |
+  | 234 | Conseiller général | board |
+  | 200 | Fiduciaire | officer |
+  | 201 | Dirigeant | executive |
+  | 202 | Représentant de l'assujetti unique | officer |
+  | 203 | Membre bénéficiant d'un mandat général d'administration | executive |
+  | 204 | Personne capable d'engager l'entité | executive |
+  | 205 | Président | executive |
+  | 206 | Directeur | executive |
+  | 209 | Secrétaire général | board |
+  | 210 | Membre du conseil syndical | board |
+  | 211 | Président du conseil syndical | board |
+  | 207 | Trésorier | board |
+  | 208 | Secrétaire | board |
+  | 212 | Personne désignée par les statuts | executive |
+  | 213 | Vice-Président du conseil de surveillance | board |
+  | 215 | Personne ayant le pouvoir de représenter l’entité | executive |
+  | 216 | Trésorier adjoint | board |
+  | 217 | Secrétaire adjoint | board |
+  | 218 | Membre de l’organe collégial de contrôle | officer |
+  | 219 | Président de l’organe collégial de contrôle | officer |
+  | 214 | Personne ayant le pouvoir d’engager à titre habituel l’entité | executive |
+  | 220 | Auditeur de durabilité | officer |
+
+- **Dirigeant principal** (`Dirigeants\Regles\DirigeantPrincipal`). Le premier mandat actif d'une personne physique (`type` `pp`), dans cet ordre de rangs : (1) président : `73`, `60`, `51`, `52`, `205`, `140` ; (2) gérant : `30`, `28`, `29` ; (3) directeur général : `53`, `69` ; (4) entrepreneur : `101` ; (5) tout autre code de type `executive`. Jamais un mandat de type `board`, `officer` ou `legal` (liquidateur, mandataire ad hoc, administrateur provisoire, commissaire aux comptes), ni un code hors de la table. Dans un même rang : la date d'effet la plus ancienne, une date vide en dernier, puis `id`. Aucun mandat retenu : pas de dirigeant principal.
+- **Capital et opposition.** Table `rne_entreprises` : `siren` unique, `company_id`, `capital`, `devise_capital`, `opposition_prospection` (vrai quand `diffusionCommerciale` vaut `false`), groupe `rne` (`rne_source` = `rne`, `rne_maj_le`) ; dates d'essai `rne_introuvable_le` (le RNE ignore le SIREN) et `annuaire_essai_le` (la Recherche d'entreprises ne le rend pas). Un capital à 0 s'écrit vide. `companies.capital` reste écrit, même source, avec son groupe `rne` sur `companies` (`companies.rne_source`, `companies.rne_maj_le`) ; l'opposition n'a pas de colonne sur `companies`.
+- **Complément.** La Recherche d'entreprises ne remplit les dirigeants que d'un SIREN sans aucun mandat `rne` ; un passage du RNE qui rend des mandats les remplace en fermant ceux du complément (règle des compléments de l'ADR-011, appliquée au SIREN entier : le complément n'a pas de date de mandat à garder). Un mandat du complément prend le code de la table dont le libellé égale sa qualité (sans casse ni accents), avec son libellé et son type ; sans égal, `role_code` vide, `role` = la qualité, type `board`. Un SIREN que le RNE ignore (`rne_introuvable_le`) ou que la Recherche d'entreprises ne rend pas (`annuaire_essai_le`) n'est réessayé qu'après 30 jours, comme `rattachements_en_attente.identite_essai_le` (R40).
+- **Appels au RNE hors de la chaîne.** La coupure de l'INPI en 401 vers 250 appels, rendue sous une heure (#470), ne tient pas dans un passage de nuit. Exception à l'ADR-011 (« un seul départ planifié ») : `dirigeants:rafraichir-modifies` (par jour d'annonce de modification), `dirigeants:rafraichir-cibles` (par clé) et `comptes:telecharger-bilans-pdf` sont planifiés chacun toutes les heures sur son créneau (un seul à la fois sur une heure, aucun pendant la chaîne de nuit), hors de la chaîne, avec verrou et `->timezone('Europe/Paris')`, chaque passage sous 200 appels. Délais attendus (supposés, à mesurer en #534) : dirigeants des 35592 cibles sans mandat `rne` en environ 30 jours (8 passages de 150 par jour), liste et PDF de toutes les cibles en environ 55 jours (8 passages de 80).
+- **Connexion au RNE.** IPv4 forcé et proxy facultatif `config('services.inpi.proxy')` gardés, comme l'ancien connecteur (`app/Http/Integrations/Inpi/InpiConnector.php`, « utile si l'IP du serveur est bloquée par l'INPI ») ; le jeton vit le temps d'un passage, jamais en cache ni en base (R80).
+- **Registre.** `bodacc_scan.nom_dirigeant`, `fonction_dirigeant`, `date_naissance_dirigeant` (dirigeant principal) et `capital_social` ont pour source le RNE et pour date `bodacc_scan.inpi_enriched_at`, nom gardé pour ses lecteurs (précédent d'`enriched_at`, ADR-013). `bodacc_scan.devise_capital`, `forme_juridique_inpi`, `inpi_has_bilans_pdf` et `inpi_raw`, comme `companies.forme_juridique_inpi`, `inpi_has_bilans_pdf`, `inpi_raw` et `inpi_enriched_at`, ne sont plus écrites après la bascule (#534) ; leur retrait relève du chantier B1 de leur table.
+- **Comptes.** Une ligne de `financial_data` par SIREN et exercice ; un exercice par année de clôture, la clôture la plus tardive gardée (R38). Groupe `compte_resultat` (`revenue`, `profit`, `ebitda` = EBE), source `ratios_bce_inpi` (`compte_resultat_source`, `compte_resultat_maj_le`) ; groupe `bilan` (`total_assets`, `equity`), source `inpi_stock` (`bilan_source`, `bilan_maj_le`) ; complément par colonne `pdf` pour les quatre colonnes que lit la lecture des PDF (`revenue_source` et `revenue_maj_le`, `profit_source` et `profit_maj_le`, `total_assets_source` et `total_assets_maj_le`, `equity_source` et `equity_maj_le`). `fiscal_year` = année de `fiscal_year_end`. `debt_ratio`, `solvency_ratio`, `gross_profit` et les autres colonnes de Pappers (`gross_result`, `total_liabilities`, `profitability_ratio`), comme `liquidity_ratio`, `revenue_trend`, `profit_trend`, `employees` et `source_url`, ne sont pas écrites : unité et définition des ratios à fixer avec R39 (lot 8), les lecteurs de la valorisation les comparant à des fractions. `source` est gardée pour ses lecteurs : source du groupe `compte_resultat`, sinon `bilan`. Une ligne `datainfogreffe` reste jusqu'à ce qu'une source retenue écrive son exercice ; les lignes `inpi` de l'ancien import et tout `total_assets` / `equity` qu'il a écrit sont effacés à la bascule (#534).
+- **Effectifs.** Entreprise présente dans `sirene_entreprises` : `companies.tranche_effectif`, `annee_effectif` et `effectifs` (`TrancheEffectif::approxHeadcount()`), groupe `effectifs` (`effectifs_source` = `sirene`, `effectifs_maj_le` = date du fichier) ; absente : valeurs stockées gardées. Table `historique_tranches_effectif` (pièce `Historique`, clé `siren`, valeurs `tranche_effectif` et `annee_effectif`) pour le périmètre suivi. Sens des codes, écrit ici une fois, d'après la documentation de l'API Sirene 3.11 de l'INSEE (« 3.1 - Les variables de l'API Sirene - Unité légale », `https://portail-api.insee.fr/catalog/api/2ba0e549-5587-3ef1-9082-99cd865de66f/doc`, page mise à jour le 2026-11-16, lue le 2026-11-27) : `NN` unité non employeuse ou présumée non employeuse (faute de déclaration reçue) ; `00` aucun salarié au 31 décembre de l'année `annee_effectif`, mais des salariés employés au cours de cette année ; `01` à `53` tranche salariée (`01` 1 ou 2 salariés … `53` 10 000 salariés et plus) ; vide inconnue (l'INSEE écrit `NN` à la place des valeurs vides depuis la version 3.11.79 du 2025-09-22). Une seule année (`annee_effectif`) est présente à la fois dans le répertoire, diffusée deux ans après. `CLAUDE.md`, `METIER.md` et `TrancheEffectif` s'y alignent en #536.
+- **Dépôts des comptes.** Famille `dpc` du BODACC, lue jour par jour depuis le 2022-01-01 (`comptes:lire-depots-bodacc`) ; une ligne de `depots_comptes` par annonce (`annonce_id` unique) : `siren`, `company_id`, `date_cloture`, `type_depot`, `confidentialite`, `date_parution`. Comme pour `bodacc_scan` (ADR-012, § Provenance des annonces), une ligne est une donnée publiée, sans groupe `_source` / `_maj_le`.
+- **PDF des cibles.** Disque `entreprises` (volume `app_entreprises`, monté sur `app` et `scheduler`, à `www-data`) ; `comptes_pdf` suit chaque bilan : `siren`, `company_id`, `bilan_id` (identifiant du bilan au RNE, unique), `date_cloture`, `etat` (`a_lire`, `lu`, `refuse`, `supprime`). Lecture par l'API des lots de Claude, un plafond de PDF par passage lu en configuration.
+- **Bouton des fiches.** Les boutons « Annuaire » et « INPI » deviennent un bouton « Dirigeants » (RNE, puis complément) par la porte `Dirigeants\Portes\DirigeantsDuSiren` ; SIREN absent de `companies` : dirigeants écrits par SIREN, aucune entreprise créée ; SIREN que le RNE et la Recherche d'entreprises ignorent : 404 ; RNE en panne : 503.
+- **Chaîne.** Les tâches sans appel au RNE déclarent la chaîne `dirigeants-comptes`, non planifiée, jusqu'à la bascule (#534), qui les range dans la chaîne `nuit` : `dirigeants:rattacher` et `comptes:rattacher` après `identite:creer-entreprises-en-attente`, `effectifs:ecrire-tranches` après `identite:charger-stock-sirene`.
+- **Lecteurs anciens renvoyés.** `is_patrimonial` sur `MAX(revenue)` et le dirigeant de `vendeur_potentiels` en trois `MAX()` (`RebuildVendeurPotentielsCommand`), « Aucun employé » à 5 points (`SizeCriterion`) → lot 8 (#346) ; filtre `effectifs_max` (`CompanyRepository`) → I1 (#201).
+- **Réparations.** R31, R34, R35, R36, R38, R40 (Annuaire) et R80 sont tenues par cette décision ; R33 l'est pour les mandats actifs, la fiche qui les liste étant refaite par I2 ; R39 reste au lot 8.
+
+**Alternatives écartées.**
+- Périmètre : les seules entreprises de `companies` (125166 vendeurs sur 1119431, MV1 : le lot 8 classerait la plupart des vendeurs sans âge du dirigeant) ; créer l'entreprise de chaque dirigeant ou compte (un million de fiches sans procédure).
+- Rattachement : mise en attente dans `rattachements_en_attente` (le lot 5 créerait ces entreprises) ; écriture de `company_id` par `Rattachement` (règle 1 de l'ADR-010 : chaque domaine écrit ses colonnes).
+- Dirigeants : une ligne par personne et par source (doublons de R33) ; supprimer les mandats absents d'une fiche relue (historique perdu, R34) ; la table de fonctions de l'ancien code, écrite sans source (`app/Support/RoleDirigeant.php`) ; masquer un code inconnu.
+- Dirigeant principal : le premier pouvoir d'une personne physique, quelle que soit sa fonction (R31) ; le dirigeant le plus âgé.
+- Appels au RNE : dans la chaîne de nuit (coupure vers 250 appels) ; une tâche par jour à heure fixe (8 fois plus lent).
+- Comptes : plusieurs exercices par année (R38) ; les ratios de Pappers recalculés sans définition fixée.
+- Effectifs : `effectifs` seul, sans la tranche (`0` confond « non renseigné » et « aucun salarié », #195) ; historique sur les seules entreprises de `companies`.
+
+**Conséquences.** #530 crée colonnes, tables et clés ci-dessus ; #531 écrit les dirigeants, #532 les comptes publiés, les dépôts et les effectifs, #533 les PDF des cibles ; #534 compare, planifie et bascule ; #535 charge les fichiers en masse de l'INPI et écrit ici leur format et leur accès ; #536 retire l'ancien code, rend `siren` `NOT NULL` et passe les ADR-014 et ADR-015 en « livrée ».
