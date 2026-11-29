@@ -242,7 +242,8 @@ test('une annonce nouvelle fait recalculer son entreprise, et pas les autres', f
 });
 
 test('une annonce rattachée après coup fait recalculer son entreprise', function (): void {
-    $entreprise = Company::factory()->create();
+    // Un SIREN à clé de Luhn juste : le rattachement écarte les mal formés (la fabrique en tire au hasard).
+    $entreprise = Company::factory()->create(['siren' => '552100554']);
     annonceDeProcedure($entreprise, '2025-03-20', OUVERTURE_LIQUIDATION, ['company_id' => null]);
     qualifierLesEntreprises();
 

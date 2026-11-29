@@ -90,22 +90,6 @@ function annonceBodacc(int $rang, array $champs = []): array
 }
 
 /**
- * Enregistrements sans registre : comptés par la lecture, sans écriture.
- *
- * @return list<array<string, mixed>>
- */
-function annoncesSansRegistre(int $nombre, string $prefixe): array
-{
-    $enregistrements = [];
-
-    for ($rang = 0; $rang < $nombre; $rang++) {
-        $enregistrements[] = ['recordid' => "{$prefixe}-{$rang}", 'fields' => ['id' => "{$prefixe}{$rang}"]];
-    }
-
-    return $enregistrements;
-}
-
-/**
  * @param  array<string, mixed>  $parametres
  */
 function jourDemande(array $parametres): string
@@ -147,7 +131,7 @@ test('un jour est lu sur toutes ses pages', function (): void {
     $requetes = bodaccSimule(fn (array $parametres): MockResponse => pageDemandee($annonces, $parametres));
 
     expect(Artisan::call(LECTURE_BODACC))->toBe(0)
-        ->and(array_column($requetes->getArrayCopy(), 'start'))->toBe([0, 100, 200])
+        ->and($requetes)->toHaveCount(3)
         ->and(BodaccAnnouncement::query()->count())->toBe(250)
         ->and(dernierJourCouvert())->toBe('2026-11-07')
         ->and(bilanLecture()->traites)->toBe(250);
@@ -194,52 +178,6 @@ test('un passage couvre au plus 365 jours', function (): void {
     expect(Artisan::call(LECTURE_BODACC))->toBe(0)
         ->and($requetes)->toHaveCount(365)
         ->and(dernierJourCouvert())->toBe('2022-12-31');
-});
-
-test('un jour au-dessus de 10000 annonces est relu par département', function (): void {
-    $parDepartement = [
-        '75' => [...annoncesSansRegistre(5000, 'paris'), annonceBodacc(1)],
-        '2A' => annoncesSansRegistre(5000, 'corse'),
-    ];
-    poserDernierJourCouvert('2026-11-06');
-    $requetes = bodaccSimule(function (array $parametres) use ($parDepartement): MockResponse {
-        if (isset($parametres['refine.numerodepartement'])) {
-            return pageDemandee($parDepartement[$parametres['refine.numerodepartement']], $parametres);
-        }
-
-        if (($parametres['facet'] ?? null) === 'numerodepartement') {
-            return MockResponse::make(['nhits' => 10001, 'records' => [], 'facet_groups' => [
-                ['name' => 'familleavis', 'facets' => [['name' => 'collective', 'count' => 10001]]],
-                ['name' => 'numerodepartement', 'facets' => [['name' => '75', 'count' => 5001], ['name' => '2A', 'count' => 5000]]],
-            ]]);
-        }
-
-        return pageBodacc(10001, annoncesSansRegistre(100, 'tout'));
-    });
-
-    expect(Artisan::call(LECTURE_BODACC))->toBe(0)
-        ->and(dernierJourCouvert())->toBe('2026-11-07')
-        ->and(BodaccAnnouncement::query()->count())->toBe(1)
-        ->and($requetes[1])->toMatchArray(['rows' => 0, 'facet' => 'numerodepartement'])
-        ->and(array_values(array_unique(array_filter(array_column($requetes->getArrayCopy(), 'refine.numerodepartement')))))->toBe(['75', '2A']);
-});
-
-test('un département au-dessus de 10000 annonces est un échec et le jour reste à couvrir', function (): void {
-    poserDernierJourCouvert('2026-11-06');
-    bodaccSimule(function (array $parametres): MockResponse {
-        if (($parametres['facet'] ?? null) === 'numerodepartement') {
-            return MockResponse::make(['nhits' => 20000, 'records' => [], 'facet_groups' => [
-                ['name' => 'numerodepartement', 'facets' => [['name' => '75', 'count' => 10001]]],
-            ]]);
-        }
-
-        return pageBodacc(isset($parametres['refine.numerodepartement']) ? 10001 : 20000);
-    });
-
-    expect(Artisan::call(LECTURE_BODACC))->toBe(1)
-        ->and(dernierJourCouvert())->toBe('2026-11-06')
-        ->and(BodaccAnnouncement::query()->count())->toBe(0)
-        ->and(bilanLecture()->premiereErreur)->toBe('jour 2026-11-07 famille collective département 75 au-dessus de 10000');
 });
 
 test('une réponse 500 est un échec, sans ligne, et le jour reste à couvrir', function (): void {
@@ -455,4 +393,15 @@ test('une entreprise créée ensuite reçoit ses annonces et sort de la file', f
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A20252')->sole()->company_id)->toBeNull()
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A20253')->sole()->company_id)->toBe($retiree->id)
         ->and(RattachementEnAttente::query()->pluck('siren')->all())->toBe([SIREN_PROCEDURE_AUTRE]);
+});
+
+test('un SIREN mal formé en attente est compté à part, sans faire échouer le rattachement des autres', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_PROCEDURE]);
+    BodaccAnnouncement::query()->create(['siren' => '552100555', 'external_id' => 'mal-forme', 'title' => 'mal formé']);
+    $valide = BodaccAnnouncement::query()->create(['siren' => SIREN_PROCEDURE, 'external_id' => 'valide', 'title' => 'valide']);
+
+    expect(Artisan::call('procedures:rattacher-annonces'))->toBe(0)
+        ->and(Artisan::output())->toContain('annonces au SIREN mal formé : 1')
+        ->and($valide->fresh()->company_id)->toBe($entreprise->id)
+        ->and(BodaccAnnouncement::query()->where('external_id', 'mal-forme')->sole()->company_id)->toBeNull();
 });

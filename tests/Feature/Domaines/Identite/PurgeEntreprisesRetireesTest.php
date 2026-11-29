@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Company;
+use App\Models\CompanyOfficer;
 use App\Models\FinancialData;
 use App\Models\OpportunityScore;
 use App\Models\TacheAvancement;
@@ -17,8 +18,8 @@ beforeEach(function (): void {
 });
 
 /**
- * Une entreprise retirée il y a `$joursDepuis` jours (`null` : active), dotée d'un score et
- * d'un exercice, lignes filles que la purge doit emporter.
+ * Une entreprise retirée il y a `$joursDepuis` jours (`null` : active), dotée d'un score, que la
+ * purge emporte, et d'un exercice, qu'elle garde par SIREN.
  */
 function entrepriseRetiree(?int $joursDepuis): Company
 {
@@ -38,7 +39,7 @@ function entreprisesRestantes(): array
     return Company::withTrashed()->orderBy('id')->pluck('id')->all();
 }
 
-test('une entreprise retirée depuis plus de 90 jours est supprimée avec ses lignes filles, les autres restent', function (): void {
+test('une entreprise retirée depuis plus de 90 jours est supprimée avec son score, les autres restent', function (): void {
     $ancienne = entrepriseRetiree(91);
     $recente = entrepriseRetiree(89);
     $active = entrepriseRetiree(null);
@@ -46,11 +47,20 @@ test('une entreprise retirée depuis plus de 90 jours est supprimée avec ses li
     expect(Artisan::call(TACHE_PURGE))->toBe(0)
         ->and(entreprisesRestantes())->toBe([$recente->id, $active->id])
         ->and(OpportunityScore::query()->where('company_id', $ancienne->id)->exists())->toBeFalse()
-        ->and(FinancialData::query()->where('company_id', $ancienne->id)->exists())->toBeFalse()
         ->and(OpportunityScore::query()->whereIn('company_id', [$recente->id, $active->id])->count())->toBe(2)
         ->and(FinancialData::query()->whereIn('company_id', [$recente->id, $active->id])->count())->toBe(2)
         ->and($active->fresh()->trashed())->toBeFalse()
         ->and(Artisan::all()[TACHE_PURGE]->bilan()->traites)->toBe(1);
+});
+
+test('les dirigeants et les comptes d\'une entreprise purgée restent par SIREN', function (): void {
+    $ancienne = entrepriseRetiree(91);
+    CompanyOfficer::factory()->create(['company_id' => $ancienne->id]);
+
+    expect(Artisan::call(TACHE_PURGE))->toBe(0)
+        ->and(Company::withTrashed()->find($ancienne->id))->toBeNull()
+        ->and(CompanyOfficer::query()->sole()->only(['company_id', 'siren']))->toBe(['company_id' => null, 'siren' => $ancienne->siren])
+        ->and(FinancialData::query()->sole()->only(['company_id', 'siren']))->toBe(['company_id' => null, 'siren' => $ancienne->siren]);
 });
 
 test('`--jours` règle l\'ancienneté du retrait', function (): void {
