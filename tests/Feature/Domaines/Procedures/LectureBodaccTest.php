@@ -90,22 +90,6 @@ function annonceBodacc(int $rang, array $champs = []): array
 }
 
 /**
- * Enregistrements sans registre : comptés par la lecture, sans écriture.
- *
- * @return list<array<string, mixed>>
- */
-function annoncesSansRegistre(int $nombre, string $prefixe): array
-{
-    $enregistrements = [];
-
-    for ($rang = 0; $rang < $nombre; $rang++) {
-        $enregistrements[] = ['recordid' => "{$prefixe}-{$rang}", 'fields' => ['id' => "{$prefixe}{$rang}"]];
-    }
-
-    return $enregistrements;
-}
-
-/**
  * @param  array<string, mixed>  $parametres
  */
 function jourDemande(array $parametres): string
