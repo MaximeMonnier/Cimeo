@@ -89,9 +89,11 @@ final class CompteResultat
             ->where(fn (Builder $requete): Builder => $requete
                 ->whereIn('siren', $sirens)
                 ->orWhereIn('company_id', array_values($entreprises)))
-            ->orderByDesc('fiscal_year_end')
             ->orderBy('id')
-            ->get();
+            ->get()
+            // Tri en PHP : MySQL range une clôture vide en dernier, PostgreSQL (ADR-009) en premier.
+            // `sortByDesc()` garde l'ordre de `id` entre deux clôtures égales.
+            ->sortByDesc(static fn (FinancialData $ligne): int => $ligne->fiscal_year_end?->getTimestamp() ?? PHP_INT_MIN);
 
         foreach ($lignes as $ligne) {
             $siren = $ligne->siren ?? ($parEntreprise[$ligne->company_id] ?? null);

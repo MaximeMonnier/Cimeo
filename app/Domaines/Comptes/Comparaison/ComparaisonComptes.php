@@ -121,6 +121,9 @@ final class ComparaisonComptes implements Comparable
     {
         $exercice = FinancialData::query()
             ->where('company_id', $entrepriseId)
+            // Une ligne sans clôture n'est pas un exercice daté : l'écarter évite le tri des vides,
+            // que MySQL et PostgreSQL (ADR-009) ne rangent pas pareil.
+            ->whereNotNull('fiscal_year_end')
             ->orderByDesc('fiscal_year_end')
             ->orderBy('id')
             ->first();

@@ -155,6 +155,19 @@ test('deux exercices de la même année écrits par l\'ancien code : celui de m�
         ->and(FinancialData::query()->orderBy('fiscal_year_end')->pluck('revenue')->all())->toBe([300, 1]);
 });
 
+test('une ligne sans clôture ne prend jamais l\'exercice d\'une ligne datée de la même année', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    $sansCloture = FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => null, 'revenue' => 7]);
+    $datee = FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-09-30', 'revenue' => 8]);
+    jeuDesRatios();
+
+    chargerLesRatios();
+
+    expect($sansCloture->refresh()->revenue)->toBe(7)
+        ->and($datee->refresh()->revenue)->toBe(1_200_000)
+        ->and($datee->fiscal_year_end->toDateString())->toBe('2023-12-31');
+});
+
 test('un chiffre vide du jeu n\'efface pas celui qu\'un PDF a complété', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS_AUTRE]);
     FinancialData::factory()->for($entreprise)->create([
