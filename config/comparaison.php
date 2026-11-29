@@ -12,6 +12,8 @@ return [
         'procedures' => \App\Domaines\Procedures\Comparaison\ComparaisonProcedures::class,
         'identite' => \App\Domaines\Identite\Comparaison\ComparaisonIdentite::class,
         'dirigeants' => \App\Domaines\Dirigeants\Comparaison\ComparaisonDirigeants::class,
+        'comptes' => \App\Domaines\Comptes\Comparaison\ComparaisonComptes::class,
+        'effectifs' => \App\Domaines\Effectifs\Comparaison\ComparaisonEffectifs::class,
     ],
 
 ];
