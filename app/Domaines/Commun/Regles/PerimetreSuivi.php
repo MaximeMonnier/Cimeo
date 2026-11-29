@@ -21,9 +21,7 @@ final class PerimetreSuivi
     {
         // `union()` est celle du query builder, que le builder Eloquent transmet : elle dédoublonne
         // les SIREN présents dans les deux tables.
-        return Company::withTrashed()
-            ->select('siren')
-            ->union(SireneEntreprise::query()->where('est_employeur', true)->select('siren'));
+        return self::entreprises()->select('siren')->union(self::employeurs()->select('siren'));
     }
 
     /**
@@ -41,18 +39,31 @@ final class PerimetreSuivi
             return [];
         }
 
-        $suivis = Company::withTrashed()->whereIn('siren', $sirens)->pluck('siren')->all();
+        $suivis = self::entreprises()->whereIn('siren', $sirens)->pluck('siren')->all();
         $restants = array_values(array_diff($sirens, $suivis));
 
         if ($restants !== []) {
-            $suivis = [
-                ...$suivis,
-                ...SireneEntreprise::query()->where('est_employeur', true)->whereIn('siren', $restants)->pluck('siren')->all(),
-            ];
+            $suivis = [...$suivis, ...self::employeurs()->whereIn('siren', $restants)->pluck('siren')->all()];
         }
 
         $suivis = array_flip($suivis);
 
         return array_values(array_filter($sirens, fn (string $siren): bool => isset($suivis[$siren])));
+    }
+
+    /**
+     * @return Builder<Company> retirées comprises
+     */
+    private static function entreprises(): Builder
+    {
+        return Company::withTrashed();
+    }
+
+    /**
+     * @return Builder<SireneEntreprise> les unités qui ont un salarié
+     */
+    private static function employeurs(): Builder
+    {
+        return SireneEntreprise::query()->where('est_employeur', true);
     }
 }
