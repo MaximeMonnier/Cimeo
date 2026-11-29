@@ -171,8 +171,12 @@ test('le tirage écarte les SIREN invalides avant la limite', function (): void 
     expect(app(ComparaisonDirigeants::class)->cles(1))->toBe([$valide->id]);
 });
 
-test('sur une fiche sans pouvoir, le nouveau dirigeant est vide même si un mandat de l\'ancien code reste actif', function (): void {
-    cibleDeLAncienCode();
+test('sur une fiche sans pouvoir, le nouveau dirigeant est vide même si un mandat du complément reste actif', function (): void {
+    $cible = cibleDeLAncienCode();
+    CompanyOfficer::factory()->for($cible)->create([
+        'name' => 'Eve Complément', 'role_code' => '30', 'type' => 'pp', 'is_active' => true,
+        'source' => 'recherche_entreprises', 'dirigeants_source' => 'recherche_entreprises',
+    ]);
     RneMock::parSiren([SIREN_COMPARE_UN => MockResponse::make(RnePayload::fiche([]))]);
 
     $colonnes = comparerLesDirigeants()->colonnes();
