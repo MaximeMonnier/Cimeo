@@ -103,7 +103,6 @@ final class RafraichirDirigeantsCibles extends TacheEnPhases
         }
 
         $this->pouvoirsIgnores += $fiche->pouvoirsIgnores;
-        $this->traite();
 
         return true;
     }
