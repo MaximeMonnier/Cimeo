@@ -51,25 +51,27 @@ test('les colonnes et les tables du lot dirigeants, comptes et effectifs existen
     ]],
 ]);
 
-test('la migration remplit le SIREN des dirigeants et des comptes existants, retirées comprises', function (): void {
+test('la migration remplit le SIREN des dirigeants et des comptes existants, retirées comprises, sauf un SIREN vide', function (): void {
     $active = Company::factory()->create(['siren' => '552100554']);
     $retiree = Company::factory()->create(['siren' => '732829320']);
     $retiree->delete();
 
+    $sansIdentite = Company::factory()->create(['siren' => '']);
+
     $migration = require base_path(MIGRATION_SIREN);
     $migration->down();
 
-    foreach ([$active, $retiree] as $entreprise) {
+    foreach ([$active, $retiree, $sansIdentite] as $entreprise) {
         DB::table('company_officers')->insert(['company_id' => $entreprise->id, 'name' => 'Jeanne Martin', 'role' => 'Gérant']);
         DB::table('financial_data')->insert(['company_id' => $entreprise->id, 'fiscal_year_end' => '2024-12-31']);
     }
 
     $migration->up();
 
-    expect(CompanyOfficer::query()->orderBy('company_id')->pluck('siren', 'company_id')->all())
-        ->toBe([$active->id => '552100554', $retiree->id => '732829320'])
-        ->and(FinancialData::query()->orderBy('company_id')->pluck('siren', 'company_id')->all())
-        ->toBe([$active->id => '552100554', $retiree->id => '732829320']);
+    $attendu = [$active->id => '552100554', $retiree->id => '732829320', $sansIdentite->id => null];
+
+    expect(CompanyOfficer::query()->orderBy('company_id')->pluck('siren', 'company_id')->all())->toBe($attendu)
+        ->and(FinancialData::query()->orderBy('company_id')->pluck('siren', 'company_id')->all())->toBe($attendu);
 });
 
 test('la migration défaite supprime les lignes sans entreprise, que la cascade aurait emportées', function (): void {

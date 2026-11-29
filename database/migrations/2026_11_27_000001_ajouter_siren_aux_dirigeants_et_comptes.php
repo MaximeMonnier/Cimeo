@@ -24,12 +24,15 @@ return new class extends Migration
             });
 
             // Requête sans modèle : une migration ne dépend pas d'un modèle qui change après elle.
-            // Eloquent ne sait pas copier une colonne d'une table jointe sans expression : le SIREN
-            // de l'entreprise, retirée comprise (la jointure ne filtre pas `deleted_at`), est
-            // recopié en une requête. `companies.siren` est unique, retirées comprises.
-            DB::table($table)
-                ->join('companies', 'companies.id', '=', "{$table}.company_id")
-                ->update(["{$table}.siren" => DB::raw('companies.siren')]);
+            // Le SIREN de l'entreprise, retirée comprise (la sous-requête ne filtre pas
+            // `deleted_at`), est recopié en une requête ; `companies.siren` est unique, retirées
+            // comprises. Un SIREN vide (ligne sans identité) n'est pas recopié : il ne rattacherait rien.
+            DB::table($table)->update([
+                'siren' => DB::table('companies')
+                    ->select('companies.siren')
+                    ->whereColumn('companies.id', "{$table}.company_id")
+                    ->where('companies.siren', '!=', ''),
+            ]);
 
             Schema::table($table, function (Blueprint $blueprint) use ($table): void {
                 $blueprint->dropForeign(['company_id']);
