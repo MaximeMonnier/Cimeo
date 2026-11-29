@@ -131,6 +131,28 @@ test('une ligne de DataInfogreffe du même exercice est reprise, ses autres colo
         ->and($ligne->total_assets)->toBe(777);
 });
 
+test('une ligne que l\'ancien code a écrite sans SIREN est reprise, sans doublon ni refus de l\'index unique', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    FinancialData::factory()->for($entreprise)->create(['siren' => null, 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
+    jeuDesRatios();
+
+    expect(chargerLesRatios())->toBe(0);
+
+    expect(FinancialData::query()->sole())
+        ->siren->toBe(SIREN_RATIOS)
+        ->revenue->toBe(1_200_000);
+});
+
+test('deux exercices de la même année écrits par l\'ancien code : celui de même clôture est repris', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 1]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-06-30', 'revenue' => 2]);
+    jeuDesRatios(ENTETE_RATIOS.SIREN_RATIOS.";2023-06-30;300;30;3;Public;C\n");
+
+    expect(chargerLesRatios())->toBe(0)
+        ->and(FinancialData::query()->orderBy('fiscal_year_end')->pluck('revenue')->all())->toBe([300, 1]);
+});
+
 test('un chiffre vide du jeu n\'efface pas celui qu\'un PDF a complété', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS_AUTRE]);
     FinancialData::factory()->for($entreprise)->create([

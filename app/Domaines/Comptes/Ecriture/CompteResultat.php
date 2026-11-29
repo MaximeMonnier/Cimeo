@@ -7,6 +7,7 @@ use App\Domaines\Comptes\Regles\ExerciceRetenu;
 use App\Domaines\Comptes\Regles\LigneRatios;
 use App\Models\FinancialData;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Seul code du domaine qui écrit le compte de résultat de `financial_data` (règle 1 de
@@ -33,18 +34,22 @@ final class CompteResultat
             return 0;
         }
 
-        $existants = self::existants(array_values(array_unique(array_map(
+        [$parDate, $parAnnee] = self::existants($entreprises, array_values(array_unique(array_map(
             static fn (LigneRatios $exercice): string => $exercice->siren,
             $exercices,
         ))));
         $ecrits = 0;
 
         foreach ($exercices as $cle => $exercice) {
-            $ligne = $existants[$cle] ?? new FinancialData;
+            $derniere = $parAnnee[$cle] ?? null;
 
-            if ($ligne->compte_resultat_source === self::SOURCE && $ligne->fiscal_year_end?->greaterThan($exercice->dateCloture)) {
+            if ($derniere?->compte_resultat_source === self::SOURCE && $derniere->fiscal_year_end?->greaterThan($exercice->dateCloture)) {
                 continue;
             }
+
+            // La ligne de même clôture d'abord : l'ancien code a pu écrire deux exercices sous une année
+            // (R38), et l'index unique (siren, clôture) refuserait de donner à l'un la clôture de l'autre.
+            $ligne = $parDate[$exercice->siren.'|'.$exercice->dateCloture->toDateString()] ?? $derniere ?? new FinancialData;
 
             $ligne->fill([
                 'siren' => $exercice->siren,
@@ -67,27 +72,42 @@ final class CompteResultat
     }
 
     /**
+     * Les lignes des SIREN, par SIREN ou, pour une ligne que l'ancien code a écrite sans SIREN
+     * après la migration (`siren` reste facultatif jusqu'à #536), par l'entreprise.
+     *
+     * @param  array<string, int>  $entreprises  id de l'entreprise, par SIREN
      * @param  list<string>  $sirens
-     * @return array<string, FinancialData> par clé `siren|année`, la clôture la plus tardive d'abord
+     * @return array{0: array<string, FinancialData>, 1: array<string, FinancialData>} par clé `siren|clôture`, puis par clé `siren|année` (la clôture la plus tardive d'abord)
      */
-    private static function existants(array $sirens): array
+    private static function existants(array $entreprises, array $sirens): array
     {
-        $existants = [];
+        $parEntreprise = array_flip($entreprises);
+        $parDate = [];
+        $parAnnee = [];
 
         $lignes = FinancialData::query()
-            ->whereIn('siren', $sirens)
+            ->where(fn (Builder $requete): Builder => $requete
+                ->whereIn('siren', $sirens)
+                ->orWhereIn('company_id', array_values($entreprises)))
             ->orderByDesc('fiscal_year_end')
             ->orderBy('id')
             ->get();
 
         foreach ($lignes as $ligne) {
+            $siren = $ligne->siren ?? ($parEntreprise[$ligne->company_id] ?? null);
             $annee = $ligne->fiscal_year_end?->year ?? $ligne->fiscal_year;
 
-            if ($annee !== null) {
-                $existants[ExerciceRetenu::cle((string) $ligne->siren, $annee)] ??= $ligne;
+            if ($siren === null || $annee === null) {
+                continue;
+            }
+
+            $parAnnee[ExerciceRetenu::cle((string) $siren, $annee)] ??= $ligne;
+
+            if ($ligne->fiscal_year_end !== null) {
+                $parDate[$siren.'|'.$ligne->fiscal_year_end->toDateString()] ??= $ligne;
             }
         }
 
-        return $existants;
+        return [$parDate, $parAnnee];
     }
 }
