@@ -133,7 +133,9 @@ test('une ligne de DataInfogreffe du même exercice est reprise, ses autres colo
 
 test('une ligne que l\'ancien code a écrite sans SIREN est reprise, sans doublon ni refus de l\'index unique', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    FinancialData::factory()->for($entreprise)->create(['siren' => null, 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
+    // L'usine recopie le SIREN de l'entreprise : l'ancien code, lui, ne l'écrit pas.
+    FinancialData::query()->update(['siren' => null]);
     jeuDesRatios();
 
     expect(chargerLesRatios())->toBe(0);
