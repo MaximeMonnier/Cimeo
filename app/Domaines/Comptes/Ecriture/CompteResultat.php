@@ -34,7 +34,7 @@ final class CompteResultat
             return 0;
         }
 
-        [$parDate, $parAnnee] = self::existants($entreprises, array_values(array_unique(array_map(
+        [$parDate, $parAnnee, $prises] = self::existants($entreprises, array_values(array_unique(array_map(
             static fn (LigneRatios $exercice): string => $exercice->siren,
             $exercices,
         ))));
@@ -49,11 +49,18 @@ final class CompteResultat
 
             // La ligne de même clôture d'abord : l'ancien code a pu écrire deux exercices sous une année
             // (R38), et l'index unique (siren, clôture) refuserait de donner à l'un la clôture de l'autre.
-            $ligne = $parDate[$exercice->siren.'|'.$exercice->dateCloture->toDateString()] ?? $derniere ?? new FinancialData;
+            $cloture = $exercice->dateCloture->toDateString();
+            $ligne = $parDate[$exercice->siren.'|'.$cloture] ?? $derniere ?? new FinancialData;
+
+            // Même règle que `RattachementComptes::exercices()` : l'entreprise qui a déjà cette clôture
+            // sur une autre ligne (écrite sans SIREN par l'ancien code) ne la reçoit pas sur celle-ci,
+            // que l'index unique (company_id, clôture) refuserait ; le chargement entier échouerait.
+            $entrepriseId = $entreprises[$exercice->siren] ?? null;
+            $prise = $entrepriseId === null ? null : ($prises["{$entrepriseId}|{$cloture}"] ?? null);
 
             $ligne->fill([
                 'siren' => $exercice->siren,
-                'company_id' => $entreprises[$exercice->siren] ?? $ligne->company_id,
+                'company_id' => $entrepriseId === null || ($prise !== null && $prise !== $ligne->id) ? $ligne->company_id : $entrepriseId,
                 'fiscal_year' => $exercice->annee(),
                 'fiscal_year_end' => $exercice->dateCloture->toDateString(),
                 'source' => self::SOURCE,
@@ -73,17 +80,22 @@ final class CompteResultat
 
     /**
      * Les lignes des SIREN, par SIREN ou, pour une ligne que l'ancien code a écrite sans SIREN
-     * après la migration (`siren` reste facultatif jusqu'à #536), par l'entreprise.
+     * après la migration (`siren` reste facultatif jusqu'à #536), par l'entreprise. À clôture
+     * égale, la ligne qui a un SIREN passe avant celle qui n'en a pas : lui donner celui de l'autre
+     * violerait l'index unique (siren, clôture).
      *
      * @param  array<string, int>  $entreprises  id de l'entreprise, par SIREN
      * @param  list<string>  $sirens
-     * @return array{0: array<string, FinancialData>, 1: array<string, FinancialData>} par clé `siren|clôture`, puis par clé `siren|année` (la clôture la plus tardive d'abord)
+     * @return array{0: array<string, FinancialData>, 1: array<string, FinancialData>, 2: array<string, int>}
+     *                                                                                                        les lignes par clé `siren|clôture`, puis par clé `siren|année` (la clôture la plus tardive d'abord),
+     *                                                                                                        puis l'id de la ligne qui porte une clôture chez une entreprise, par clé `entreprise|clôture`
      */
     private static function existants(array $entreprises, array $sirens): array
     {
         $parEntreprise = array_flip($entreprises);
         $parDate = [];
         $parAnnee = [];
+        $prises = [];
 
         $lignes = FinancialData::query()
             ->where(fn (Builder $requete): Builder => $requete
@@ -103,13 +115,33 @@ final class CompteResultat
                 continue;
             }
 
-            $parAnnee[ExerciceRetenu::cle((string) $siren, $annee)] ??= $ligne;
+            $cleAnnee = ExerciceRetenu::cle((string) $siren, $annee);
+            $parAnnee[$cleAnnee] = self::preferer($parAnnee[$cleAnnee] ?? null, $ligne);
 
             if ($ligne->fiscal_year_end !== null) {
-                $parDate[$siren.'|'.$ligne->fiscal_year_end->toDateString()] ??= $ligne;
+                $cloture = $ligne->fiscal_year_end->toDateString();
+                $parDate["{$siren}|{$cloture}"] = self::preferer($parDate["{$siren}|{$cloture}"] ?? null, $ligne);
+
+                if ($ligne->company_id !== null) {
+                    $prises["{$ligne->company_id}|{$cloture}"] = $ligne->id;
+                }
             }
         }
 
-        return [$parDate, $parAnnee];
+        return [$parDate, $parAnnee, $prises];
+    }
+
+    /**
+     * La première ligne lue, sauf si la suivante est de même clôture et porte un SIREN que la première n'a pas.
+     */
+    private static function preferer(?FinancialData $actuelle, FinancialData $ligne): FinancialData
+    {
+        if ($actuelle === null) {
+            return $ligne;
+        }
+
+        $memeCloture = $actuelle->fiscal_year_end?->toDateString() === $ligne->fiscal_year_end?->toDateString();
+
+        return $memeCloture && $actuelle->siren === null && $ligne->siren !== null ? $ligne : $actuelle;
     }
 }

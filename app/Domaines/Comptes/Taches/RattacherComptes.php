@@ -26,7 +26,8 @@ final class RattacherComptes extends Tache
 
     private int $sirenMalForme = 0;
 
-    private int $enCollision = 0;
+    /** @var array<int, true> les exercices laissés sans entreprise, par id */
+    private array $enCollision = [];
 
     /**
      * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle : la dépendance à
@@ -40,7 +41,7 @@ final class RattacherComptes extends Tache
     protected function executer(): void
     {
         $this->sirenMalForme = 0;
-        $this->enCollision = 0;
+        $this->enCollision = [];
 
         $this->parcourirParCle(
             FinancialData::query()
@@ -50,9 +51,13 @@ final class RattacherComptes extends Tache
                 ->whereIn('siren', Company::withTrashed()->select('siren')),
             self::TAILLE_LOT,
             function (Collection $comptes): void {
-                foreach ($this->entreprises($comptes->pluck('siren')->all()) as $siren => $entrepriseId) {
-                    $this->traite(RattachementComptes::exercices((string) $siren, $entrepriseId));
-                    $this->enCollision += RattachementComptes::enCollision((string) $siren, $entrepriseId);
+                [$rattaches, $restants] = RattachementComptes::exercices($this->entreprises($comptes->pluck('siren')->all()));
+
+                $this->traite($rattaches);
+
+                // Par id : un exercice laissé sans entreprise est relu par les lots suivants du passage.
+                foreach ($restants as $id) {
+                    $this->enCollision[$id] = true;
                 }
             },
         );
@@ -68,7 +73,7 @@ final class RattacherComptes extends Tache
             });
 
         $this->line("SIREN mal formés : {$this->sirenMalForme}");
-        $this->line("exercices laissés sans entreprise, clôture déjà prise : {$this->enCollision}");
+        $this->line('exercices laissés sans entreprise, clôture déjà prise : '.count($this->enCollision));
     }
 
     /**
