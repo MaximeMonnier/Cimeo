@@ -10,35 +10,35 @@ class CompanyOfficerFactory extends Factory
     protected $model = CompanyOfficer::class;
 
     private static array $roles = [
-        'Président'                    => 'executive',
-        'Directeur Général'            => 'executive',
-        'Gérant'                       => 'executive',
-        'Administrateur'               => 'board',
-        'Président du Conseil'         => 'board',
-        'Liquidateur judiciaire'       => 'legal',
-        'Mandataire judiciaire'        => 'legal',
-        'Commissaire aux comptes'      => 'officer',
+        'Président' => 'executive',
+        'Directeur Général' => 'executive',
+        'Gérant' => 'executive',
+        'Administrateur' => 'board',
+        'Président du Conseil' => 'board',
+        'Liquidateur judiciaire' => 'legal',
+        'Mandataire judiciaire' => 'legal',
+        'Commissaire aux comptes' => 'officer',
     ];
 
     public function definition(): array
     {
-        $role     = $this->faker->randomKey(self::$roles);
+        $role = $this->faker->randomKey(self::$roles);
         $roleType = self::$roles[$role];
 
         // Dirigeant entre 35 et 75 ans — important pour Module Vendeur
         $birthYear = now()->year - $this->faker->numberBetween(35, 75);
-        $birthDate = $birthYear . '-' . str_pad($this->faker->numberBetween(1, 12), 2, '0', STR_PAD_LEFT) . '-' . str_pad($this->faker->numberBetween(1, 28), 2, '0', STR_PAD_LEFT);
+        $birthDate = $birthYear.'-'.str_pad($this->faker->numberBetween(1, 12), 2, '0', STR_PAD_LEFT).'-'.str_pad($this->faker->numberBetween(1, 28), 2, '0', STR_PAD_LEFT);
 
         return [
-            'name'             => $this->faker->name(),
-            'role'             => $role,
-            'role_type'        => $roleType,
-            'type'             => 'pp',
+            'name' => $this->faker->name(),
+            'role' => $role,
+            'role_type' => $roleType,
+            'type' => 'pp',
             'appointment_date' => $this->faker->optional(0.8)->dateTimeBetween('-10 years', '-1 month'),
-            'removal_date'     => $roleType === 'legal' ? $this->faker->optional(0.3)->dateTimeBetween('-6 months', 'now') : null,
-            'birth_date'       => $birthDate,
-            'is_active'        => $roleType !== 'legal' || $this->faker->boolean(70),
-            'source'           => $this->faker->randomElement(['inpi', 'pappers']),
+            'removal_date' => $roleType === 'legal' ? $this->faker->optional(0.3)->dateTimeBetween('-6 months', 'now') : null,
+            'birth_date' => $birthDate,
+            'is_active' => $roleType !== 'legal' || $this->faker->boolean(70),
+            'source' => $this->faker->randomElement(['inpi', 'pappers']),
         ];
     }
 
@@ -46,8 +46,9 @@ class CompanyOfficerFactory extends Factory
     {
         return $this->state(function () {
             $birthYear = now()->year - $this->faker->numberBetween(58, 75);
+
             return [
-                'birth_date' => $birthYear . '-06-15',
+                'birth_date' => $birthYear.'-06-15',
             ];
         });
     }
@@ -55,9 +56,9 @@ class CompanyOfficerFactory extends Factory
     public function liquidateur(): static
     {
         return $this->state([
-            'role'      => 'Liquidateur judiciaire',
+            'role' => 'Liquidateur judiciaire',
             'role_type' => 'legal',
-            'type'      => 'pp',
+            'type' => 'pp',
             'is_active' => true,
         ]);
     }
