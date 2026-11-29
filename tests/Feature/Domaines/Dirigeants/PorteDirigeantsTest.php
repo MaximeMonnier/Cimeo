@@ -183,6 +183,13 @@ test('la coupure du RNE est un échec d\'appel en panne', function (): void {
         ->and($erreur->service)->toBe('rne');
 });
 
+test('une fiche dont formality.content est nul est un échec d\'appel, rien n\'est écrit', function (): void {
+    porteRepond(MockResponse::make(['formality' => ['content' => null]]));
+
+    expect(fn () => dirigeantsDuSiren())->toThrow(EchecAppelExterne::class, 'fiche mal formée')
+        ->and(CompanyOfficer::query()->count())->toBe(0);
+});
+
 test('une fiche mal formée est un échec d\'appel, rien n\'est écrit', function (): void {
     porteRepond(MockResponse::make(['siren' => SIREN_PORTE]));
 

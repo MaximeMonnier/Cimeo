@@ -49,20 +49,25 @@ final class ComparaisonDirigeants implements Comparable
             ->where('siren', '<>', '')
             ->whereIn('siren', CompanyOfficer::query()->select('siren')->whereNotNull('siren')->whereIn('source', self::SOURCES_ANCIENNES))
             ->inRandomOrder()
-            ->limit(min($echantillon, self::ECHANTILLON_MAX))
-            ->get();
+            ->cursor();
 
-        return $cibles
-            ->filter(function (Company $cible): bool {
-                try {
-                    Rattachement::valider((string) $cible->siren);
+        $cles = [];
 
-                    return true;
-                } catch (SirenInvalide) {
-                    return false;
-                }
-            })
-            ->modelKeys();
+        foreach ($cibles as $cible) {
+            try {
+                Rattachement::valider((string) $cible->siren);
+            } catch (SirenInvalide) {
+                continue;
+            }
+
+            $cles[] = $cible->id;
+
+            if (count($cles) >= min($echantillon, self::ECHANTILLON_MAX)) {
+                break;
+            }
+        }
+
+        return $cles;
     }
 
     /**

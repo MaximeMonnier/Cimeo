@@ -22,12 +22,21 @@ final class RegistreDirigeants
      */
     public static function ecrire(array $sirens, CarbonInterface $le): int
     {
+        // Seule une fiche lue au RNE donne des valeurs au registre : un SIREN que le RNE n'a pas rendu
+        // garde ce que l'ancien code y a écrit (règle 1 de l'ADR-010, complément : aucun).
+        $capitaux = RneEntreprise::query()->whereIn('siren', $sirens)->whereNotNull('rne_maj_le')->pluck('capital', 'siren');
+        $sirens = array_values(array_filter($sirens, fn (string $siren): bool => $capitaux->has($siren)));
+
         if ($sirens === []) {
             return 0;
         }
 
-        $mandats = CompanyOfficer::query()->whereIn('siren', $sirens)->where('is_active', true)->get()->groupBy('siren');
-        $capitaux = RneEntreprise::query()->whereIn('siren', $sirens)->pluck('capital', 'siren');
+        $mandats = CompanyOfficer::query()
+            ->whereIn('siren', $sirens)
+            ->where('dirigeants_source', EcritureDirigeants::SOURCE)
+            ->where('is_active', true)
+            ->get()
+            ->groupBy('siren');
         $ecrites = 0;
 
         foreach ($sirens as $siren) {

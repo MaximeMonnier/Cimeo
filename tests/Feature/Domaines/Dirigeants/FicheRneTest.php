@@ -119,7 +119,10 @@ test('l\'opposition à la prospection est vraie quand diffusionCommerciale vaut 
 
     expect($opposee->opposition)->toBeTrue()
         ->and($diffusee->opposition)->toBeFalse()
-        ->and($silencieuse->opposition)->toBeFalse();
+        ->and($silencieuse->opposition)->toBeFalse()
+        ->and($opposee->oppositionLue)->toBeTrue()
+        ->and($diffusee->oppositionLue)->toBeTrue()
+        ->and($silencieuse->oppositionLue)->toBeFalse();
 });
 
 test('une fiche sans formality.content est mal formée', function (array $fiche): void {

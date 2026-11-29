@@ -6,6 +6,7 @@ use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Commun\Taches\TacheEnPhases;
+use App\Domaines\Dirigeants\Ecriture\EcritureDirigeants;
 use App\Domaines\Dirigeants\Ecriture\RafraichissementRne;
 use App\Domaines\Dirigeants\Regles\FicheMalFormee;
 use App\Models\Company;
@@ -39,6 +40,8 @@ final class RafraichirDirigeantsCibles extends TacheEnPhases
 
     private int $pouvoirsIgnores = 0;
 
+    private int $sansOpposition = 0;
+
     public function __construct(private readonly RafraichissementRne $rafraichissement)
     {
         parent::__construct();
@@ -49,12 +52,14 @@ final class RafraichirDirigeantsCibles extends TacheEnPhases
         $this->sirenMalForme = 0;
         $this->introuvables = 0;
         $this->pouvoirsIgnores = 0;
+        $this->sansOpposition = 0;
 
         parent::executer();
 
         $this->line("SIREN mal formés : {$this->sirenMalForme}");
         $this->line("SIREN introuvables au RNE : {$this->introuvables}");
         $this->line("pouvoirs sans nom ignorés : {$this->pouvoirsIgnores}");
+        $this->line("fiches sans diffusionCommerciale : {$this->sansOpposition}");
     }
 
     protected function phases(): array
@@ -79,7 +84,7 @@ final class RafraichirDirigeantsCibles extends TacheEnPhases
             ->where('is_target', false)
             ->whereNotIn('siren', CompanyOfficer::query()
                 ->select('siren')
-                ->where('dirigeants_source', 'rne')
+                ->where('dirigeants_source', EcritureDirigeants::SOURCE)
                 ->whereNotNull('siren'));
     }
 
@@ -103,6 +108,7 @@ final class RafraichirDirigeantsCibles extends TacheEnPhases
         }
 
         $this->pouvoirsIgnores += $fiche->pouvoirsIgnores;
+        $this->sansOpposition += $fiche->oppositionLue ? 0 : 1;
 
         return true;
     }

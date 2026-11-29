@@ -11,6 +11,7 @@ final readonly class FicheRne
     /**
      * @param  list<Mandat>  $mandats  tels que la fiche les liste, doublons compris
      * @param  int  $pouvoirsIgnores  pouvoirs sans nom de personne ni dénomination
+     * @param  bool  $oppositionLue  la fiche porte `diffusionCommerciale` : sinon l'absence d'opposition n'est qu'une valeur par défaut
      */
     public function __construct(
         public array $mandats,
@@ -18,6 +19,7 @@ final readonly class FicheRne
         public ?string $devise,
         public bool $opposition,
         public int $pouvoirsIgnores,
+        public bool $oppositionLue,
     ) {}
 
     /**
@@ -43,6 +45,7 @@ final readonly class FicheRne
             devise: $capital !== null && is_string($devise) && $devise !== '' ? $devise : null,
             opposition: self::opposition($fiche),
             pouvoirsIgnores: $ignores,
+            oppositionLue: self::diffusion($fiche) !== null,
         );
     }
 
@@ -147,13 +150,21 @@ final readonly class FicheRne
     }
 
     /**
+     * @param  array<array-key, mixed>  $fiche
+     */
+    private static function diffusion(array $fiche): mixed
+    {
+        return data_get($fiche, 'formality.diffusionCommerciale') ?? data_get($fiche, 'formality.content.diffusionCommerciale');
+    }
+
+    /**
      * Vrai quand `diffusionCommerciale` vaut `false` : sur la fiche (`formality`), sinon dans son contenu.
      *
      * @param  array<array-key, mixed>  $fiche
      */
     private static function opposition(array $fiche): bool
     {
-        $diffusion = data_get($fiche, 'formality.diffusionCommerciale') ?? data_get($fiche, 'formality.content.diffusionCommerciale');
+        $diffusion = self::diffusion($fiche);
 
         return $diffusion === false || $diffusion === 'false';
     }

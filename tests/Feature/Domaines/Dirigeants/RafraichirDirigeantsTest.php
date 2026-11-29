@@ -34,6 +34,8 @@ beforeEach(function (): void {
     // 11 h à Paris : la veille est le 2026-11-28.
     Date::setTestNow('2026-11-29 10:00:00');
     Sleep::fake(syncWithCarbon: true);
+    // La lecture du BODACC a couvert la veille : `rafraichir-modifies` peut couvrir le même jour.
+    TacheAvancement::query()->create(['tache' => 'procedures:lire-annonces-bodacc', 'position' => '2026-11-28']);
     config(['services.inpi.username' => 'identifiant-de-test', 'services.inpi.password' => 'mot-de-passe-de-test']);
 });
 
@@ -132,6 +134,7 @@ test('un jour couvert ne se relit pas, le jour suivant se couvre après lui', fu
     expect(RneMock::sirenLus())->toBe([SIREN_UN]);
 
     Date::setTestNow('2026-11-30 10:00:00');
+    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->update(['position' => '2026-11-29']);
     entrepriseSuivie(SIREN_DEUX);
     modificationDeDirection(SIREN_DEUX, '2026-11-29');
     RneMock::parSiren([SIREN_DEUX => ficheDeLaDirection('Martin')]);
@@ -446,4 +449,81 @@ test('une limite qui n\'est pas un entier positif est un échec, sans appel (cib
     cibleSuivie(SIREN_UN);
 
     expect(Artisan::call(TACHE_CIBLES, ['--limite' => 'tout']))->toBe(1);
+});
+
+test('un jour que la lecture du BODACC n\'a pas couvert reste ouvert', function (): void {
+    entrepriseSuivie(SIREN_UN);
+    modificationDeDirection(SIREN_UN);
+    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->update(['position' => '2026-11-27']);
+    RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
+
+    expect(Artisan::call(TACHE_MODIFIES))->toBe(0)
+        ->and(RneMock::sirenLus())->toBe([])
+        ->and(positionDe(TACHE_MODIFIES))->toBeNull();
+
+    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->update(['position' => '2026-11-28']);
+
+    Artisan::call(TACHE_MODIFIES);
+
+    expect(RneMock::sirenLus())->toBe([SIREN_UN])
+        ->and(positionDe(TACHE_MODIFIES))->toBe('2026-11-28');
+});
+
+test('sans lecture du BODACC, aucun jour n\'est couvert', function (): void {
+    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->delete();
+    entrepriseSuivie(SIREN_UN);
+    modificationDeDirection(SIREN_UN);
+    RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
+
+    expect(Artisan::call(TACHE_MODIFIES))->toBe(0)
+        ->and(RneMock::sirenLus())->toBe([])
+        ->and(positionDe(TACHE_MODIFIES))->toBeNull();
+});
+
+test('une fiche dont formality.content est nul est un échec compté, pas une panne (modifies)', function (): void {
+    foreach ([SIREN_UN, SIREN_DEUX, SIREN_TROIS, SIREN_QUATRE] as $siren) {
+        entrepriseSuivie($siren);
+        modificationDeDirection($siren);
+    }
+
+    RneMock::parSiren(array_fill_keys([SIREN_UN, SIREN_DEUX, SIREN_TROIS, SIREN_QUATRE], MockResponse::make(['formality' => ['content' => null]])));
+
+    expect(Artisan::call(TACHE_MODIFIES))->toBe(1)
+        ->and(Artisan::all()[TACHE_MODIFIES]->bilan()->echecs)->toBe(4)
+        ->and(positionDe(TACHE_MODIFIES))->toBe('2026-11-28');
+});
+
+test('une fiche dont formality.content est nul est un échec compté, pas une panne (cibles)', function (): void {
+    foreach ([SIREN_UN, SIREN_DEUX, SIREN_TROIS, SIREN_QUATRE] as $siren) {
+        cibleSuivie($siren);
+    }
+
+    RneMock::parSiren(array_fill_keys([SIREN_UN, SIREN_DEUX, SIREN_TROIS, SIREN_QUATRE], MockResponse::make(['formality' => ['content' => null]])));
+
+    expect(Artisan::call(TACHE_CIBLES))->toBe(1)
+        ->and(Artisan::all()[TACHE_CIBLES]->bilan()->echecs)->toBe(4)
+        ->and(RneMock::sirenLus())->toBe([SIREN_UN, SIREN_DEUX, SIREN_TROIS, SIREN_QUATRE]);
+});
+
+test('chaque entreprise lue n\'est comptée qu\'une fois (cibles)', function (): void {
+    cibleSuivie(SIREN_UN);
+    entrepriseSuivie(SIREN_DEUX);
+    RneMock::parSiren([SIREN_UN => ficheDeLaDirection(), SIREN_DEUX => ficheDeLaDirection('Martin')]);
+
+    Artisan::call(TACHE_CIBLES);
+
+    expect(Artisan::all()[TACHE_CIBLES]->bilan()->traites)->toBe(2);
+});
+
+test('les fiches sans diffusionCommerciale se comptent, pour déceler un chemin faux', function (): void {
+    cibleSuivie(SIREN_UN);
+    cibleSuivie(SIREN_DEUX);
+    RneMock::parSiren([
+        SIREN_UN => ficheDeLaDirection(),
+        SIREN_DEUX => MockResponse::make(['formality' => ['content' => RnePayload::fiche()['formality']['content']]]),
+    ]);
+
+    Artisan::call(TACHE_CIBLES);
+
+    expect(Artisan::output())->toContain('fiches sans diffusionCommerciale : 1');
 });

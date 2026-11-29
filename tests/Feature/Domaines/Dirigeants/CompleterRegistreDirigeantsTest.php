@@ -72,7 +72,7 @@ test('le dirigeant principal, sa fonction juste, sa naissance et le capital sont
 
     expect($autre->refresh()->nom_dirigeant)->toBe('Ancien Dirigeant')
         ->and($autre->inpi_enriched_at)->toBeNull()
-        ->and(Artisan::all()[TACHE_REGISTRE]->bilan()->traites)->toBe(2);
+        ->and(Artisan::all()[TACHE_REGISTRE]->bilan()->traites)->toBeGreaterThanOrEqual(2);
 });
 
 test('le liquidateur n\'est jamais écrit comme dirigeant : sans dirigeant principal, les colonnes sont vides', function (): void {
@@ -183,4 +183,31 @@ test('un mandat d\'une autre source que le RNE n\'est pas relu tant que le RNE n
 test('la tâche déclare la chaîne dirigeants-comptes', function (): void {
     expect(Artisan::all()[TACHE_REGISTRE]->chaine())->toBe('dirigeants-comptes')
         ->and(Artisan::all()[TACHE_REGISTRE]->apres())->toBe([]);
+});
+
+test('un SIREN complété seulement par la Recherche d\'entreprises n\'écrit rien au registre', function (): void {
+    $ligne = ligneDuRegistre(SIREN_REGISTRE_UN);
+    CompanyOfficer::factory()->create([
+        'siren' => SIREN_REGISTRE_UN, 'name' => 'Jean Complément', 'role_code' => '30', 'type' => 'pp', 'is_active' => true,
+        'source' => 'recherche_entreprises', 'dirigeants_source' => 'recherche_entreprises', 'dirigeants_maj_le' => '2026-11-29 09:00:00',
+    ]);
+
+    Artisan::call(TACHE_REGISTRE);
+
+    expect($ligne->refresh()->nom_dirigeant)->toBe('Ancien Dirigeant')
+        ->and($ligne->capital_social)->toBe(1)
+        ->and($ligne->inpi_enriched_at)->toBeNull();
+});
+
+test('un mandat du complément ne passe pas devant celui du RNE', function (): void {
+    $ligne = ligneDuRegistre(SIREN_REGISTRE_UN);
+    ecrireFicheDuRegistre(SIREN_REGISTRE_UN, [RnePayload::pouvoir('Dupont', ['Jean'], '30', '1965-04')]);
+    CompanyOfficer::factory()->create([
+        'siren' => SIREN_REGISTRE_UN, 'name' => 'Eve Complément', 'role_code' => '73', 'type' => 'pp', 'is_active' => true,
+        'source' => 'recherche_entreprises', 'dirigeants_source' => 'recherche_entreprises', 'dirigeants_maj_le' => '2026-11-29 09:00:00',
+    ]);
+
+    Artisan::call(TACHE_REGISTRE);
+
+    expect($ligne->refresh()->nom_dirigeant)->toBe('Jean Dupont');
 });

@@ -11,6 +11,7 @@ use App\Domaines\Dirigeants\Ecriture\RafraichissementRne;
 use App\Domaines\Dirigeants\Regles\FicheMalFormee;
 use App\Models\BodaccScan;
 use App\Models\RneEntreprise;
+use App\Models\TacheAvancement;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
@@ -27,6 +28,9 @@ final class RafraichirDirigeantsModifies extends Tache
 {
     private const FUSEAU = 'Europe/Paris';
 
+    /** Tâche dont la position est le dernier jour du BODACC lu en entier (domaine des procédures, ADR-012). */
+    private const TACHE_BODACC = 'procedures:lire-annonces-bodacc';
+
     /** Mots qui disent, dans le texte d'une modification, que la direction a changé. */
     private const MOTS_DE_DIRECTION = ['dirigeant', 'gérant', 'président', 'administration', 'représentant'];
 
@@ -41,6 +45,8 @@ final class RafraichirDirigeantsModifies extends Tache
     private int $introuvables = 0;
 
     private int $pouvoirsIgnores = 0;
+
+    private int $sansOpposition = 0;
 
     public function __construct(private readonly RafraichissementRne $rafraichissement)
     {
@@ -58,11 +64,20 @@ final class RafraichirDirigeantsModifies extends Tache
         $this->sirenMalForme = 0;
         $this->introuvables = 0;
         $this->pouvoirsIgnores = 0;
+        $this->sansOpposition = 0;
 
         $veille = CarbonImmutable::now(self::FUSEAU)->subDay()->startOfDay();
+        $dernierJourLu = $this->dernierJourBodaccLu();
         $restant = $limite;
 
-        foreach ($this->joursACouvrir($veille, $veille) as $jour) {
+        // Un jour que la lecture du BODACC n'a pas couvert reste ouvert : ses annonces ne sont pas toutes là.
+        if ($dernierJourLu === null) {
+            $this->line('Lecture du BODACC jamais passée : aucun jour couvert.');
+        }
+
+        $dernierJour = $dernierJourLu === null ? $veille->subDay() : $dernierJourLu->min($veille);
+
+        foreach ($this->joursACouvrir($veille, $dernierJour) as $jour) {
             if (! $this->couvrirLeJour($jour, $restant)) {
                 break;
             }
@@ -71,6 +86,14 @@ final class RafraichirDirigeantsModifies extends Tache
         $this->line("SIREN mal formés : {$this->sirenMalForme}");
         $this->line("SIREN introuvables au RNE : {$this->introuvables}");
         $this->line("pouvoirs sans nom ignorés : {$this->pouvoirsIgnores}");
+        $this->line("fiches sans diffusionCommerciale : {$this->sansOpposition}");
+    }
+
+    private function dernierJourBodaccLu(): ?CarbonImmutable
+    {
+        $position = TacheAvancement::query()->where('tache', self::TACHE_BODACC)->value('position');
+
+        return $position === null ? null : CarbonImmutable::parse($position, self::FUSEAU);
     }
 
     /**
@@ -96,6 +119,7 @@ final class RafraichirDirigeantsModifies extends Tache
                 $pannesDeSuite = 0;
             } catch (SirenInvalide) {
                 $this->sirenMalForme++;
+                $restant++;
             } catch (FicheMalFormee $erreur) {
                 // Le RNE a répondu : refus propre à ce SIREN, compté, qui n'empêche pas de couvrir le jour.
                 $this->echec($erreur, ['siren' => $siren]);
@@ -142,6 +166,7 @@ final class RafraichirDirigeantsModifies extends Tache
         }
 
         $this->pouvoirsIgnores += $fiche->pouvoirsIgnores;
+        $this->sansOpposition += $fiche->oppositionLue ? 0 : 1;
         $this->traite();
     }
 
