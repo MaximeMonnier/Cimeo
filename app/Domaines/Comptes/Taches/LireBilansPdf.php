@@ -1,0 +1,275 @@
+<?php
+
+namespace App\Domaines\Comptes\Taches;
+
+use App\Domaines\Commun\AppelsExternes\Claude\ClientClaude;
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Comptes\Ecriture\ComptesPdf;
+use App\Domaines\Comptes\Ecriture\MontantsPdf;
+use App\Domaines\Comptes\Regles\DemandeLecture;
+use App\Domaines\Comptes\Regles\MontantsLus;
+use App\Models\Company;
+use App\Models\ComptePdf;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Fait lire par Claude, par lots (API Batch, moitié prix), les bilans en PDF des cibles gardés par
+ * `comptes:telecharger-bilans-pdf` (ADR-014, ADR-015). Un passage relève d'abord le lot ouvert, dont
+ * l'identifiant est la position de la tâche : terminé, ses résultats sont contrôlés et écrits en
+ * complément `pdf` de `financial_data` ; en cours, rien ne se fait. Puis, sans lot ouvert, il envoie
+ * un nouveau lot des bilans `a_lire`. Un bilan reste `a_lire` tant que son résultat n'est pas lu :
+ * un lot perdu ou expiré renvoie ses bilans au lot suivant. `--depuis-le-debut` efface la position,
+ * donc le lot ouvert : ses bilans repartent, et le lot déjà payé n'est pas relevé.
+ */
+final class LireBilansPdf extends Tache
+{
+    /** Taille d'un lot, base64 compris : l'API refuse plus de 256 Mo par lot. */
+    private const OCTETS_MAX_LOT = 200 * 1024 * 1024;
+
+    /** Un PDF plus lourd est refusé : ni l'API ni le lot ne le prendraient. */
+    private const OCTETS_MAX_PDF = 20 * 1024 * 1024;
+
+    protected $signature = 'comptes:lire-bilans-pdf';
+
+    protected $description = 'Relève le lot de lecture des bilans en PDF, écrit ses montants, puis envoie le lot suivant';
+
+    private int $envoyes = 0;
+
+    private int $ignores = 0;
+
+    private int $sorties = 0;
+
+    private int $sansEcriture = 0;
+
+    private int $illisibles = 0;
+
+    public function __construct(private readonly ClientClaude $claude)
+    {
+        parent::__construct();
+    }
+
+    /**
+     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle.
+     */
+    public function chaine(): ?string
+    {
+        return 'dirigeants-comptes';
+    }
+
+    protected function executer(): void
+    {
+        $this->envoyes = 0;
+        $this->ignores = 0;
+        $this->sorties = 0;
+        $this->sansEcriture = 0;
+        $this->illisibles = 0;
+
+        $lotOuvert = $this->position();
+
+        if ($lotOuvert === null || $this->relever($lotOuvert)) {
+            $this->envoyer();
+        }
+
+        $this->line("bilans envoyés à lire : {$this->envoyes}");
+        $this->line("résultats ignorés (bilan inconnu, déjà traité ou à reprendre) : {$this->ignores}");
+        $this->line("résultats de non-cibles, fichier supprimé : {$this->sorties}");
+        $this->line("exercices dont l'année est tenue par une autre clôture : {$this->sansEcriture}");
+        $this->line("lignes de résultats illisibles : {$this->illisibles}");
+    }
+
+    /**
+     * @return bool vrai : le lot est clos (lu, ou perdu pour l'API), un nouveau peut partir
+     */
+    private function relever(string $lotId): bool
+    {
+        $lot = $this->claude->lot($lotId);
+
+        if ($lot === null) {
+            $this->echec("lot {$lotId} inconnu de l'API : ses bilans repartent au lot suivant");
+            $this->avancer(null);
+
+            return true;
+        }
+
+        if ($lot['statut'] !== 'ended') {
+            $this->info("Lot {$lotId} en cours ({$lot['statut']}).");
+
+            return false;
+        }
+
+        if ($lot['resultats'] === null) {
+            $this->echec("lot {$lotId} terminé sans adresse de résultats");
+
+            return false;
+        }
+
+        $resultats = [];
+
+        try {
+            $this->illisibles = $this->claude->lireLesResultats($lotId, $lot['resultats'], function (array $ligne) use (&$resultats): void {
+                $cle = $ligne['custom_id'] ?? null;
+
+                if (is_string($cle) && ctype_digit($cle)) {
+                    $resultats[(int) $cle] = is_array($ligne['result'] ?? null) ? $ligne['result'] : [];
+                }
+            });
+        } catch (EchecAppelExterne $erreur) {
+            if ($erreur->statut !== 404) {
+                throw $erreur;
+            }
+
+            // Résultats retirés par l'API (conservés 29 jours, supposé) : le lot est perdu, ses bilans repartent.
+            $this->echec("lot {$lotId} : résultats retirés par l'API, ses bilans repartent au lot suivant");
+            $this->avancer(null);
+
+            return true;
+        }
+
+        if ($this->illisibles > 0) {
+            // Un bilan dont la ligne est perdue repart au lot suivant, payé une seconde fois : à signaler.
+            $this->echec("lot {$lotId} : {$this->illisibles} ligne(s) de résultats illisible(s)");
+        }
+
+        $this->ecrire($resultats);
+        $this->avancer(null);
+
+        return true;
+    }
+
+    /**
+     * Un résultat se traite une fois : une ligne n'est écrite que depuis l'état `a_lire`, et l'état
+     * change dans la même transaction que les montants. Un passage interrompu relit le même lot et
+     * ne refait que ce qui reste.
+     *
+     * @param  array<int, array<array-key, mixed>>  $resultats  par identifiant de `comptes_pdf`
+     */
+    private function ecrire(array $resultats): void
+    {
+        $pdfs = ComptePdf::query()->with('entreprise')->whereIn('id', array_keys($resultats))->get()->keyBy('id');
+
+        foreach ($resultats as $id => $resultat) {
+            $pdf = $pdfs->get($id);
+            $type = $resultat['type'] ?? null;
+
+            // Expiré, annulé ou en erreur de serveur : l'API n'a rien lu, le bilan repart au lot suivant.
+            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || in_array($type, ['expired', 'canceled'], true) || $this->erreurDeServeur($resultat)) {
+                $this->ignores++;
+
+                continue;
+            }
+
+            // Une écriture ne touche que des cibles ; ce que l'entreprise a déjà reçu reste.
+            if ($pdf->entreprise?->is_target !== true) {
+                ComptesPdf::supprimerLeFichier($pdf);
+                ComptesPdf::marquer($pdf, ComptesPdf::SUPPRIME);
+                $this->sorties++;
+
+                continue;
+            }
+
+            $montants = $this->montants($resultat, $pdf);
+
+            if ($montants === null) {
+                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                $this->echec('résultat de lecture refusé', ['compte_pdf' => $id, 'type' => $type]);
+
+                continue;
+            }
+
+            try {
+                DB::transaction(function () use ($pdf, $montants): void {
+                    if (MontantsPdf::ecrire($pdf, $montants, Date::now()) === null) {
+                        $this->sansEcriture++;
+                    }
+
+                    ComptesPdf::marquer($pdf, ComptesPdf::LU);
+                });
+                $this->traite();
+            } catch (QueryException $erreur) {
+                // Une écriture refusée par la base ne doit pas bloquer les autres résultats du lot ni
+                // laisser le lot ouvert : ce bilan est refusé, comme tout résultat inutilisable.
+                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                $this->echec($erreur, ['compte_pdf' => $id]);
+            }
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $resultat
+     */
+    private function erreurDeServeur(array $resultat): bool
+    {
+        // L'API enveloppe l'erreur : `result.error.error.type` ; la forme sans enveloppe est admise.
+        $erreur = $resultat['error'] ?? null;
+        $erreur = is_array($erreur) && is_array($erreur['error'] ?? null) ? $erreur['error'] : $erreur;
+        $type = is_array($erreur) ? ($erreur['type'] ?? null) : null;
+
+        return ($resultat['type'] ?? null) === 'errored' && in_array($type, ['api_error', 'overloaded_error', 'rate_limit_error'], true);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $resultat
+     */
+    private function montants(array $resultat, ComptePdf $pdf): ?MontantsLus
+    {
+        $message = $resultat['message'] ?? null;
+        $entree = ($resultat['type'] ?? null) === 'succeeded' && is_array($message) ? DemandeLecture::entreeDeLOutil($message) : null;
+
+        return $entree === null || $pdf->date_cloture === null ? null : MontantsLus::lire($entree, $pdf->date_cloture);
+    }
+
+    private function envoyer(): void
+    {
+        $disque = Storage::disk(ComptesPdf::DISQUE);
+        $demandes = [];
+        $octets = 0;
+
+        $aLire = ComptePdf::query()
+            ->where('etat', ComptesPdf::A_LIRE)
+            ->whereIn('company_id', Company::query()->select('id')->where('is_target', true))
+            ->orderBy('id')
+            ->limit(max(1, (int) config('services.anthropic.pdf_par_lot')))
+            ->get();
+
+        foreach ($aLire as $pdf) {
+            $chemin = ComptesPdf::chemin($pdf->siren, $pdf->bilan_id);
+            $taille = $disque->exists($chemin) ? $disque->size($chemin) : null;
+
+            if ($taille === null || $taille > self::OCTETS_MAX_PDF) {
+                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                $this->echec($taille === null ? 'fichier du bilan absent' : 'fichier du bilan trop lourd', ['compte_pdf' => $pdf->id]);
+
+                continue;
+            }
+
+            $encode = intdiv($taille + 2, 3) * 4;
+
+            // Le reste part au lot suivant.
+            if ($octets + $encode > self::OCTETS_MAX_LOT) {
+                break;
+            }
+
+            $contenu = $disque->get($chemin);
+
+            if ($contenu === null) {
+                continue;
+            }
+
+            $octets += $encode;
+            $demandes[] = DemandeLecture::pour($pdf->id, base64_encode($contenu));
+        }
+
+        if ($demandes === []) {
+            $this->info('Aucun bilan à lire.');
+
+            return;
+        }
+
+        $this->avancer($this->claude->creerLot($demandes));
+        $this->envoyes = count($demandes);
+    }
+}

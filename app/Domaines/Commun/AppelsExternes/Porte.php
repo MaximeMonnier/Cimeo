@@ -56,6 +56,11 @@ final class Porte
     /**
      * @param  non-empty-list<string>  $champsAttendus  champs du corps JSON, en notation pointée
      * @param  list<int>  $statutsIntrouvable
+     * @param  bool  $champsOmissibles  vrai : l'API omet un champ dont la liste est vide, tout JSON qui se
+     *                                  décode en tableau est accepté, vide compris (l'INPI rend `[]` pour une
+     *                                  entreprise sans document : 77 réponses sur 791 de la mesure de #470),
+     *                                  et `$champsAttendus` ne fait que nommer ce que l'appelant lit ; un
+     *                                  corps qui n'est pas du JSON reste refusé
      *
      * @throws EchecAppelExterne
      */
@@ -65,6 +70,7 @@ final class Porte
         Request $requete,
         array $champsAttendus,
         array $statutsIntrouvable = [404],
+        bool $champsOmissibles = false,
     ): ReponseExterne {
         $declaration = $this->declaration($service);
 
@@ -74,7 +80,7 @@ final class Porte
 
         $reponse = $this->expedier($service, $declaration, $connecteur, $requete);
 
-        return $this->controler($service, $reponse, $champsAttendus, $statutsIntrouvable);
+        return $this->controler($service, $reponse, $champsAttendus, $statutsIntrouvable, $champsOmissibles);
     }
 
     /**
@@ -302,9 +308,10 @@ final class Porte
         Response $reponse,
         array $champsAttendus,
         array $statutsIntrouvable,
+        bool $champsOmissibles,
     ): ReponseExterne {
         $statut = $reponse->status();
-        $corps = $reponse->successful() ? $this->corpsAttendu($reponse, $champsAttendus) : null;
+        $corps = $reponse->successful() ? $this->corpsAttendu($reponse, $champsAttendus, $champsOmissibles) : null;
 
         if ($corps !== null) {
             return new ReponseExterne($statut, $corps, false);
@@ -321,7 +328,7 @@ final class Porte
      * @param  list<string>  $champsAttendus
      * @return array<array-key, mixed>|null null : corps non JSON, ou champ attendu absent
      */
-    private function corpsAttendu(Response $reponse, array $champsAttendus): ?array
+    private function corpsAttendu(Response $reponse, array $champsAttendus, bool $champsOmissibles): ?array
     {
         try {
             $corps = $reponse->json();
@@ -330,7 +337,7 @@ final class Porte
             return null;
         }
 
-        return Arr::has($corps, $champsAttendus) ? $corps : null;
+        return $champsOmissibles || Arr::has($corps, $champsAttendus) ? $corps : null;
     }
 
     private function echec(string $service, ?int $statut, string $motif, ?Throwable $precedente = null): EchecAppelExterne

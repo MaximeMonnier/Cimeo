@@ -4,11 +4,12 @@ namespace App\Domaines\Commun\AppelsExternes\Rne;
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Porte;
+use Closure;
 
 /**
- * Lit les fiches du RNE par la porte des appels externes (ADR-011, ADR-015). Le jeton vit dans
- * l'objet, le temps d'un passage : jamais en cache ni en base (R80). Un 401 déclenche une
- * reconnexion ; un second 401, ou une connexion refusée, lève `CoupureRne`.
+ * Lit les fiches et les documents du RNE par la porte des appels externes (ADR-011, ADR-015). Le
+ * jeton vit dans l'objet, le temps d'un passage : jamais en cache ni en base (R80). Un 401
+ * déclenche une reconnexion ; un second 401, ou une connexion refusée, lève `CoupureRne`.
  */
 final class ClientRne
 {
@@ -26,10 +27,66 @@ final class ClientRne
      */
     public function fiche(string $siren): ?array
     {
+        return $this->avecReconnexion(function (RneConnecteur $connecteur) use ($siren): ?array {
+            $reponse = $this->porte->envoyer(self::SERVICE, $connecteur, new LireEntreprise($siren, $this->jeton($connecteur)), [LireEntreprise::CHAMP_ATTENDU]);
+
+            return $reponse->introuvable ? null : $reponse->corps;
+        });
+    }
+
+    /**
+     * @return array<array-key, mixed>|null la réponse entière, `bilans` absent quand l'entreprise n'en a aucun ; null : le RNE ignore ce SIREN
+     *
+     * @throws EchecAppelExterne
+     * @throws CoupureRne
+     */
+    public function documents(string $siren): ?array
+    {
+        return $this->avecReconnexion(function (RneConnecteur $connecteur) use ($siren): ?array {
+            $reponse = $this->porte->envoyer(
+                self::SERVICE,
+                $connecteur,
+                new ListerDocuments($siren, $this->jeton($connecteur)),
+                [ListerDocuments::CHAMP_BILANS],
+                champsOmissibles: true,
+            );
+
+            return $reponse->introuvable ? null : $reponse->corps;
+        });
+    }
+
+    /**
+     * Écrit le PDF d'un bilan dans `$chemin` ; un bilan annoncé qui n'existe pas (404) est un échec.
+     *
+     * @throws EchecAppelExterne
+     * @throws CoupureRne
+     */
+    public function telecharger(string $bilanId, string $chemin): void
+    {
+        $this->avecReconnexion(function (RneConnecteur $connecteur) use ($bilanId, $chemin): null {
+            $this->porte->telecharger(self::SERVICE, $connecteur, new TelechargerBilan($bilanId, $this->jeton($connecteur)), $chemin, TelechargerBilan::TYPES_ACCEPTES);
+
+            return null;
+        });
+    }
+
+    /**
+     * Une requête ne passe qu'une fois par la porte : `$appel` en construit une neuve à chaque essai.
+     *
+     * @template T
+     *
+     * @param  Closure(RneConnecteur): T  $appel
+     * @return T
+     *
+     * @throws EchecAppelExterne
+     * @throws CoupureRne
+     */
+    private function avecReconnexion(Closure $appel): mixed
+    {
         $connecteur = new RneConnecteur;
 
         try {
-            return $this->lire($connecteur, $siren);
+            return $appel($connecteur);
         } catch (EchecAppelExterne $erreur) {
             if ($erreur->statut !== 401) {
                 throw $erreur;
@@ -39,23 +96,10 @@ final class ClientRne
         $this->jeton = null;
 
         try {
-            return $this->lire($connecteur, $siren);
+            return $appel($connecteur);
         } catch (EchecAppelExterne $erreur) {
             throw $erreur->statut === 401 ? new CoupureRne($erreur) : $erreur;
         }
-    }
-
-    /**
-     * @return array<array-key, mixed>|null
-     *
-     * @throws EchecAppelExterne
-     * @throws CoupureRne
-     */
-    private function lire(RneConnecteur $connecteur, string $siren): ?array
-    {
-        $reponse = $this->porte->envoyer(self::SERVICE, $connecteur, new LireEntreprise($siren, $this->jeton($connecteur)), [LireEntreprise::CHAMP_ATTENDU]);
-
-        return $reponse->introuvable ? null : $reponse->corps;
     }
 
     /**
