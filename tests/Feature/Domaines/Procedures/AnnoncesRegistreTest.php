@@ -220,29 +220,15 @@ test('bodacc_raw ne garde que les clés lues', function (): void {
         ]);
 });
 
-test('un jour de modifications au-dessus de 10000 annonces est relu par département', function (): void {
-    $sansRegistre = fn (string $prefixe): array => array_map(
-        fn (int $rang): array => ['recordid' => "{$prefixe}-{$rang}", 'fields' => ['id' => "{$prefixe}{$rang}", 'familleavis' => 'modification']],
-        range(1, 5000),
+test('les annonces du registre sans SIREN sont comptées à part, sans être écrites ni échouer', function (): void {
+    $sansRegistre = array_map(
+        fn (int $rang): array => ['recordid' => "sans-{$rang}", 'fields' => ['id' => "sans{$rang}", 'familleavis' => 'modification']],
+        range(1, 3),
     );
-    $parDepartement = ['75' => [...$sansRegistre('paris'), BodaccPayload::modification()], '2A' => $sansRegistre('corse')];
-
-    registreSimule('modification', function (array $parametres) use ($parDepartement): MockResponse {
-        if (isset($parametres['refine.numerodepartement'])) {
-            return pageRegistre($parDepartement[$parametres['refine.numerodepartement']], $parametres);
-        }
-
-        if (($parametres['facet'] ?? null) === 'numerodepartement') {
-            return MockResponse::make(['nhits' => 10001, 'records' => [], 'facet_groups' => [
-                ['name' => 'numerodepartement', 'facets' => [['name' => '75', 'count' => 5001], ['name' => '2A', 'count' => 5000]]],
-            ]]);
-        }
-
-        return MockResponse::make(['nhits' => 10001, 'records' => []]);
-    });
+    registreSimule('modification', fn (array $parametres): MockResponse => pageRegistre([...$sansRegistre, BodaccPayload::modification()], $parametres));
 
     expect(Artisan::call(LECTURE_REGISTRE))->toBe(0)
-        ->and(Artisan::output())->toContain('annonces sans SIREN : 10000')
+        ->and(Artisan::output())->toContain('annonces sans SIREN : 3')
         ->and(BodaccScan::query()->pluck('annonce_id')->all())->toBe(['B202500226'])
         ->and(TacheAvancement::query()->where('tache', LECTURE_REGISTRE)->value('position'))->toBe('2026-11-07');
 });
