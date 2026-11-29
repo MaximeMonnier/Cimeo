@@ -82,6 +82,24 @@ test('un corps vide est mal formé', function (): void {
         });
 });
 
+test('un champ omissible peut manquer à un objet JSON, mais pas à un corps qui n\'en est pas un', function (): void {
+    $envoyer = fn (MockResponse $reponse): ReponseExterne => app(Porte::class)->envoyer(
+        'essai',
+        (new ServiceEssaiConnector)->withMockClient(new MockClient([$reponse])),
+        new LireEssai,
+        ['id'],
+        champsOmissibles: true,
+    );
+
+    expect($envoyer(MockResponse::make(['autre' => 1]))->corps)->toBe(['autre' => 1])
+        ->and($envoyer(MockResponse::make('{}'))->corps)->toBe([])
+        ->and($envoyer(MockResponse::make(['id' => 7]))->corps)->toBe(['id' => 7])
+        ->and(fn () => $envoyer(MockResponse::make('<html>panne</html>')))->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        })
+        ->and(fn () => $envoyer(MockResponse::make('12')))->toThrow(EchecAppelExterne::class);
+});
+
 test('un appel sans champ attendu est refusé sans envoi', function (): void {
     $client = new MockClient([MockResponse::make(['id' => 1])]);
 
