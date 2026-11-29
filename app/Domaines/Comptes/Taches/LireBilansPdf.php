@@ -10,6 +10,7 @@ use App\Domaines\Comptes\Regles\DemandeLecture;
 use App\Domaines\Comptes\Regles\MontantsLus;
 use App\Models\Company;
 use App\Models\ComptePdf;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\Storage;
  * l'identifiant est la position de la tâche : terminé, ses résultats sont contrôlés et écrits en
  * complément `pdf` de `financial_data` ; en cours, rien ne se fait. Puis, sans lot ouvert, il envoie
  * un nouveau lot des bilans `a_lire`. Un bilan reste `a_lire` tant que son résultat n'est pas lu :
- * un lot perdu ou expiré renvoie ses bilans au lot suivant.
+ * un lot perdu ou expiré renvoie ses bilans au lot suivant. `--depuis-le-debut` efface la position,
+ * donc le lot ouvert : ses bilans repartent, et le lot déjà payé n'est pas relevé.
  */
 final class LireBilansPdf extends Tache
 {
@@ -113,6 +115,11 @@ final class LireBilansPdf extends Tache
             }
         });
 
+        if ($this->illisibles > 0) {
+            // Un bilan dont la ligne est perdue repart au lot suivant, payé une seconde fois : à signaler.
+            $this->echec("lot {$lotId} : {$this->illisibles} ligne(s) de résultats illisible(s)");
+        }
+
         $this->ecrire($resultats);
         $this->avancer(null);
 
@@ -134,8 +141,8 @@ final class LireBilansPdf extends Tache
             $pdf = $pdfs->get($id);
             $type = $resultat['type'] ?? null;
 
-            // Expiré ou annulé : l'API n'a rien lu, le bilan repart au lot suivant.
-            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || in_array($type, ['expired', 'canceled'], true)) {
+            // Expiré, annulé ou en erreur de serveur : l'API n'a rien lu, le bilan repart au lot suivant.
+            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || in_array($type, ['expired', 'canceled'], true) || $this->erreurDeServeur($resultat)) {
                 $this->ignores++;
 
                 continue;
@@ -159,15 +166,35 @@ final class LireBilansPdf extends Tache
                 continue;
             }
 
-            DB::transaction(function () use ($pdf, $montants): void {
-                if (MontantsPdf::ecrire($pdf, $montants, Date::now()) === null) {
-                    $this->sansEcriture++;
-                }
+            try {
+                DB::transaction(function () use ($pdf, $montants): void {
+                    if (MontantsPdf::ecrire($pdf, $montants, Date::now()) === null) {
+                        $this->sansEcriture++;
+                    }
 
-                ComptesPdf::marquer($pdf, ComptesPdf::LU);
-            });
-            $this->traite();
+                    ComptesPdf::marquer($pdf, ComptesPdf::LU);
+                });
+                $this->traite();
+            } catch (QueryException $erreur) {
+                // Une écriture refusée par la base ne doit pas bloquer les autres résultats du lot ni
+                // laisser le lot ouvert : ce bilan est refusé, comme tout résultat inutilisable.
+                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                $this->echec($erreur, ['compte_pdf' => $id]);
+            }
         }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $resultat
+     */
+    private function erreurDeServeur(array $resultat): bool
+    {
+        // L'API enveloppe l'erreur : `result.error.error.type` ; la forme sans enveloppe est admise.
+        $erreur = $resultat['error'] ?? null;
+        $erreur = is_array($erreur) && is_array($erreur['error'] ?? null) ? $erreur['error'] : $erreur;
+        $type = is_array($erreur) ? ($erreur['type'] ?? null) : null;
+
+        return ($resultat['type'] ?? null) === 'errored' && in_array($type, ['api_error', 'overloaded_error'], true);
     }
 
     /**

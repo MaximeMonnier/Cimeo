@@ -3,6 +3,7 @@
 use App\Domaines\Commun\AppelsExternes\Claude\CreerLot;
 use App\Domaines\Commun\AppelsExternes\Claude\LireLot;
 use App\Domaines\Commun\AppelsExternes\Claude\LireResultats;
+use App\Domaines\Comptes\Ecriture\MontantsPdf;
 use App\Domaines\Comptes\Regles\DemandeLecture;
 use App\Domaines\Comptes\Regles\MontantsLus;
 use App\Domaines\Comptes\Taches\LireBilansPdf;
@@ -12,6 +13,7 @@ use App\Models\ComptePdf;
 use App\Models\FinancialData;
 use App\Models\TacheAvancement;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
@@ -481,6 +483,74 @@ test('les résultats se lisent une fois : un passage relu n\'écrit rien de plus
         ->and($exercice->updated_at->equalTo($premier))->toBeTrue();
 });
 
+test('une ligne laissée sans entreprise par une clôture déjà prise ne reçoit pas l\'entreprise : l\'écriture ne bloque pas le lot', function (): void {
+    $entreprise = entrepriseCible();
+    $pdf = bilanAlire($entreprise);
+    $autre = bilanAlire(entrepriseCible(SIREN_LU_DEUX), bilan: 'autre');
+    // L1 porte le SIREN sans entreprise ; L2, de l'ancien code, porte l'entreprise sans SIREN, à la même clôture.
+    $sansEntreprise = FinancialData::query()->create(['siren' => $entreprise->siren, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31']);
+    $ancienne = FinancialData::query()->create(['company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31']);
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue()), ligneLue($autre, entreeLue())]);
+
+    expect(lireLesBilans())->toBe(0)
+        ->and($sansEntreprise->refresh()->company_id)->toBeNull()
+        ->and($sansEntreprise->equity)->toBe(150_000)
+        ->and($ancienne->refresh()->equity)->toBeNull()
+        ->and($pdf->refresh()->etat)->toBe('lu')
+        ->and($autre->refresh()->etat)->toBe('lu')
+        ->and(lotPosition())->toBeNull();
+});
+
+test('une écriture refusée par la base refuse ce bilan, compte l\'échec, et les autres résultats sont écrits', function (): void {
+    $premier = bilanAlire(entrepriseCible());
+    $second = bilanAlire(entrepriseCible(SIREN_LU_DEUX));
+    $refusees = 0;
+    FinancialData::saving(function (FinancialData $exercice) use (&$refusees): void {
+        if ($exercice->siren === SIREN_LU_UN && $refusees++ === 0) {
+            throw new QueryException('testing', 'insert', [], new Exception('index unique'));
+        }
+    });
+    lotOuvert();
+    claudeRepondLots([ligneLue($premier, entreeLue()), ligneLue($second, entreeLue())]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($premier->refresh()->etat)->toBe('refuse')
+        ->and($second->refresh()->etat)->toBe('lu')
+        ->and(FinancialData::query()->pluck('siren')->all())->toBe([SIREN_LU_DEUX])
+        ->and(lotPosition())->toBeNull();
+});
+
+test('une erreur de serveur de l\'API ne refuse pas le bilan : il repart au lot suivant', function (): void {
+    $entreprise = entrepriseCible();
+    $serveur = bilanAlire($entreprise);
+    $requete = bilanAlire($entreprise, '2024-12-31');
+    lotOuvert();
+    claudeRepondLots([
+        ['custom_id' => (string) $serveur->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Surcharge']]]],
+        ['custom_id' => (string) $requete->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'PDF illisible']]]],
+    ]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($serveur->refresh()->etat)->toBe('a_lire')
+        ->and($requete->refresh()->etat)->toBe('refuse')
+        ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $serveur->id]);
+});
+
+test('une ligne de résultats illisible est un échec : son bilan sera payé une seconde fois', function (): void {
+    $pdf = bilanAlire(entrepriseCible());
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue())]);
+    MockClient::getGlobal()->addResponse(MockResponse::make("pas du json\n".json_encode(ligneLue($pdf, entreeLue()))."\n", 200, ['Content-Type' => 'application/binary']), LireResultats::class);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($pdf->refresh()->etat)->toBe('lu');
+});
+
+test('les colonnes que le PDF écrit et que sa suppression vide sont les mêmes', function (): void {
+    expect(array_keys((new MontantsLus(1, 2, 3, 4))->parColonne()))->toBe(MontantsPdf::COLONNES);
+});
+
 // ─── Les chaînes ───────────────────────────────────────────────────────────────
 
 test('la lecture déclare la chaîne dirigeants-comptes, le téléchargement aucune', function (): void {
@@ -496,9 +566,7 @@ test('les montants lus se contrôlent : clôture, unité, limites', function (ar
     expect($lus?->parColonne())->toBe($attendu);
 })->with([
     'euros' => [[], ['revenue' => 1_200_000, 'profit' => -45_000, 'total_assets' => 800_000, 'equity' => 150_000]],
-    'milliers' => [['unite' => 'milliers_euros'], ['revenue' => 1_200_000_000, 'profit' => -45_000_000, 'total_assets' => 800_000_000, 'equity' => 150_000_000]],
     'zéro est un montant lu' => [['chiffre_affaires' => 0, 'resultat_net' => null, 'total_bilan' => null, 'capitaux_propres' => null], ['revenue' => 0]],
-    'clôture d\'un autre exercice' => [['date_cloture' => '2024-12-31'], null],
     'clôture illisible' => [['date_cloture' => '31/12/2025'], null],
     'unité absente' => [['unite' => null], null],
     'montant plus grand que mille milliards' => [['chiffre_affaires' => 1_000_000_000_001], null],

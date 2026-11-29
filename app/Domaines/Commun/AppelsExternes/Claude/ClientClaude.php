@@ -10,11 +10,14 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Lit et crée des lots de demandes de Claude par la porte des appels externes (ADR-011, ADR-014) :
  * un lot est créé, son état relevé, puis ses résultats lus ligne par ligne. Un lot de PDF coûte
- * de l'argent : rien ici ne le crée deux fois.
+ * de l'argent : sa création ne se renvoie pas (service `claude_creation`, un seul envoi).
  */
 final class ClientClaude
 {
     public const SERVICE = ClaudeConnecteur::SERVICE;
+
+    /** Un seul envoi : un lot reçu par l'API mais dont la réponse s'est perdue serait payé deux fois. */
+    public const SERVICE_CREATION = 'claude_creation';
 
     private const DISQUE = 'entreprises';
 
@@ -28,7 +31,7 @@ final class ClientClaude
      */
     public function creerLot(array $demandes): string
     {
-        $reponse = $this->porte->envoyer(self::SERVICE, new ClaudeConnecteur, new CreerLot($demandes), [CreerLot::CHAMP_ATTENDU], []);
+        $reponse = $this->porte->envoyer(self::SERVICE_CREATION, new ClaudeConnecteur, new CreerLot($demandes), [CreerLot::CHAMP_ATTENDU], []);
         $identifiant = $reponse->corps[CreerLot::CHAMP_ATTENDU];
 
         if (! is_string($identifiant) || ! LireLot::identifiantAdmis($identifiant)) {

@@ -54,6 +54,8 @@ return [
         // minute est le choix du ticket, à confronter à cette page avec la clé du compte (#534) ; un
         // passage n'envoie qu'un lot, relève un lot et télécharge ses résultats.
         'claude' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000],
+        // La création d'un lot ne se renvoie pas : un lot reçu dont la réponse se perd serait payé deux fois.
+        'claude_creation' => ['par_minute' => 30, 'envois' => 1, 'pause_ms' => 2000],
     ],
 
     /*

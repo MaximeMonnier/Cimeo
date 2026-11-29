@@ -48,9 +48,16 @@ final class MontantsPdf
                 'source' => self::SOURCE,
             ])->refresh();
         } else {
-            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan.
+            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan,
+            // sauf si l'entreprise a déjà cette clôture sur une autre ligne : l'index unique
+            // (company_id, fiscal_year_end) refuserait l'écriture (même règle que `CompteResultat`).
             $exercice->siren ??= $pdf->siren;
-            $exercice->company_id ??= $pdf->company_id;
+
+            if ($pdf->company_id !== null && ! $lignes->contains(static fn (FinancialData $ligne): bool => $ligne->id !== $exercice->id
+                && $ligne->company_id === $pdf->company_id
+                && $ligne->fiscal_year_end?->toDateString() === $cloture?->toDateString())) {
+                $exercice->company_id ??= $pdf->company_id;
+            }
         }
 
         $ecrits = 0;

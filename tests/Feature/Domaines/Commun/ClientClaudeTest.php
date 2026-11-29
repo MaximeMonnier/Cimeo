@@ -80,7 +80,7 @@ test('une création de lot refusée est un échec, jamais un identifiant', funct
     claudeRepond([CreerLot::class => MockResponse::make(['error' => ['type' => 'invalid_request_error']], 400)]);
 
     expect(fn () => clientClaude()->creerLot([uneDemande()]))->toThrow(function (EchecAppelExterne $echec): void {
-        expect($echec->statut)->toBe(400)->and($echec->service)->toBe('claude');
+        expect($echec->statut)->toBe(400)->and($echec->service)->toBe('claude_creation');
     });
 });
 
@@ -184,5 +184,6 @@ test('la requête des résultats ne suit aucune redirection : x-api-key irait à
 });
 
 test('le service claude est déclaré pour la porte', function (): void {
-    expect(config('appels_externes.services.claude'))->toBe(['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000]);
+    expect(config('appels_externes.services.claude'))->toBe(['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000])
+        ->and(config('appels_externes.services.claude_creation.envois'))->toBe(1);
 });
