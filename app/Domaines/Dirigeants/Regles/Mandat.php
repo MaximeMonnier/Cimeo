@@ -70,6 +70,7 @@ final readonly class Mandat
         array $prenoms,
         string $qualite,
         ?string $dateDeNaissance,
+        string $type = self::PERSONNE_PHYSIQUE,
     ): self {
         $naissance = self::naissancePlausible($dateDeNaissance);
         $code = RolesDirigeant::codeDuLibelle($qualite);
@@ -77,7 +78,7 @@ final readonly class Mandat
         return new self(
             nom: self::nomComplet($nom, $prenoms),
             personneCle: PersonneCle::depuis($nom, $prenoms, $naissance),
-            type: self::PERSONNE_PHYSIQUE,
+            type: $type,
             codeRole: $code,
             role: $code === null ? $qualite : RolesDirigeant::libelle($code),
             typeRole: $code === null ? RolesDirigeant::TYPE_CONSEIL : RolesDirigeant::type($code),
