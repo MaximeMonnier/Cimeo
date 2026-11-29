@@ -52,7 +52,7 @@ return [
         'entreprises' => [
             'driver' => 'local',
             'root' => storage_path('app/entreprises'),
-            'throw' => false,
+            'throw' => true,
             'report' => false,
         ],
 
