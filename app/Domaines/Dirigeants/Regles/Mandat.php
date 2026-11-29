@@ -92,7 +92,15 @@ final readonly class Mandat
      */
     public function cle(): string
     {
-        return $this->personneCle.'#'.($this->codeRole ?? 'libelle:'.$this->role);
+        return self::cleDe($this->personneCle, $this->codeRole, $this->role);
+    }
+
+    /**
+     * La clé d'un mandat déjà écrit, de la même forme que celle d'un mandat lu.
+     */
+    public static function cleDe(?string $personneCle, ?string $codeRole, ?string $role): string
+    {
+        return $personneCle.'#'.($codeRole ?? 'libelle:'.$role);
     }
 
     /**
