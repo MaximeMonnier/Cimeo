@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Company;
 use App\Models\FinancialData;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -12,6 +13,18 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class FinancialDataFactory extends Factory
 {
     protected $model = FinancialData::class;
+
+    /**
+     * Le SIREN est celui de l'entreprise, que `for()` ne pose qu'après la définition.
+     */
+    public function configure(): static
+    {
+        return $this->afterMaking(function (FinancialData $ligne): void {
+            if ($ligne->siren === null && $ligne->company_id !== null) {
+                $ligne->siren = Company::withTrashed()->whereKey($ligne->company_id)->value('siren');
+            }
+        });
+    }
 
     public function definition(): array
     {

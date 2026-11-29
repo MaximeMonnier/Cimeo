@@ -2,12 +2,25 @@
 
 namespace Database\Factories;
 
+use App\Models\Company;
 use App\Models\CompanyOfficer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class CompanyOfficerFactory extends Factory
 {
     protected $model = CompanyOfficer::class;
+
+    /**
+     * Le SIREN est celui de l'entreprise, que `for()` ne pose qu'après la définition.
+     */
+    public function configure(): static
+    {
+        return $this->afterMaking(function (CompanyOfficer $ligne): void {
+            if ($ligne->siren === null && $ligne->company_id !== null) {
+                $ligne->siren = Company::withTrashed()->whereKey($ligne->company_id)->value('siren');
+            }
+        });
+    }
 
     private static array $roles = [
         'Président' => 'executive',

@@ -14,6 +14,7 @@ class FinancialData extends Model
 
     protected $fillable = [
         'company_id',
+        'siren',
         'fiscal_year',
         'fiscal_year_end',
         'revenue',
@@ -33,6 +34,18 @@ class FinancialData extends Model
         'profit_trend',
         'source',
         'source_url',
+        'compte_resultat_source',
+        'compte_resultat_maj_le',
+        'bilan_source',
+        'bilan_maj_le',
+        'revenue_source',
+        'revenue_maj_le',
+        'profit_source',
+        'profit_maj_le',
+        'total_assets_source',
+        'total_assets_maj_le',
+        'equity_source',
+        'equity_maj_le',
     ];
 
     protected $casts = [
@@ -53,6 +66,12 @@ class FinancialData extends Model
         'solvency_ratio' => 'decimal:2',
         'revenue_trend' => 'decimal:2',
         'profit_trend' => 'decimal:2',
+        'compte_resultat_maj_le' => 'datetime',
+        'bilan_maj_le' => 'datetime',
+        'revenue_maj_le' => 'datetime',
+        'profit_maj_le' => 'datetime',
+        'total_assets_maj_le' => 'datetime',
+        'equity_maj_le' => 'datetime',
     ];
 
     /**

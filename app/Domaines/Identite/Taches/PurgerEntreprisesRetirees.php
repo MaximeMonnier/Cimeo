@@ -12,7 +12,9 @@ use Throwable;
 /**
  * Supprime définitivement, par clé, les entreprises retirées depuis plus de `--jours` jours
  * (ADR-013). Les lignes filles suivent par les clés étrangères en cascade, et par le modèle pour
- * celles qu'il supprime lui-même. Une ligne en échec est comptée, la suivante est traitée.
+ * celles qu'il supprime lui-même ; les dirigeants, les comptes, le capital, les dépôts et les PDF
+ * restent par SIREN, leur `company_id` passant à vide (`nullOnDelete()`, ADR-015). Une ligne en
+ * échec est comptée, la suivante est traitée.
  */
 final class PurgerEntreprisesRetirees extends Tache
 {

@@ -12,8 +12,11 @@ class CompanyOfficer extends Model
 
     protected $fillable = [
         'company_id',
+        'siren',
         'name',
+        'personne_cle',
         'role',
+        'role_code',
         'role_type',
         'appointment_date',
         'removal_date',
@@ -23,6 +26,8 @@ class CompanyOfficer extends Model
         'address',
         'is_active',
         'source',
+        'dirigeants_source',
+        'dirigeants_maj_le',
     ];
 
     protected $casts = [
@@ -30,6 +35,7 @@ class CompanyOfficer extends Model
         'removal_date' => 'date',
         'birth_date' => 'date',
         'is_active' => 'boolean',
+        'dirigeants_maj_le' => 'datetime',
     ];
 
     /**
