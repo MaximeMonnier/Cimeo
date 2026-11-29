@@ -456,3 +456,14 @@ test('une entreprise créée ensuite reçoit ses annonces et sort de la file', f
         ->and(BodaccAnnouncement::query()->where('annonce_id', 'A20253')->sole()->company_id)->toBe($retiree->id)
         ->and(RattachementEnAttente::query()->pluck('siren')->all())->toBe([SIREN_PROCEDURE_AUTRE]);
 });
+
+test('un SIREN mal formé en attente est compté à part, sans faire échouer le rattachement des autres', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_PROCEDURE]);
+    BodaccAnnouncement::query()->create(['siren' => '552100555', 'external_id' => 'mal-forme', 'title' => 'mal formé']);
+    $valide = BodaccAnnouncement::query()->create(['siren' => SIREN_PROCEDURE, 'external_id' => 'valide', 'title' => 'valide']);
+
+    expect(Artisan::call('procedures:rattacher-annonces'))->toBe(0)
+        ->and(Artisan::output())->toContain('annonces au SIREN mal formé : 1')
+        ->and($valide->fresh()->company_id)->toBe($entreprise->id)
+        ->and(BodaccAnnouncement::query()->where('external_id', 'mal-forme')->sole()->company_id)->toBeNull();
+});
