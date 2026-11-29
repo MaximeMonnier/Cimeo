@@ -47,6 +47,15 @@ return [
             'report' => false,
         ],
 
+        // Fichiers en masse des domaines des dirigeants, des comptes et des effectifs (ADR-015) :
+        // un volume monté sur `app` et `scheduler`, qui lance la chaîne.
+        'entreprises' => [
+            'driver' => 'local',
+            'root' => storage_path('app/entreprises'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

@@ -47,6 +47,7 @@ services:
       - app_logs:/var/www/storage/logs
       - app_private:/var/www/storage/app/private
       - app_sirene:/var/www/storage/app/sirene
+      - app_entreprises:/var/www/storage/app/entreprises
     depends_on:
       db:
         condition: service_healthy
@@ -89,6 +90,7 @@ services:
     volumes:
       - app_logs:/var/www/storage/logs
       - app_sirene:/var/www/storage/app/sirene
+      - app_entreprises:/var/www/storage/app/entreprises
     depends_on:
       app:
         condition: service_started
@@ -236,4 +238,7 @@ volumes:
     driver: local
   # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : une archive complète est relue, pas retéléchargée, après un chargement échoué ; sans volume, perdue à chaque déploiement.
   app_sirene:
+    driver: local
+  # Fichiers en masse des dirigeants, des comptes et des effectifs (disque `entreprises`, ADR-015), dont les PDF des bilans : lus par `app` et par `scheduler`, qui lance la chaîne ; sans volume, perdus à chaque déploiement.
+  app_entreprises:
     driver: local

@@ -7,6 +7,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 /*
  * Le test de la migration défait puis refait des colonnes (DDL), ce qui valide implicitement la
@@ -102,4 +103,9 @@ test('la fabrique prend le SIREN de l\'entreprise', function (): void {
 
     expect(CompanyOfficer::factory()->for($entreprise)->create()->siren)->toBe('552100554')
         ->and(FinancialData::factory()->create(['company_id' => $entreprise->id])->siren)->toBe('552100554');
+});
+
+test('le disque `entreprises` est à la racine du dossier que le volume de production monte', function (): void {
+    expect(config('filesystems.disks.entreprises.root'))->toBe(storage_path('app/entreprises'))
+        ->and(Storage::disk('entreprises')->path('bilans/essai.pdf'))->toBe(storage_path('app/entreprises/bilans/essai.pdf'));
 });
