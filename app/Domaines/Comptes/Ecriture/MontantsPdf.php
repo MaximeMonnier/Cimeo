@@ -2,8 +2,11 @@
 
 namespace App\Domaines\Comptes\Ecriture;
 
+use App\Domaines\Commun\Provenance\Provenance;
+use App\Domaines\Comptes\Regles\MontantsLus;
 use App\Models\ComptePdf;
 use App\Models\FinancialData;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -16,6 +19,54 @@ final class MontantsPdf
     public const SOURCE = 'pdf';
 
     public const COLONNES = ['revenue', 'profit', 'total_assets', 'equity'];
+
+    /**
+     * Complète l'exercice de la clôture du bilan, valeur vide seulement (ADR-011, « Source et date »).
+     * L'exercice que `financial_data` ne connaît pas encore est créé, sous la règle d'un exercice par
+     * année : une autre clôture de la même année déjà écrite par une autre source tient l'année, et
+     * ses montants, ceux d'un autre exercice, ne se mélangent pas à ceux du PDF.
+     *
+     * @return int|null le nombre de montants posés ; null : l'année est tenue par une autre clôture
+     */
+    public static function ecrire(ComptePdf $pdf, MontantsLus $montants, CarbonInterface $le): ?int
+    {
+        $cloture = $pdf->date_cloture;
+        $lignes = self::lignes($pdf);
+        $exercice = $lignes->first(static fn (FinancialData $ligne): bool => $ligne->fiscal_year_end?->toDateString() === $cloture?->toDateString());
+
+        if ($exercice === null) {
+            if ($cloture === null || $lignes->contains(static fn (FinancialData $ligne): bool => ($ligne->fiscal_year_end?->year ?? $ligne->fiscal_year) === $cloture->year)) {
+                return null;
+            }
+
+            // Relue : `Provenance` exige que la ligne porte toutes ses colonnes, celles de complément comprises.
+            $exercice = FinancialData::query()->create([
+                'siren' => $pdf->siren,
+                'company_id' => $pdf->company_id,
+                'fiscal_year' => $cloture->year,
+                'fiscal_year_end' => $cloture->toDateString(),
+                'source' => self::SOURCE,
+            ])->refresh();
+        } else {
+            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan.
+            $exercice->siren ??= $pdf->siren;
+            $exercice->company_id ??= $pdf->company_id;
+        }
+
+        $ecrits = 0;
+
+        foreach ($montants->parColonne() as $colonne => $montant) {
+            if (Provenance::completer($exercice, $colonne, $montant, self::SOURCE, $le)) {
+                $ecrits++;
+            }
+        }
+
+        if ($exercice->isDirty()) {
+            $exercice->save();
+        }
+
+        return $ecrits;
+    }
 
     /**
      * Vide les montants que ce PDF a écrits : ceux de l'exercice de sa clôture dont la source est
