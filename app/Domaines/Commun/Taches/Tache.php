@@ -22,7 +22,7 @@ abstract class Tache extends Command
     use OptionEntiere;
 
     /** Atteint dans un parcours borné, le service appelé est tenu pour en panne (ADR-013). */
-    private const ECHECS_DE_SUITE_MAX = 3;
+    protected const ECHECS_DE_SUITE_MAX = 3;
 
     /** Lignes lues par requête dans un parcours borné. */
     private const LOT_BORNE = 1000;
@@ -163,7 +163,9 @@ abstract class Tache extends Command
      * sans quoi trois lignes refusées à chaque passage arrêteraient la tâche pour de bon, au même
      * endroit, et remet leur compte à zéro : le service a répondu. Limite atteinte, la position est la dernière ligne
      * essayée ; requête épuisée avant, elle est effacée, pour que le passage suivant reparte du
-     * début. Un `orWhere` de `$requete` se groupe dans une fermeture, comme pour `parcourirParCle()`.
+     * début. Une `ArretDeTache` levée par `$traiter` n'est pas comptée parmi les pannes : elle arrête le
+     * passage, position laissée avant la ligne en cours. Un `orWhere` de `$requete` se groupe dans
+     * une fermeture, comme pour `parcourirParCle()`.
      *
      * @template TModele of \Illuminate\Database\Eloquent\Model
      *
@@ -188,6 +190,9 @@ abstract class Tache extends Command
             foreach ($lignes as $ligne) {
                 try {
                     $traitee = $traiter($ligne);
+                } catch (ArretDeTache $arret) {
+                    // Remonte à `handle()`, qui compte l'échec : la position reste avant la ligne en cours.
+                    throw $arret;
                 } catch (Throwable $erreur) {
                     $this->echec($erreur, ['cle' => $ligne->getKey()] + ($contexte === null ? [] : $contexte($ligne)));
                     $panne = ! $erreur instanceof EchecAppelExterne || $erreur->estUnePanne();
