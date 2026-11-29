@@ -123,7 +123,7 @@ final class ComparaisonDirigeants implements Comparable
 
         EcritureDirigeants::ecrire((string) $entreprise->siren, $prepare, Date::now());
 
-        $mandats = CompanyOfficer::query()->where('siren', $entreprise->siren)->where('is_active', true);
+        $mandats = DirigeantPrincipal::mandatsRetenables()->where('siren', $entreprise->siren);
 
         return $this->valeurs(
             DirigeantPrincipal::parmi($mandats->get()),

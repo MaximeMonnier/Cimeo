@@ -160,3 +160,22 @@ test('une fiche mal formée est une erreur de clé, sans arrêter la comparaison
         ->and($rapport->arret())->toBeNull()
         ->and($rapport->colonnes()['dirigeant_nom']['identiques'] + $rapport->colonnes()['dirigeant_nom']['differents'])->toBe(1);
 });
+
+test('le tirage écarte les SIREN invalides avant la limite', function (): void {
+    $valide = cibleDeLAncienCode(SIREN_COMPARE_UN);
+
+    foreach (['100000001', '100000002', '100000003', '100000004'] as $invalide) {
+        cibleDeLAncienCode($invalide);
+    }
+
+    expect(app(ComparaisonDirigeants::class)->cles(1))->toBe([$valide->id]);
+});
+
+test('sur une fiche sans pouvoir, le nouveau dirigeant est vide même si un mandat de l\'ancien code reste actif', function (): void {
+    cibleDeLAncienCode();
+    RneMock::parSiren([SIREN_COMPARE_UN => MockResponse::make(RnePayload::fiche([]))]);
+
+    $colonnes = comparerLesDirigeants()->colonnes();
+
+    expect($colonnes['dirigeant_nom']['exemples'][0][2])->toBeNull();
+});

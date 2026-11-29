@@ -4,7 +4,6 @@ namespace App\Domaines\Dirigeants\Ecriture;
 
 use App\Domaines\Dirigeants\Regles\DirigeantPrincipal;
 use App\Models\BodaccScan;
-use App\Models\CompanyOfficer;
 use App\Models\RneEntreprise;
 use Carbon\CarbonInterface;
 
@@ -31,12 +30,7 @@ final class RegistreDirigeants
             return 0;
         }
 
-        $mandats = CompanyOfficer::query()
-            ->whereIn('siren', $sirens)
-            ->where('dirigeants_source', EcritureDirigeants::SOURCE)
-            ->where('is_active', true)
-            ->get()
-            ->groupBy('siren');
+        $mandats = DirigeantPrincipal::mandatsRetenables()->whereIn('siren', $sirens)->get()->groupBy('siren');
         $ecrites = 0;
 
         foreach ($sirens as $siren) {

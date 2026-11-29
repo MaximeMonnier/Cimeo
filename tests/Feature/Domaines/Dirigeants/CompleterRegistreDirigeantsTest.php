@@ -72,7 +72,7 @@ test('le dirigeant principal, sa fonction juste, sa naissance et le capital sont
 
     expect($autre->refresh()->nom_dirigeant)->toBe('Ancien Dirigeant')
         ->and($autre->inpi_enriched_at)->toBeNull()
-        ->and(Artisan::all()[TACHE_REGISTRE]->bilan()->traites)->toBeGreaterThanOrEqual(2);
+        ->and(Artisan::all()[TACHE_REGISTRE]->bilan()->traites)->toBe(2);
 });
 
 test('le liquidateur n\'est jamais écrit comme dirigeant : sans dirigeant principal, les colonnes sont vides', function (): void {

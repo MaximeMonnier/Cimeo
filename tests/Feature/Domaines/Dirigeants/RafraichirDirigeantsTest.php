@@ -527,3 +527,28 @@ test('les fiches sans diffusionCommerciale se comptent, pour déceler un chemin 
 
     expect(Artisan::output())->toContain('fiches sans diffusionCommerciale : 1');
 });
+
+test('un SIREN mal formé ne consomme pas la limite : le valide du même jour est lu et le jour couvert (modifies)', function (): void {
+    entrepriseSuivie('100000001');
+    entrepriseSuivie(SIREN_UN);
+    modificationDeDirection('100000001');
+    modificationDeDirection(SIREN_UN);
+    RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
+
+    expect(Artisan::call(TACHE_MODIFIES, ['--limite' => 1]))->toBe(0)
+        ->and(RneMock::sirenLus())->toBe([SIREN_UN])
+        ->and(positionDe(TACHE_MODIFIES))->toBe('2026-11-28');
+});
+
+test('sans lecture du BODACC, une position déjà écrite ne fait couvrir aucun jour', function (): void {
+    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->delete();
+    TacheAvancement::query()->create(['tache' => TACHE_MODIFIES, 'position' => '2026-11-20']);
+    entrepriseSuivie(SIREN_UN);
+    modificationDeDirection(SIREN_UN, '2026-11-25');
+    RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
+
+    Artisan::call(TACHE_MODIFIES);
+
+    expect(RneMock::sirenLus())->toBe([])
+        ->and(positionDe(TACHE_MODIFIES))->toBe('2026-11-20');
+});

@@ -38,18 +38,17 @@ final class CompleterRegistreDirigeants extends Tache
         $debut = Date::now();
         $depuis = $this->position();
 
-        $this->ecrireLesLots(
-            CompanyOfficer::query()
-                ->select(['id', 'siren'])
-                ->whereNotNull('siren')
-                ->when(
-                    $depuis === null,
-                    fn (Builder $mandats): Builder => $mandats->whereNotNull('dirigeants_maj_le'),
-                    fn (Builder $mandats): Builder => $mandats->where('dirigeants_maj_le', '>=', $depuis),
-                ),
-            $debut,
-        );
+        $mandatsChanges = fn (Builder $mandats): Builder => $mandats
+            ->whereNotNull('siren')
+            ->when(
+                $depuis === null,
+                fn (Builder $changes): Builder => $changes->whereNotNull('dirigeants_maj_le'),
+                fn (Builder $changes): Builder => $changes->where('dirigeants_maj_le', '>=', $depuis),
+            );
 
+        $this->ecrireLesLots($mandatsChanges(CompanyOfficer::query()->select(['id', 'siren'])), $debut);
+
+        // Un SIREN déjà écrit pour ses mandats ne se réécrit pas pour son capital.
         $this->ecrireLesLots(
             RneEntreprise::query()
                 ->select(['id', 'siren'])
@@ -57,7 +56,8 @@ final class CompleterRegistreDirigeants extends Tache
                     $depuis === null,
                     fn (Builder $lignes): Builder => $lignes->whereNotNull('rne_maj_le'),
                     fn (Builder $lignes): Builder => $lignes->where('rne_maj_le', '>=', $depuis),
-                ),
+                )
+                ->whereNotIn('siren', $mandatsChanges(CompanyOfficer::query()->select('siren'))),
             $debut,
         );
 

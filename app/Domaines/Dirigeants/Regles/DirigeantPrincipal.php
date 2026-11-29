@@ -2,7 +2,9 @@
 
 namespace App\Domaines\Dirigeants\Regles;
 
+use App\Domaines\Dirigeants\Ecriture\EcritureDirigeants;
 use App\Models\CompanyOfficer;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Le dirigeant principal d'une entreprise (ADR-015) : le premier mandat actif d'une personne
@@ -19,6 +21,17 @@ final class DirigeantPrincipal
     ];
 
     private const RANG_AUTRE_DIRECTION = 5;
+
+    /**
+     * Les mandats parmi lesquels se choisit le dirigeant principal d'un SIREN : actifs et lus au RNE,
+     * seule source du registre (ADR-015). Une règle écrite ici, lue par le registre et la comparaison.
+     *
+     * @return Builder<CompanyOfficer>
+     */
+    public static function mandatsRetenables(): Builder
+    {
+        return CompanyOfficer::query()->where('dirigeants_source', EcritureDirigeants::SOURCE)->where('is_active', true);
+    }
 
     /**
      * Dans un même rang : la date d'effet la plus ancienne, une date vide en dernier, puis l'id.

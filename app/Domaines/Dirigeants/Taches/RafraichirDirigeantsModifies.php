@@ -73,11 +73,11 @@ final class RafraichirDirigeantsModifies extends Tache
         // Un jour que la lecture du BODACC n'a pas couvert reste ouvert : ses annonces ne sont pas toutes là.
         if ($dernierJourLu === null) {
             $this->line('Lecture du BODACC jamais passée : aucun jour couvert.');
+
+            return;
         }
 
-        $dernierJour = $dernierJourLu === null ? $veille->subDay() : $dernierJourLu->min($veille);
-
-        foreach ($this->joursACouvrir($veille, $dernierJour) as $jour) {
+        foreach ($this->joursACouvrir($veille, $dernierJourLu->min($veille)) as $jour) {
             if (! $this->couvrirLeJour($jour, $restant)) {
                 break;
             }
