@@ -59,6 +59,10 @@ return [
 
     'anthropic' => [
         'key' => env('ANTHROPIC_API_KEY'),
+        // Lecture des bilans en PDF (ADR-014) : le modèle de l'essai du lot 6, et le plafond de PDF
+        // par lot de l'API Batch.
+        'modele_bilans' => 'claude-sonnet-5-5',
+        'pdf_par_lot' => 200,
     ],
 
     'ma_news' => [
