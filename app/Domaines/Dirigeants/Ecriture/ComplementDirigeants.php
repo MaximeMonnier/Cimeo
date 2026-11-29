@@ -27,12 +27,13 @@ final class ComplementDirigeants
     public function __construct(private readonly Porte $porte) {}
 
     /**
-     * @return int le nombre de mandats lus ; 0 : la Recherche d'entreprises ne rend aucun dirigeant, essai daté
+     * @return int|null le nombre de mandats lus (0 : aucun dirigeant, ou un SIREN qui a déjà un mandat rne) ;
+     *                  null : la Recherche d'entreprises ne connaît pas ce SIREN. Un essai sans mandat est daté.
      *
      * @throws SirenInvalide
      * @throws EchecAppelExterne
      */
-    public function completer(string $siren, CarbonInterface $le): int
+    public function completer(string $siren, CarbonInterface $le): ?int
     {
         $siren = Rattachement::valider($siren);
 
@@ -45,7 +46,7 @@ final class ComplementDirigeants
         if ($resultat === null) {
             EssaisDirigeants::annuaireEssaye($siren, $le);
 
-            return 0;
+            return null;
         }
 
         $mandats = $this->mandats($resultat['dirigeants'] ?? null);

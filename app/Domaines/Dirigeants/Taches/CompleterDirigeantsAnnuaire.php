@@ -86,7 +86,7 @@ final class CompleterDirigeantsAnnuaire extends TacheEnPhases
             return false;
         }
 
-        if ($mandats === 0) {
+        if (! $mandats) {
             $this->sansDirigeant++;
         }
 
