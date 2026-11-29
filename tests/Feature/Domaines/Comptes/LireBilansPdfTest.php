@@ -463,6 +463,18 @@ test('des résultats que l\'API a retirés sont un échec : le lot est perdu, se
         ->and(lotPosition())->toBe(LOT_SUIVANT);
 });
 
+test('des résultats refusés autrement qu\'en 404 gardent le lot ouvert : il ne se renvoie pas, déjà payé', function (): void {
+    $pdf = bilanAlire(entrepriseCible());
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue())]);
+    MockClient::getGlobal()->addResponse(MockResponse::make(['error' => ['type' => 'permission_error']], 403), LireResultats::class);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and(lotPosition())->toBe(LOT_OUVERT)
+        ->and(appelsClaude(CreerLot::class))->toBe(0)
+        ->and($pdf->refresh()->etat)->toBe('a_lire');
+});
+
 test('après un lot lu, les bilans restants partent dans le lot suivant, au même passage', function (): void {
     $entreprise = entrepriseCible();
     $lu = bilanAlire($entreprise, '2024-12-31');
