@@ -39,6 +39,10 @@ return [
         // surcharge des serveurs » : 240 par minute, que le frontal espace à 5 par seconde au plus,
         // https://www.data.gouv.fr/dataservices/api-recherche-dentreprises/
         'annuaire' => ['par_minute' => 240, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],
+        // « 10 000 appels API/IHM ou de 10 000 Mo » par jour, documentation des comptes annuels v4
+        // de l'INPI (lue le 2026-11-25) ; l'INPI coupe en 401 vers 250 appels et rend l'accès sous
+        // une heure (#470) : 30 par minute, et les passages de dirigeants se bornent par `--limite`.
+        'rne' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
     ],
 
     /*

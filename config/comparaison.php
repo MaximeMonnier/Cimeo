@@ -11,6 +11,7 @@ return [
     'domaines' => [
         'procedures' => \App\Domaines\Procedures\Comparaison\ComparaisonProcedures::class,
         'identite' => \App\Domaines\Identite\Comparaison\ComparaisonIdentite::class,
+        'dirigeants' => \App\Domaines\Dirigeants\Comparaison\ComparaisonDirigeants::class,
     ],
 
 ];
