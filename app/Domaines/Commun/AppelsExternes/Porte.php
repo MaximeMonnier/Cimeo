@@ -56,9 +56,11 @@ final class Porte
     /**
      * @param  non-empty-list<string>  $champsAttendus  champs du corps JSON, en notation pointée
      * @param  list<int>  $statutsIntrouvable
-     * @param  bool  $champsOmissibles  vrai : l'API omet un champ dont la liste est vide, tout objet JSON est
-     *                                  accepté et `$champsAttendus` ne fait que nommer ce que l'appelant lit ;
-     *                                  un corps qui n'est pas du JSON reste refusé
+     * @param  bool  $champsOmissibles  vrai : l'API omet un champ dont la liste est vide, tout JSON qui se
+     *                                  décode en tableau est accepté, vide compris (l'INPI rend `[]` pour une
+     *                                  entreprise sans document : 77 réponses sur 791 de la mesure de #470),
+     *                                  et `$champsAttendus` ne fait que nommer ce que l'appelant lit ; un
+     *                                  corps qui n'est pas du JSON reste refusé
      *
      * @throws EchecAppelExterne
      */

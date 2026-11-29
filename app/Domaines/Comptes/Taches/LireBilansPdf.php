@@ -3,6 +3,7 @@
 namespace App\Domaines\Comptes\Taches;
 
 use App\Domaines\Commun\AppelsExternes\Claude\ClientClaude;
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Comptes\Ecriture\ComptesPdf;
 use App\Domaines\Comptes\Ecriture\MontantsPdf;
@@ -107,13 +108,26 @@ final class LireBilansPdf extends Tache
         }
 
         $resultats = [];
-        $this->illisibles = $this->claude->lireLesResultats($lotId, $lot['resultats'], function (array $ligne) use (&$resultats): void {
-            $cle = $ligne['custom_id'] ?? null;
 
-            if (is_string($cle) && ctype_digit($cle)) {
-                $resultats[(int) $cle] = is_array($ligne['result'] ?? null) ? $ligne['result'] : [];
+        try {
+            $this->illisibles = $this->claude->lireLesResultats($lotId, $lot['resultats'], function (array $ligne) use (&$resultats): void {
+                $cle = $ligne['custom_id'] ?? null;
+
+                if (is_string($cle) && ctype_digit($cle)) {
+                    $resultats[(int) $cle] = is_array($ligne['result'] ?? null) ? $ligne['result'] : [];
+                }
+            });
+        } catch (EchecAppelExterne $erreur) {
+            if ($erreur->statut !== 404) {
+                throw $erreur;
             }
-        });
+
+            // Résultats retirés par l'API (conservés 29 jours, supposé) : le lot est perdu, ses bilans repartent.
+            $this->echec("lot {$lotId} : résultats retirés par l'API, ses bilans repartent au lot suivant");
+            $this->avancer(null);
+
+            return true;
+        }
 
         if ($this->illisibles > 0) {
             // Un bilan dont la ligne est perdue repart au lot suivant, payé une seconde fois : à signaler.
@@ -194,7 +208,7 @@ final class LireBilansPdf extends Tache
         $erreur = is_array($erreur) && is_array($erreur['error'] ?? null) ? $erreur['error'] : $erreur;
         $type = is_array($erreur) ? ($erreur['type'] ?? null) : null;
 
-        return ($resultat['type'] ?? null) === 'errored' && in_array($type, ['api_error', 'overloaded_error'], true);
+        return ($resultat['type'] ?? null) === 'errored' && in_array($type, ['api_error', 'overloaded_error', 'rate_limit_error'], true);
     }
 
     /**

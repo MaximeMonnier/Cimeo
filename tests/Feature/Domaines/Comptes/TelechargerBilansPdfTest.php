@@ -142,6 +142,14 @@ test('une entreprise sans bilan, dont l\'INPI omet la liste, n\'est pas un éche
         ->and(ComptePdf::query()->count())->toBe(0);
 });
 
+test('une entreprise sans aucun document, dont l\'INPI rend une liste vide, n\'est pas un échec', function (): void {
+    uneCible(SIREN_PDF_UN);
+    rneAvecBilans([SIREN_PDF_UN => MockResponse::make('[]')]);
+
+    expect(telechargerLesBilans())->toBe(0)
+        ->and(ComptePdf::query()->count())->toBe(0);
+});
+
 test('une réponse qui n\'est pas du JSON est un échec', function (): void {
     uneCible(SIREN_PDF_UN);
     rneAvecBilans([SIREN_PDF_UN => MockResponse::make('<html>maintenance</html>', 200)]);

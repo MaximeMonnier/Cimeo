@@ -93,6 +93,7 @@ test('un champ omissible peut manquer à un objet JSON, mais pas à un corps qui
 
     expect($envoyer(MockResponse::make(['autre' => 1]))->corps)->toBe(['autre' => 1])
         ->and($envoyer(MockResponse::make('{}'))->corps)->toBe([])
+        ->and($envoyer(MockResponse::make('[]'))->corps)->toBe([])
         ->and($envoyer(MockResponse::make(['id' => 7]))->corps)->toBe(['id' => 7])
         ->and(fn () => $envoyer(MockResponse::make('<html>panne</html>')))->toThrow(function (EchecAppelExterne $echec): void {
             expect($echec->motif)->toBe('mal formée');

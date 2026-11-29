@@ -451,6 +451,18 @@ test('un lot que l\'API ignore est un échec, et ses bilans repartent au lot sui
         ->and(lotPosition())->toBe(LOT_SUIVANT);
 });
 
+test('des résultats que l\'API a retirés sont un échec : le lot est perdu, ses bilans repartent', function (): void {
+    $pdf = bilanAlire(entrepriseCible());
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue())]);
+    MockClient::getGlobal()->addResponse(MockResponse::make(['error' => ['type' => 'not_found_error']], 404), LireResultats::class);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($pdf->refresh()->etat)->toBe('a_lire')
+        ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $pdf->id])
+        ->and(lotPosition())->toBe(LOT_SUIVANT);
+});
+
 test('après un lot lu, les bilans restants partent dans le lot suivant, au même passage', function (): void {
     $entreprise = entrepriseCible();
     $lu = bilanAlire($entreprise, '2024-12-31');
@@ -525,8 +537,10 @@ test('une erreur de serveur de l\'API ne refuse pas le bilan : il repart au lot 
     $entreprise = entrepriseCible();
     $serveur = bilanAlire($entreprise);
     $requete = bilanAlire($entreprise, '2024-12-31');
+    $limite = bilanAlire($entreprise, '2023-12-31');
     lotOuvert();
     claudeRepondLots([
+        ['custom_id' => (string) $limite->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'rate_limit_error', 'message' => 'Trop vite']]]],
         ['custom_id' => (string) $serveur->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Surcharge']]]],
         ['custom_id' => (string) $requete->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'PDF illisible']]]],
     ]);
@@ -534,7 +548,8 @@ test('une erreur de serveur de l\'API ne refuse pas le bilan : il repart au lot 
     expect(lireLesBilans())->toBe(1)
         ->and($serveur->refresh()->etat)->toBe('a_lire')
         ->and($requete->refresh()->etat)->toBe('refuse')
-        ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $serveur->id]);
+        ->and($limite->refresh()->etat)->toBe('a_lire')
+        ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $serveur->id, (string) $limite->id]);
 });
 
 test('une ligne de résultats illisible est un échec : son bilan sera payé une seconde fois', function (): void {
