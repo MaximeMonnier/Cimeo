@@ -26,6 +26,8 @@ final class RattacherComptes extends Tache
 
     private int $sirenMalForme = 0;
 
+    private int $enCollision = 0;
+
     /**
      * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle : la dépendance à
      * la création des entreprises en attente se pose avec la planification.
@@ -38,6 +40,7 @@ final class RattacherComptes extends Tache
     protected function executer(): void
     {
         $this->sirenMalForme = 0;
+        $this->enCollision = 0;
 
         $this->parcourirParCle(
             FinancialData::query()
@@ -49,6 +52,7 @@ final class RattacherComptes extends Tache
             function (Collection $comptes): void {
                 foreach ($this->entreprises($comptes->pluck('siren')->all()) as $siren => $entrepriseId) {
                     $this->traite(RattachementComptes::exercices((string) $siren, $entrepriseId));
+                    $this->enCollision += RattachementComptes::enCollision((string) $siren, $entrepriseId);
                 }
             },
         );
@@ -64,6 +68,7 @@ final class RattacherComptes extends Tache
             });
 
         $this->line("SIREN mal formés : {$this->sirenMalForme}");
+        $this->line("exercices laissés sans entreprise, clôture déjà prise : {$this->enCollision}");
     }
 
     /**
