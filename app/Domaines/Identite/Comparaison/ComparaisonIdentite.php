@@ -6,6 +6,7 @@ use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Insee\LireIdentite;
 use App\Domaines\Commun\AppelsExternes\Porte;
 use App\Domaines\Commun\Comparaison\Comparable;
+use App\Domaines\Commun\Comparaison\Echantillon;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
@@ -37,39 +38,11 @@ final class ComparaisonIdentite implements Comparable
     public function __construct(private readonly Porte $porte) {}
 
     /**
-     * Le SIREN se valide ici, sa clé de Luhn ne s'exprimant pas en SQL portable. Un tirage par
-     * manque à combler, sans les lignes déjà tirées : un SIREN mal formé est rare, le second
-     * tirage aussi.
-     *
      * @return list<int>
      */
     public function cles(int $echantillon): array
     {
-        $tirees = [];
-        $retenues = [];
-
-        do {
-            $lot = Company::query()
-                ->select(['id', 'siren'])
-                ->where('siren', '<>', '')
-                ->whereKeyNot($tirees)
-                ->inRandomOrder()
-                ->limit($echantillon - count($retenues))
-                ->get();
-
-            foreach ($lot as $entreprise) {
-                $tirees[] = $entreprise->id;
-
-                try {
-                    Rattachement::valider((string) $entreprise->siren);
-                    $retenues[] = $entreprise->id;
-                } catch (SirenInvalide) {
-                    continue;
-                }
-            }
-        } while ($lot->isNotEmpty() && count($retenues) < $echantillon);
-
-        return $retenues;
+        return Echantillon::tirer(Company::query(), $echantillon);
     }
 
     /**

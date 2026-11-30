@@ -6,8 +6,10 @@ use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
 use App\Domaines\Commun\AppelsExternes\Rne\CoupureRne;
 use App\Domaines\Commun\AppelsExternes\Rne\RneConnecteur;
 use App\Domaines\Commun\AppelsExternes\Rne\SeConnecter;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -64,6 +66,11 @@ test('le jeton sert pour tout le passage : une seule connexion pour plusieurs fi
 
 test('le jeton ne survit pas au client : ni en cache ni en base, un nouveau client se reconnecte', function (): void {
     RneMock::repond(['jeton-secret-1', 'jeton-secret-2'], MockResponse::make(RnePayload::fiche()), MockResponse::make(RnePayload::fiche()));
+    // Toute requête envoyée à la base pendant les deux lectures, avec ses valeurs liées.
+    $requetes = [];
+    DB::listen(function (QueryExecuted $requete) use (&$requetes): void {
+        $requetes[] = $requete->sql.' '.serialize($requete->bindings);
+    });
 
     (new ClientRne(app(Porte::class)))->fiche(RnePayload::SIREN);
     (new ClientRne(app(Porte::class)))->fiche(RnePayload::SIREN);
@@ -74,7 +81,8 @@ test('le jeton ne survit pas au client : ni en cache ni en base, un nouveau clie
     expect(RneMock::connexions())->toBe(2)
         ->and(RneMock::jetonsEnvoyes())->toBe(['Bearer jeton-secret-1', 'Bearer jeton-secret-2'])
         ->and(Cache::get('inpi_jwt_token'))->toBeNull()
-        ->and(serialize($contenuDuCache))->not->toContain('jeton-secret');
+        ->and(serialize($contenuDuCache))->not->toContain('jeton-secret')
+        ->and(implode("\n", $requetes))->not->toContain('jeton-secret');
 });
 
 test('un SIREN que le RNE ignore rend null, sans échec', function (): void {

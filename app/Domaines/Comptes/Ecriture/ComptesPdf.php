@@ -2,17 +2,20 @@
 
 namespace App\Domaines\Comptes\Ecriture;
 
+use App\Domaines\Commun\Fichiers\DisqueEntreprises;
 use App\Domaines\Comptes\Regles\BilanCible;
+use App\Models\Company;
 use App\Models\ComptePdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Seul code du domaine qui écrit `comptes_pdf` et les fichiers du disque `entreprises` (règle 1
- * de l'ADR-010) : une ligne par bilan gardé, `a_lire` à son arrivée.
+ * Seul code du domaine qui écrit `comptes_pdf` et les bilans en PDF du disque `entreprises`
+ * (dossier `bilans/`, règle 1 de l'ADR-010) : une ligne par bilan gardé, `a_lire` à son arrivée.
  */
 final class ComptesPdf
 {
-    public const DISQUE = 'entreprises';
+    public const DISQUE = DisqueEntreprises::NOM;
 
     public const A_LIRE = 'a_lire';
 
@@ -90,5 +93,58 @@ final class ComptesPdf
     public static function marquer(ComptePdf $pdf, string $etat): void
     {
         $pdf->update(['etat' => $etat]);
+    }
+
+    /**
+     * Un bilan refusé n'est jamais relu automatiquement : son fichier ne garde plus rien à lire.
+     */
+    public static function refuser(ComptePdf $pdf): void
+    {
+        self::supprimerLeFichier($pdf);
+        self::marquer($pdf, self::REFUSE);
+    }
+
+    /**
+     * Les cibles dont les bilans se lisent, la même définition à l'envoi et à l'écriture : entreprise
+     * présente (non retirée) et `is_target`, comme les cibles que `comptes:telecharger-bilans-pdf` lit.
+     *
+     * @return Builder<Company>
+     */
+    public static function cibles(): Builder
+    {
+        return Company::query()->select('id')->where('is_target', true);
+    }
+
+    /**
+     * @param  list<int>  $entreprises
+     * @return array<int, int> les ids de ces entreprises qui sont des cibles, en clés
+     */
+    public static function parmiLesCibles(array $entreprises): array
+    {
+        return $entreprises === [] ? [] : self::cibles()->whereKey($entreprises)->pluck('id')->flip()->all();
+    }
+
+    /**
+     * Les bilans à lire d'une entreprise qui n'est plus une cible ne partent jamais : fichier
+     * supprimé, état `supprime`.
+     *
+     * @return int le nombre de bilans sortis
+     */
+    public static function sortirLesNonCibles(): int
+    {
+        $sortis = 0;
+
+        $pdfs = ComptePdf::query()
+            ->where('etat', self::A_LIRE)
+            ->where(fn (Builder $requete): Builder => $requete->whereNull('company_id')->orWhereNotIn('company_id', self::cibles()))
+            ->get();
+
+        foreach ($pdfs as $pdf) {
+            self::supprimerLeFichier($pdf);
+            self::marquer($pdf, self::SUPPRIME);
+            $sortis++;
+        }
+
+        return $sortis;
     }
 }

@@ -26,12 +26,15 @@ return new class extends Migration
             // Requête sans modèle : une migration ne dépend pas d'un modèle qui change après elle.
             // Le SIREN de l'entreprise, retirée comprise (la sous-requête ne filtre pas
             // `deleted_at`), est recopié en une requête ; `companies.siren` est unique, retirées
-            // comprises. Un SIREN vide (ligne sans identité) n'est pas recopié : il ne rattacherait rien.
+            // comprises. Seul un SIREN de neuf caractères est recopié : un SIREN vide (ligne sans
+            // identité) ne rattacherait rien, et un plus long ferait échouer l'`UPDATE` vers le
+            // `char(9)` en mode strict, la table restant à moitié migrée. `LIKE` à neuf `_` (un
+            // caractère chacun) dit la longueur sans fonction propre à un moteur.
             DB::table($table)->update([
                 'siren' => DB::table('companies')
                     ->select('companies.siren')
                     ->whereColumn('companies.id', "{$table}.company_id")
-                    ->where('companies.siren', '!=', ''),
+                    ->where('companies.siren', 'like', str_repeat('_', 9)),
             ]);
 
             Schema::table($table, function (Blueprint $blueprint) use ($table): void {

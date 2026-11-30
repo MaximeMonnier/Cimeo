@@ -80,7 +80,7 @@ final class RattacherComptes extends Tache
      * Un SIREN mal formé n'a pas d'entreprise : il se compte à part, sans faire échouer la tâche.
      *
      * @param  list<string>  $sirens
-     * @return array<string, int> id de l'entreprise, par SIREN valide
+     * @return array<int|string, int> id de l'entreprise, par SIREN valide (clé relue par `(string)` : `Rattachement::correspondances()`)
      */
     private function entreprises(array $sirens): array
     {

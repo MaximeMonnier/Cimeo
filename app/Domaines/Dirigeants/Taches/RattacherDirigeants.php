@@ -13,8 +13,10 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Rend à leur entreprise les mandats et le capital écrits par SIREN avant qu'elle existe (ADR-015),
- * par lots de 500. Le capital, peu nombreux et vidé de lui-même à mesure (une ligne rattachée sort
- * de la requête), se relit à chaque passage ; les mandats reprennent à leur dernière clé.
+ * par lots de 500 ; le capital est aussi recopié sur l'entreprise. Les lignes du capital se relisent
+ * toutes à chaque passage, mais la requête ne prend que celles dont le SIREN a une entreprise : la
+ * plupart des lignes de `rne_entreprises` (employeurs du stock sans fiche) n'y entrent jamais, et
+ * une ligne rattachée en sort. Les mandats reprennent à leur dernière clé.
  */
 final class RattacherDirigeants extends Tache
 {
@@ -65,9 +67,7 @@ final class RattacherDirigeants extends Tache
             ->whereNull('company_id')
             ->whereIn('siren', Company::withTrashed()->select('siren'))
             ->chunkById(self::TAILLE_LOT, function (Collection $lignes): void {
-                foreach ($this->entreprises($lignes->pluck('siren')->all()) as $siren => $entrepriseId) {
-                    $this->traite(RattachementDirigeants::capital((string) $siren, $entrepriseId));
-                }
+                $this->traite(RattachementDirigeants::capitaux($this->entreprises($lignes->pluck('siren')->all())));
             });
     }
 
@@ -75,7 +75,7 @@ final class RattacherDirigeants extends Tache
      * Un SIREN mal formé n'a pas d'entreprise : il se compte à part, sans faire échouer la tâche.
      *
      * @param  list<string>  $sirens
-     * @return array<string, int> id de l'entreprise, par SIREN valide
+     * @return array<int|string, int> id de l'entreprise, par SIREN valide (clé relue par `(string)` : `Rattachement::correspondances()`)
      */
     private function entreprises(array $sirens): array
     {

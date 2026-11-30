@@ -110,11 +110,11 @@ test('un exercice par année : la clôture la plus tardive, les comptes consolid
         ->and($lignes->pluck('revenue')->all())->toBe([200, 300]);
 });
 
-test('une ligne de DataInfogreffe du même exercice est reprise, ses autres colonnes gardées', function (): void {
+test('une ligne de DataInfogreffe de même clôture est reprise, ses autres colonnes gardées', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
     FinancialData::factory()->for($entreprise)->create([
         'fiscal_year' => 2023,
-        'fiscal_year_end' => '2023-09-30',
+        'fiscal_year_end' => '2023-12-31',
         'revenue' => 5,
         'total_assets' => 777,
         'source' => 'datainfogreffe',
@@ -126,9 +126,30 @@ test('une ligne de DataInfogreffe du même exercice est reprise, ses autres colo
     $ligne = FinancialData::query()->sole();
 
     expect($ligne->source)->toBe('ratios_bce_inpi')
-        ->and($ligne->fiscal_year_end->toDateString())->toBe('2023-12-31')
         ->and($ligne->revenue)->toBe(1_200_000)
         ->and($ligne->total_assets)->toBe(777);
+});
+
+test('une ligne de DataInfogreffe d\'une clôture plus ancienne est reprise sans garder ses montants', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    FinancialData::factory()->for($entreprise)->create([
+        'fiscal_year' => 2023,
+        'fiscal_year_end' => '2023-09-30',
+        'revenue' => 5,
+        'total_assets' => 777,
+        'equity' => 77,
+        'source' => 'datainfogreffe',
+    ]);
+    jeuDesRatios();
+
+    chargerLesRatios();
+
+    expect(FinancialData::query()->sole())
+        ->source->toBe('ratios_bce_inpi')
+        ->fiscal_year_end->toDateString()->toBe('2023-12-31')
+        ->revenue->toBe(1_200_000)
+        ->total_assets->toBeNull()
+        ->equity->toBeNull();
 });
 
 test('une ligne que l\'ancien code a écrite sans SIREN est reprise, sans doublon ni refus de l\'index unique', function (): void {
@@ -246,6 +267,52 @@ test('un exercice plus ancien que celui déjà écrit ne le fait pas reculer', f
     expect(FinancialData::query()->sole())
         ->fiscal_year_end->toDateString()->toBe('2023-12-31')
         ->revenue->toBe(300);
+});
+
+test('une clôture plus tardive écrite par une autre source tient l\'année : l\'exercice plus ancien du jeu n\'écrit rien', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    $longue = FinancialData::factory()->for($entreprise)->create([
+        'fiscal_year' => 2023,
+        'fiscal_year_end' => '2023-12-31',
+        'revenue' => 5,
+        'total_assets' => 777,
+        'source' => 'datainfogreffe',
+    ]);
+    jeuDesRatios(ENTETE_RATIOS.SIREN_RATIOS.";2023-06-30;300;30;3;Public;C\n");
+
+    chargerLesRatios();
+
+    expect($longue->refresh())
+        ->fiscal_year_end->toDateString()->toBe('2023-12-31')
+        ->revenue->toBe(5)
+        ->source->toBe('datainfogreffe')
+        ->and(FinancialData::query()->count())->toBe(1);
+});
+
+test('un exercice plus tardif reprend la ligne qu\'un PDF a créée, sans garder les montants du PDF', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    $courte = FinancialData::factory()->for($entreprise)->create([
+        'fiscal_year' => 2023,
+        'fiscal_year_end' => '2023-06-30',
+        'revenue' => 4242,
+        'revenue_source' => 'pdf',
+        'revenue_maj_le' => '2026-11-01 00:00:00',
+        'total_assets' => 888,
+        'total_assets_source' => 'pdf',
+        'total_assets_maj_le' => '2026-11-01 00:00:00',
+        'source' => 'pdf',
+    ]);
+    jeuDesRatios(ENTETE_RATIOS.SIREN_RATIOS.";2023-12-31;300;30;3;Public;C\n");
+
+    chargerLesRatios();
+
+    expect($courte->refresh())
+        ->fiscal_year_end->toDateString()->toBe('2023-12-31')
+        ->revenue->toBe(300)
+        ->revenue_source->toBeNull()
+        ->total_assets->toBeNull()
+        ->total_assets_source->toBeNull()
+        ->and(FinancialData::query()->count())->toBe(1);
 });
 
 test('une ligne illisible ou un SIREN mal formé se compte à part sans faire échouer la tâche', function (): void {

@@ -3,6 +3,7 @@
 namespace App\Domaines\Effectifs\Comparaison;
 
 use App\Domaines\Commun\Comparaison\Comparable;
+use App\Domaines\Commun\Comparaison\Echantillon;
 use App\Domaines\Effectifs\Ecriture\TranchesEffectif;
 use App\Models\Company;
 use App\Models\SireneEntreprise;
@@ -18,20 +19,19 @@ use Illuminate\Support\Facades\Date;
 final class ComparaisonEffectifs implements Comparable
 {
     /**
-     * Les cibles du stock : une entreprise absente du stock n'écrit rien (ADR-015).
+     * Les cibles du stock : une entreprise absente du stock n'écrit rien (ADR-015). Sans appel
+     * extérieur, l'échantillon n'a pas de plafond.
      *
      * @return list<int>
      */
     public function cles(int $echantillon): array
     {
-        return Company::query()
-            ->where('is_target', true)
-            ->where('siren', '<>', '')
-            ->whereIn('siren', SireneEntreprise::query()->select('siren'))
-            ->inRandomOrder()
-            ->limit($echantillon)
-            ->pluck('id')
-            ->all();
+        return Echantillon::tirer(
+            Company::query()
+                ->where('is_target', true)
+                ->whereIn('siren', SireneEntreprise::query()->select('siren')),
+            $echantillon,
+        );
     }
 
     /**

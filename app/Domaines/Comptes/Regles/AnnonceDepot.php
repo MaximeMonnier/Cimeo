@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * `typeDepot` (comptes annuels, consolidés, ou les deux) et `descriptif`, dont le schéma donne pour
  * exemple la déclaration de confidentialité de l'article L. 232-25 du code de commerce.
  */
-final readonly class DepotComptes
+final readonly class AnnonceDepot
 {
     public const FAMILLE = 'dpc';
 
@@ -63,10 +63,10 @@ final readonly class DepotComptes
         return new self(
             annonceId: $identifiant,
             siren: $siren,
-            dateCloture: self::date($depot['dateCloture'] ?? null),
+            dateCloture: DateLue::jour($depot['dateCloture'] ?? null, aussiJourMoisAnnee: true)?->toDateString(),
             typeDepot: self::texte($depot['typeDepot'] ?? null),
             confidentialite: self::texte($depot['descriptif'] ?? null),
-            dateParution: self::date($champs['dateparution'] ?? null),
+            dateParution: DateLue::jour($champs['dateparution'] ?? null, aussiJourMoisAnnee: true)?->toDateString(),
         );
     }
 
@@ -85,27 +85,5 @@ final readonly class DepotComptes
         $texte = is_string($valeur) ? trim($valeur) : '';
 
         return $texte === '' ? null : Str::limit($texte, self::LONGUEUR_TEXTE, '');
-    }
-
-    /**
-     * @return string|null `Y-m-d` ; null : date absente ou illisible. Le BODACC écrit `2023-12-31`, la
-     *                     date de clôture de l'audit se lisait ainsi (`database/audit/essais-sources-entreprise.php`) ;
-     *                     `31/12/2023`, forme des fichiers XML de la DILA, est lue de même.
-     */
-    private static function date(mixed $valeur): ?string
-    {
-        if (! is_string($valeur)) {
-            return null;
-        }
-
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $valeur, $parties) === 1) {
-            [, $annee, $mois, $jour] = $parties;
-        } elseif (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $valeur, $parties) === 1) {
-            [, $jour, $mois, $annee] = $parties;
-        } else {
-            return null;
-        }
-
-        return checkdate((int) $mois, (int) $jour, (int) $annee) ? "{$annee}-{$mois}-{$jour}" : null;
     }
 }

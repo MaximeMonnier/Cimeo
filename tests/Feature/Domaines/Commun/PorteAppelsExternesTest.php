@@ -98,7 +98,10 @@ test('un champ omissible peut manquer à un objet JSON, mais pas à un corps qui
         ->and(fn () => $envoyer(MockResponse::make('<html>panne</html>')))->toThrow(function (EchecAppelExterne $echec): void {
             expect($echec->motif)->toBe('mal formée');
         })
-        ->and(fn () => $envoyer(MockResponse::make('12')))->toThrow(EchecAppelExterne::class);
+        ->and(fn () => $envoyer(MockResponse::make('12')))->toThrow(EchecAppelExterne::class)
+        ->and(fn () => $envoyer(MockResponse::make('')))->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        });
 });
 
 test('un appel sans champ attendu est refusé sans envoi', function (): void {

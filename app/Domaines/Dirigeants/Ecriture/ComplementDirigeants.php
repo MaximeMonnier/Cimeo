@@ -9,6 +9,7 @@ use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Dirigeants\Regles\Mandat;
 use App\Domaines\Dirigeants\Regles\RolesDirigeant;
+use App\Domaines\Dirigeants\Regles\TexteLu;
 use App\Models\CompanyOfficer;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -91,11 +92,11 @@ final class ComplementDirigeants
                 continue;
             }
 
-            $qualite = $this->texte($dirigeant['qualite'] ?? null) ?? RolesDirigeant::LIBELLE_INCONNU;
-            $naissance = $this->texte($dirigeant['date_de_naissance'] ?? null);
+            $qualite = TexteLu::depuis($dirigeant['qualite'] ?? null) ?? RolesDirigeant::LIBELLE_INCONNU;
+            $naissance = TexteLu::depuis($dirigeant['date_de_naissance'] ?? null);
 
             if (($dirigeant['type_dirigeant'] ?? null) === self::PERSONNE_MORALE) {
-                $denomination = $this->texte($dirigeant['denomination'] ?? null);
+                $denomination = TexteLu::depuis($dirigeant['denomination'] ?? null);
 
                 if ($denomination !== null) {
                     $mandats[] = Mandat::complement($denomination, [], $qualite, null, Mandat::PERSONNE_MORALE);
@@ -104,8 +105,8 @@ final class ComplementDirigeants
                 continue;
             }
 
-            $nom = $this->texte($dirigeant['nom'] ?? null);
-            $prenoms = $this->texte($dirigeant['prenoms'] ?? null);
+            $nom = TexteLu::depuis($dirigeant['nom'] ?? null);
+            $prenoms = TexteLu::depuis($dirigeant['prenoms'] ?? null);
 
             if ($nom !== null) {
                 $mandats[] = Mandat::complement($nom, $prenoms === null ? [] : [$prenoms], $qualite, $naissance);
@@ -113,10 +114,5 @@ final class ComplementDirigeants
         }
 
         return $mandats;
-    }
-
-    private function texte(mixed $valeur): ?string
-    {
-        return is_string($valeur) && trim($valeur) !== '' ? trim($valeur) : null;
     }
 }

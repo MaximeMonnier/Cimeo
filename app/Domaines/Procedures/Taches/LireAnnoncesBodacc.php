@@ -29,7 +29,10 @@ final class LireAnnoncesBodacc extends Tache
 
     private const FUSEAU = 'Europe/Paris';
 
-    protected $signature = 'procedures:lire-annonces-bodacc';
+    /** Nom de la commande, lu aussi par les tâches qui attendent sa position ou son passage. */
+    public const NOM = 'procedures:lire-annonces-bodacc';
+
+    protected $signature = self::NOM;
 
     protected $description = 'Lit les procédures, modifications, radiations et ventes du BODACC, du lendemain du dernier jour couvert à la veille';
 

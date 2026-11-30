@@ -16,9 +16,10 @@ final class RattachementComptes
      * Un exercice dont la clôture existe déjà chez l'entreprise n'est pas rattaché : l'ancien code,
      * qui écrit encore sans SIREN jusqu'à son retrait (#536), a pu écrire cet exercice pour elle, et
      * l'index unique `(company_id, fiscal_year_end)` refuserait le rattachement, à chaque nuit,
-     * au même lot. `CompteResultat::ecrire()` suit la même règle pour une ligne qu'il écrit.
+     * au même lot. `ExercicesDesSirens::entreprisePermise()` porte la même règle pour une ligne que
+     * `CompteResultat` ou `MontantsPdf` écrit ; elle est écrite ici en une requête par lot.
      *
-     * @param  array<string, int>  $entreprises  id de l'entreprise, par SIREN valide
+     * @param  array<int|string, int>  $entreprises  id de l'entreprise, par SIREN valide (`Rattachement::correspondances()`, clé relue par `(string)`)
      * @return array{0: int, 1: list<int>} le nombre d'exercices rattachés, puis l'id de ceux que ces
      *                                     SIREN gardent sans entreprise faute de clôture libre
      */

@@ -15,16 +15,6 @@ use Illuminate\Database\Eloquent\Builder;
 final class PerimetreSuivi
 {
     /**
-     * @return Builder<Company> une colonne `siren`, sans doublon d'une table à l'autre
-     */
-    public static function requeteSirens(): Builder
-    {
-        // `union()` est celle du query builder, que le builder Eloquent transmet : elle dédoublonne
-        // les SIREN présents dans les deux tables.
-        return self::entreprises()->select('siren')->union(self::employeurs()->select('siren'));
-    }
-
-    /**
      * Ceux des SIREN reçus qui sont dans le périmètre, dans l'ordre reçu et sans doublon, en deux
      * requêtes au plus quel que soit le nombre de SIREN : pour une lecture en masse.
      *

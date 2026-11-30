@@ -30,13 +30,6 @@ function peuplerLePerimetre(): void
     SireneEntreprise::query()->create(['siren' => SIREN_EMPLOYEUR_ET_ENTREPRISE, 'est_employeur' => true]);
 }
 
-test('la requête des SIREN rend les entreprises, retirées comprises, et les employeurs de SIRENE, une fois chacun', function (): void {
-    peuplerLePerimetre();
-
-    expect(PerimetreSuivi::requeteSirens()->pluck('siren')->sort()->values()->all())
-        ->toBe([SIREN_EMPLOYEUR_ET_ENTREPRISE, SIREN_EMPLOYEUR, SIREN_ENTREPRISE, SIREN_RETIREE]);
-});
-
 test('parmi rend ceux du lot qui sont dans le périmètre, dans l\'ordre reçu et sans doublon', function (): void {
     peuplerLePerimetre();
 

@@ -4,8 +4,10 @@ namespace App\Domaines\Dirigeants\Ecriture;
 
 use App\Domaines\Dirigeants\Regles\DirigeantPrincipal;
 use App\Models\BodaccScan;
+use App\Models\CompanyOfficer;
 use App\Models\RneEntreprise;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Rend au registre des annonces (`bodacc_scan`) le dirigeant principal et le capital de chaque
@@ -15,6 +17,17 @@ use Carbon\CarbonInterface;
  */
 final class RegistreDirigeants
 {
+    /**
+     * Les mandats parmi lesquels se choisit le dirigeant principal d'un SIREN : actifs et lus au RNE,
+     * seule source du registre (ADR-015). Écrite ici, lue par le registre et par la comparaison.
+     *
+     * @return Builder<CompanyOfficer>
+     */
+    public static function mandatsRetenables(): Builder
+    {
+        return CompanyOfficer::query()->where('dirigeants_source', EcritureDirigeants::SOURCE)->where('is_active', true);
+    }
+
     /**
      * @param  list<string>  $sirens
      * @return int le nombre de lignes du registre écrites
@@ -30,7 +43,7 @@ final class RegistreDirigeants
             return 0;
         }
 
-        $mandats = DirigeantPrincipal::mandatsRetenables()->whereIn('siren', $sirens)->get()->groupBy('siren');
+        $mandats = self::mandatsRetenables()->whereIn('siren', $sirens)->get()->groupBy('siren');
         $ecrites = 0;
 
         foreach ($sirens as $siren) {

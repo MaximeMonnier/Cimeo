@@ -6,7 +6,8 @@ use App\Support\AgeDirigeant;
 
 /**
  * Un mandat lu dans une source (fiche du RNE, Recherche d'entreprises), prêt à s'écrire : fonction
- * résolue par la table de l'ADR-015, date de naissance au mois, vide si l'âge est implausible.
+ * résolue par la table de l'ADR-015, date de naissance au mois, vide si l'âge est implausible ; la
+ * clé de la personne garde le mois lu, plausible ou non.
  */
 final readonly class Mandat
 {
@@ -44,12 +45,13 @@ final readonly class Mandat
         ?string $dateEffet,
         ?string $dateDeNaissance,
     ): self {
-        $naissance = self::naissancePlausible($dateDeNaissance);
+        $mois = self::moisLu($dateDeNaissance);
+        $naissance = self::naissancePlausible($mois);
         $codeRole = $codeRole === '' ? null : $codeRole;
 
         return new self(
             nom: self::nomComplet($nom, $prenoms),
-            personneCle: PersonneCle::depuis($nom, $prenoms, $naissance),
+            personneCle: PersonneCle::depuis($nom, $prenoms, $mois),
             type: $type,
             codeRole: $codeRole,
             role: RolesDirigeant::libelle((string) $codeRole),
@@ -72,12 +74,13 @@ final readonly class Mandat
         ?string $dateDeNaissance,
         string $type = self::PERSONNE_PHYSIQUE,
     ): self {
-        $naissance = self::naissancePlausible($dateDeNaissance);
+        $mois = self::moisLu($dateDeNaissance);
+        $naissance = self::naissancePlausible($mois);
         $code = RolesDirigeant::codeDuLibelle($qualite);
 
         return new self(
             nom: self::nomComplet($nom, $prenoms),
-            personneCle: PersonneCle::depuis($nom, $prenoms, $naissance),
+            personneCle: PersonneCle::depuis($nom, $prenoms, $mois),
             type: $type,
             codeRole: $code,
             role: $code === null ? $qualite : RolesDirigeant::libelle($code),
@@ -113,15 +116,31 @@ final readonly class Mandat
     }
 
     /**
-     * @return string|null `AAAA-MM-01` ; null si la date est illisible ou donne un âge implausible
+     * Le mois de naissance lu, plausible ou non : il entre dans la clé de la personne, qui ne doit
+     * pas changer le jour où l'âge qu'il donne passe une borne de plausibilité.
+     *
+     * @return string|null `AAAA-MM-01` ; null si la date est illisible
      */
-    private static function naissancePlausible(?string $date): ?string
+    private static function moisLu(?string $date): ?string
     {
         if ($date === null || preg_match('/^(\d{4})-(0[1-9]|1[0-2])/', $date, $lu) !== 1) {
             return null;
         }
 
-        return AgeDirigeant::fromBirthDate("{$lu[1]}-{$lu[2]}") === null ? null : "{$lu[1]}-{$lu[2]}-01";
+        return "{$lu[1]}-{$lu[2]}-01";
+    }
+
+    /**
+     * @param  string|null  $mois  `AAAA-MM-01` (`moisLu()`)
+     * @return string|null le même mois ; null s'il est absent ou donne un âge implausible (écrit vide)
+     */
+    private static function naissancePlausible(?string $mois): ?string
+    {
+        if ($mois === null) {
+            return null;
+        }
+
+        return AgeDirigeant::fromBirthDate(substr($mois, 0, 7)) === null ? null : $mois;
     }
 
     private static function jour(?string $date): ?string

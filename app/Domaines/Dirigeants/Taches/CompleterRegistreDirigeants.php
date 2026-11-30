@@ -15,11 +15,21 @@ use Illuminate\Support\Facades\Date;
  * Rend au registre des annonces, sans appel, le dirigeant principal et le capital des SIREN dont
  * les mandats ou le capital ont changé depuis le dernier passage (ADR-015). La position est
  * l'instant du début du dernier passage terminé : un passage interrompu relit sa fenêtre, que
- * l'écriture, idempotente, refait sans rien changer.
+ * l'écriture, idempotente, refait sans rien changer. La fenêtre suivante repart un peu avant cette
+ * position : une tâche du RNE date ses écritures de l'instant pris avant l'appel et ne les valide
+ * qu'après ; une fiche datée juste avant le début d'un passage, mais validée pendant, lui échappe
+ * sinon pour toujours.
  */
 final class CompleterRegistreDirigeants extends Tache
 {
     private const TAILLE_LOT = 500;
+
+    /**
+     * Plus long qu'une lecture de fiche au RNE, relances comprises (porte : pause plafonnée à 60 s
+     * par essai, `config/appels_externes.php`) : une écriture validée pendant un passage, mais datée
+     * d'avant son début, retombe dans la fenêtre suivante.
+     */
+    private const MARGE_MINUTES = 15;
 
     protected $signature = 'dirigeants:completer-registre';
 
@@ -36,7 +46,8 @@ final class CompleterRegistreDirigeants extends Tache
     protected function executer(): void
     {
         $debut = Date::now();
-        $depuis = $this->position();
+        $position = $this->position();
+        $depuis = $position === null ? null : Date::parse($position)->subMinutes(self::MARGE_MINUTES)->toDateTimeString();
 
         $mandatsChanges = fn (Builder $mandats): Builder => $mandats
             ->whereNotNull('siren')

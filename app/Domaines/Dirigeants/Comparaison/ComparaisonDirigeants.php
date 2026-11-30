@@ -6,10 +6,12 @@ use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
 use App\Domaines\Commun\AppelsExternes\Rne\CoupureRne;
 use App\Domaines\Commun\Comparaison\Comparable;
+use App\Domaines\Commun\Comparaison\Echantillon;
 use App\Domaines\Commun\Rattachement\Rattachement;
-use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Dirigeants\Ecriture\EcritureDirigeants;
+use App\Domaines\Dirigeants\Ecriture\RegistreDirigeants;
 use App\Domaines\Dirigeants\Regles\DirigeantPrincipal;
+use App\Domaines\Dirigeants\Regles\EchecsRne;
 use App\Domaines\Dirigeants\Regles\FicheMalFormee;
 use App\Domaines\Dirigeants\Regles\FicheRne;
 use App\Models\Company;
@@ -37,37 +39,16 @@ final class ComparaisonDirigeants implements Comparable
     public function __construct(private readonly ClientRne $client) {}
 
     /**
-     * Le SIREN se valide ici : sa clé de Luhn ne s'exprime pas en SQL portable.
-     *
      * @return list<int>
      */
     public function cles(int $echantillon): array
     {
-        $cibles = Company::query()
-            ->select(['id', 'siren'])
-            ->where('is_target', true)
-            ->where('siren', '<>', '')
-            ->whereIn('siren', CompanyOfficer::query()->select('siren')->whereNotNull('siren')->whereIn('source', self::SOURCES_ANCIENNES))
-            ->inRandomOrder()
-            ->cursor();
-
-        $cles = [];
-
-        foreach ($cibles as $cible) {
-            try {
-                Rattachement::valider((string) $cible->siren);
-            } catch (SirenInvalide) {
-                continue;
-            }
-
-            $cles[] = $cible->id;
-
-            if (count($cles) >= min($echantillon, self::ECHANTILLON_MAX)) {
-                break;
-            }
-        }
-
-        return $cles;
+        return Echantillon::tirer(
+            Company::query()
+                ->where('is_target', true)
+                ->whereIn('siren', CompanyOfficer::query()->select('siren')->whereNotNull('siren')->whereIn('source', self::SOURCES_ANCIENNES)),
+            min($echantillon, self::ECHANTILLON_MAX),
+        );
     }
 
     /**
@@ -103,7 +84,7 @@ final class ComparaisonDirigeants implements Comparable
             $reponse = $this->client->fiche($siren);
         } catch (CoupureRne $coupure) {
             // Le banc s'arrête après trois pannes de suite d'un service : une coupure en est une.
-            throw new EchecAppelExterne(ClientRne::SERVICE, null, 'coupure du RNE', $coupure);
+            throw EchecsRne::coupure($coupure);
         }
 
         return $reponse === null ? null : FicheRne::depuis($reponse);
@@ -123,7 +104,7 @@ final class ComparaisonDirigeants implements Comparable
 
         EcritureDirigeants::ecrire((string) $entreprise->siren, $prepare, Date::now());
 
-        $mandats = DirigeantPrincipal::mandatsRetenables()->where('siren', $entreprise->siren);
+        $mandats = RegistreDirigeants::mandatsRetenables()->where('siren', $entreprise->siren);
 
         return $this->valeurs(
             DirigeantPrincipal::parmi($mandats->get()),

@@ -14,7 +14,7 @@ final class PersonneCle
 
     /**
      * @param  list<string>  $prenoms
-     * @param  string|null  $naissance  `AAAA-MM-JJ` (le mois seul compte) ; null : inconnue ou implausible
+     * @param  string|null  $naissance  `AAAA-MM-JJ` (le mois seul compte), plausible ou non ; null : illisible
      */
     public static function depuis(string $nom, array $prenoms, ?string $naissance): string
     {

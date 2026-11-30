@@ -37,7 +37,9 @@ final class Rattachement
      *
      * @param  list<string>  $sirens  un SIREN mal formé lève `SirenInvalide` pour tout le lot : l'appelant
      *                                passe d'abord chacun par `valider()` et compte les mal formés à part
-     * @return array<string, int> id de l'entreprise, par SIREN valide ; un SIREN sans entreprise n'y figure pas
+     * @return array<int|string, int> id de l'entreprise, par SIREN valide ; un SIREN sans entreprise n'y figure pas.
+     *                                PHP range en entier une clé faite de chiffres qui ne commence pas par 0 : l'appelant
+     *                                relit la clé par `(string)` et cherche par le SIREN en chaîne (`$correspondances[$siren]`).
      *
      * @throws SirenInvalide
      */
@@ -83,23 +85,29 @@ final class Rattachement
 
         if (preg_match('/^\d{9}$/', $sansEspaces) !== 1
             || $sansEspaces === '000000000'
-            || ! self::cleDeLuhnJuste($sansEspaces)) {
+            || (int) $sansEspaces[8] !== self::cleDeLuhn(substr($sansEspaces, 0, 8))) {
             throw new SirenInvalide($siren);
         }
 
         return $sansEspaces;
     }
 
-    private static function cleDeLuhnJuste(string $chiffres): bool
+    /**
+     * Le chiffre de contrôle (formule de Luhn) qui complète huit chiffres en un SIREN valide.
+     *
+     * @param  string  $huitChiffres  les huit premiers chiffres du SIREN
+     */
+    public static function cleDeLuhn(string $huitChiffres): int
     {
         $somme = 0;
 
-        foreach (array_reverse(str_split($chiffres)) as $rang => $chiffre) {
-            $valeur = $rang % 2 === 1 ? (int) $chiffre * 2 : (int) $chiffre;
+        // Comptés depuis la droite, la clé au rang 0 : les chiffres de rang impair sont doublés.
+        foreach (array_reverse(str_split($huitChiffres)) as $rang => $chiffre) {
+            $valeur = $rang % 2 === 0 ? (int) $chiffre * 2 : (int) $chiffre;
             $somme += $valeur > 9 ? $valeur - 9 : $valeur;
         }
 
-        return $somme % 10 === 0;
+        return (10 - $somme % 10) % 10;
     }
 
     private static function mettreEnAttente(string $siren, string $domaine): void

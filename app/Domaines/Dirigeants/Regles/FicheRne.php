@@ -72,7 +72,7 @@ final readonly class FicheRne
         $entrepreneur = data_get($contenu, 'personnePhysique.identite.entrepreneur.descriptionPersonne');
 
         if (is_array($entrepreneur)) {
-            $nom = self::texte($entrepreneur['nom'] ?? null);
+            $nom = TexteLu::depuis($entrepreneur['nom'] ?? null);
 
             if ($nom !== null) {
                 $mandats[] = Mandat::rne(
@@ -81,7 +81,7 @@ final readonly class FicheRne
                     Mandat::PERSONNE_PHYSIQUE,
                     RolesDirigeant::ENTREPRENEUR,
                     null,
-                    self::texte($entrepreneur['dateDeNaissance'] ?? null),
+                    TexteLu::depuis($entrepreneur['dateDeNaissance'] ?? null),
                 );
             }
         }
@@ -94,12 +94,12 @@ final readonly class FicheRne
      */
     private static function mandatDuPouvoir(array $pouvoir): ?Mandat
     {
-        $code = self::texte($pouvoir['roleEntreprise'] ?? null);
-        $dateEffet = self::texte($pouvoir['dateEffet'] ?? null) ?? self::texte($pouvoir['dateDebut'] ?? null);
+        $code = TexteLu::depuis($pouvoir['roleEntreprise'] ?? null);
+        $dateEffet = TexteLu::depuis($pouvoir['dateEffet'] ?? null) ?? TexteLu::depuis($pouvoir['dateDebut'] ?? null);
         $personne = data_get($pouvoir, 'individu.descriptionPersonne');
 
         if (is_array($personne)) {
-            $nom = self::texte($personne['nom'] ?? null);
+            $nom = TexteLu::depuis($personne['nom'] ?? null);
 
             return $nom === null ? null : Mandat::rne(
                 $nom,
@@ -107,11 +107,11 @@ final readonly class FicheRne
                 Mandat::PERSONNE_PHYSIQUE,
                 $code,
                 $dateEffet,
-                self::texte($personne['dateDeNaissance'] ?? null),
+                TexteLu::depuis($personne['dateDeNaissance'] ?? null),
             );
         }
 
-        $denomination = self::texte(data_get($pouvoir, 'entreprise.denomination'));
+        $denomination = TexteLu::depuis(data_get($pouvoir, 'entreprise.denomination'));
 
         return $denomination === null ? null : Mandat::rne($denomination, [], Mandat::PERSONNE_MORALE, $code, $dateEffet, null);
     }
@@ -123,16 +123,7 @@ final readonly class FicheRne
     {
         $liste = is_array($prenoms) ? $prenoms : [$prenoms];
 
-        return array_values(array_filter(array_map(self::texte(...), $liste), fn (?string $prenom): bool => $prenom !== null));
-    }
-
-    private static function texte(mixed $valeur): ?string
-    {
-        if (is_int($valeur)) {
-            $valeur = (string) $valeur;
-        }
-
-        return is_string($valeur) && trim($valeur) !== '' ? trim($valeur) : null;
+        return array_values(array_filter(array_map(TexteLu::depuis(...), $liste), fn (?string $prenom): bool => $prenom !== null));
     }
 
     /**

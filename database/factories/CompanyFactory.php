@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Models\Company;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -28,11 +29,11 @@ class CompanyFactory extends Factory
     ];
 
     private static array $healthStatuses = [
-        'liquidation'          => 'liquidation',
-        'judicial_recovery'    => 'redressement judiciaire',
+        'liquidation' => 'liquidation',
+        'judicial_recovery' => 'redressement judiciaire',
         'collective_procedure' => 'sauvegarde',
-        'in_difficulty'        => 'en difficulté',
-        'healthy'              => 'saine',
+        'in_difficulty' => 'en difficulté',
+        'healthy' => 'saine',
     ];
 
     private static array $villes = [
@@ -56,46 +57,48 @@ class CompanyFactory extends Factory
     public function definition(): array
     {
         $nafCode = $this->faker->randomKey(self::$nafCodes);
-        $ville   = $this->faker->randomElement(self::$villes);
-        $status  = $this->faker->randomElement(array_keys(self::$healthStatuses));
+        $ville = $this->faker->randomElement(self::$villes);
+        $status = $this->faker->randomElement(array_keys(self::$healthStatuses));
         $isTarget = in_array($status, ['liquidation', 'judicial_recovery', 'collective_procedure', 'in_difficulty']);
 
-        $siren = str_pad((string) $this->faker->unique()->numberBetween(100000000, 999999999), 9, '0', STR_PAD_LEFT);
+        // Clé de Luhn juste : le rattachement écarte un SIREN mal formé (`Rattachement::valider()`).
+        $huitChiffres = (string) $this->faker->unique()->numberBetween(10000000, 99999999);
+        $siren = $huitChiffres.Rattachement::cleDeLuhn($huitChiffres);
 
         $effectifs = $this->faker->randomElement([0, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100]);
 
         return [
-            'siren'           => $siren,
-            'name'            => $this->faker->company(),
-            'naf_code'        => $nafCode,
-            'ape_label'       => self::$nafCodes[$nafCode],
-            'effectifs'       => $effectifs,
-            'creation_date'   => $this->faker->dateTimeBetween('-20 years', '-1 year'),
-            'address'         => $this->faker->streetAddress() . ', ' . $ville[0],
-            'city'            => $ville[0],
-            'postal_code'     => $ville[1],
-            'latitude'        => $this->faker->latitude(42.0, 51.0),
-            'longitude'       => $this->faker->longitude(-4.0, 8.0),
-            'legal_form'      => $this->faker->randomElement(['SARL', 'SAS', 'SA', 'EURL', 'SNC']),
-            'capital'         => $this->faker->optional(0.7)->randomElement([1000, 5000, 10000, 50000, 100000]),
-            'health_status'   => $status,
-            'is_target'       => $isTarget,
-            'procedure_date'  => $isTarget ? $this->faker->dateTimeBetween('-3 years', 'now') : null,
-            'source'          => 'bodacc',
-            'last_synced_at'  => $this->faker->dateTimeBetween('-30 days', 'now'),
+            'siren' => $siren,
+            'name' => $this->faker->company(),
+            'naf_code' => $nafCode,
+            'ape_label' => self::$nafCodes[$nafCode],
+            'effectifs' => $effectifs,
+            'creation_date' => $this->faker->dateTimeBetween('-20 years', '-1 year'),
+            'address' => $this->faker->streetAddress().', '.$ville[0],
+            'city' => $ville[0],
+            'postal_code' => $ville[1],
+            'latitude' => $this->faker->latitude(42.0, 51.0),
+            'longitude' => $this->faker->longitude(-4.0, 8.0),
+            'legal_form' => $this->faker->randomElement(['SARL', 'SAS', 'SA', 'EURL', 'SNC']),
+            'capital' => $this->faker->optional(0.7)->randomElement([1000, 5000, 10000, 50000, 100000]),
+            'health_status' => $status,
+            'is_target' => $isTarget,
+            'procedure_date' => $isTarget ? $this->faker->dateTimeBetween('-3 years', 'now') : null,
+            'source' => 'bodacc',
+            'last_synced_at' => $this->faker->dateTimeBetween('-30 days', 'now'),
             // INPI
-            'nb_etablissements'   => $this->faker->optional(0.6)->numberBetween(1, 5),
-            'nb_representants'    => $this->faker->optional(0.6)->numberBetween(1, 3),
+            'nb_etablissements' => $this->faker->optional(0.6)->numberBetween(1, 5),
+            'nb_representants' => $this->faker->optional(0.6)->numberBetween(1, 3),
             'inpi_has_bilans_pdf' => $this->faker->optional(0.4)->boolean(),
-            'inpi_enriched_at'    => $this->faker->optional(0.6)->dateTimeBetween('-6 months', 'now'),
+            'inpi_enriched_at' => $this->faker->optional(0.6)->dateTimeBetween('-6 months', 'now'),
         ];
     }
 
     public function liquidation(): static
     {
         return $this->state([
-            'health_status'  => 'liquidation',
-            'is_target'      => true,
+            'health_status' => 'liquidation',
+            'is_target' => true,
             'procedure_date' => $this->faker->dateTimeBetween('-2 years', '-1 month'),
         ]);
     }
@@ -103,8 +106,8 @@ class CompanyFactory extends Factory
     public function redressement(): static
     {
         return $this->state([
-            'health_status'  => 'judicial_recovery',
-            'is_target'      => true,
+            'health_status' => 'judicial_recovery',
+            'is_target' => true,
             'procedure_date' => $this->faker->dateTimeBetween('-1 year', 'now'),
         ]);
     }
@@ -112,8 +115,8 @@ class CompanyFactory extends Factory
     public function healthy(): static
     {
         return $this->state([
-            'health_status'  => 'healthy',
-            'is_target'      => false,
+            'health_status' => 'healthy',
+            'is_target' => false,
             'procedure_date' => null,
         ]);
     }
@@ -121,11 +124,11 @@ class CompanyFactory extends Factory
     public function withInpi(): static
     {
         return $this->state([
-            'capital'             => $this->faker->randomElement([1000, 5000, 10000, 50000, 100000]),
-            'nb_etablissements'   => $this->faker->numberBetween(1, 5),
-            'nb_representants'    => $this->faker->numberBetween(1, 3),
+            'capital' => $this->faker->randomElement([1000, 5000, 10000, 50000, 100000]),
+            'nb_etablissements' => $this->faker->numberBetween(1, 5),
+            'nb_representants' => $this->faker->numberBetween(1, 3),
             'inpi_has_bilans_pdf' => $this->faker->boolean(40),
-            'inpi_enriched_at'    => now()->subDays(rand(1, 90)),
+            'inpi_enriched_at' => now()->subDays(rand(1, 90)),
         ]);
     }
 }

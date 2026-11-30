@@ -6,6 +6,7 @@ use App\Domaines\Commun\AppelsExternes\Rne\TelechargerBilan;
 use App\Models\Company;
 use App\Models\ComptePdf;
 use App\Models\FinancialData;
+use App\Models\RneEntreprise;
 use App\Models\TacheAvancement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -158,11 +159,49 @@ test('une réponse qui n\'est pas du JSON est un échec', function (): void {
         ->and(ComptePdf::query()->count())->toBe(0);
 });
 
+test('une réponse vide, ou une liste de bilans qui n\'en est pas une, est un échec', function (MockResponse $reponse): void {
+    uneCible(SIREN_PDF_UN);
+    rneAvecBilans([SIREN_PDF_UN => $reponse]);
+
+    expect(telechargerLesBilans())->toBe(1)
+        ->and(ComptePdf::query()->count())->toBe(0);
+})->with([
+    'corps vide' => [MockResponse::make('', 200)],
+    'bilans en objet' => [MockResponse::make(['bilans' => ['un' => ['id' => 'un', 'dateCloture' => '2025-12-31']]])],
+    'bilans en texte' => [MockResponse::make(['bilans' => 'aucun'])],
+]);
+
+test('un bilan à la date illisible est écarté, sans empêcher de garder le bon', function (): void {
+    uneCible(SIREN_PDF_UN);
+    rneAvecBilans(
+        [SIREN_PDF_UN => ['bilans' => [unBilan('illisible', 'abc'), unBilan('vide', ''), unBilan('recent', '2025-12-31')]]],
+        ['recent' => unePdf('%PDF-recent')],
+    );
+
+    expect(telechargerLesBilans())->toBe(0)
+        ->and(ComptePdf::query()->sole()->bilan_id)->toBe('recent');
+});
+
 test('un SIREN que le RNE ignore passe sans échec', function (): void {
     uneCible(SIREN_PDF_UN);
     rneAvecBilans([]);
 
     expect(telechargerLesBilans())->toBe(0);
+});
+
+test('une cible que le RNE ignore depuis moins de 30 jours n\'est pas redemandée', function (): void {
+    uneCible(SIREN_PDF_UN);
+    RneEntreprise::query()->create(['siren' => SIREN_PDF_UN, 'rne_introuvable_le' => Date::now()->subDays(29)]);
+    rneAvecBilans([]);
+
+    expect(telechargerLesBilans())->toBe(0)
+        ->and(appelsRne(ListerDocuments::class))->toBe(0);
+
+    RneEntreprise::query()->update(['rne_introuvable_le' => Date::now()->subDays(31)]);
+    rneAvecBilans([]);
+
+    expect(telechargerLesBilans())->toBe(0)
+        ->and(appelsRne(ListerDocuments::class))->toBe(1);
 });
 
 test('une entreprise qui n\'est pas une cible n\'est pas lue', function (): void {

@@ -10,7 +10,7 @@ use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Comptes\Ecriture\DepotsComptes;
-use App\Domaines\Comptes\Regles\DepotComptes;
+use App\Domaines\Comptes\Regles\AnnonceDepot;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 
@@ -63,9 +63,9 @@ final class LireDepotsBodacc extends Tache
 
         foreach ($jours as $jour) {
             try {
-                $annonces = LireJourBodacc::annonces($this->porte, $jour->toDateString(), DepotComptes::FAMILLE);
+                $annonces = LireJourBodacc::annonces($this->porte, $jour->toDateString(), AnnonceDepot::FAMILLE);
             } catch (EchecAppelExterne|LectureBodaccIncomplete $erreur) {
-                $this->echec($erreur, ['jour' => $jour->toDateString(), 'famille' => DepotComptes::FAMILLE]);
+                $this->echec($erreur, ['jour' => $jour->toDateString(), 'famille' => AnnonceDepot::FAMILLE]);
 
                 break;
             }
@@ -85,14 +85,14 @@ final class LireDepotsBodacc extends Tache
      * § Lecture).
      *
      * @param  list<array<string, mixed>>  $annonces
-     * @return list<DepotComptes>
+     * @return list<AnnonceDepot>
      */
     private function depots(array $annonces): array
     {
         $depots = [];
 
         foreach ($annonces as $champs) {
-            $siren = DepotComptes::siren($champs);
+            $siren = AnnonceDepot::siren($champs);
 
             if ($siren === null) {
                 $this->sansSiren++;
@@ -109,7 +109,7 @@ final class LireDepotsBodacc extends Tache
                 continue;
             }
 
-            $depot = DepotComptes::depuis($champs, $siren);
+            $depot = AnnonceDepot::depuis($champs, $siren);
 
             if ($depot === null) {
                 $this->sansNumero++;

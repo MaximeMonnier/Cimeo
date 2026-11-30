@@ -98,6 +98,17 @@ test('un SIREN invalide lève SirenInvalide sans rien écrire', function (string
     'clé fausse' => '552100555',
 ]);
 
+test('la clé de Luhn complète huit chiffres en un SIREN que valider accepte', function (string $siren): void {
+    expect(Rattachement::cleDeLuhn(substr($siren, 0, 8)))->toBe((int) $siren[8])
+        ->and(Rattachement::valider($siren))->toBe($siren);
+})->with(['552100554', '732829320', '443061841', '404833048', '123456782']);
+
+test('la fabrique des entreprises tire des SIREN valides', function (): void {
+    foreach (Company::factory()->count(50)->make() as $entreprise) {
+        expect(Rattachement::valider($entreprise->siren))->toBe($entreprise->siren);
+    }
+});
+
 test('aucune entreprise n\'est créée, quel que soit le cas', function (): void {
     Company::factory()->create(['siren' => SIREN_VALIDE]);
 

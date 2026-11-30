@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Procedures\Taches\LireAnnoncesBodacc;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\CompanyOfficer;
@@ -35,7 +36,7 @@ beforeEach(function (): void {
     Date::setTestNow('2026-11-29 10:00:00');
     Sleep::fake(syncWithCarbon: true);
     // La lecture du BODACC a couvert la veille : `rafraichir-modifies` peut couvrir le même jour.
-    TacheAvancement::query()->create(['tache' => 'procedures:lire-annonces-bodacc', 'position' => '2026-11-28']);
+    TacheAvancement::query()->create(['tache' => LireAnnoncesBodacc::NOM, 'position' => '2026-11-28']);
     config(['services.inpi.username' => 'identifiant-de-test', 'services.inpi.password' => 'mot-de-passe-de-test']);
 });
 
@@ -134,7 +135,7 @@ test('un jour couvert ne se relit pas, le jour suivant se couvre après lui', fu
     expect(RneMock::sirenLus())->toBe([SIREN_UN]);
 
     Date::setTestNow('2026-11-30 10:00:00');
-    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->update(['position' => '2026-11-29']);
+    TacheAvancement::query()->where('tache', LireAnnoncesBodacc::NOM)->update(['position' => '2026-11-29']);
     entrepriseSuivie(SIREN_DEUX);
     modificationDeDirection(SIREN_DEUX, '2026-11-29');
     RneMock::parSiren([SIREN_DEUX => ficheDeLaDirection('Martin')]);
@@ -454,14 +455,14 @@ test('une limite qui n\'est pas un entier positif est un échec, sans appel (cib
 test('un jour que la lecture du BODACC n\'a pas couvert reste ouvert', function (): void {
     entrepriseSuivie(SIREN_UN);
     modificationDeDirection(SIREN_UN);
-    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->update(['position' => '2026-11-27']);
+    TacheAvancement::query()->where('tache', LireAnnoncesBodacc::NOM)->update(['position' => '2026-11-27']);
     RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
 
     expect(Artisan::call(TACHE_MODIFIES))->toBe(0)
         ->and(RneMock::sirenLus())->toBe([])
         ->and(positionDe(TACHE_MODIFIES))->toBeNull();
 
-    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->update(['position' => '2026-11-28']);
+    TacheAvancement::query()->where('tache', LireAnnoncesBodacc::NOM)->update(['position' => '2026-11-28']);
 
     Artisan::call(TACHE_MODIFIES);
 
@@ -469,13 +470,15 @@ test('un jour que la lecture du BODACC n\'a pas couvert reste ouvert', function 
         ->and(positionDe(TACHE_MODIFIES))->toBe('2026-11-28');
 });
 
-test('sans lecture du BODACC, aucun jour n\'est couvert', function (): void {
-    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->delete();
+test('sans lecture du BODACC, aucun jour n\'est couvert et l\'absence est un échec visible', function (): void {
+    TacheAvancement::query()->where('tache', LireAnnoncesBodacc::NOM)->delete();
     entrepriseSuivie(SIREN_UN);
     modificationDeDirection(SIREN_UN);
     RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
 
-    expect(Artisan::call(TACHE_MODIFIES))->toBe(0)
+    expect(Artisan::call(TACHE_MODIFIES))->toBe(1)
+        ->and(Artisan::all()[TACHE_MODIFIES]->bilan()->echecs)->toBe(1)
+        ->and(Artisan::all()[TACHE_MODIFIES]->bilan()->premiereErreur)->toContain(LireAnnoncesBodacc::NOM)
         ->and(RneMock::sirenLus())->toBe([])
         ->and(positionDe(TACHE_MODIFIES))->toBeNull();
 });
@@ -541,14 +544,13 @@ test('un SIREN mal formé ne consomme pas la limite : le valide du même jour es
 });
 
 test('sans lecture du BODACC, une position déjà écrite ne fait couvrir aucun jour', function (): void {
-    TacheAvancement::query()->where('tache', 'procedures:lire-annonces-bodacc')->delete();
+    TacheAvancement::query()->where('tache', LireAnnoncesBodacc::NOM)->delete();
     TacheAvancement::query()->create(['tache' => TACHE_MODIFIES, 'position' => '2026-11-20']);
     entrepriseSuivie(SIREN_UN);
     modificationDeDirection(SIREN_UN, '2026-11-25');
     RneMock::parSiren([SIREN_UN => ficheDeLaDirection()]);
 
-    Artisan::call(TACHE_MODIFIES);
-
-    expect(RneMock::sirenLus())->toBe([])
+    expect(Artisan::call(TACHE_MODIFIES))->toBe(1)
+        ->and(RneMock::sirenLus())->toBe([])
         ->and(positionDe(TACHE_MODIFIES))->toBe('2026-11-20');
 });
