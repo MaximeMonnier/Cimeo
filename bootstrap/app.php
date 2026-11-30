@@ -148,8 +148,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // APPELS AU RNE — chaque heure à :05, hors de la chaîne (ADR-015)
         // ========================
-        // Un seul à la fois sur une heure donnée, aucun pendant la chaîne de nuit (01:15) : chacun son
-        // créneau, verrou de 55 min, sous l'heure qui le sépare du suivant. Délais attendus, à mesurer :
+        // Un seul à la fois sur une heure donnée, aucun au départ de la chaîne de nuit (01:15), qu'une
+        // chaîne longue peut croiser : chacun son créneau, verrou de 55 min, sous l'heure qui le
+        // sépare du suivant. Délais attendus, à mesurer :
         // dirigeants des cibles sans mandat `rne` en ~30 jours (8 passages de 150 par jour), liste et
         // PDF des bilans des cibles en ~55 jours (8 passages de 80).
         foreach ([
