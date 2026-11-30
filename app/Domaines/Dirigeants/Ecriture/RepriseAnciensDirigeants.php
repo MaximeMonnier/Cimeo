@@ -7,9 +7,9 @@ use App\Models\CompanyOfficer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Reprise, une fois, des mandats de l'ancien code (#534, ADR-015) : le SIREN des mandats qu'il écrit
- * encore sans lui, puis l'effacement de ses mandats inactifs ou fermés d'un SIREN que le nouveau code
- * couvre. Ses autres mandats sont gardés : le RNE les ferme au fil de ses passages (`EcritureDirigeants`).
+ * Reprise des mandats de l'ancien code (#534, #552, ADR-015) : le SIREN des mandats écrits sans lui,
+ * puis l'effacement de tous les mandats de l'ancien code, actifs compris, d'un SIREN que le nouveau
+ * code couvre, où le nouveau code fait foi. Ceux d'un SIREN non couvert sont gardés.
  */
 final class RepriseAnciensDirigeants
 {
@@ -45,7 +45,7 @@ final class RepriseAnciensDirigeants
     }
 
     /**
-     * Les mandats de l'ancien code, inactifs ou fermés, d'un SIREN couvert par le nouveau code.
+     * Les mandats de l'ancien code, actifs ou non, d'un SIREN couvert par le nouveau code.
      *
      * @return Builder<CompanyOfficer>
      */
@@ -53,7 +53,6 @@ final class RepriseAnciensDirigeants
     {
         return CompanyOfficer::query()
             ->whereIn('source', self::SOURCES_ANCIENNES)
-            ->where(fn (Builder $ferme): Builder => $ferme->where('is_active', false)->orWhereNotNull('removal_date'))
             ->whereIn('siren', CompanyOfficer::query()->select('siren')->whereIn('dirigeants_source', self::SOURCES_NOUVELLES));
     }
 
