@@ -26,6 +26,9 @@ abstract class TacheStockInpi extends Tache
 
     private const FINI = 'fini';
 
+    /** Fiches par lot passé à `ecrireLot()`. */
+    private const LOT = 1000;
+
     /** 12 h : au-delà, un chargement est tenu pour mort et le verrou libéré. */
     private const VERROU_SECONDES = 43200;
 
@@ -40,11 +43,12 @@ abstract class TacheStockInpi extends Tache
     abstract protected function prefixe(): string;
 
     /**
-     * Écrit les fiches d'une entrée de l'archive, datées du jour du stock.
+     * Écrit un lot de fiches d'une entrée de l'archive, datées du jour du stock : une lecture du
+     * périmètre et des écritures déjà faites par lot.
      *
-     * @param  iterable<mixed>  $fiches
+     * @param  non-empty-list<mixed>  $fiches  au plus `LOT`, telles que l'archive les donne
      */
-    abstract protected function lireEntree(iterable $fiches, CarbonInterface $le): void;
+    abstract protected function ecrireLot(array $fiches, CarbonInterface $le): void;
 
     /**
      * @return list<string> les décomptes propres à la tâche, affichés à la fin du passage
@@ -57,8 +61,10 @@ abstract class TacheStockInpi extends Tache
     }
 
     /**
-     * Après la qualification : un stock nouveau (plusieurs heures de lecture) ne retarde pas les
-     * procédures (#535).
+     * Après la qualification : un stock nouveau ne retarde pas les procédures. Les tâches que
+     * `taches:enchainer` range après celle-ci attendent sa lecture la nuit d'un stock nouveau
+     * (téléchargement, puis `--minutes` au plus) : retard accepté, un stock ne paraissant que
+     * quelques fois par an (ADR-015, § Fichiers de l'INPI).
      *
      * @return list<string>
      */
@@ -132,6 +138,33 @@ abstract class TacheStockInpi extends Tache
         $this->avancer("{$stock->nom}|".self::FINI);
         File::delete($chemin);
         $this->info("Stock {$stock->nom} chargé : ".count($entrees).' entrées.');
+    }
+
+    /**
+     * Les fiches de l'entrée par lots de `LOT`. Un JSON coupé en cours d'entrée n'emporte pas les
+     * fiches déjà lues : le lot commencé s'écrit avant que l'erreur remonte.
+     *
+     * @param  iterable<mixed>  $fiches
+     */
+    private function lireEntree(iterable $fiches, CarbonInterface $le): void
+    {
+        $lot = [];
+
+        try {
+            foreach ($fiches as $fiche) {
+                $lot[] = $fiche;
+
+                if (count($lot) === self::LOT) {
+                    // Vidé avant l'écriture : un lot dont l'écriture lève ne se réécrit pas dans `finally`.
+                    [$plein, $lot] = [$lot, []];
+                    $this->ecrireLot($plein, $le);
+                }
+            }
+        } finally {
+            if ($lot !== []) {
+                $this->ecrireLot($lot, $le);
+            }
+        }
     }
 
     /**

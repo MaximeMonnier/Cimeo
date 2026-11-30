@@ -21,9 +21,6 @@ use Carbon\CarbonInterface;
  */
 final class ChargerStockRne extends TacheStockInpi
 {
-    /** Fiches par lot : une lecture du périmètre et une des lectures de l'API par lot. */
-    private const LOT = 1000;
-
     protected $signature = 'dirigeants:charger-stock-rne {--minutes=120 : durée au plus d\'un passage, en minutes}';
 
     protected $description = 'Charge les dirigeants du stock des formalités de l\'INPI, quand un stock nouveau paraît';
@@ -48,24 +45,6 @@ final class ChargerStockRne extends TacheStockInpi
         return StockInpi::FORMALITES;
     }
 
-    protected function lireEntree(iterable $fiches, CarbonInterface $le): void
-    {
-        $lot = [];
-
-        foreach ($fiches as $fiche) {
-            $lot[] = $fiche;
-
-            if (count($lot) === self::LOT) {
-                $this->ecrireLot($lot, $le);
-                $lot = [];
-            }
-        }
-
-        if ($lot !== []) {
-            $this->ecrireLot($lot, $le);
-        }
-    }
-
     protected function decomptes(): array
     {
         return [
@@ -75,14 +54,11 @@ final class ChargerStockRne extends TacheStockInpi
         ];
     }
 
-    /**
-     * @param  list<mixed>  $lot
-     */
-    private function ecrireLot(array $lot, CarbonInterface $le): void
+    protected function ecrireLot(array $fiches, CarbonInterface $le): void
     {
         $parSiren = [];
 
-        foreach ($lot as $fiche) {
+        foreach ($fiches as $fiche) {
             $siren = is_array($fiche) ? data_get($fiche, 'formality.siren') : null;
 
             if (! is_string($siren)) {

@@ -135,15 +135,16 @@ test('un passage s\'arrête après sa durée et le suivant reprend à l\'entrée
         ->and(array_column($transport->echanges, 0))->toBe(['lister', 'telecharger', 'lister']);
 });
 
-test('une entrée au JSON coupé est un échec compté, et la lecture passe à la suivante', function (): void {
+test('une entrée au JSON coupé garde les fiches lues avant la coupure, compte un échec, et la lecture passe à la suivante', function (): void {
+    $avantLaCoupure = json_encode(StocksInpiEssai::ficheRne(STOCK_RNE_EMPLOYEUR, [RnePayload::pouvoir('MARTIN', ['Paul'], '73')]));
     app()->instance(TransportFtp::class, new TransportFtpEssai([StocksInpiEssai::FORMALITES => StocksInpiEssai::archive([
-        'stock_000001.json' => '[{"formality": {"siren": "55210',
+        'stock_000001.json' => '['.$avantLaCoupure.', {"formality": {"siren": "55210',
         'stock_000002.json' => [StocksInpiEssai::ficheRne(STOCK_RNE_ENTREPRISE, [RnePayload::pouvoir('DURAND', ['Alice'], '30')])],
     ])]));
 
     expect(Artisan::call('dirigeants:charger-stock-rne'))->toBe(1)
-        ->and(sirensAvecMandatRne())->toBe([STOCK_RNE_ENTREPRISE])
-        ->and(Artisan::output())->toContain('traités : 1, échecs : 1');
+        ->and(sirensAvecMandatRne())->toBe([STOCK_RNE_EMPLOYEUR, STOCK_RNE_ENTREPRISE])
+        ->and(Artisan::output())->toContain('traités : 2, échecs : 1');
 });
 
 test('un stock nouveau remplace l\'archive du précédent', function (): void {

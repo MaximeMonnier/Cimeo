@@ -16,9 +16,6 @@ use Carbon\CarbonInterface;
  */
 final class ChargerStockComptes extends TacheStockInpi
 {
-    /** Comptes par lot : une lecture du périmètre et une des exercices par lot. */
-    private const LOT = 1000;
-
     protected $signature = 'comptes:charger-stock-inpi {--minutes=120 : durée au plus d\'un passage, en minutes}';
 
     protected $description = 'Charge le bilan du stock des comptes annuels de l\'INPI, quand un stock nouveau paraît';
@@ -43,7 +40,7 @@ final class ChargerStockComptes extends TacheStockInpi
         return StockInpi::COMPTES_ANNUELS;
     }
 
-    protected function lireEntree(iterable $fiches, CarbonInterface $le): void
+    protected function ecrireLot(array $fiches, CarbonInterface $le): void
     {
         $lot = [];
 
@@ -63,15 +60,10 @@ final class ChargerStockComptes extends TacheStockInpi
             }
 
             $lot[] = $liasse;
-
-            if (count($lot) === self::LOT) {
-                $this->ecrireLot($lot, $le);
-                $lot = [];
-            }
         }
 
         if ($lot !== []) {
-            $this->ecrireLot($lot, $le);
+            $this->ecrireLiasses($lot, $le);
         }
     }
 
@@ -85,9 +77,9 @@ final class ChargerStockComptes extends TacheStockInpi
     }
 
     /**
-     * @param  list<LiasseInpi>  $lot
+     * @param  non-empty-list<LiasseInpi>  $lot
      */
-    private function ecrireLot(array $lot, CarbonInterface $le): void
+    private function ecrireLiasses(array $lot, CarbonInterface $le): void
     {
         $exercices = LotDExercices::depuis($lot);
         $this->horsPerimetre += $exercices->horsPerimetre;
