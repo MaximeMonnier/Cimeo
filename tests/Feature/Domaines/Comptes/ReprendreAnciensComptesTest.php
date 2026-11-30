@@ -84,11 +84,11 @@ test('les lignes inpi sont effacées, le bilan de l\'ancien code vidé, celui d\
     }
 });
 
-test('une ligne sans SIREN dont la clôture est déjà prise sous le SIREN de l\'entreprise est gardée et comptée', function (): void {
+test('une ligne sans SIREN dont l\'exercice est repris sous le SIREN de l\'entreprise est effacée', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_COMPTES]);
     $ancienne = FinancialData::factory()->for($entreprise)->forYear(2024)->create(['source' => 'datainfogreffe', 'total_assets' => null, 'equity' => null]);
     FinancialData::query()->whereKey($ancienne->id)->update(['siren' => null]);
-    FinancialData::factory()->forYear(2024)->create(['siren' => SIREN_COMPTES, 'company_id' => null, 'source' => 'ratios_bce_inpi']);
+    $nouvelle = FinancialData::factory()->forYear(2024)->create(['siren' => SIREN_COMPTES, 'company_id' => null, 'source' => 'ratios_bce_inpi']);
 
     Artisan::call(TACHE_REPRENDRE_COMPTES, ['--essai' => true]);
     $essai = Artisan::output();
@@ -97,9 +97,23 @@ test('une ligne sans SIREN dont la clôture est déjà prise sous le SIREN de l\
     $sortie = Artisan::output();
 
     expect($essai)->toContain('lignes sans SIREN à remplir : 0')
-        ->and($essai)->toContain('lignes sans SIREN gardées, clôture déjà prise : 1')
-        ->and($sortie)->toContain('lignes sans SIREN gardées, clôture déjà prise : 1')
-        ->and($ancienne->refresh()->siren)->toBeNull();
+        ->and($essai)->toContain('lignes sans SIREN à effacer, exercice repris par le nouveau code : 1')
+        ->and($sortie)->toContain('lignes sans SIREN effacées, exercice repris par le nouveau code : 1')
+        ->and(FinancialData::query()->find($ancienne->id))->toBeNull()
+        ->and(FinancialData::query()->find($nouvelle->id))->not->toBeNull()
+        ->and(FinancialData::query()->whereNull('siren')->count())->toBe(0);
+});
+
+test('l\'essai ne compte pas parmi les lignes à remplir une ligne inpi sans SIREN, que la reprise efface', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_COMPTES]);
+    $inpi = FinancialData::factory()->for($entreprise)->forYear(2024)->create(['source' => 'inpi']);
+    FinancialData::query()->whereKey($inpi->id)->update(['siren' => null]);
+
+    Artisan::call(TACHE_REPRENDRE_COMPTES, ['--essai' => true]);
+    $sortie = Artisan::output();
+
+    expect($sortie)->toContain('lignes inpi à effacer : 1')
+        ->and($sortie)->toContain('lignes sans SIREN à remplir : 0');
 });
 
 test('une ligne écrite sans SIREN reçoit celui de son entreprise', function (): void {

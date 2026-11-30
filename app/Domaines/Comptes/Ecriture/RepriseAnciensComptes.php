@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
  * chiffre d'affaires (R35), s'effacent ; le total de l'actif et les capitaux propres qu'aucune
  * source du nouveau code n'a écrits (ni le groupe `bilan`, ni le complément `pdf`) se vident, car
  * seul l'ancien import INPI les écrivait, décalés (`audit-base.md`, fiche `financial_data`,
- * Fiabilité (1)) ; le SIREN des lignes écrites sans lui se lit sur l'entreprise.
+ * Fiabilité (1)) ; une ligne écrite sans SIREN dont l'exercice est repris sous le SIREN de
+ * l'entreprise par le nouveau code s'efface ; les autres lignes sans SIREN le lisent sur l'entreprise.
  */
 final class RepriseAnciensComptes
 {
@@ -59,23 +60,27 @@ final class RepriseAnciensComptes
     }
 
     /**
-     * Les lignes sans SIREN que la reprise laisse : leur clôture est déjà prise sous le SIREN de
-     * l'entreprise, par une ligne du nouveau code.
+     * Les lignes sans SIREN dont l'exercice est déjà repris sous le SIREN de l'entreprise, par une
+     * ligne du nouveau code : doublons de l'ancien code, qu'elle efface. Elles ne portent que des
+     * valeurs de l'ancien code ; la ligne du nouveau code reçoit l'entreprise au rattachement suivant.
      *
      * @return Builder<FinancialData>
      */
-    public static function sansSirenEnCollision(): Builder
+    public static function doublonsSansSiren(): Builder
     {
         return self::sansSirenDEntreprise()->whereExists(self::clotureDejaPrise());
     }
 
     /**
+     * Hors lignes `inpi`, que la reprise efface avant.
+     *
      * @return Builder<FinancialData>
      */
     private static function sansSirenDEntreprise(): Builder
     {
         return FinancialData::query()
             ->whereNull('siren')
+            ->where(fn (Builder $horsInpi): Builder => $horsInpi->whereNull('source')->orWhere('source', '<>', 'inpi'))
             ->whereIn('company_id', Company::withTrashed()->select('id')->where('siren', '<>', ''));
     }
 
@@ -91,16 +96,32 @@ final class RepriseAnciensComptes
     }
 
     /**
-     * Par lots, pour borner chaque verrou.
-     *
      * @return int les lignes effacées
      */
     public static function effacerLignesInpi(int $taille): int
     {
+        return self::effacer(self::lignesInpi(), $taille);
+    }
+
+    /**
+     * @return int les lignes effacées
+     */
+    public static function effacerDoublonsSansSiren(int $taille): int
+    {
+        return self::effacer(self::doublonsSansSiren(), $taille);
+    }
+
+    /**
+     * Par lots, pour borner chaque verrou.
+     *
+     * @param  Builder<FinancialData>  $lignes
+     */
+    private static function effacer(Builder $lignes, int $taille): int
+    {
         $effacees = 0;
 
         do {
-            $ids = self::lignesInpi()->orderBy('id')->limit($taille)->pluck('id');
+            $ids = (clone $lignes)->orderBy('id')->limit($taille)->pluck('id');
             $effacees += FinancialData::query()->whereKey($ids)->delete();
         } while ($ids->count() === $taille);
 
