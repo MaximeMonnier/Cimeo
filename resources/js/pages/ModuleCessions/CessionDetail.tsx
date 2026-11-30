@@ -16,13 +16,13 @@ import {
     Euro,
     FileDown,
     FileText,
-    Fingerprint,
     Gavel,
     Loader2,
     MapPin,
     Star,
     TrendingUp,
     User,
+    UserRound,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -155,7 +155,7 @@ interface Cession {
     nb_etablissements: number | null;
     inpi_has_bilans_pdf: boolean;
     is_enriched: boolean;
-    is_inpi_enriched: boolean;
+    dirigeants_lus_le: string | null;
     tribunal: string | null;
     numero_annonce: string | null;
     company_id: number | null;
@@ -484,27 +484,32 @@ export default function CessionDetail({
     const hasOpportunity =
         cession.opportunity_score !== null &&
         cession.opportunity_level !== null;
-    const hasInpiData = cession.is_inpi_enriched;
+    // « Fait » : le nouveau code a lu les mandats de ce SIREN.
+    const dirigeantsLus = cession.dirigeants_lus_le !== null;
     const showHistory = annonces.length > 1;
 
     const csrf = useCsrfToken;
-    const [enriching, setEnriching] = useState<'sirene' | 'inpi' | null>(null);
+    const [enriching, setEnriching] = useState<'sirene' | 'dirigeants' | null>(
+        null,
+    );
     const [feedback, setFeedback] = useState<{
         ok: boolean;
         msg: string;
     } | null>(null);
 
-    const enrich = async (type: 'sirene' | 'inpi') => {
+    const enrich = async (type: 'sirene' | 'dirigeants') => {
         setEnriching(type);
         setFeedback(null);
         try {
+            const chemin = type === 'sirene' ? 'enrich/sirene' : 'dirigeants';
             const res = await fetch(
-                `/api/module-cessions/cessions/${cession.siren}/enrich/${type}`,
+                `/api/module-cessions/cessions/${cession.siren}/${chemin}`,
                 {
                     method: 'POST',
                     headers: {
                         'X-CSRF-TOKEN': csrf(),
                         'Content-Type': 'application/json',
+                        Accept: 'application/json',
                     },
                 },
             );
@@ -626,19 +631,19 @@ export default function CessionDetail({
                         </button>
 
                         <button
-                            onClick={() => enrich('inpi')}
+                            onClick={() => enrich('dirigeants')}
                             disabled={!!enriching}
-                            title="Capital, dirigeant, bilans PDF (gratuit)"
+                            title="Dirigeants et capital, lus au registre national des entreprises (gratuit)"
                             className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-purple-200 hover:bg-purple-50 hover:text-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            {enriching === 'inpi' ? (
+                            {enriching === 'dirigeants' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : cession.is_inpi_enriched ? (
+                            ) : dirigeantsLus ? (
                                 <CheckCircle2 className="h-3 w-3 text-green-500" />
                             ) : (
-                                <Fingerprint className="h-3 w-3" />
+                                <UserRound className="h-3 w-3" />
                             )}
-                            INPI
+                            Dirigeants
                         </button>
 
                         {/* Séparateur + Export PDF */}
@@ -773,10 +778,10 @@ export default function CessionDetail({
                                 label="Capital social"
                                 value={formatCapital(cession.capital_social)}
                             />
-                            {!hasInpiData && (
+                            {!dirigeantsLus && (
                                 <p className="mt-2 text-xs text-muted-foreground/70">
-                                    Capital et dirigeant disponibles après
-                                    enrichissement INPI.
+                                    Capital et dirigeant disponibles après le
+                                    bouton « Dirigeants ».
                                 </p>
                             )}
                         </CardContent>

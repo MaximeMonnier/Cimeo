@@ -18,7 +18,6 @@ import {
     ExternalLink,
     FileDown,
     FileWarning,
-    Fingerprint,
     Globe2,
     Loader2,
     MapPin,
@@ -29,6 +28,7 @@ import {
     TrendingDown,
     TrendingUp,
     User,
+    UserRound,
     Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -165,8 +165,7 @@ interface VendeurDetailData {
     date_naissance_dirigeant: string | null;
     capital_social: number | null;
     forme_juridique: string | null;
-    inpi_enriched_at: string | null;
-    annuaire_enriched: boolean;
+    dirigeants_lus_le: string | null;
     company_id: number | null;
     opportunity_score: number | null;
     opportunity_level: string | null;
@@ -405,11 +404,7 @@ const COULEUR_CLASSES: Record<SignalCouleur, { badge: string; dot: string }> = {
 
 // Bouton d'enrichissement
 
-type EnrichType = 'annuaire' | 'inpi' | 'infogreffe';
-
 function EnrichBtn({
-    type,
-    siren,
     done,
     label,
     icon,
@@ -417,26 +412,20 @@ function EnrichBtn({
     onDone,
     onError,
 }: {
-    type: EnrichType;
-    siren: string;
     done: boolean;
     label: string;
     icon: React.ReactNode;
-    /** URL optionnelle — remplace le pattern par défaut /enrich/{type} */
-    url?: string;
+    url: string;
     onDone: (msg: string) => void;
     onError: (msg: string) => void;
 }) {
     const csrf = useCsrfToken;
     const [loading, setLoading] = useState(false);
 
-    const endpoint =
-        url ?? `/api/module-vendeur/vendeurs/${siren}/enrich/${type}`;
-
     const run = async () => {
         setLoading(true);
         try {
-            const res = await fetch(endpoint, {
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'X-CSRF-TOKEN': csrf(),
@@ -640,13 +629,11 @@ export default function VendeurDetail({ vendeur }: PageProps) {
         msg: string;
     } | null>(null);
 
-    const hasInpiData = vendeur.inpi_enriched_at !== null;
+    // « Fait » : le nouveau code a lu les mandats de ce SIREN (une ville connue ne le dit pas).
+    const dirigeantsLus = vendeur.dirigeants_lus_le !== null;
     const hasOpportunity =
         vendeur.opportunity_score !== null &&
         vendeur.opportunity_level !== null;
-    const hasInfogreffeData = vendeur.financial_history.some(
-        (y) => y.source === 'infogreffe',
-    );
 
     const vendeurScoreData: VendeurScoreData | null =
         vendeur.vendeur_score !== null && vendeur.vendeur_details
@@ -820,36 +807,15 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                             Enrichir :
                         </span>
                         <EnrichBtn
-                            type="annuaire"
-                            siren={vendeur.siren}
-                            done={vendeur.annuaire_enriched}
-                            label="Annuaire"
-                            icon={<Globe2 className="h-3 w-3" />}
-                            onDone={(msg) => setFeedback({ ok: true, msg })}
-                            onError={(msg) => setFeedback({ ok: false, msg })}
-                        />
-                        <EnrichBtn
-                            type="inpi"
-                            siren={vendeur.siren}
-                            done={hasInpiData}
-                            label="INPI"
-                            icon={<Fingerprint className="h-3 w-3" />}
-                            onDone={(msg) => setFeedback({ ok: true, msg })}
-                            onError={(msg) => setFeedback({ ok: false, msg })}
-                        />
-                        <EnrichBtn
-                            type="infogreffe"
-                            siren={vendeur.siren}
-                            done={hasInfogreffeData}
-                            label="Infogreffe"
-                            icon={<Activity className="h-3 w-3" />}
+                            done={dirigeantsLus}
+                            label="Dirigeants"
+                            icon={<UserRound className="h-3 w-3" />}
+                            url={`/api/module-vendeur/vendeurs/${vendeur.siren}/dirigeants`}
                             onDone={(msg) => setFeedback({ ok: true, msg })}
                             onError={(msg) => setFeedback({ ok: false, msg })}
                         />
                         {/* Recalcul score — bouton distinct, pas d'état "déjà fait" */}
                         <EnrichBtn
-                            type="annuaire"
-                            siren={vendeur.siren}
                             done={false}
                             label="Recalcul score"
                             icon={<RefreshCw className="h-3 w-3" />}
@@ -1182,11 +1148,10 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 <p className="text-sm text-muted-foreground">
                                     Données dirigeant non disponibles.
                                 </p>
-                                {!hasInpiData && (
+                                {!dirigeantsLus && (
                                     <p className="text-xs text-muted-foreground/70">
-                                        Enrichissement INPI requis pour accéder
-                                        au nom, à la fonction et à l'âge du
-                                        dirigeant.
+                                        Le bouton « Dirigeants » lit le nom, la
+                                        fonction et l'âge du dirigeant.
                                     </p>
                                 )}
                                 {vendeur.capital_social != null && (

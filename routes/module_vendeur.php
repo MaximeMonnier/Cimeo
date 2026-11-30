@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DirigeantsController;
 use App\Http\Controllers\ModuleVendeur\VendeurController;
 use App\Http\Controllers\ModuleVendeur\VendeurEnrichmentController;
 use Illuminate\Support\Facades\Route;
@@ -21,20 +22,10 @@ Route::get('/api/module-vendeur/companies-map', [VendeurController::class, 'comp
     ->name('module-vendeur.companies-map');
 
 Route::prefix('api/module-vendeur')->group(function () {
-    Route::post('/vendeurs/{siren}/enrich/annuaire', [VendeurEnrichmentController::class, 'enrichVendeurAnnuaire'])
-        ->where('siren', '\d{9}')
-        ->middleware('throttle:20,1')
-        ->name('module-vendeur.vendeur.enrich.annuaire');
-
-    Route::post('/vendeurs/{siren}/enrich/inpi', [VendeurEnrichmentController::class, 'enrichInpi'])
+    Route::post('/vendeurs/{siren}/dirigeants', DirigeantsController::class)
         ->where('siren', '\d{9}')
         ->middleware('throttle:10,1')
-        ->name('module-vendeur.vendeur.enrich.inpi');
-
-    Route::post('/vendeurs/{siren}/enrich/infogreffe', [VendeurEnrichmentController::class, 'enrichVendeurInfogreffe'])
-        ->where('siren', '\d{9}')
-        ->middleware('throttle:20,1')
-        ->name('module-vendeur.vendeur.enrich.infogreffe');
+        ->name('module-vendeur.vendeur.dirigeants');
 
     Route::post('/vendeurs/{siren}/recalculate-score', [VendeurEnrichmentController::class, 'recalculateVendeurScore'])
         ->where('siren', '\d{9}')

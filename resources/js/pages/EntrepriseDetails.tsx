@@ -15,21 +15,18 @@ import type { Company } from '@/types';
 import { Link } from '@inertiajs/react';
 import {
     ArrowLeft,
-    BookMarked,
     CheckCircle2,
-    Database,
     FileDown,
     Gavel,
     Loader2,
     RefreshCw,
     Star,
-    TrendingUp,
+    UserRound,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 interface EntrepriseDetailsProps {
-    // `inpi_enriched_at` : colonne de `companies` sérialisée par la page, absente du type partagé.
-    company: Company & { inpi_enriched_at?: string | null };
+    company: Company;
     isFavorite: boolean;
 }
 
@@ -140,6 +137,7 @@ interface EnrichmentData {
         has_valuation: boolean;
         has_public_contracts: boolean;
         last_enriched: string | null;
+        dirigeants_lus_le: string | null;
     };
 }
 
@@ -151,14 +149,11 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const [error, setError] = useState<string | null>(null);
     const [fav, setFav] = useState(isFavorite);
     const [favLoading, setFavLoading] = useState(false);
-    const [enriching, setEnriching] = useState<
-        'annuaire' | 'pappers' | 'inpi' | null
-    >(null);
+    const [enriching, setEnriching] = useState(false);
     const [enrichFeedback, setEnrichFeedback] = useState<{
         ok: boolean;
         msg: string;
     } | null>(null);
-    const [enrichedTypes, setEnrichedTypes] = useState<Set<string>>(new Set());
 
     const csrf = useCsrfToken;
 
@@ -184,12 +179,12 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
         loadEnrichment();
     }, [loadEnrichment]);
 
-    const enrich = async (type: 'annuaire' | 'pappers' | 'inpi') => {
-        setEnriching(type);
+    const rafraichirDirigeants = async () => {
+        setEnriching(true);
         setEnrichFeedback(null);
         try {
             const res = await fetch(
-                `/api/companies/${company.siren}/enrich/${type}`,
+                `/api/companies/${company.siren}/dirigeants`,
                 {
                     method: 'POST',
                     headers: {
@@ -209,9 +204,8 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
             if (res.ok) {
                 setEnrichFeedback({
                     ok: true,
-                    msg: data.message ?? 'Enrichissement réussi.',
+                    msg: data.message ?? 'Dirigeants mis à jour.',
                 });
-                setEnrichedTypes((prev) => new Set(prev).add(type));
                 loadEnrichment();
             } else if (res.status === 419) {
                 setEnrichFeedback({
@@ -230,7 +224,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 msg: 'Erreur réseau — vérifiez votre connexion.',
             });
         } finally {
-            setEnriching(null);
+            setEnriching(false);
         }
     };
 
@@ -274,17 +268,8 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
         window.print();
     };
 
-    // Indicateurs "déjà enrichi"
-    const annuaireDone =
-        enrichedTypes.has('annuaire') ||
-        !!(company.city || company.address || company.postal_code);
-    const pappersDone =
-        enrichedTypes.has('pappers') ||
-        !!(
-            enrichmentData?.enrichment_stats.has_financials ||
-            enrichmentData?.enrichment_stats.has_officers
-        );
-    const inpiDone = enrichedTypes.has('inpi') || !!company.inpi_enriched_at;
+    // « Fait » : le nouveau code a lu les mandats de ce SIREN (une ville connue ne le dit pas).
+    const dirigeantsLus = !!enrichmentData?.enrichment_stats.dirigeants_lus_le;
 
     return (
         <AppSidebarLayout>
@@ -332,62 +317,21 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
 
                     {/* Barre d'actions : enrichissement + favori */}
                     <div className="flex flex-wrap items-center gap-2 print:hidden">
-                        <span className="text-xs font-medium text-muted-foreground">
-                            Enrichir :
-                        </span>
-
-                        {/* Annuaire Entreprises */}
+                        {/* Dirigeants : RNE, puis Recherche d'entreprises */}
                         <button
-                            onClick={() => enrich('annuaire')}
-                            disabled={!!enriching}
-                            title="Adresse, effectifs, NAF (gratuit)"
-                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {enriching === 'annuaire' ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : annuaireDone ? (
-                                <CheckCircle2 className="h-3 w-3 text-green-500" />
-                            ) : (
-                                <Database className="h-3 w-3" />
-                            )}
-                            Annuaire
-                        </button>
-
-                        {/* Pappers */}
-                        <button
-                            onClick={() => enrich('pappers')}
-                            disabled={!!enriching}
-                            title="Financiers + dirigeants (~0.10€)"
-                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {enriching === 'pappers' ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : pappersDone ? (
-                                <CheckCircle2 className="h-3 w-3 text-green-500" />
-                            ) : (
-                                <TrendingUp className="h-3 w-3" />
-                            )}
-                            Pappers
-                            <span className="text-[10px] text-muted-foreground">
-                                ~0.10€
-                            </span>
-                        </button>
-
-                        {/* INPI */}
-                        <button
-                            onClick={() => enrich('inpi')}
-                            disabled={!!enriching}
-                            title="Capital, dirigeant, forme juridique (gratuit)"
+                            onClick={rafraichirDirigeants}
+                            disabled={enriching}
+                            title="Dirigeants et capital, lus au registre national des entreprises (gratuit)"
                             className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            {enriching === 'inpi' ? (
+                            {enriching ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : inpiDone ? (
+                            ) : dirigeantsLus ? (
                                 <CheckCircle2 className="h-3 w-3 text-green-500" />
                             ) : (
-                                <BookMarked className="h-3 w-3" />
+                                <UserRound className="h-3 w-3" />
                             )}
-                            INPI
+                            Dirigeants
                         </button>
 
                         {/* Séparateur */}

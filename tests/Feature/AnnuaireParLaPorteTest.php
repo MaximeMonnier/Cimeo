@@ -1,7 +1,11 @@
 <?php
 
 use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
+use App\Domaines\Commun\AppelsExternes\Rne\LireEntreprise;
+use App\Domaines\Commun\AppelsExternes\Rne\SeConnecter;
+use App\Models\BodaccScan;
 use App\Models\Company;
+use App\Models\CompanyOfficer;
 use App\Models\EnrichmentLog;
 use App\Models\User;
 use App\Services\JalScraperService;
@@ -15,6 +19,7 @@ use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\PendingRequest;
+use Tests\Support\RnePayload;
 
 /*
  * L'ancien code appelle la recherche d'entreprises par la porte (#485) : une panne arrête la
@@ -105,10 +110,44 @@ test('une panne de la recherche d\'entreprises rend un 503 à chaque page qui l\
         ->assertStatus(503)
         ->assertJsonPath('message', ChercherEntreprises::MESSAGE_PANNE);
 })->with([
-    'Mes données' => ['POST', fn (Company $entreprise): string => "/api/companies/{$entreprise->siren}/enrich/annuaire"],
-    'module vendeur' => ['POST', fn (Company $entreprise): string => "/api/module-vendeur/vendeurs/{$entreprise->siren}/enrich/annuaire"],
     'recherche par SIREN, hors base' => ['GET', fn (Company $entreprise): string => '/api/lookup?q=356000000'],
 ]);
+
+test('route dirigeants : une panne de la recherche d\'entreprises après une fiche du RNE sans mandat rend un 503', function (string $route): void {
+    config(['services.inpi.username' => 'identifiant-de-test', 'services.inpi.password' => 'mot-de-passe-de-test']);
+    MockClient::global([
+        SeConnecter::class => MockResponse::make(['token' => 'jeton-de-test']),
+        LireEntreprise::class => MockResponse::make(RnePayload::fiche([])),
+        ChercherEntreprises::class => MockResponse::make(['erreur' => 'indisponible'], 503),
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->postJson($route)
+        ->assertStatus(503)
+        ->assertJsonPath('message', ChercherEntreprises::MESSAGE_PANNE);
+})->with([
+    'fiche entreprise' => '/api/companies/552100554/dirigeants',
+    'fiche vendeur' => '/api/module-vendeur/vendeurs/552100554/dirigeants',
+    'fiche cession' => '/api/module-cessions/cessions/552100554/dirigeants',
+]);
+
+test('une entreprise à ville connue sans mandat n\'est pas dite faite, un mandat lu par le nouveau code la dit faite', function (string $fiche): void {
+    $entreprise = Company::factory()->create(['siren' => '552100554', 'city' => 'Lyon']);
+    BodaccScan::factory()->create(['siren' => '552100554', 'type_annonce' => 'modification']);
+    CompanyOfficer::factory()->create(['siren' => '552100554', 'company_id' => $entreprise->id, 'source' => 'annuaire', 'dirigeants_maj_le' => null]);
+    $this->actingAs(User::factory()->create());
+    $lusLe = fn (): ?string => match ($fiche) {
+        'entreprise' => $this->getJson("/api/companies/{$entreprise->id}/enrichment")->json('enrichment_stats.dirigeants_lus_le'),
+        'vendeur' => $this->get('/module-vendeur/vendeurs/552100554')->viewData('page')['props']['vendeur']['dirigeants_lus_le'],
+        'cession' => $this->get('/module-cessions/cessions/552100554')->viewData('page')['props']['cession']['dirigeants_lus_le'],
+    };
+
+    expect($lusLe())->toBeNull();
+
+    CompanyOfficer::factory()->create(['siren' => '552100554', 'company_id' => $entreprise->id, 'source' => 'rne', 'dirigeants_source' => 'rne', 'dirigeants_maj_le' => '2026-11-29 10:00:00']);
+
+    expect($lusLe())->toBe('2026-11-29 10:00:00');
+})->with(['entreprise', 'vendeur', 'cession']);
 
 test('après une panne, la résolution par nom ne rappelle plus le service et la garde', function (): void {
     $textes = [];

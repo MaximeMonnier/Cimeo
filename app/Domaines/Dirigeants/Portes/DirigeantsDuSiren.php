@@ -63,6 +63,17 @@ final class DirigeantsDuSiren
     }
 
     /**
+     * Le dernier passage du nouveau code sur les mandats d'un SIREN : ce que les fiches disent
+     * « fait ». Une ville connue ou un mandat de l'ancien code ne le disent pas.
+     */
+    public static function lusLe(string $siren): ?string
+    {
+        $le = CompanyOfficer::query()->where('siren', $siren)->max('dirigeants_maj_le');
+
+        return $le === null ? null : (string) $le;
+    }
+
+    /**
      * @throws EchecAppelExterne
      */
     private function lireLeRne(string $siren, CarbonInterface $le): ?FicheRne

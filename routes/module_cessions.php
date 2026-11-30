@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DirigeantsController;
 use App\Http\Controllers\ModuleCessions\AnalyseSectorielleController;
 use App\Http\Controllers\ModuleCessions\CessionsDetailController;
 use App\Http\Controllers\ModuleCessions\CessionsEnrichmentController;
@@ -47,5 +48,5 @@ Route::prefix('api/module-cessions')->group(function () {
 
     // Enrichissement individuel (fiche cession)
     Route::post('/cessions/{siren}/enrich/sirene', [CessionsEnrichmentController::class, 'enrichSirene'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.sirene');
-    Route::post('/cessions/{siren}/enrich/inpi', [CessionsEnrichmentController::class, 'enrichInpi'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.inpi');
+    Route::post('/cessions/{siren}/dirigeants', DirigeantsController::class)->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.dirigeants');
 });
