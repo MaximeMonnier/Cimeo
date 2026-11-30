@@ -359,11 +359,11 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R29 | refaite par la phase I | export de la liste de prospection (I1, #201) |
 | R30 | sans objet en grande partie | lectures du module Cessions éteint par I4 (#204) ; les lectures gardées se vérifient dans leur domaine |
 | R31 | faire | dirigeants et comptes, avec #194 |
-| R32 | faire | dirigeants et comptes, couverture affichée par I1 |
+| R32 | faire | dirigeants et comptes, couverture affichée par I1 ; mandats repris et complétés chaque nuit (#552), faite quand M7 ne compte plus de mandat ancien (#555) |
 | R33 | refaite par la phase I | fiche entreprise (I2, #202) |
 | R34 | faire | dirigeants et comptes, historique gardé |
 | R35 | faire | dirigeants et comptes |
-| R36 | faire | dirigeants et comptes |
+| R36 | faire | dirigeants et comptes ; cibles complétées d'abord par la Recherche d'entreprises chaque nuit (#552), faite avec #555 |
 | R37 | refaite par la phase I | fiche et filtres (I1, I2) |
 | R38 | faire | dirigeants et comptes, avec #193 |
 | R39 | faire | scores et prédiction (valorisation), avant le chantier de `financial_data` |
