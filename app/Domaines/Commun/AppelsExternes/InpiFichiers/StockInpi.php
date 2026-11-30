@@ -52,7 +52,10 @@ final readonly class StockInpi
 
         $nom = $champs[2];
 
-        if (! str_starts_with($nom, $prefixe) || ! str_ends_with($nom, '.zip')
+        // Le nom devient un chemin local : rien d'autre que des lettres, chiffres, `_`, `.` et `-`
+        // (le listage passe en clair, ADR-015).
+        if (preg_match('/^[A-Za-z0-9_.-]+$/', $nom) !== 1 || str_contains($nom, '..')
+            || ! str_starts_with($nom, $prefixe) || ! str_ends_with($nom, '.zip')
             || preg_match('/_(\d{4})(\d{2})(\d{2})_/', $nom, $jour) !== 1
             || ! checkdate((int) $jour[2], (int) $jour[3], (int) $jour[1])) {
             return null;

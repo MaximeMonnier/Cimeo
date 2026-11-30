@@ -74,7 +74,9 @@ test('le listage réel du serveur se lit, dossier et lignes étrangères ignoré
     expect($stock?->nom)->toBe('stock_RNE_formalites_NIVEAU1_20260304_1400.zip')
         ->and($stock?->taille)->toBe(15_135_083_838)
         ->and($stock?->date->toDateString())->toBe('2026-03-04')
-        ->and(StockInpi::plusRecent("-rw-r--r--    1 ftp      ftp           284 Jan 22  2026 readme.txt\r\n", StockInpi::FORMALITES))->toBeNull();
+        ->and(StockInpi::plusRecent("-rw-r--r--    1 ftp      ftp           284 Jan 22  2026 readme.txt\r\n", StockInpi::FORMALITES))->toBeNull()
+        ->and(StockInpi::plusRecent("-rw-r--r--    1 ftp      ftp           284 Jan 22  2026 stock_RNE_formalites_/../../20260304_1400.zip\r\n", StockInpi::FORMALITES))->toBeNull()
+        ->and(StockInpi::plusRecent("-rw-r--r--    1 ftp      ftp           284 Jan 22  2026 stock_RNE_formalites_..x_20260304_1400.zip\r\n", StockInpi::FORMALITES))->toBeNull();
 });
 
 test('un jeu absent du listage est un refus, qui n\'est pas une panne', function (): void {
