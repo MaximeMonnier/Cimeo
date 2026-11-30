@@ -19,6 +19,7 @@ final class RaisonsEntreprise
         DB::transaction(function () use ($entreprise, $raisons): void {
             $entreprise->difficultyReasons()->withTrashed()->forceDelete();
             $entreprise->difficultyReasons()->createMany($raisons);
+            $entreprise->suivreSaCorbeille($entreprise->difficultyReasons());
         });
     }
 }

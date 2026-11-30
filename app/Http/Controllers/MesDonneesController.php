@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
+use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Identite\Portes\RetirerEntreprise;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
@@ -15,6 +17,7 @@ use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -79,7 +82,14 @@ class MesDonneesController extends Controller
         RateLimiter::hit($key, 60);
 
         $company = Company::where('siren', $siren)->firstOrFail();
-        $success = $service->enrichCompany($company);
+
+        try {
+            $success = $service->enrichCompany($company);
+        } catch (EchecAppelExterne $echec) {
+            Log::error('Enrichissement Annuaire : le service ne répond pas', ['siren' => $siren, 'statut' => $echec->statut, 'motif' => $echec->motif]);
+
+            return $this->apiError(ChercherEntreprises::MESSAGE_PANNE, 503);
+        }
 
         if ($success) {
             $this->forgetCompanyCache();

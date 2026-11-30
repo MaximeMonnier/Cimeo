@@ -1,9 +1,11 @@
 <?php
 
+use App\Domaines\Commun\Taches\OptionEntiere;
 use App\Domaines\Commun\Taches\Tache;
 use App\Models\Company;
 use App\Models\TacheAvancement;
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -307,3 +309,26 @@ test('une limite qui n\'est pas un entier positif est un échec, sans rien parco
         ->and($tache->essayees)->toBe([])
         ->and($tache->bilan()->premiereErreur)->toBe('--limite doit être un entier positif');
 })->with(['zéro' => '0', 'négatif' => '-3', 'texte' => 'tout']);
+
+test('le trait OptionEntiere rend zéro quand le minimum est zéro', function (): void {
+    $commande = new class extends Command
+    {
+        use OptionEntiere;
+
+        public ?int $lue = null;
+
+        protected $signature = 'essai:option-entiere {--nombre=}';
+
+        public function handle(): int
+        {
+            $this->lue = $this->optionEntiere('nombre', 0);
+
+            return self::SUCCESS;
+        }
+    };
+    app(Kernel::class)->registerCommand($commande);
+
+    Artisan::call('essai:option-entiere', ['--nombre' => '0']);
+
+    expect($commande->lue)->toBe(0);
+});

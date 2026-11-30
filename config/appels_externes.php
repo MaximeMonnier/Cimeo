@@ -18,12 +18,57 @@ return [
     */
     'attente_web_max_s' => 8,
 
+    /*
+    | Quota publié : chaque service de data.gouv.fr cite sa source, lue le 2026-11-23. Son frontal,
+    | qui sert aussi api.gouv.fr, bloque sans prévenir l'adresse d'un serveur qui l'appelle trop
+    | (juin et novembre 2026, #482) : rester sous le quota publié, et sous 60 par minute quand
+    | aucun n'est publié. Un service qui porte `frontal` compte aussi dans la limite de ce frontal.
+    */
     'services' => [
         'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
         'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
-        'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
-        'datagouv_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000],
-        'ban' => ['par_minute' => 600, 'envois' => 3, 'pause_ms' => 500],
+        // Aucun quota publié : « Limite d'appels non documentée »,
+        // https://www.data.gouv.fr/fr/dataservices/api-catalogue-des-donnees-ouvertes-data-gouv-fr/
+        'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],
+        // Aucun quota publié pour les fichiers ; deux archives SIRENE par mois.
+        'datagouv_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000, 'frontal' => 'datagouv'],
+        // 50 appels par seconde et par adresse IP, au-delà 429 pendant 5 s,
+        // https://www.data.gouv.fr/dataservices/api-adresse-base-adresse-nationale-ban/
+        'ban' => ['par_minute' => 600, 'envois' => 3, 'pause_ms' => 500, 'frontal' => 'datagouv'],
+        // 7 appels par seconde, « L'administration s'autorise à baisser cette limite en cas de
+        // surcharge des serveurs » : 240 par minute, que le frontal espace à 5 par seconde au plus,
+        // https://www.data.gouv.fr/dataservices/api-recherche-dentreprises/
+        'annuaire' => ['par_minute' => 240, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],
+        // « 10 000 appels API/IHM ou de 10 000 Mo » par jour, documentation des comptes annuels v4
+        // de l'INPI (lue le 2026-11-25) ; l'INPI coupe en 401 vers 250 appels et rend l'accès sous
+        // une heure (#470) : 30 par minute, et les passages de dirigeants se bornent par `--limite`.
+        'rne' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
+        // Aucun quota publié pour le jeu des ratios BCE / INPI de data.economie.gouv.fr,
+        // https://data.economie.gouv.fr/explore/dataset/ratios_inpi_bce/ : 30 par minute, sous les 60
+        // retenus quand aucun n'est publié. Serveur distinct de data.gouv.fr : aucun frontal.
+        'economie' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000],
+        // Aucun quota publié pour l'export du jeu, un fichier par mise à jour du jeu (mensuelle).
+        'economie_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000],
+        // API des lots de Claude : les limites dépendent du niveau du compte, publiées avec le
+        // niveau, https://platform.claude.com/docs/en/api/rate-limits (non relues pour #533). 30 par
+        // minute est le choix du ticket, à confronter à cette page avec la clé du compte (#534) ; un
+        // passage n'envoie qu'un lot, relève un lot et télécharge ses résultats.
+        'claude' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000],
+        // La création d'un lot ne se renvoie pas : un lot reçu dont la réponse se perd serait payé deux fois.
+        'claude_creation' => ['par_minute' => 30, 'envois' => 1, 'pause_ms' => 2000],
+    ],
+
+    /*
+    | Limite commune aux services servis par un même frontal, en plus de la limite de chacun.
+    | datagouv : wildcard-api.infra.data.gouv.fr (plage 37.59.183.0/24) sert data.gouv.fr,
+    | api-adresse et la recherche d'entreprises, et bloque l'adresse du serveur pour tous à la
+    | fois. Le blocage du 2026-11-19 a suivi des appelants simultanés dont chacun restait sous
+    | son quota (#482) : au plus 300 par minute, et deux envois séparés d'au moins 200 ms, soit
+    | 5 par seconde même en rafale, sous le plus petit quota publié (7 par seconde, recherche
+    | d'entreprises). `espacement_ms` est facultatif ; sans lui, seule la minute est bornée.
+    */
+    'frontaux' => [
+        'datagouv' => ['par_minute' => 300, 'espacement_ms' => 200],
     ],
 
 ];

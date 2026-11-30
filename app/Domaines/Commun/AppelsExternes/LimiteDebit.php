@@ -2,14 +2,16 @@
 
 namespace App\Domaines\Commun\AppelsExternes;
 
+use App\Support\CacheKeys;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
 
 /**
- * Limite de débit d'un service, commune aux process app, scheduler et queue (cache partagé).
+ * Limites de débit des services, communes aux process app, scheduler et queue (cache partagé).
  *
- * Une tâche ou un job attend que la limite se libère ; une requête web n'attend qu'au plus
- * `appels_externes.attente_web_max_s` secondes, pour répondre avant le délai de nginx.
+ * Une tâche ou un job attend que chaque limite d'un appel se libère ; une requête web n'attend
+ * qu'au plus `appels_externes.attente_web_max_s` secondes, pour répondre avant le délai de nginx.
  */
 final class LimiteDebit
 {
@@ -19,26 +21,45 @@ final class LimiteDebit
     public function __construct(private readonly ?bool $enConsole = null) {}
 
     /**
-     * @return bool faux : la limite ne se libère pas dans l'attente permise, rien n'est compté
+     * L'appel n'est compté qu'une fois toutes ses limites libres, et dans chacune.
+     *
+     * @param  non-empty-array<string, array{par_minute: int, espacement_ms?: int}>  $limites  sous le nom de chaque limite
+     * @return bool faux : une limite ne se libère pas dans l'attente permise, rien n'est compté
      */
-    public function attendre(string $service, int $parMinute): bool
+    public function attendre(array $limites): bool
     {
-        $cle = "appels-externes:{$service}";
-        $permise = $this->attentePermise();
-        $attendu = 0;
+        $permiseMs = $this->attentePermise() === null ? null : $this->attentePermise() * 1000;
+        $attenduMs = 0;
 
-        while (RateLimiter::tooManyAttempts($cle, $parMinute)) {
-            $pause = max(1, RateLimiter::availableIn($cle));
-
-            if ($permise !== null && $attendu + $pause > $permise) {
+        while (($pauseMs = $this->pauseMinuteMs($limites)) > 0) {
+            if ($permiseMs !== null && $attenduMs + $pauseMs > $permiseMs) {
                 return false;
             }
 
-            Sleep::for($pause)->seconds();
-            $attendu += $pause;
+            Sleep::for($pauseMs)->milliseconds();
+            $attenduMs += $pauseMs;
         }
 
-        RateLimiter::hit($cle, 60);
+        // Pris une fois, après la minute : un délai de moins d'une seconde n'a pas à se recompter.
+        $espacementMs = $this->pauseEspacementMs($limites);
+
+        if ($espacementMs > 0) {
+            if ($permiseMs !== null && $attenduMs + $espacementMs > $permiseMs) {
+                return false;
+            }
+
+            Sleep::for($espacementMs)->milliseconds();
+        }
+
+        $maintenant = self::maintenantMs();
+
+        foreach ($limites as $nom => $limite) {
+            RateLimiter::hit(self::cle($nom), 60);
+
+            if (($limite['espacement_ms'] ?? 0) > 0) {
+                Cache::put(CacheKeys::dernierAppelExterne($nom), $maintenant, 60);
+            }
+        }
 
         return true;
     }
@@ -53,5 +74,56 @@ final class LimiteDebit
         }
 
         return (int) config('appels_externes.attente_web_max_s');
+    }
+
+    /**
+     * @param  array<string, array{par_minute: int, espacement_ms?: int}>  $limites
+     * @return int millisecondes avant que la plus longue des limites par minute atteintes se libère ; 0 : aucune
+     */
+    private function pauseMinuteMs(array $limites): int
+    {
+        $pause = 0;
+
+        foreach ($limites as $nom => $limite) {
+            if (RateLimiter::tooManyAttempts(self::cle($nom), $limite['par_minute'])) {
+                $pause = max($pause, 1000 * max(1, RateLimiter::availableIn(self::cle($nom))));
+            }
+        }
+
+        return $pause;
+    }
+
+    /**
+     * Le plafond par minute ne dit rien du débit par seconde : une limite qui porte
+     * `espacement_ms` sépare aussi deux envois d'au moins ce délai, rafale comprise.
+     *
+     * @param  array<string, array{par_minute: int, espacement_ms?: int}>  $limites
+     * @return int millisecondes qui restent avant le prochain envoi permis ; 0 : aucun délai
+     */
+    private function pauseEspacementMs(array $limites): int
+    {
+        $pause = 0;
+        $maintenant = self::maintenantMs();
+
+        foreach ($limites as $nom => $limite) {
+            $espacement = $limite['espacement_ms'] ?? 0;
+            $dernier = $espacement > 0 ? Cache::get(CacheKeys::dernierAppelExterne($nom)) : null;
+
+            if (is_int($dernier)) {
+                $pause = max($pause, $dernier + $espacement - $maintenant);
+            }
+        }
+
+        return $pause;
+    }
+
+    private static function maintenantMs(): int
+    {
+        return (int) now()->getPreciseTimestamp(3);
+    }
+
+    private static function cle(string $nom): string
+    {
+        return "appels-externes:{$nom}";
     }
 }

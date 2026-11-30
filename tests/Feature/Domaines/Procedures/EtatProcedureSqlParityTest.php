@@ -41,20 +41,17 @@ function blocsEtatSql(): array
 }
 
 /**
- * @param  list<array{string|null, string|null}>  $jugements  nature et complément, du plus ancien au plus récent
+ * @param  list<array{string|null, string|null, 2?: string|null, 3?: string|null}>  $jugements  nature et complément, puis date du jugement et de parution (par défaut : aucune, et le rang dans janvier), du plus ancien au plus récent
  */
 function entrepriseAvecJugements(array $jugements): Company
 {
     $entreprise = Company::factory()->create();
 
-    foreach ($jugements as $rang => [$nature, $complement]) {
-        BodaccAnnouncement::query()->create([
-            'company_id' => $entreprise->id,
-            'siren' => $entreprise->siren,
-            'external_id' => uniqid('parite-', true),
-            'famille_avis' => 'collective',
-            'is_collective_procedure' => true,
-            'date' => sprintf('2025-01-%02d', $rang + 1),
+    foreach ($jugements as $rang => $jugement) {
+        [$nature, $complement] = $jugement;
+        BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create([
+            'date' => $jugement[3] ?? sprintf('2025-01-%02d', $rang + 1),
+            'date_jugement' => $jugement[2] ?? null,
             'nature_jugement' => $nature,
             'complement_jugement' => $complement,
             'content' => 'Avis initial | Procédures collectives | '.json_encode(
@@ -116,6 +113,28 @@ test('le SQL rend le même état que le code, pour chaque nature et chaque suite
     }
 
     expect(etatsSelonLeSql())->toEqual($selonLeCode);
+});
+
+test('à parution égale, le jugement le plus récent l\'emporte, en code comme en SQL', function (): void {
+    $entreprise = entrepriseAvecJugements([
+        [CLOTURE_IA, null, '2025-08-28', '2025-09-01'],
+        [OUVERTURE_R, null, '2025-08-20', '2025-09-01'],
+    ]);
+
+    expect(EtatProcedure::calculer($entreprise->bodaccAnnouncements()->get()))
+        ->valeur->toBe(Etat::CLOSE)
+        ->and(etatsSelonLeSql())->toBe([$entreprise->id => Etat::CLOSE]);
+});
+
+test('à parution égale, une date de jugement absente passe avant une date connue, en code comme en SQL', function (): void {
+    $entreprise = entrepriseAvecJugements([
+        [CLOTURE_IA, null, '2025-08-28', '2025-09-01'],
+        [OUVERTURE_R, null, null, '2025-09-01'],
+    ]);
+
+    expect(EtatProcedure::calculer($entreprise->bodaccAnnouncements()->get()))
+        ->valeur->toBe(Etat::CLOSE)
+        ->and(etatsSelonLeSql())->toBe([$entreprise->id => Etat::CLOSE]);
 });
 
 test('un plan sans ouverture connue est de type inconnu, en code comme en SQL', function (): void {

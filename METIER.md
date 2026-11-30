@@ -85,7 +85,9 @@ Une entreprise est en difficulté à l'un de deux niveaux, toujours montrés à 
   menace : un plan de sauvegarde ou de redressement en cours d'exécution, une perte au dernier
   exercice connu, ou des capitaux propres négatifs au dernier exercice connu. D'autres signaux
   (retard de dépôt des comptes, changements répétés de dirigeant, baisse des effectifs…)
-  n'entreront qu'après l'étude des sources (lot 6, #344) et une nouvelle validation.
+  n'entreront qu'après une nouvelle validation ; sources choisies par l'ADR-014 de `DECISIONS.md` :
+  le BODACC pour le retard de dépôt et les changements de dirigeant, aucune source retenue pour la
+  baisse des effectifs.
 
 N'est pas en difficulté : une entreprise dont la procédure est close (clôture pour insuffisance
 d'actif ou pour extinction du passif, fin de la procédure), une liquidation amiable ou une
@@ -147,7 +149,7 @@ Validée par l'utilisateur le 2026-11-03.
   20:32:56, lancée par Claude à la demande de l'utilisateur, hors du créneau de l'en-tête :
   `bodacc:scan-year 2026` démarre à 20:00 UTC et a pu tourner pendant la mesure ; il n'écrit que
   les lignes 2026 de `bodacc_scan`, que ne lisent ni MD1, ni MC1, ni MT6 (2024 et 2025) —
-  `git grep -n "'scan_year' *=>" -- app/Services/BodaccScanService.php` (`currentYear`) ;
+  `git grep -n "'scan_year' *=>" 437151b -- app/Services/BodaccScanService.php` (`currentYear`, code de la mesure) ;
   `docker compose exec -T app php artisan schedule:list --timezone=UTC`.
   `enrich:annuaire`, lancée à 11:00 UTC et dont le verrou n'expire qu'après 16 heures
   (`withoutOverlapping(960)`), a pu écrire encore `companies.status`, et la file d'attente comme
@@ -296,7 +298,7 @@ Validée par l'utilisateur le 2026-11-03.
   de ses jugements la dit en procédure (ADR-012 ; R19, R20, R91) ; sous plan ou close, elle ne
   l'est plus.
 - Les procédures d'un SIREN absent de `companies` attendent la création de l'entreprise
-  (`rattachements_en_attente`, lot 5, #343).
+  (`rattachements_en_attente`), faite par le fichier SIRENE mensuel ou l'API INSEE (ADR-013).
 - Une entreprise qui cesse d'être cible garde son score et sa valorisation — réparation R48.
 
 ## Vendeur
@@ -378,19 +380,20 @@ Validée par l'utilisateur le 2026-11-04.
 
 ### Donnée et source
 
-- En activité, salariés, forme juridique et code NAF : le répertoire SIRENE de l'INSEE, stock des
-  unités légales, chargé dans `sirene_entreprises` par `sirene:import-unites-legales`, lancée à la
-  main, qui ne garde que les unités actives, diffusibles et de catégorie juridique `5…` (sociétés
-  commerciales) —
-  `git grep -n -E "'commerciales' =>|!== 'A'" -- app/Console/Commands/ImportSireneUnitesLegalesCommand.php`.
+- En activité, salariés, forme juridique et code NAF : le répertoire SIRENE de l'INSEE, fichier des
+  unités légales, chargé chaque mois dans `sirene_entreprises` par `identite:charger-stock-sirene`,
+  qui garde les unités actives, diffusibles ou partiellement diffusibles, de catégorie juridique
+  `1…` (entrepreneurs individuels), `5…` (sociétés commerciales) ou `6…` (sociétés civiles et
+  autres personnes morales inscrites) — ADR-013 de `DECISIONS.md`, § Stock des entreprises actives.
   Chargement de dev du 2026-08-17 (`SELECT MIN(imported_at), MAX(imported_at) FROM sirene_entreprises`,
   2026-11-04). Salariés : tranche d'effectif (`tranche_effectif`) de `01` à `53` ; `00` (aucun
   salarié) et `NN` (non renseignée : 3113038 des 4318205 lignes de dev,
   `SELECT tranche_effectif, COUNT(*) FROM sirene_entreprises GROUP BY 1`, 2026-11-04) ne comptent
   pas.
-- Les entreprises individuelles et les sociétés civiles d'exercice (SCP, SCEA…) ne sont pas dans
-  cette table : seule `companies` les connaît (`status`, `effectifs`, où 0 veut dire « non
-  renseigné »), pour celles qui y sont déjà. La mesure MV1 ne les compte pas.
+- Depuis le lot 5, entrepreneurs individuels et sociétés civiles sont dans cette table ; les unités
+  non diffusibles n'y sont pas, l'INSEE en interdisant la rediffusion : seule `companies` connaît
+  celles qui y sont déjà (`status`, `effectifs`, où 0 veut dire « non renseigné »). Les chiffres de
+  MV1, mesurés avant le lot 5, ne comptent pas les entrepreneurs individuels ni les sociétés civiles.
 - Chiffre d'affaires : `financial_data.revenue` du dernier exercice (`fiscal_year_end` le plus
   récent), pour les seules entreprises de `companies` (section Entreprise en difficulté, § Donnée
   et source).
@@ -403,8 +406,8 @@ Validée par l'utilisateur le 2026-11-04.
 - Société de détention : les listes de l'ADR-006, catégories juridiques de détention et NAF `64.20`
   (holdings) et `66.30` (gestion de fonds), sans sa condition « ni salarié ni chiffre d'affaires » —
   `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = " -- app/Support/SocietePatrimoniale.php`.
-  `sirene_entreprises` ne gardant que des sociétés commerciales, seuls les NAF y repèrent une
-  société de détention.
+  Depuis le lot 5, `sirene_entreprises` porte les sociétés civiles : la catégorie juridique y repère
+  les sociétés civiles de détention, les NAF les holdings et la gestion de fonds.
 - A vendu : section Entreprise qui a vendu, mesure MA1.
 - La mesure MV1 (`database/audit/mesures-metier.sql`) écrit la règle.
 - Chiffres (MV1 ; écartées dans l'ordre des lignes, chacune parmi les restantes) :
@@ -470,8 +473,8 @@ Validée par l'utilisateur le 2026-11-04.
 - Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
   `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — aucune
   réparation : #193, fermée, est reprise par le lot 7 (#345).
-- Une entreprise individuelle ou une société civile d'exercice absente de `companies` n'est connue
-  d'aucune table — aucune réparation (sources, lot 6, #344).
+- Une entreprise individuelle ou une société civile non diffusible absente de `companies` n'est
+  connue d'aucune table (§ Donnée et source) — aucune source retenue (ADR-014 de `DECISIONS.md`).
 
 ## Entreprise qui a vendu
 
@@ -639,4 +642,5 @@ Validée par l'utilisateur le 2026-11-04.
 - Les annonces greffe et JAL de `listings`, des ventes de fonds faites, sont lues comme des mises en
   vente — réparation R74.
 - La vente d'une partie de l'activité ne se distingue pas de celle de toute l'activité, faute de
-  source — aucune réparation (sources, lot 6, #344).
+  source : le BODACC ne dit pas si le fonds cédé est toute l'activité — aucune source retenue
+  (ADR-014 de `DECISIONS.md`).

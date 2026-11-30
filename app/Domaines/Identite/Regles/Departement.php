@@ -2,6 +2,8 @@
 
 namespace App\Domaines\Identite\Regles;
 
+use App\Domaines\Commun\Regles\CodesGeographiques;
+
 /**
  * Département d'une adresse, sous les clés des cartes : `resources/js/lib/departmentCoordinates.ts`
  * (Corse `20`, outre-mer sur trois caractères). Un code hors de cette liste est vide : les cartes
@@ -25,44 +27,54 @@ final class Departement
     ];
 
     /**
-     * Le code commune décide ; sans lui, le code postal. Limite du repli : Saint-Barthélemy et
-     * Saint-Martin ont des codes postaux en 971xx, lus `971` sans leur code commune.
+     * Le code commune décide ; absent, non diffusé ou mal formé, le code postal, comme pour la BAN
+     * (`Geocoder`). Limite du repli : Saint-Barthélemy et Saint-Martin ont des codes postaux en
+     * 971xx, lus `971` sans leur code commune.
      */
     public static function de(?string $codeCommune, ?string $codePostal): ?string
     {
-        $commune = ValeurDiffusee::lire($codeCommune);
-
-        $code = $commune !== null
-            ? self::duCodeCommune(mb_strtoupper($commune))
-            : self::duCodePostal(ValeurDiffusee::lire($codePostal));
+        $code = self::duCode(
+            CodesGeographiques::codeCommune(ValeurDiffusee::lire($codeCommune))
+                ?? CodesGeographiques::codePostal(ValeurDiffusee::lire($codePostal))
+        );
 
         return in_array($code, self::CODES, true) ? $code : null;
     }
 
-    private static function duCodeCommune(string $commune): ?string
+    /**
+     * Codes d'un filtre reçu (URL, signet), réduits aux clés des cartes : une valeur `%` ou `_`
+     * ne devient pas un motif. `97` et `98`, que les listes à deux chiffres proposaient, valent
+     * tous les codes d'outre-mer qui commencent par eux.
+     *
+     * @param  array<int, mixed>  $demandes
+     * @return list<string>
+     */
+    public static function filtrerDemandes(array $demandes): array
     {
-        if (preg_match('/^2[AB]\d{3}$/', $commune) === 1) {
+        $demandes = array_map(fn (mixed $demande): string => is_scalar($demande) ? trim((string) $demande) : '', $demandes);
+        $prefixes = array_intersect($demandes, ['97', '98']);
+
+        return array_values(array_filter(
+            self::CODES,
+            fn (string $code): bool => in_array($code, $demandes, true)
+                || (strlen($code) === 3 && in_array(substr($code, 0, 2), $prefixes, true)),
+        ));
+    }
+
+    /**
+     * @param  ?string  $code  un code commune ou postal de forme valable, ou `null`
+     */
+    private static function duCode(?string $code): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+
+        // Seul un code commune corse a une lettre dans ses deux premiers caractères (forme : `CodesGeographiques`).
+        if (! ctype_digit(substr($code, 0, 2))) {
             return '20';
         }
 
-        if (preg_match('/^\d{5}$/', $commune) !== 1) {
-            return null;
-        }
-
-        return self::duCodeAChiffres($commune);
-    }
-
-    private static function duCodePostal(?string $codePostal): ?string
-    {
-        if ($codePostal === null || preg_match('/^\d{5}$/', $codePostal) !== 1) {
-            return null;
-        }
-
-        return self::duCodeAChiffres($codePostal);
-    }
-
-    private static function duCodeAChiffres(string $code): string
-    {
         return str_starts_with($code, '97') || str_starts_with($code, '98')
             ? substr($code, 0, 3)
             : substr($code, 0, 2);

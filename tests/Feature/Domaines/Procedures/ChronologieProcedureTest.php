@@ -18,12 +18,7 @@ beforeEach(function (): void {
  */
 function jugementDeChronologie(Company $entreprise, string $date, ?string $nature, array $colonnes = []): BodaccAnnouncement
 {
-    return BodaccAnnouncement::query()->create($colonnes + [
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('chronologie-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    return BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create($colonnes + [
         'date' => $date,
         'nature_jugement' => $nature,
     ]);
@@ -129,6 +124,16 @@ test('la date du jugement passe avant la date de parution', function (): void {
 
     expect($entreprise->procedureTimeline()->orderBy('event_date')->pluck('event_date')->map->toDateString()->all())
         ->toBe(['2025-01-05', '2025-03-20']);
+});
+
+test('une annonce sans aucune date ne donne aucun événement, et la qualification écrit le reste', function (): void {
+    $entreprise = Company::factory()->create();
+    jugementDeChronologie($entreprise, '2025-01-10', "Jugement d'ouverture de liquidation judiciaire", ['date' => null, 'date_jugement' => null]);
+    jugementDeChronologie($entreprise, '2025-03-20', "Jugement de clôture pour insuffisance d'actif");
+
+    reconstruireLaChronologie();
+
+    expect(typesDeLaChronologie($entreprise))->toBe(['procedure_closure']);
 });
 
 test('les anciens événements de l\'entreprise sont remplacés, même retirés, et ceux des autres gardés', function (): void {

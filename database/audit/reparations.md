@@ -88,7 +88,7 @@ Rattachés à une issue ouverte :
 - companies (13), score reprise figé : #196.
 - companies (16), `POST /companies/{siren}/sync` sans validation ni limite (défaut de sécurité, procédures rangées chez l'entreprise au SIREN vide) : #202.
 - company_officers (1) et (3), fonctions et âge : #194.
-- financial_data (1), (2), (4), (5), (6), comptes faux, mêlés, figés, Infogreffe et « dernier CA » : #193 ; (9), comptes Pappers disparus : sans réparation, Pappers étant une source payante à décider avec #193.
+- financial_data (1), (2), (4), (5), (6), comptes faux, mêlés, figés, Infogreffe et « dernier CA » : #193 ; (9), comptes Pappers disparus : sans réparation, Pappers étant retiré par l'ADR-014 de `DECISIONS.md` (lot 7, #345).
 - company_documents (1) et data_coverage_stats (1), tables vides : chantier B1 (#199).
 
 Trouvaille pour D1c (#288, fermé) : le dirigeant de `bodacc_scan` porte aussi le code INPI `40`
@@ -328,7 +328,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 
 | R | Sort | Domaine |
 |---|---|---|
-| R1 | faite par le lot 4 pour les annonces | procédures (lot 4, `lot:procedures`) ; entreprises absentes : identité (lot 5), qui vide la file d'attente |
+| R1 | faite par les lots 4 et 5 | procédures (lot 4, `lot:procedures`) pour les annonces ; identité (lot 5, `lot:identite`) pour les entreprises absentes, créées par le fichier mensuel et `identite:creer-entreprises-en-attente` (ADR-013) |
 | R2 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R3 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R4 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
@@ -337,7 +337,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R7 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R8 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R9 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
-| R10 | faire | identité (lot 5) : colonnes SIRENE de `bodacc_scan` (ADR-012) |
+| R10 | faite par le lot 5 | identité (`lot:identite`) : colonnes SIRENE de `bodacc_scan` écrites par le fichier mensuel et `identite:completer-registre`, reprises par le premier chargement (ADR-013) |
 | R11 | faire | scores et prédiction, avant la purge de `vendeur_scores` |
 | R12 | refaite par la phase I | fiche entreprise (I2, #202) |
 | R13 | sans objet | procédures : lecture jour par jour, sans plafond par SIREN (ADR-012) |
@@ -348,12 +348,12 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R18 | faire | scores et prédiction |
 | R19 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R20 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
-| R21 | faire | identité, avant R89 (procédures) |
-| R22 | faire | identité |
-| R23 | faire | identité |
-| R24 | faire | identité, affichage repris par I1 et I2 |
-| R25 | faire | identité |
-| R26 | faire | identité (géocodage) |
+| R21 | faite par le lot 5 | identité : champ absent gardé, adresse du siège lue, reprise par le premier chargement (ADR-013) |
+| R22 | faite par le lot 5 | identité : `legal_form` en code, `status` `active` ou `closed`, `ape_label` en libellé, `activity` vidée (ADR-013) |
+| R23 | faite par le lot 5 pour la reprise | identité : noms repris par le premier chargement ; code de `bodacc:sync-vendeurs` : scores et prédiction (lot 8) |
+| R24 | faite par le lot 5 | identité : valeurs `[ND]` écrites vides, `diffusion` posée ; affichage repris par I1 et I2 |
+| R25 | faite par le lot 5 | identité : dates de création hors bornes écrites vides (ADR-013) |
+| R26 | faite par le lot 5 | identité : `identite:geocoder-entreprises`, échecs datés, rejoués au seul changement d'adresse (ADR-013) |
 | R27 | faire | scores et prédiction (lot 8), `bodacc:sync-vendeurs` ; sans objet pour les procédures, qui ne créent pas d'entreprise (ADR-012) |
 | R28 | faire | sécurité, à placer (non urgent, application sans utilisateur), avant le chantier `inpi_raw` |
 | R29 | refaite par la phase I | export de la liste de prospection (I1, #201) |
@@ -388,10 +388,10 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R58 | faire | comptes utilisateur, sans objet après R57 |
 | R59 | faire | sécurité, avec R57 |
 | R60 | faire | comptes utilisateur |
-| R61 | faire | identité (stock SIRENE) |
-| R62 | faire | identité (stock SIRENE) |
-| R63 | faire | identité, inutile si R62 passe avant |
-| R64 | faire | identité (stock SIRENE) |
+| R61 | faite par le lot 5 | identité : employeur, nomenclature NAF, formes juridiques de l'INSEE (ADR-013) |
+| R62 | faite par le lot 5 | identité : fichier rechargé chaque mois, `imported_at` daté, génération des caches (ADR-013) |
+| R63 | faite par le lot 5 | identité : familles réécrites en slugs à chaque chargement (ADR-013) |
+| R64 | faite par le lot 5 | identité : table jumelle, tables de transit vidées, volume Docker, aucune question (ADR-013) |
 | R65 | faire | sources secondaires (marchés publics) |
 | R66 | faire | sources secondaires (marchés publics) |
 | R67 | faire | scores et prédiction (bonus de valorisation), après R65 et R66, donc après eux dans les sources secondaires |
@@ -412,11 +412,11 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R82 | faire | à placer : feuille de route #349, « À placer plus tard » (latent : table vide) |
 | R83 | faire | sécurité, à placer |
 | R84 | sans objet probablement | Entreprises actives éteint par I4 (#204), à vérifier avec I0 (#200) |
-| R85 | faire | identité (géographie) |
+| R85 | faite par le lot 5 | identité : collectivités 977 à 988 dans les clés de la carte (ADR-013) |
 | R86 | faire | sources secondaires (lot 9, #357), sur la pièce appels externes |
 | R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 à R67 |
 | R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
-| R89 | faite par le lot 4 pour la relecture du BODACC | procédures (lot 4, `lot:procedures`) ; synchronisation des SIREN absents de `companies` : identité (lot 5, après R21), qui vide la file d'attente |
+| R89 | faite par les lots 4 et 5 | procédures (lot 4, `lot:procedures`) pour la relecture du BODACC ; identité (lot 5, `lot:identite`) pour la création des SIREN absents, qui vide la file d'attente |
 | R90 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R91 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R92 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |

@@ -1,9 +1,11 @@
 name: CI
 
+# Seulement vers la production : une PR de ticket vers l'intégration se merge sur la vérification
+# complète locale, lints compris (.claude/kickster.md ; CONCEPTION.md § 18 du plugin kickster).
+# Une CI par PR de ticket épuisait le quota de minutes GitHub Actions du compte (#510).
 on:
   pull_request:
     branches:
-      - preprod
       - main
   push:
     branches:
@@ -97,51 +99,3 @@ jobs:
       - run: npm ci
 
       - run: npm run types
-
-  # Sur tout le dépôt, pint, eslint et prettier échouent déjà : on ne juge que les fichiers de la PR.
-  # Une PR preprod → main n'est pas relue ici, chaque PR de ticket l'a déjà été.
-  lint:
-    if: github.event_name == 'pull_request' && github.base_ref == 'preprod'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Lister les fichiers de la PR
-        id: fichiers
-        run: |
-          git diff --name-only --diff-filter=ACMR origin/preprod...HEAD > "$RUNNER_TEMP/fichiers.txt"
-          grep -E '\.php$' "$RUNNER_TEMP/fichiers.txt" > "$RUNNER_TEMP/php.txt" || true
-          grep -E '\.tsx?$' "$RUNNER_TEMP/fichiers.txt" > "$RUNNER_TEMP/ts.txt" || true
-          cat "$RUNNER_TEMP/fichiers.txt"
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          coverage: none
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-
-      - run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
-
-      - run: npm ci
-
-      # `xargs -r` : sans fichier, l'outil n'est pas lancé (il vérifierait sinon tout le dépôt).
-      # Jamais `npm run lint`, qui corrige au lieu de vérifier.
-      # Chaque outil tourne même si le précédent a échoué : une PR voit toutes ses erreurs d'un coup.
-      - name: Pint
-        run: xargs -r -d '\n' vendor/bin/pint --test < "$RUNNER_TEMP/php.txt"
-
-      - name: ESLint
-        if: ${{ !cancelled() && steps.fichiers.outcome == 'success' }}
-        run: xargs -r -d '\n' npx eslint < "$RUNNER_TEMP/ts.txt"
-
-      - name: Prettier
-        if: ${{ !cancelled() && steps.fichiers.outcome == 'success' }}
-        run: xargs -r -d '\n' npx prettier --check < "$RUNNER_TEMP/ts.txt"

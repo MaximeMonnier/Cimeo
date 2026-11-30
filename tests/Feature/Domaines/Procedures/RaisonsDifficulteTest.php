@@ -19,12 +19,7 @@ beforeEach(function (): void {
  */
 function annonceAvecTexte(Company $entreprise, ?string $texte, array $colonnes = []): BodaccAnnouncement
 {
-    return BodaccAnnouncement::query()->create($colonnes + [
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('raison-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    return BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create($colonnes + [
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
         'content' => $texte,

@@ -28,12 +28,7 @@ beforeEach(function (): void {
  */
 function annonceDeProcedure(Company $entreprise, string $date, ?string $nature, array $colonnes = []): BodaccAnnouncement
 {
-    return BodaccAnnouncement::query()->create($colonnes + [
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('annonce-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    return BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create($colonnes + [
         'date' => $date,
         'nature_jugement' => $nature,
     ]);
@@ -135,7 +130,7 @@ test('un plan de sortie de crise est un plan', function (): void {
     expect(etatEcrit($entreprise))->toBe([false, 'in_difficulty', 'sous_plan', 'sauvegarde', '2025-09-01']);
 });
 
-test('la résolution du plan et la liquidation refont une cible, à date égale l\'ordre étant celui des lignes', function (): void {
+test('la résolution du plan et la liquidation refont une cible, à parution égale et sans date de jugement l\'ordre étant celui des lignes', function (): void {
     $entreprise = Company::factory()->create();
     annonceDeProcedure($entreprise, '2025-03-20', OUVERTURE_REDRESSEMENT);
     annonceDeProcedure($entreprise, '2025-09-01', PLAN_REDRESSEMENT);
@@ -247,7 +242,8 @@ test('une annonce nouvelle fait recalculer son entreprise, et pas les autres', f
 });
 
 test('une annonce rattachée après coup fait recalculer son entreprise', function (): void {
-    $entreprise = Company::factory()->create();
+    // Un SIREN à clé de Luhn juste : le rattachement écarte les mal formés (la fabrique en tire au hasard).
+    $entreprise = Company::factory()->create(['siren' => '552100554']);
     annonceDeProcedure($entreprise, '2025-03-20', OUVERTURE_LIQUIDATION, ['company_id' => null]);
     qualifierLesEntreprises();
 

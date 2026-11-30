@@ -82,6 +82,28 @@ test('un corps vide est mal formé', function (): void {
         });
 });
 
+test('un champ omissible peut manquer à un objet JSON, mais pas à un corps qui n\'en est pas un', function (): void {
+    $envoyer = fn (MockResponse $reponse): ReponseExterne => app(Porte::class)->envoyer(
+        'essai',
+        (new ServiceEssaiConnector)->withMockClient(new MockClient([$reponse])),
+        new LireEssai,
+        ['id'],
+        champsOmissibles: true,
+    );
+
+    expect($envoyer(MockResponse::make(['autre' => 1]))->corps)->toBe(['autre' => 1])
+        ->and($envoyer(MockResponse::make('{}'))->corps)->toBe([])
+        ->and($envoyer(MockResponse::make('[]'))->corps)->toBe([])
+        ->and($envoyer(MockResponse::make(['id' => 7]))->corps)->toBe(['id' => 7])
+        ->and(fn () => $envoyer(MockResponse::make('<html>panne</html>')))->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        })
+        ->and(fn () => $envoyer(MockResponse::make('12')))->toThrow(EchecAppelExterne::class)
+        ->and(fn () => $envoyer(MockResponse::make('')))->toThrow(function (EchecAppelExterne $echec): void {
+            expect($echec->motif)->toBe('mal formée');
+        });
+});
+
 test('un appel sans champ attendu est refusé sans envoi', function (): void {
     $client = new MockClient([MockResponse::make(['id' => 1])]);
 
@@ -384,4 +406,84 @@ test('un échec est levé et journalisé, jamais rendu comme une valeur', functi
 
 test('la porte est unique dans un process', function (): void {
     expect(app(Porte::class))->toBe(app(Porte::class));
+});
+
+function envoyerAuService(string $service, MockClient $client): ReponseExterne
+{
+    return app(Porte::class)->envoyer($service, (new ServiceEssaiConnector)->withMockClient($client), new LireEssai, ['id']);
+}
+
+/** @return list<MockResponse> */
+function reponsesReussies(int $nombre): array
+{
+    return array_map(fn (int $id): MockResponse => MockResponse::make(['id' => $id]), range(1, $nombre));
+}
+
+test('un appel ban attend quand des appels datagouv ont atteint la limite commune du frontal, la sienne non', function (): void {
+    config(['appels_externes.frontaux.datagouv' => ['par_minute' => 2, 'espacement_ms' => 0]]);
+    $client = new MockClient(reponsesReussies(3));
+
+    envoyerAuService('datagouv', $client);
+    envoyerAuService('datagouv', $client);
+    envoyerAuService('ban', $client);
+
+    $client->assertSentCount(3);
+    Sleep::assertSequence([Sleep::for(60)->seconds()]);
+    expect(RateLimiter::attempts('appels-externes:ban'))->toBe(1)
+        ->and(RateLimiter::attempts('appels-externes:frontal:datagouv'))->toBe(1, 'fenêtre du frontal neuve après l\'attente');
+});
+
+test('un service sans frontal ne compte pas dans la limite commune', function (): void {
+    config(['appels_externes.frontaux.datagouv.par_minute' => 1]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuService('datagouv', $client);
+    envoyerAuService('essai', $client);
+
+    Sleep::assertNeverSlept();
+    expect(RateLimiter::attempts('appels-externes:frontal:datagouv'))->toBe(1);
+});
+
+test('en requête web, un frontal plein refuse l\'appel sans envoi et ne le compte nulle part', function (): void {
+    enRequeteWeb();
+    config(['appels_externes.frontaux.datagouv.par_minute' => 1]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuService('datagouv', $client);
+
+    expect(fn () => envoyerAuService('ban', $client))
+        ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->motif)->toBe('limite de débit atteinte'));
+    $client->assertSentCount(1);
+    expect(RateLimiter::attempts('appels-externes:ban'))->toBe(0)
+        ->and(RateLimiter::attempts('appels-externes:frontal:datagouv'))->toBe(1);
+});
+
+test('un service dont le frontal n\'est pas déclaré est refusé, sans envoi', function (): void {
+    config(['appels_externes.services.essai.frontal' => 'inconnu']);
+    $client = new MockClient(reponsesReussies(1));
+
+    expect(fn () => envoyerAuServiceEssai($client))->toThrow(LogicException::class, 'Frontal non déclaré : inconnu');
+    $client->assertSentCount(0);
+});
+
+test('deux appels du frontal en rafale sont séparés de l\'espacement déclaré, même de deux services', function (): void {
+    config(['appels_externes.frontaux.datagouv.espacement_ms' => 200]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuService('annuaire', $client);
+    envoyerAuService('ban', $client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(200)->milliseconds()]);
+});
+
+test('un espacement déjà écoulé ne fait pas attendre', function (): void {
+    config(['appels_externes.frontaux.datagouv.espacement_ms' => 200]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuService('annuaire', $client);
+    Carbon::setTestNow(now()->addMilliseconds(250));
+    envoyerAuService('annuaire', $client);
+
+    Sleep::assertNeverSlept();
 });

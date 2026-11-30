@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * SIREN du code réécrit qui n'ont pas encore d'entreprise (ADR-011) : une ligne par SIREN et par
- * domaine, que le domaine identité videra en créant ces entreprises.
+ * domaine. Le domaine identité crée ces entreprises ; le premier domaine qui y rattache ses
+ * données retire les lignes de ce SIREN, tous domaines confondus (`Rattachement::retirer`).
  */
 return new class extends Migration
 {

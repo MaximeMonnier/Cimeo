@@ -11,6 +11,8 @@ use Illuminate\Console\Command;
  */
 final class ComparerCommand extends Command
 {
+    use OptionEntiere;
+
     protected $signature = 'domaines:comparer
         {domaine : nom inscrit dans config/comparaison.php}
         {--echantillon=1000 : nombre de clés à comparer}
@@ -29,10 +31,10 @@ final class ComparerCommand extends Command
             return self::FAILURE;
         }
 
-        $echantillon = filter_var($this->option('echantillon'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $exemples = filter_var($this->option('exemples'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $echantillon = $this->optionEntiere('echantillon', 1);
+        $exemples = $this->optionEntiere('exemples', 0);
 
-        if ($echantillon === false || $exemples === false) {
+        if ($echantillon === null || $exemples === null) {
             $this->error('--echantillon attend un entier d\'au moins 1, --exemples un entier d\'au moins 0.');
 
             return self::FAILURE;

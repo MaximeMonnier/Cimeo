@@ -8,7 +8,7 @@
 
 - Docker + Docker Compose installés
 - Nginx externe (Portainer) configuré en reverse proxy vers `172.17.0.1:8080` (passerelle `docker0` : le seul endroit où `docker-compose.prod.yml` publie le port)
-- Au minimum **20 GB** d'espace disque disponible (app + BDD 6GB)
+- Au minimum **40 GB** d'espace disque disponible (app, BDD, et le chargement mensuel du fichier SIRENE : environ 30 GB au plus fort, ADR-013)
 - Git installé
 
 ---
@@ -18,8 +18,8 @@
 ### 1. Cloner le repo
 
 ```bash
-git clone https://github.com/VOTRE_USER/VOTRE_REPO.git /opt/ma-platform
-cd /opt/ma-platform
+git clone https://github.com/VOTRE_USER/VOTRE_REPO.git ~/docker/apps/Cimeo
+cd ~/docker/apps/Cimeo
 ```
 
 ### 2. Créer le fichier `.env`
@@ -56,7 +56,7 @@ Uploader et importer le dump depuis ta machine locale :
 
 ```bash
 # Upload (depuis ta machine)
-scp dump.sql.gz user@serveur:/opt/ma-platform/
+scp dump.sql.gz user@serveur:docker/apps/Cimeo/
 
 # Import sur le serveur
 source .env
@@ -104,8 +104,7 @@ l'ancien à sa place.
 
 Un commit que le dernier repère `deploy-*` contient déjà (ancienne CI relancée) n'est pas déployé.
 Redéployer le même commit passe donc par la voie de secours. Cette garde ne voit que les tags :
-après la voie de secours, ou un déploiement automatique en échec (code déjà en place, tag non
-posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer :
+après un déploiement automatique en échec (code déjà en place, tag non posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer :
 
 ```bash
 TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
@@ -119,12 +118,18 @@ l'historique de l'ancien schéma, qui en posait un par déploiement ; il n'en es
 Voie de secours, à la main sur le serveur :
 
 ```bash
-cd /opt/ma-platform
+cd ~/docker/apps/Cimeo
 git pull origin main
 ./deploy.sh
+TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
+git tag -a "$TAG" HEAD -m "Déploiement manuel"
+git push origin "$TAG"
 ```
 
-Le script rebuild l'image et réapplique les migrations automatiquement.
+Le script rebuild l'image et réapplique les migrations automatiquement. Si `./deploy.sh` échoue,
+ne pas poser le repère : il ferait écarter la relance. Un échec au build ou au téléchargement des
+images laisse l'ancienne version en ligne ; plus loin, les conteneurs sont déjà arrêtés (étape 2)
+et le site reste fermé jusqu'à une relance réussie.
 
 ⚠️ **`deploy.sh` ferme le site de l'arrêt des conteneurs à l'étape 7b, et c'est voulu.** Les
 numéros sont ceux des commentaires du script : le build (étape 1) se fait site ouvert ; nginx, le
@@ -178,8 +183,7 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
   SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;"
 ```
 
-⚠️ **Ne pas déployer pendant un import SIRENE** — `sirene_unites_stage` est hors périmètre des
-migrations, un import à cheval laisserait des libellés dans la table finale.
+⚠️ **Ne pas déployer pendant le chargement du fichier SIRENE** (`identite:charger-stock-sirene`, chaîne de nuit, plusieurs heures la nuit qui suit la parution) — `deploy.sh` arrête les conteneurs ; le chargement interrompu laisse le stock précédent intact et repart la nuit suivante.
 
 ### 1. `./deploy.sh`
 
@@ -198,21 +202,7 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
 
 ### 2. Reclasser les familles stockées
 
-```bash
-docker exec laravel-inertia-app-prod php artisan naf:recompute-familles --dry-run
-docker exec laravel-inertia-app-prod php artisan naf:recompute-familles
-```
-
-⚠️ **Lancer dans un `screen` / `tmux`**, jamais dans une session SSH nue : la commande retire les
-2 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
-la commande les recrée, y compris quand il ne reste plus rien à reclasser** — et `--dry-run` signale
-les index manquants sans rien écrire. Idempotente.
-
-⚠️ Cette réparation inconditionnelle **date de `a1b47bc` seulement**. Avant, la commande sortait dès
-« 0 ligne à reclasser », c'est-à-dire précisément dans l'état que laisse une coupure pendant la
-reconstruction des index (~53 s, lignes déjà toutes réécrites) : elle rendait SUCCESS en laissant les
-trois index absents sur 4,3 M de lignes. Si la version déployée est antérieure, vérifier à la main
-avec le `SHOW INDEX` de l'étape 1.
+`naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second). Cette étape remplace le lancement de `naf:recompute-familles`, qui ne reclasse plus que `vendeur_potentiels` : l'étape 3 s'en charge.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 
@@ -233,7 +223,7 @@ nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handl
 les deux tables résiduelles avant de relancer : reconstruction normale, résidus supprimés.
 
 ⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** (passage de rattrapage de
-`taches:enchainer procedures`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
+`taches:enchainer nuit`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
 restent ceux du dernier rebuild jusqu'à 00h45 — cf. `CLAUDE.md` §8.5.
 
 À lancer hors heure de pointe : le `RENAME` prend un verrou de métadonnées exclusif et attend les
@@ -297,6 +287,8 @@ classe `Warm*` (`git grep -l 'class Warm' app/Console/Commands`) doit porter un 
 bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deploy.sh`.
 
 ### 6. Vérifier
+
+À lancer une fois le chargement de l'étape 2 terminé (`cron_runs`) : avant, `sirene_entreprises` garde les anciennes familles.
 
 ```sql
 SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;
@@ -432,8 +424,8 @@ Tous les services doivent être **Up** :
 # Accéder au container app
 docker exec -it laravel-inertia-app-prod sh
 
-# Lancer à la main la chaîne des procédures (lecture du BODACC, rattachement, requalification), hors du passage de 21:00 (voir cron_runs)
-docker exec laravel-inertia-app-prod php artisan taches:enchainer procedures
+# Lancer à la main la chaîne de nuit (procédures, puis identité des entreprises), hors du passage de 01:15 (voir cron_runs)
+docker exec -u www-data laravel-inertia-app-prod php artisan taches:enchainer nuit
 
 # Vérifier les crons planifiés
 docker exec laravel-inertia-app-prod php artisan schedule:list
@@ -508,7 +500,7 @@ docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
 libère celui d'une tâche vivante, et le tick suivant en lance une seconde en parallèle.
 
 `deploy.sh` s'en charge à chaque déploiement, et c'est pour ça que le **scheduler démarre
-en dernier** (étape 7b) : verrous libérés et logs remis à `www-data` alors qu'aucune tâche
+en dernier** (étape 7b) : verrous libérés, logs et fichiers des entreprises (`storage/app/entreprises`) remis à `www-data` alors qu'aucune tâche
 ne tourne, puis seulement `up -d --no-deps nginx scheduler`. Ne pas remettre son démarrage à l'étape 3.
 
 ### Retrouver les erreurs d'un cron

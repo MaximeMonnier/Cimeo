@@ -19,6 +19,7 @@ final class ChronologieEntreprise
         DB::transaction(function () use ($entreprise, $evenements): void {
             $entreprise->procedureTimeline()->withTrashed()->forceDelete();
             $entreprise->procedureTimeline()->createMany($evenements);
+            $entreprise->suivreSaCorbeille($entreprise->procedureTimeline());
         });
     }
 }

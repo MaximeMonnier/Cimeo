@@ -15,23 +15,24 @@ final class Chronologie
 
     /**
      * @param  iterable<BodaccAnnouncement>  $annonces
-     * @return list<array{event_type: string, event_date: CarbonInterface|null, details: string|null, source: string, bodacc_announcement_id: int}>
+     * @return list<array{event_type: string, event_date: CarbonInterface, details: string|null, source: string, bodacc_announcement_id: int}>
      */
     public static function evenements(iterable $annonces): array
     {
         $evenements = [];
 
-        foreach (EtatProcedure::annoncesDeLaFamille($annonces) as $annonce) {
+        foreach (EtatProcedure::annoncesDatees($annonces) as $annonce) {
             $type = self::typeEvenement(NatureJugement::effet($annonce->nature_jugement, $annonce->complement_jugement));
 
             if ($type === null) {
                 continue;
             }
 
+            /** @var CarbonInterface $date annonce datée */
             $date = EtatProcedure::dateDuJugement($annonce);
 
             // Un jugement republié (rectificatif) reste un événement, lié à sa dernière annonce.
-            $evenements[$type.'|'.$date?->toDateString()] = [
+            $evenements[$type.'|'.$date->toDateString()] = [
                 'event_type' => $type,
                 'event_date' => $date,
                 'details' => $annonce->nature_jugement,

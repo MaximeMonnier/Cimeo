@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Domaines\Identite\Regles\Departement;
 use App\Models\BodaccAnnouncement;
 use App\Models\Company;
 use App\Models\OpportunityScore;
@@ -159,8 +160,10 @@ class AnalyticsRepository
             ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
             ->whereNull('companies.deleted_at')
             ->where('opportunity_scores.score', '>=', 60)
-            ->whereNotNull('companies.postal_code')
-            ->selectRaw('SUBSTRING(companies.postal_code, 1, 2) as department, COUNT(*) as count, ROUND(AVG(opportunity_scores.score)) as avg_score')
+            // Département stocké par le domaine de l'identité (ADR-013), clé des cartes.
+            ->whereIn('companies.departement', Departement::CODES)
+            // Agrégats (COUNT, AVG) : Eloquent n'a pas de sélection agrégée groupée.
+            ->selectRaw('companies.departement as department, COUNT(*) as count, ROUND(AVG(opportunity_scores.score)) as avg_score')
             ->groupBy('department')
             ->orderByDesc('count')
             ->limit(10)
@@ -177,14 +180,17 @@ class AnalyticsRepository
         return DB::table('companies')
             ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
             ->whereNull('companies.deleted_at')
-            ->whereNotNull('companies.postal_code')
+            // Département stocké par le domaine de l'identité (ADR-013), clé des cartes.
+            ->whereIn('companies.departement', Departement::CODES)
+            // Agrégats conditionnels : Eloquent n'a pas de sélection agrégée groupée. Niveaux en
+            // paramètres : des guillemets doubles nommeraient une colonne hors de MySQL (#323).
             ->selectRaw('
-                SUBSTRING(companies.postal_code, 1, 2) as department,
+                companies.departement as department,
                 COUNT(*) as count,
-                SUM(CASE WHEN opportunity_scores.level = "excellent" THEN 1 ELSE 0 END) as excellent,
-                SUM(CASE WHEN opportunity_scores.level = "good" THEN 1 ELSE 0 END) as good,
+                SUM(CASE WHEN opportunity_scores.level = ? THEN 1 ELSE 0 END) as excellent,
+                SUM(CASE WHEN opportunity_scores.level = ? THEN 1 ELSE 0 END) as good,
                 ROUND(AVG(opportunity_scores.score), 1) as avg_score
-            ')
+            ', ['excellent', 'good'])
             ->groupBy('department')
             ->get()
             ->map(fn ($item) => [
@@ -209,8 +215,8 @@ class AnalyticsRepository
      * figeant `vendeur_potentiels.famille` au rebuild — sans quoi les libellés divergeraient entre
      * couches et le filtre secteur deviendrait incohérent.
      *
-     * Département stocké par le domaine de l'identité (ADR-013) ; tant que le premier chargement
-     * ne l'a pas écrit, repli sur le code postal (97x/98x sur 3 caractères), retiré en J11.
+     * Département stocké par le domaine de l'identité (ADR-013) : une reprise sans département
+     * n'entre dans aucun cercle.
      *
      * Caché (`CacheKeys::CARTE_OPPORTUNITES`, TTL `CARTE_TTL`), réchauffé par `carte:warm`.
      *
@@ -220,11 +226,6 @@ class AnalyticsRepository
     {
         return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
-            $deptSql = "COALESCE(NULLIF(companies.departement, ''),
-                             CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
-                             THEN SUBSTR(companies.postal_code, 1, 3)
-                             ELSE SUBSTR(companies.postal_code, 1, 2) END)";
-
             // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
             // SUM(procedure_date >= cutoff). Cutoffs relatifs au moment du calcul, rafraîchis toutes
             // les 30 min par carte:warm (drift négligeable). NULL procedure_date → exclu des tranches.
@@ -233,14 +234,15 @@ class AnalyticsRepository
             return DB::table('companies')
                 ->whereNull('companies.deleted_at')
                 ->where('companies.is_target', true)
-                ->where(fn ($q) => $q
-                    ->where(fn ($q) => $q->whereNotNull('companies.departement')->where('companies.departement', '!=', ''))
-                    ->orWhere(fn ($q) => $q->whereNotNull('companies.postal_code')->where('companies.postal_code', '!=', '')))
-                ->selectRaw("{$deptSql} AS department, {$familleSql} AS famille, COUNT(*) AS count,
-                    SUM(companies.procedure_date >= ?) AS count_7d,
-                    SUM(companies.procedure_date >= ?) AS count_30d,
-                    SUM(companies.procedure_date >= ?) AS count_90d,
-                    SUM(companies.procedure_date >= ?) AS count_365d", [$d7, $d30, $d90, $d365])
+                ->whereNotNull('companies.departement')
+                ->where('companies.departement', '!=', '')
+                // Famille calculée et compteurs conditionnels : Eloquent n'a pas de sélection agrégée
+                // groupée. `CASE` plutôt qu'une somme de booléens, que seul MySQL accepte (#323).
+                ->selectRaw("companies.departement AS department, {$familleSql} AS famille, COUNT(*) AS count,
+                    SUM(CASE WHEN companies.procedure_date >= ? THEN 1 ELSE 0 END) AS count_7d,
+                    SUM(CASE WHEN companies.procedure_date >= ? THEN 1 ELSE 0 END) AS count_30d,
+                    SUM(CASE WHEN companies.procedure_date >= ? THEN 1 ELSE 0 END) AS count_90d,
+                    SUM(CASE WHEN companies.procedure_date >= ? THEN 1 ELSE 0 END) AS count_365d", [$d7, $d30, $d90, $d365])
                 ->groupBy('department', 'famille')
                 ->get()
                 ->map(fn ($r) => [
@@ -353,20 +355,27 @@ class AnalyticsRepository
     /**
      * Entreprises géocodées pour la carte interactive (filtrées par département).
      *
-     * @param  array  $departments  Préfixes de départements (ex: ['75', '92'])
+     * Départements demandés réduits aux clés des cartes (`Departement::filtrerDemandes()`) et lus
+     * dans la colonne stockée (ADR-013) ; aucune clé valable, aucun point.
+     *
+     * @param  array<int, mixed>  $departments  codes de départements (ex: ['75', '971'])
+     * @param  array{north: float, south: float, east: float, west: float}|null  $bounds
+     * @return list<array<string, mixed>>
      */
     public function getCompaniesMap(array $departments, bool $includeUnscored = false, ?array $bounds = null): array
     {
+        $departements = Departement::filtrerDemandes($departments);
+
+        if ($departements === []) {
+            return [];
+        }
+
         $query = Company::query()
             ->with('opportunityScore:id,company_id,score,level')
             ->whereNotNull('companies.latitude')
             ->whereNotNull('companies.longitude')
-            ->where(function ($q) use ($departments) {
-                foreach ($departments as $dept) {
-                    $q->orWhere('companies.postal_code', 'LIKE', substr((string) $dept, 0, 2).'%');
-                }
-            })
-            ->select('companies.id', 'companies.siren', 'companies.name', 'companies.city', 'companies.postal_code', 'companies.health_status', 'companies.effectifs', 'companies.latitude', 'companies.longitude')
+            ->whereIn('companies.departement', $departements)
+            ->select('companies.id', 'companies.siren', 'companies.name', 'companies.city', 'companies.departement', 'companies.health_status', 'companies.effectifs', 'companies.latitude', 'companies.longitude')
             // Plafond élargi quand on filtre par cadre visible (couverture locale complète au zoom).
             ->limit($bounds ? 1000 : 300);
 
@@ -396,7 +405,7 @@ class AnalyticsRepository
                 'name' => $c->name,
                 'city' => $c->city,
                 // Repli de localisation côté carte quand `city` est absente (nom du département).
-                'postal_code' => $c->postal_code,
+                'departement' => $c->departement ?: null,
                 'health_status' => $c->health_status,
                 'effectifs' => $c->effectifs,
                 'score' => $c->opportunityScore?->score,

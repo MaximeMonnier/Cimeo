@@ -39,9 +39,6 @@ class JalScraperService
     /** Délai entre requêtes HTTP (ms) — politesse envers le serveur */
     private const HTTP_DELAY_US = 800_000; // 800ms
 
-    /** Délai entre résolutions SIREN (ms) — rate-limit Annuaire Entreprises */
-    private const SIREN_DELAY_US = 300_000; // 300ms
-
     public function __construct(
         protected ListingRepository $listingRepository,
     ) {}
@@ -88,7 +85,7 @@ class JalScraperService
                     $this->processRow($row, $dryRun, $stats);
                 } catch (\Throwable $e) {
                     Log::warning('JalScraperService: erreur traitement ligne', [
-                        'url'   => $row['url'] ?? '?',
+                        'url' => $row['url'] ?? '?',
                         'error' => $e->getMessage(),
                     ]);
                     $stats['errors']++;
@@ -116,6 +113,7 @@ class JalScraperService
             if ($dryRun) {
                 Log::info('JalScraperService [dry-run] already exists', ['external_id' => $row['external_id']]);
             }
+
             return;
         }
 
@@ -125,24 +123,25 @@ class JalScraperService
         if ($detailHtml === null) {
             Log::warning('JalScraperService: impossible de fetcher détail', ['url' => $row['url']]);
             $stats['errors']++;
+
             return;
         }
 
         $detail = $this->parseDetailPage($detailHtml);
 
         $dto = new ScrapedListingDto(
-            source:          'jal',
-            externalId:      $row['external_id'],
-            url:             $row['url'],
-            titre:           $row['titre'],
-            secteurRaw:      null, // JAL n'a pas de secteur — le titre est le nom de l'entreprise
-            commune:         $row['commune'],
-            departement:     $row['departement'],
-            region:          null,
-            caMin:           $detail['ca_min'],
-            caMax:           null,
-            prixDemande:     $detail['prix_demande'],
-            motifCession:    $detail['motif'],
+            source: 'jal',
+            externalId: $row['external_id'],
+            url: $row['url'],
+            titre: $row['titre'],
+            secteurRaw: null, // JAL n'a pas de secteur — le titre est le nom de l'entreprise
+            commune: $row['commune'],
+            departement: $row['departement'],
+            region: null,
+            caMin: $detail['ca_min'],
+            caMax: null,
+            prixDemande: $detail['prix_demande'],
+            motifCession: $detail['motif'],
             datePublication: $row['date'],
         );
 
@@ -151,6 +150,7 @@ class JalScraperService
                 'siren_found' => $detail['siren'],
             ]));
             $stats['inserted']++;
+
             return;
         }
 
@@ -164,8 +164,6 @@ class JalScraperService
             $isNew = $this->listingRepository->upsertListing($dto);
             $isNew ? $stats['inserted']++ : $stats['updated']++;
 
-            usleep(self::SIREN_DELAY_US);
-
             if ($this->listingRepository->tryResolveSiren($dto)) {
                 $stats['resolved']++;
             }
@@ -177,7 +175,7 @@ class JalScraperService
      */
     private function fetchPage(string $type, int $page): ?string
     {
-        $url = self::BASE_URL . "/consultation/{$type}" . ($page > 1 ? "?page={$page}" : '');
+        $url = self::BASE_URL."/consultation/{$type}".($page > 1 ? "?page={$page}" : '');
 
         return $this->httpGet($url);
     }
@@ -194,9 +192,9 @@ class JalScraperService
     {
         $ctx = stream_context_create([
             'http' => [
-                'timeout'    => 15,
+                'timeout' => 15,
                 'user_agent' => self::USER_AGENT,
-                'header'     => "Accept: text/html,application/xhtml+xml\r\n" .
+                'header' => "Accept: text/html,application/xhtml+xml\r\n".
                                 "Accept-Language: fr-FR,fr;q=0.9\r\n",
             ],
         ]);
@@ -215,13 +213,13 @@ class JalScraperService
         $annonces = [];
 
         // Extraire les lignes <tr> du tableau principal
-        if (!preg_match_all('/<tr[^>]*>(.*?)<\/tr>/si', $html, $trMatches)) {
+        if (! preg_match_all('/<tr[^>]*>(.*?)<\/tr>/si', $html, $trMatches)) {
             return $annonces;
         }
 
         foreach ($trMatches[1] as $trContent) {
             // Extraire les <td>
-            if (!preg_match_all('/<td[^>]*>(.*?)<\/td>/si', $trContent, $tdMatches)) {
+            if (! preg_match_all('/<td[^>]*>(.*?)<\/td>/si', $trContent, $tdMatches)) {
                 continue;
             }
 
@@ -233,7 +231,7 @@ class JalScraperService
 
             // Colonne 0 : date
             $dateRaw = trim(strip_tags($tds[0]));
-            $date    = $this->parseDate($dateRaw);
+            $date = $this->parseDate($dateRaw);
 
             if ($date === null) {
                 continue; // ligne d'en-tête ou invalide
@@ -241,19 +239,19 @@ class JalScraperService
 
             // Colonne 1 : titre + lien
             $linkRaw = $tds[1];
-            $titre   = trim(strip_tags($linkRaw));
+            $titre = trim(strip_tags($linkRaw));
 
             if (empty($titre)) {
                 continue;
             }
 
             // Extraire le href
-            if (!preg_match('/href=["\']([^"\']+)["\']/i', $linkRaw, $hrefMatch)) {
+            if (! preg_match('/href=["\']([^"\']+)["\']/i', $linkRaw, $hrefMatch)) {
                 continue;
             }
 
             $path = $hrefMatch[1];
-            $url  = str_starts_with($path, 'http') ? $path : self::BASE_URL . $path;
+            $url = str_starts_with($path, 'http') ? $path : self::BASE_URL.$path;
 
             $externalId = $this->extractExternalId($path);
 
@@ -262,17 +260,17 @@ class JalScraperService
             }
 
             // Colonne 2 : commune (dept)
-            $communeRaw  = trim(strip_tags($tds[2]));
+            $communeRaw = trim(strip_tags($tds[2]));
             [$commune, $departement] = $this->parseCommune($communeRaw);
 
             $annonces[] = [
                 'external_id' => $externalId,
-                'url'         => $url,
-                'titre'       => $titre,
-                'commune'     => $commune,
+                'url' => $url,
+                'titre' => $titre,
+                'commune' => $commune,
                 'departement' => $departement,
-                'date'        => $date,
-                'type'        => $type,
+                'date' => $date,
+                'type' => $type,
             ];
         }
 
@@ -294,10 +292,10 @@ class JalScraperService
         $text = preg_replace('/\s+/', ' ', $text) ?? $text;
 
         return [
-            'siren'       => $this->extractSiren($text),
+            'siren' => $this->extractSiren($text),
             'prix_demande' => $this->extractPrix($text),
-            'motif'       => $this->extractMotif($text),
-            'ca_min'      => $this->extractCa($text),
+            'motif' => $this->extractMotif($text),
+            'ca_min' => $this->extractCa($text),
         ];
     }
 
@@ -370,6 +368,7 @@ class JalScraperService
                 if (str_contains(mb_strtolower($m[0]), 'k')) {
                     $val *= 1000;
                 }
+
                 return $val > 0 ? $val : null;
             }
         }
@@ -383,16 +382,16 @@ class JalScraperService
     private function extractMotif(string $text): ?string
     {
         $motifs = [
-            'retraite'          => 'retraite',
+            'retraite' => 'retraite',
             'départ à la retraite' => 'retraite',
-            'départ'            => 'départ',
-            'nouveau projet'    => 'nouveau projet',
-            'mutation'          => 'mutation',
-            'raisons famili'    => 'raisons familiales',
-            'raisons de san'    => 'raisons de santé',
-            'succession'        => 'succession',
-            'développement'     => 'développement',
-            'restructur'        => 'restructuration',
+            'départ' => 'départ',
+            'nouveau projet' => 'nouveau projet',
+            'mutation' => 'mutation',
+            'raisons famili' => 'raisons familiales',
+            'raisons de san' => 'raisons de santé',
+            'succession' => 'succession',
+            'développement' => 'développement',
+            'restructur' => 'restructuration',
         ];
 
         $lower = mb_strtolower($text);
@@ -431,13 +430,15 @@ class JalScraperService
     private function parseCommune(string $raw): array
     {
         if (preg_match('/^(.+?)\s*\((\d{2,3})\d*\)\s*$/u', $raw, $m)) {
-            $commune     = ucwords(mb_strtolower(trim($m[1])));
+            $commune = ucwords(mb_strtolower(trim($m[1])));
             $departement = $m[2];
+
             return [$commune, $departement];
         }
 
         // Pas de parenthèse — retourner le texte brut comme commune
         $commune = ucwords(mb_strtolower(trim($raw)));
+
         return [$commune ?: null, null];
     }
 

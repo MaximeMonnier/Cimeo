@@ -22,12 +22,7 @@ beforeEach(function (): void {
 
 function ouvrirUneLiquidation(Company $entreprise, ?string $texte = null): void
 {
-    BodaccAnnouncement::query()->create([
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('qualifier-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create([
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
         'content' => $texte,
@@ -65,6 +60,26 @@ test('une entreprise retirée est calculée aussi', function (): void {
         ->and($ligne->procedure_source)->toBe('bodacc');
 });
 
+test('une entreprise retirée garde ses événements et ses raisons à la corbeille, et les retrouve au rétablissement', function (): void {
+    $entreprise = Company::factory()->create();
+    ouvrirUneLiquidation($entreprise, 'Soupçon de fraude.');
+    $entreprise->delete();
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0);
+
+    $retiree = Company::withTrashed()->findOrFail($entreprise->id);
+
+    expect($retiree->procedureTimeline()->count())->toBe(0)
+        ->and($retiree->procedureTimeline()->onlyTrashed()->pluck('event_type')->all())->toBe(['liquidation_judgment'])
+        ->and($retiree->difficultyReasons()->count())->toBe(0)
+        ->and($retiree->difficultyReasons()->onlyTrashed()->pluck('reason')->all())->toBe(['fraud']);
+
+    $retiree->restore();
+
+    expect($retiree->procedureTimeline()->pluck('event_type')->all())->toBe(['liquidation_judgment'])
+        ->and($retiree->difficultyReasons()->pluck('reason')->all())->toBe(['fraud']);
+});
+
 test('une entreprise en échec est comptée sans arrêter les suivantes, et le passage suivant la reprend', function (): void {
     Company::factory()->count(205)->create();
     $identifiants = Company::query()->orderBy('id')->pluck('id');
@@ -93,12 +108,7 @@ test('une entreprise en échec est comptée sans arrêter les suivantes, et le p
 
 test('une panne des contacts garde les anciens contacts et laisse l\'entreprise à recalculer', function (): void {
     $entreprise = Company::factory()->create();
-    $annonce = BodaccAnnouncement::query()->create([
-        'company_id' => $entreprise->id,
-        'siren' => $entreprise->siren,
-        'external_id' => uniqid('qualifier-', true),
-        'famille_avis' => 'collective',
-        'is_collective_procedure' => true,
+    $annonce = BodaccAnnouncement::factory()->collective()->pourEntreprise($entreprise)->create([
         'date' => '2025-03-20',
         'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
         'complement_jugement' => 'Liquidateur : SELARL NOUVELLE, 1 Rue du Test',

@@ -47,6 +47,7 @@ services:
       - app_logs:/var/www/storage/logs
       - app_private:/var/www/storage/app/private
       - app_sirene:/var/www/storage/app/sirene
+      - app_entreprises:/var/www/storage/app/entreprises
     depends_on:
       db:
         condition: service_healthy
@@ -56,6 +57,9 @@ services:
     container_name: laravel-inertia-scheduler-prod
     logging: *logging
     restart: unless-stopped
+    # schedule:work lance ses taches en arriere-plan et, en PID 1, ne recupere pas les enfants
+    # termines (zombies) : un init minimal les recolte.
+    init: true
     working_dir: /var/www
     # Le scheduler ecrit dans storage/ ; en root il y laissait des fichiers que le web
     # (www-data) ne pouvait plus ouvrir — laravel.log figé, cache fichier inaccessible.
@@ -86,6 +90,7 @@ services:
     volumes:
       - app_logs:/var/www/storage/logs
       - app_sirene:/var/www/storage/app/sirene
+      - app_entreprises:/var/www/storage/app/entreprises
     depends_on:
       app:
         condition: service_started
@@ -99,7 +104,7 @@ services:
     restart: unless-stopped
     working_dir: /var/www
     user: www-data
-    # Un seul worker : SyncCompanyJob appelle l'API SIRENE, limitée en débit par IP ; un second worker doublerait le débit.
+    # Un seul worker : les services qu'appelle la file sont limités en débit par IP ; un second worker doublerait le débit.
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     networks:
       - laravelnet
@@ -233,4 +238,7 @@ volumes:
     driver: local
   # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : une archive complète est relue, pas retéléchargée, après un chargement échoué ; sans volume, perdue à chaque déploiement.
   app_sirene:
+    driver: local
+  # Fichiers en masse des dirigeants, des comptes et des effectifs (disque `entreprises`, ADR-015), dont les PDF des bilans : lus par `app` et par `scheduler`, qui lance la chaîne ; sans volume, perdus à chaque déploiement.
+  app_entreprises:
     driver: local

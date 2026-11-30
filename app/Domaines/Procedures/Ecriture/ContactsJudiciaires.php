@@ -16,7 +16,8 @@ final class ContactsJudiciaires
 {
     public static function calculer(Company $entreprise): void
     {
-        $contacts = EtatProcedure::annoncesDeLaFamille($entreprise->bodaccAnnouncements)
+        // Insérés dans l'ordre des annonces : `Company::contactsJudiciaires()` range par `id`.
+        $contacts = EtatProcedure::annoncesDatees($entreprise->bodaccAnnouncements)
             ->flatMap(fn (BodaccAnnouncement $annonce): array => array_map(
                 fn (array $contact): array => $contact + [
                     'bodacc_announcement_id' => $annonce->id,

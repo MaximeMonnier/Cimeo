@@ -19,6 +19,7 @@ storage/app/inpi_formalites
 storage/app/datainfogreffe
 storage/app/inpi_comptes
 storage/app/sirene
+storage/app/entreprises
 bootstrap/cache/*
 vendor
 tests

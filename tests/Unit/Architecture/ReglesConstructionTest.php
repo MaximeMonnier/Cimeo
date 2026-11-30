@@ -143,6 +143,12 @@ if (is_dir($domaines)) {
         arch("règle 1 · propriétaire des colonnes · {$domaine}")
             ->expect("App\\Domaines\\{$domaine}\\Ecriture")
             ->toOnlyBeUsedIn("App\\Domaines\\{$domaine}");
+
+        // Les règles reçoivent leurs données : la dépendance va de l'écriture vers les règles, jamais
+        // l'inverse, et une règle ne construit pas de requête.
+        arch("rangement · règles sans écriture ni requête · {$domaine}")
+            ->expect("App\\Domaines\\{$domaine}\\Regles")
+            ->not->toUse(["App\\Domaines\\{$domaine}\\Ecriture", 'Illuminate\\Database\\Eloquent\\Builder']);
     }
 }
 
@@ -221,6 +227,22 @@ test('tâches · la classe se déduit du chemin, sous-dossiers compris', functio
         ->and(is_subclass_of($classeDuFichier($domaines, $domaines.'/Commun/Taches/Tache.php'), Tache::class))->toBeFalse()
         ->and($classeDuFichier($domaines, $domaines.'/Vente/Taches/Import/Annonces.php'))
         ->toBe('App\\Domaines\\Vente\\Taches\\Import\\Annonces');
+});
+
+test('tâches · une option entière se lit par OptionEntiere seul', function () use ($racine, $domaines, $fichiersPhp): void {
+    $trait = $domaines.'/Commun/Taches/OptionEntiere.php';
+    $fautifs = [];
+
+    foreach ($fichiersPhp($domaines) as $chemin) {
+        if ($chemin !== $trait && str_contains((string) file_get_contents($chemin), 'FILTER_VALIDATE_INT')) {
+            $fautifs[] = substr($chemin, strlen($racine) + 1);
+        }
+    }
+
+    sort($fautifs);
+
+    expect(file_get_contents($trait))->toContain('FILTER_VALIDATE_INT')
+        ->and($fautifs)->toBe([], "Lectures d'option entière hors d'OptionEntiere :\n".implode("\n", $fautifs));
 });
 
 arch('rangement · fonctions interdites')

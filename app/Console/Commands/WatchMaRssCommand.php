@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\MaNews\MaNewsWatcherService;
+use App\Services\SirenResolverService;
 use Illuminate\Console\Command;
 
 class WatchMaRssCommand extends Command
@@ -15,28 +16,35 @@ class WatchMaRssCommand extends Command
 
     protected $description = 'Agrège les flux RSS presse économique et extrait les entités M&A via Claude Haiku';
 
-    public function handle(MaNewsWatcherService $service): int
+    public function handle(MaNewsWatcherService $service, SirenResolverService $resolveur): int
     {
         set_time_limit(0);
 
-        $source     = (string) $this->option('source');
-        $dryRun     = (bool)   $this->option('dry-run');
-        $skipClaude = (bool)   $this->option('skip-claude');
-        $limit      = $this->option('limit') !== null ? (int) $this->option('limit') : null;
+        $source = (string) $this->option('source');
+        $dryRun = (bool) $this->option('dry-run');
+        $skipClaude = (bool) $this->option('skip-claude');
+        $limit = $this->option('limit') !== null ? (int) $this->option('limit') : null;
 
         $validSources = array_merge(['all'], $service->availableSources());
 
         if (! in_array($source, $validSources, true)) {
-            $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
+            $this->error("Source inconnue : {$source}. Disponibles : ".implode(', ', $validSources));
+
             return Command::FAILURE;
         }
 
         $flags = [];
-        if ($dryRun)     $flags[] = 'DRY-RUN';
-        if ($skipClaude) $flags[] = 'SKIP-CLAUDE';
-        if ($limit)      $flags[] = "LIMIT={$limit}";
+        if ($dryRun) {
+            $flags[] = 'DRY-RUN';
+        }
+        if ($skipClaude) {
+            $flags[] = 'SKIP-CLAUDE';
+        }
+        if ($limit) {
+            $flags[] = "LIMIT={$limit}";
+        }
 
-        $flagStr = $flags ? ' [' . implode(', ', $flags) . ']' : '';
+        $flagStr = $flags ? ' ['.implode(', ', $flags).']' : '';
         $this->info("ma:watch-rss — source={$source}{$flagStr}");
 
         if (! $skipClaude && ! $dryRun && ! config('services.anthropic.key')) {
@@ -66,6 +74,12 @@ class WatchMaRssCommand extends Command
         }
 
         $this->info('Terminé.');
+
+        if ($resolveur->panne() !== null) {
+            $this->error("Recherche d'entreprises en panne ({$resolveur->panne()->motif}) : les articles traités ensuite restent sans SIREN.");
+
+            return Command::FAILURE;
+        }
 
         return $stats['errors'] > 0 ? Command::FAILURE : Command::SUCCESS;
     }

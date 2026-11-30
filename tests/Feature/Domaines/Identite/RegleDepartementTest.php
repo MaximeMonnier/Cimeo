@@ -10,6 +10,9 @@ test('le département se lit au code commune, sinon au code postal', function (?
     'Guadeloupe' => ['97105', '97100', '971'],
     'Saint-Barthélemy' => ['97701', '97133', '977'],
     'Nouvelle-Calédonie' => ['98818', '98800', '988'],
+    'lettre inconnue en tête du code commune, code postal' => ['2C004', '20000', '20'],
+    'code commune mal formé, code postal' => ['7505', '69001', '69'],
+    'code commune mal formé, sans code postal' => ['2C004', null, null],
     'Paris' => ['75056', '75001', '75'],
     'code commune avant code postal' => ['13202', '75001', '13'],
     'code commune vide, code postal corse' => ['', '20090', '20'],
@@ -26,3 +29,18 @@ test('les codes du département sont les clés des cartes', function (): void {
 
     expect($cles[1])->toBe(Departement::CODES);
 });
+
+test('un filtre reçu ne garde que les clés des cartes', function (array $demandes, array $attendu): void {
+    expect(Departement::filtrerDemandes($demandes))->toBe($attendu);
+})->with([
+    'joker %' => [['%'], []],
+    'joker _' => [['_'], []],
+    'Paris' => [['75'], ['75']],
+    'Guadeloupe' => [['971'], ['971']],
+    'Corse stockée 20' => [['20', '2A'], ['20']],
+    '97 vaut les départements et collectivités 97x' => [['97'], ['971', '972', '973', '974', '975', '976', '977', '978']],
+    '98 vaut les collectivités 98x' => [['98'], ['984', '986', '987', '988']],
+    'espaces et doublons' => [[' 13 ', '13'], ['13']],
+    'valeur qui n\'est pas un texte' => [[['75'], null, 75], ['75']],
+    'rien' => [[], []],
+]);

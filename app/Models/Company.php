@@ -11,26 +11,40 @@ class Company extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /**
+     * Relations qui suivent l'entreprise à la corbeille, au rétablissement et à la purge.
+     * Ni financialData, ni officers, ni bodaccAnnouncements : gardées pour l'audit.
+     */
+    private const LIGNES_FILLES = ['difficultyReasons', 'procedureTimeline'];
+
     protected static function booted(): void
     {
-        static::deleting(function (Company $company) {
-            // Cascade soft-delete sur les relations liées à la procédure
-            // Ne pas cascader : financialData, officers, bodaccAnnouncements (garder pour audit)
-            if ($company->isForceDeleting()) {
-                // En cas de purge (forceDelete), supprimer définitivement les relations
-                $company->difficultyReasons()->withTrashed()->forceDelete();
-                $company->procedureTimeline()->withTrashed()->forceDelete();
-            } else {
-                // Cas standard : soft delete en cascade
-                $company->difficultyReasons()->delete();
-                $company->procedureTimeline()->delete();
+        static::deleting(function (Company $company): void {
+            foreach (self::LIGNES_FILLES as $relation) {
+                if ($company->isForceDeleting()) {
+                    $company->{$relation}()->withTrashed()->forceDelete();
+                } else {
+                    $company->{$relation}()->delete();
+                }
             }
         });
 
-        static::restoring(function (Company $company) {
-            $company->difficultyReasons()->withTrashed()->restore();
-            $company->procedureTimeline()->withTrashed()->restore();
+        static::restoring(function (Company $company): void {
+            foreach (self::LIGNES_FILLES as $relation) {
+                $company->{$relation}()->withTrashed()->restore();
+            }
         });
+    }
+
+    /**
+     * Met à la corbeille les lignes filles qu'un écrivain vient de recréer pour une entreprise
+     * retirée, comme son retrait l'a fait des précédentes.
+     */
+    public function suivreSaCorbeille(HasMany $lignes): void
+    {
+        if ($this->trashed()) {
+            $lignes->delete();
+        }
     }
 
     protected $fillable = [
@@ -72,6 +86,13 @@ class Company extends Model
         'geocodage_maj_le',
         'geocodage_echec_le',
         'geocodage_adresse',
+        // Effectifs SIRENE et capital du RNE (ADR-015)
+        'tranche_effectif',
+        'annee_effectif',
+        'effectifs_source',
+        'effectifs_maj_le',
+        'rne_source',
+        'rne_maj_le',
         // Colonnes INPI
         'forme_juridique_inpi',
         'nb_etablissements',
@@ -91,6 +112,8 @@ class Company extends Model
         'identite_maj_le' => 'datetime',
         'geocodage_maj_le' => 'datetime',
         'geocodage_echec_le' => 'datetime',
+        'effectifs_maj_le' => 'datetime',
+        'rne_maj_le' => 'datetime',
         'latitude' => 'float',
         'longitude' => 'float',
         // Casts INPI
@@ -132,11 +155,13 @@ class Company extends Model
     }
 
     /**
-     * Personnes nommées par les jugements, la plus récente d'abord
+     * Personnes nommées par les jugements, celle de la dernière annonce d'abord. L'écrivain les
+     * insère dans l'ordre des annonces de l'état de procédure (parution, jugement, id) : `id` le
+     * suit, alors que `date` (le jugement, sinon la parution) peut s'en écarter.
      */
     public function contactsJudiciaires(): HasMany
     {
-        return $this->hasMany(ContactJudiciaire::class)->orderByDesc('date')->orderByDesc('id');
+        return $this->hasMany(ContactJudiciaire::class)->orderByDesc('id');
     }
 
     /**

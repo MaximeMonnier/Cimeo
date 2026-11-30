@@ -27,4 +27,17 @@ final class EchecAppelExterne extends RuntimeException
     {
         return $this->statut === null || $this->statut === 429 || $this->statut >= 500;
     }
+
+    /**
+     * Relance une panne : une boucle de l'ancien code qui rattrape toute erreur s'arrête ainsi
+     * au lieu de rappeler un service qui ne répond plus. Toute autre erreur est laissée à l'appelant.
+     *
+     * @throws self
+     */
+    public static function arreterSurPanne(Throwable $erreur): void
+    {
+        if ($erreur instanceof self && $erreur->estUnePanne()) {
+            throw $erreur;
+        }
+    }
 }

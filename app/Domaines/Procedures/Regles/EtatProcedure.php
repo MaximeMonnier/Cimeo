@@ -67,7 +67,21 @@ final class EtatProcedure
     {
         return collect($annonces)
             ->filter(fn (BodaccAnnouncement $annonce): bool => $annonce->famille_avis === self::FAMILLE)
-            ->sortBy([['date', 'asc'], ['id', 'asc']])
+            ->sortBy([['date', 'asc'], ['date_jugement', 'asc'], ['id', 'asc']])
+            ->values();
+    }
+
+    /**
+     * Les annonces de la famille qui portent une date : une annonce sans date de jugement ni de
+     * parution ne donne ni événement ni contact (ADR-012), leurs colonnes de date étant NOT NULL.
+     *
+     * @param  iterable<BodaccAnnouncement>  $annonces
+     * @return Collection<int, BodaccAnnouncement> de la plus ancienne à la plus récente
+     */
+    public static function annoncesDatees(iterable $annonces): Collection
+    {
+        return self::annoncesDeLaFamille($annonces)
+            ->filter(fn (BodaccAnnouncement $annonce): bool => self::dateDuJugement($annonce) !== null)
             ->values();
     }
 

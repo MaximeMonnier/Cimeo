@@ -155,14 +155,17 @@ echo ""
 #    tick suivant en lance une seconde en parallèle.
 # 2. Le volume storage/logs est partagé entre `app` (root), `scheduler` et `queue` (www-data).
 #    Le chown vient APRÈS les artisan des étapes 5-7, qui tournent en root et créent
-#    sinon un laravel.log que scheduler et queue ne pourront plus ouvrir.
+#    sinon un laravel.log que scheduler et queue ne pourront plus ouvrir. Même règle pour le
+#    volume storage/app/entreprises (ADR-015) : une commande `comptes:*` lancée à la main dans
+#    `app` y laisse des dossiers à root, que `scheduler` ne pourrait plus écrire.
 # 3. nginx, scheduler et queue seulement maintenant : cf. l'étape 3. `--no-deps` garantit
 #    qu'aucune dépendance (`app`, `db`) n'est touchée : recréer `app` effacerait le cache de
 #    config de l'étape 7 (`bootstrap/cache` n'est ni un volume ni dans l'image).
 echo "Libération des verrous du scheduler..."
 docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
 docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/logs
-log_info "Verrous libérés, propriété des logs normalisée (www-data)"
+docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/app/entreprises
+log_info "Verrous libérés, propriété des logs et des fichiers des entreprises normalisée (www-data)"
 
 echo "Démarrage de nginx, du scheduler et du worker de queue..."
 docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler queue

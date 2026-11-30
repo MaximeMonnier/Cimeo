@@ -98,6 +98,17 @@ test('un SIREN invalide lève SirenInvalide sans rien écrire', function (string
     'clé fausse' => '552100555',
 ]);
 
+test('la clé de Luhn complète huit chiffres en un SIREN que valider accepte', function (string $siren): void {
+    expect(Rattachement::cleDeLuhn(substr($siren, 0, 8)))->toBe((int) $siren[8])
+        ->and(Rattachement::valider($siren))->toBe($siren);
+})->with(['552100554', '732829320', '443061841', '404833048', '123456782']);
+
+test('la fabrique des entreprises tire des SIREN valides', function (): void {
+    foreach (Company::factory()->count(50)->make() as $entreprise) {
+        expect(Rattachement::valider($entreprise->siren))->toBe($entreprise->siren);
+    }
+});
+
 test('aucune entreprise n\'est créée, quel que soit le cas', function (): void {
     Company::factory()->create(['siren' => SIREN_VALIDE]);
 
@@ -136,4 +147,24 @@ test('retirer supprime toutes les lignes d\'un SIREN et rend leur nombre', funct
     expect(Rattachement::retirer(SIREN_VALIDE))->toBe(2)
         ->and(Rattachement::retirer(SIREN_VALIDE))->toBe(0)
         ->and(RattachementEnAttente::query()->pluck('siren')->all())->toBe([SIREN_VALIDE_AUTRE]);
+});
+
+test('correspondances rend l\'id de chaque SIREN, retirées comprises, sans rien écrire', function (): void {
+    $active = Company::factory()->create(['siren' => SIREN_VALIDE]);
+    $retiree = Company::factory()->create(['siren' => SIREN_VALIDE_AUTRE]);
+    $retiree->delete();
+
+    $correspondances = Rattachement::correspondances([SIREN_VALIDE, '732 829 320', SIREN_VALIDE_TROISIEME]);
+
+    expect($correspondances)->toBe([SIREN_VALIDE => $active->id, SIREN_VALIDE_AUTRE => $retiree->id])
+        ->and(RattachementEnAttente::query()->count())->toBe(0)
+        ->and(Company::withTrashed()->count())->toBe(2)
+        ->and(Rattachement::correspondances([]))->toBe([]);
+});
+
+test('correspondances refuse un SIREN mal formé du lot', function (): void {
+    Company::factory()->create(['siren' => SIREN_VALIDE]);
+
+    expect(fn () => Rattachement::correspondances([SIREN_VALIDE, '552100555']))
+        ->toThrow(SirenInvalide::class);
 });

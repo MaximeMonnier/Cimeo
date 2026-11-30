@@ -30,6 +30,8 @@ types_commit: feat, fix, refactor, perf, test, docs, chore, ci
 # Enchaînement : relevé le 07/11/2026 (défaut du plugin : 5 tickets, 240 min) ; 10 est le plafond du plugin
 enchainer_max_tickets: 10
 enchainer_duree_totale: 1440             # 24 h : en pratique, la limite par ticket (60 min) suffit
+modele_ticket: sonnet/high               # essai du 23/11/2026 : tickets sur Sonnet, revue et relance sur Opus (modele_fort)
+modele_revue: opus
 
 # Fichiers de pilotage
 fichier_backlog: BACKLOG.md
@@ -52,5 +54,6 @@ script_deploiement: ./deploy.sh
   mode auto avant de commencer, l'utilisateur la lance lui-même.
 - Le déploiement passe par la PR preprod → main, mergée par l'utilisateur seul : un merge dans
   `main` déploie en production après la CI (`.github/workflows/deploy.yml`).
-- Un push direct sur `preprod` est fait par l'utilisateur seul ; aucune CI ne tourne sur ce push
-  (`grep -n -A8 '^on:' .github/workflows/ci.yml`), la PR preprod → main la rattrape.
+- Un push direct sur `preprod` est fait par l'utilisateur seul. Aucune CI ne tourne sur ce push
+  ni sur une PR vers `preprod`, mergée sur la vérification complète locale
+  (`grep -n -A8 '^on:' .github/workflows/ci.yml`) ; la PR preprod → main la rattrape.

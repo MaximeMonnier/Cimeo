@@ -7,8 +7,10 @@ namespace App\Support;
  *
  * ⚠️ PIÈGE : le code de tranche N'EST PAS un nombre de salariés.
  *    Le code « 12 » signifie « 20 à 49 salariés », pas « 12 salariés ».
- *    Ne jamais faire `(int) $tranche` — cf. `App\DTO\Insee\InseeDto` où ce cast
- *    subsiste (240 lignes de `companies` concernées, correctif traité à part).
+ *    Ne jamais faire `(int) $tranche` : l'INSEE n'écrit plus `companies.effectifs`, le cast qui
+ *    le faisait a disparu avec l'ancien code de l'identité ; les lignes qui en gardent la trace
+ *    sont comptées par l'audit (`database/audit/preuves/companies.md`, Q8, point 6) et corrigées par le
+ *    lot 7 (#345).
  *
  * Deux usages : `approxHeadcount()` (valeur numérique approchée, pour trier et filtrer) et
  * `label()` (libellé de la tranche, pour l'affichage).

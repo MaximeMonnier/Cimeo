@@ -12,16 +12,22 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Fige les clés de département que rendent les agrégats des cartes et des listes, avant que D5
- * (#192) ne corrige leurs expressions : `LEFT(…, 2)` ou `SUBSTRING(…, 1, 2)` regroupent
- * aujourd'hui la Guadeloupe et La Réunion sous « 97 », clé que les cartes ignorent.
+ * Clés de département que rendent les agrégats des cartes et des listes. Les entreprises lisent
+ * le département stocké (ADR-013) ; les cessions, avant que D5 (#192) ne corrige leurs
+ * expressions, regroupent encore la Guadeloupe et La Réunion sous « 97 » par `LEFT(…, 2)`, clé
+ * que les cartes ignorent.
  */
 class DepartementRegroupementTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Paris, Corse, Guadeloupe, La Réunion. */
-    private const CODES_POSTAUX = ['75001', '20000', '97100', '97400'];
+    /** Paris, Corse, Guadeloupe, La Réunion : code postal → département stocké. */
+    private const DEPARTEMENT_PAR_CODE_POSTAL = [
+        '75001' => '75',
+        '20000' => '20',
+        '97100' => '971',
+        '97400' => '974',
+    ];
 
     /**
      * Une famille NAF par département, pour que `top_departement` de `getSecteurs()` rende les
@@ -37,8 +43,8 @@ class DepartementRegroupementTest extends TestCase
 
     private function creerEntreprises(): void
     {
-        foreach (self::CODES_POSTAUX as $codePostal) {
-            $company = Company::factory()->create(['postal_code' => $codePostal]);
+        foreach (self::DEPARTEMENT_PAR_CODE_POSTAL as $codePostal => $departement) {
+            $company = Company::factory()->create(['postal_code' => $codePostal, 'departement' => $departement]);
             OpportunityScore::factory()->good()->create(['company_id' => $company->id]);
         }
     }
@@ -70,26 +76,33 @@ class DepartementRegroupementTest extends TestCase
         return collect($cles)->map(fn ($cle) => (string) $cle)->unique()->sort()->values()->all();
     }
 
-    // Défaut corrigé par D5 (#192).
-    public function test_get_top_regions_regroupe_aujourd_hui_les_dom_sous_97(): void
+    public function test_get_top_regions_separe_les_dom_par_departement_stocke(): void
     {
         $this->creerEntreprises();
 
         $regions = app(AnalyticsRepository::class)->getTopRegions();
 
-        $this->assertSame(['20', '75', '97'], $this->ensemble($regions->keys()));
-        $this->assertSame(2, (int) $regions['97']['count']);
+        $this->assertSame(['20', '75', '971', '974'], $this->ensemble($regions->keys()));
+        $this->assertSame(1, (int) $regions['971']['count']);
     }
 
-    // Défaut corrigé par D5 (#192).
-    public function test_get_geographic_data_regroupe_aujourd_hui_les_dom_sous_97(): void
+    public function test_get_geographic_data_separe_les_dom_par_departement_stocke(): void
     {
         $this->creerEntreprises();
 
         $donnees = app(AnalyticsRepository::class)->getGeographicData();
 
-        $this->assertSame(['20', '75', '97'], $this->ensemble($donnees->pluck('department')));
-        $this->assertSame(2, (int) $donnees->firstWhere('department', '97')['count']);
+        $this->assertSame(['20', '75', '971', '974'], $this->ensemble($donnees->pluck('department')));
+        $this->assertSame(1, (int) $donnees->firstWhere('department', '974')['count']);
+        $this->assertSame(1, (int) $donnees->firstWhere('department', '974')['good']);
+    }
+
+    public function test_get_top_regions_ignore_une_entreprise_sans_departement_stocke(): void
+    {
+        $company = Company::factory()->create(['postal_code' => '13001', 'departement' => null]);
+        OpportunityScore::factory()->good()->create(['company_id' => $company->id]);
+
+        $this->assertSame([], $this->ensemble(app(AnalyticsRepository::class)->getTopRegions()->keys()));
     }
 
     // Défaut corrigé par D5 (#192).
@@ -113,13 +126,13 @@ class DepartementRegroupementTest extends TestCase
         $this->assertSame(2, $carte->first(fn ($ligne) => (string) $ligne['departement'] === '97')['count']);
     }
 
-    // Défaut corrigé par D5 (#192).
-    public function test_get_distinct_departments_regroupe_aujourd_hui_les_dom_sous_97(): void
+    public function test_get_distinct_departments_rend_les_departements_stockes(): void
     {
         $this->creerEntreprises();
+        Company::factory()->create(['postal_code' => '13001', 'departement' => null]);
 
         $departements = app(CompanyRepository::class)->getDistinctDepartments();
 
-        $this->assertSame(['20', '75', '97'], $this->ensemble($departements));
+        $this->assertSame(['20', '75', '971', '974'], $this->ensemble($departements));
     }
 }

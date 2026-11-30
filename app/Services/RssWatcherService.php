@@ -37,7 +37,7 @@ class RssWatcherService
     {
         $sources = $source === 'all'
             ? self::SOURCES
-            : array_filter(self::SOURCES, fn($k) => $k === $source, ARRAY_FILTER_USE_KEY);
+            : array_filter(self::SOURCES, fn ($k) => $k === $source, ARRAY_FILTER_USE_KEY);
 
         $stats = ['inserted' => 0, 'updated' => 0, 'resolved' => 0, 'errors' => 0];
 
@@ -45,9 +45,9 @@ class RssWatcherService
             $result = $this->processSource($name, $url, $dryRun);
 
             $stats['inserted'] += $result['inserted'];
-            $stats['updated']  += $result['updated'];
+            $stats['updated'] += $result['updated'];
             $stats['resolved'] += $result['resolved'];
-            $stats['errors']   += $result['errors'];
+            $stats['errors'] += $result['errors'];
         }
 
         return $stats;
@@ -73,6 +73,7 @@ class RssWatcherService
             if ($xml === null) {
                 Log::error("RssWatcherService: impossible de fetcher {$url}");
                 $stats['errors']++;
+
                 return $stats;
             }
 
@@ -89,6 +90,7 @@ class RssWatcherService
                     if ($dryRun) {
                         Log::info("RssWatcherService [dry-run] {$sourceName}", $dto->toArray());
                         $stats['inserted']++;
+
                         continue;
                     }
 
@@ -122,7 +124,7 @@ class RssWatcherService
     {
         $ctx = stream_context_create([
             'http' => [
-                'timeout'    => 15,
+                'timeout' => 15,
                 'user_agent' => 'Mozilla/5.0 (compatible; MA-Platform/1.0)',
             ],
         ]);
@@ -142,37 +144,37 @@ class RssWatcherService
 
     private function parseItem(string $source, \SimpleXMLElement $item): ?ScrapedListingDto
     {
-        $link  = trim((string) $item->link);
+        $link = trim((string) $item->link);
         $title = trim(strip_tags((string) $item->title));
 
         if (empty($link) || empty($title)) {
             return null;
         }
 
-        $externalId      = $this->extractExternalId($link);
-        $description     = (string) $item->description;
+        $externalId = $this->extractExternalId($link);
+        $description = (string) $item->description;
         $datePublication = $this->parseDate((string) $item->pubDate);
 
         // Extraire secteur et département depuis le titre et l'URL
         [$secteurRaw, $departementRaw] = $this->parseTitleParts($title);
-        [$departement, $region]        = $this->parseUrlSegments($link);
+        [$departement, $region] = $this->parseUrlSegments($link);
 
         // Extraire commune, CA, prix, motif depuis le texte HTML de la description
         $extracted = $this->extractFromDescription($description);
 
         return new ScrapedListingDto(
-            source:          $source,
-            externalId:      $externalId ?? md5($link),
-            url:             $link,
-            titre:           $title,
-            secteurRaw:      $secteurRaw ?: null,
-            commune:         $extracted['commune'],
-            departement:     $departement,
-            region:          $region,
-            caMin:           $extracted['ca_min'],
-            caMax:           $extracted['ca_max'],
-            prixDemande:     $extracted['prix_demande'],
-            motifCession:    $extracted['motif'],
+            source: $source,
+            externalId: $externalId ?? md5($link),
+            url: $link,
+            titre: $title,
+            secteurRaw: $secteurRaw ?: null,
+            commune: $extracted['commune'],
+            departement: $departement,
+            region: $region,
+            caMin: $extracted['ca_min'],
+            caMax: $extracted['ca_max'],
+            prixDemande: $extracted['prix_demande'],
+            motifCession: $extracted['motif'],
             datePublication: $datePublication,
         );
     }
@@ -217,10 +219,10 @@ class RssWatcherService
 
         // Structure: [offres, fiche, ID, slug, region, departement, ...]
         $regionSlug = $segments[4] ?? null;
-        $deptSlug   = $segments[5] ?? null;
+        $deptSlug = $segments[5] ?? null;
 
         return [
-            $deptSlug   ? $this->slugToDeptCode($deptSlug) : null,
+            $deptSlug ? $this->slugToDeptCode($deptSlug) : null,
             $regionSlug ? $this->slugToLabel($regionSlug) : null,
         ];
     }
@@ -235,11 +237,11 @@ class RssWatcherService
         $text = preg_replace('/\s+/', ' ', $text) ?? $text;
 
         return [
-            'commune'     => $this->extractCommune($text),
-            'ca_min'      => $this->extractCa($text, 'min'),
-            'ca_max'      => $this->extractCa($text, 'max'),
+            'commune' => $this->extractCommune($text),
+            'ca_min' => $this->extractCa($text, 'min'),
+            'ca_max' => $this->extractCa($text, 'max'),
             'prix_demande' => $this->extractPrix($text),
-            'motif'       => $this->extractMotif($text),
+            'motif' => $this->extractMotif($text),
         ];
     }
 
@@ -306,14 +308,14 @@ class RssWatcherService
     private function extractMotif(string $text): ?string
     {
         $motifs = [
-            'retraite'       => 'retraite',
-            'départ'         => 'départ',
-            'depart'         => 'départ',
+            'retraite' => 'retraite',
+            'départ' => 'départ',
+            'depart' => 'départ',
             'nouveau projet' => 'nouveau projet',
-            'mutation'       => 'mutation',
+            'mutation' => 'mutation',
             'raisons famili' => 'raisons familiales',
             'raisons de san' => 'raisons de santé',
-            'succession'     => 'succession',
+            'succession' => 'succession',
         ];
 
         $lower = mb_strtolower($text);
@@ -378,7 +380,6 @@ class RssWatcherService
 
     private function slugToLabel(string $slug): string
     {
-        return ucwords(str_replace(['-', 'cote'], [' ', "Côte"], $slug));
+        return ucwords(str_replace(['-', 'cote'], [' ', 'Côte'], $slug));
     }
-
 }

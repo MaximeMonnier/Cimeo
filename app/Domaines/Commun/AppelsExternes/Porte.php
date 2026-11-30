@@ -56,6 +56,11 @@ final class Porte
     /**
      * @param  non-empty-list<string>  $champsAttendus  champs du corps JSON, en notation pointée
      * @param  list<int>  $statutsIntrouvable
+     * @param  bool  $champsOmissibles  vrai : l'API omet un champ dont la liste est vide, tout JSON qui se
+     *                                  décode en tableau est accepté, vide compris (l'INPI rend `[]` pour une
+     *                                  entreprise sans document : 77 réponses sur 791 de la mesure de #470),
+     *                                  et `$champsAttendus` ne fait que nommer ce que l'appelant lit ; un
+     *                                  corps vide ou qui n'est pas du JSON reste refusé
      *
      * @throws EchecAppelExterne
      */
@@ -65,6 +70,7 @@ final class Porte
         Request $requete,
         array $champsAttendus,
         array $statutsIntrouvable = [404],
+        bool $champsOmissibles = false,
     ): ReponseExterne {
         $declaration = $this->declaration($service);
 
@@ -74,7 +80,7 @@ final class Porte
 
         $reponse = $this->expedier($service, $declaration, $connecteur, $requete);
 
-        return $this->controler($service, $reponse, $champsAttendus, $statutsIntrouvable);
+        return $this->controler($service, $reponse, $champsAttendus, $statutsIntrouvable, $champsOmissibles);
     }
 
     /**
@@ -117,7 +123,7 @@ final class Porte
     }
 
     /**
-     * @return array{par_minute: int, envois: int, pause_ms: int}
+     * @return array{par_minute: int, envois: int, pause_ms: int, frontal?: string}
      */
     private function declaration(string $service): array
     {
@@ -131,11 +137,36 @@ final class Porte
             throw new LogicException("Service extérieur non déclaré : {$service}.");
         }
 
+        if (isset($declaration['frontal']) && ! is_int(config("appels_externes.frontaux.{$declaration['frontal']}.par_minute"))) {
+            throw new LogicException("Frontal non déclaré : {$declaration['frontal']}, pour le service {$service}.");
+        }
+
         return $declaration;
     }
 
     /**
-     * @param  array{par_minute: int, envois: int, pause_ms: int}  $declaration
+     * Limite du service, et celle de son frontal s'il en déclare un.
+     *
+     * @param  array{par_minute: int, envois: int, pause_ms: int, frontal?: string}  $declaration
+     * @return non-empty-array<string, array{par_minute: int, espacement_ms?: int}>
+     */
+    private function limites(string $service, array $declaration): array
+    {
+        $limites = [$service => ['par_minute' => $declaration['par_minute']]];
+
+        if (isset($declaration['frontal'])) {
+            $frontal = config("appels_externes.frontaux.{$declaration['frontal']}");
+            $limites["frontal:{$declaration['frontal']}"] = [
+                'par_minute' => (int) $frontal['par_minute'],
+                'espacement_ms' => (int) ($frontal['espacement_ms'] ?? 0),
+            ];
+        }
+
+        return $limites;
+    }
+
+    /**
+     * @param  array{par_minute: int, envois: int, pause_ms: int, frontal?: string}  $declaration
      *
      * @throws EchecAppelExterne
      */
@@ -149,8 +180,9 @@ final class Porte
         $this->couperLeCache($requete);
 
         // Posé sur la requête : le connecteur, réutilisé d'un appel à l'autre, ne garde rien d'un service.
-        $requete->middleware()->onRequest(function () use ($service, $declaration): void {
-            if (! $this->limite->attendre($service, $declaration['par_minute'])) {
+        $limites = $this->limites($service, $declaration);
+        $requete->middleware()->onRequest(function () use ($service, $limites): void {
+            if (! $this->limite->attendre($limites)) {
                 throw $this->echec($service, null, 'limite de débit atteinte');
             }
         }, self::INTERMEDIAIRE_LIMITE);
@@ -276,9 +308,10 @@ final class Porte
         Response $reponse,
         array $champsAttendus,
         array $statutsIntrouvable,
+        bool $champsOmissibles,
     ): ReponseExterne {
         $statut = $reponse->status();
-        $corps = $reponse->successful() ? $this->corpsAttendu($reponse, $champsAttendus) : null;
+        $corps = $reponse->successful() ? $this->corpsAttendu($reponse, $champsAttendus, $champsOmissibles) : null;
 
         if ($corps !== null) {
             return new ReponseExterne($statut, $corps, false);
@@ -295,8 +328,13 @@ final class Porte
      * @param  list<string>  $champsAttendus
      * @return array<array-key, mixed>|null null : corps non JSON, ou champ attendu absent
      */
-    private function corpsAttendu(Response $reponse, array $champsAttendus): ?array
+    private function corpsAttendu(Response $reponse, array $champsAttendus, bool $champsOmissibles): ?array
     {
+        // Saloon décode un corps vide en `[]` : sans ce refus, une réponse vide passerait pour une liste vide.
+        if (trim($reponse->body()) === '') {
+            return null;
+        }
+
         try {
             $corps = $reponse->json();
         } catch (JsonException|TypeError) {
@@ -304,7 +342,7 @@ final class Porte
             return null;
         }
 
-        return Arr::has($corps, $champsAttendus) ? $corps : null;
+        return $champsOmissibles || Arr::has($corps, $champsAttendus) ? $corps : null;
     }
 
     private function echec(string $service, ?int $statut, string $motif, ?Throwable $precedente = null): EchecAppelExterne

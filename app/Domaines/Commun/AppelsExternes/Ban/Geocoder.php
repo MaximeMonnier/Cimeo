@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Commun\AppelsExternes\Ban;
 
+use App\Domaines\Commun\Regles\CodesGeographiques;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 
@@ -14,11 +15,6 @@ final class Geocoder extends Request
     public const SERVICE = 'ban';
 
     public const CHAMP_ATTENDU = 'features';
-
-    /** Code commune INSEE : deux chiffres (ou `2A`, `2B` pour la Corse), puis trois chiffres. */
-    private const FORME_CODE_COMMUNE = '/^(\d{2}|2A|2B)\d{3}$/';
-
-    private const FORME_CODE_POSTAL = '/^\d{5}$/';
 
     protected Method $method = Method::GET;
 
@@ -35,13 +31,18 @@ final class Geocoder extends Request
      */
     public static function accepte(string $adresse, ?string $codeCommune, ?string $codePostal): bool
     {
-        $adresse = trim($adresse);
-        $longueur = mb_strlen($adresse);
+        return self::texteAccepte($adresse) && self::code($codeCommune, $codePostal) !== null;
+    }
 
-        return $longueur >= 3
-            && $longueur <= 200
-            && preg_match('/^[\p{L}\p{N}]/u', $adresse) === 1
-            && self::code($codeCommune, $codePostal) !== null;
+    /**
+     * Texte cherché que la BAN accepte : de 3 à 200 caractères, commençant par une lettre ou un chiffre.
+     */
+    public static function texteAccepte(string $texte): bool
+    {
+        $texte = trim($texte);
+        $longueur = mb_strlen($texte);
+
+        return $longueur >= 3 && $longueur <= 200 && preg_match('/^[\p{L}\p{N}]/u', $texte) === 1;
     }
 
     public function resolveEndpoint(): string
@@ -62,14 +63,14 @@ final class Geocoder extends Request
      */
     private static function code(?string $codeCommune, ?string $codePostal): ?array
     {
-        if ($codeCommune !== null && preg_match(self::FORME_CODE_COMMUNE, $codeCommune) === 1) {
-            return ['citycode' => $codeCommune];
+        $commune = CodesGeographiques::codeCommune($codeCommune);
+
+        if ($commune !== null) {
+            return ['citycode' => $commune];
         }
 
-        if ($codePostal !== null && preg_match(self::FORME_CODE_POSTAL, $codePostal) === 1) {
-            return ['postcode' => $codePostal];
-        }
+        $postal = CodesGeographiques::codePostal($codePostal);
 
-        return null;
+        return $postal !== null ? ['postcode' => $postal] : null;
     }
 }
