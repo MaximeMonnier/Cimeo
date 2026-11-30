@@ -3,13 +3,10 @@
 namespace App\Domaines\Comptes\Taches;
 
 use App\Domaines\Commun\AppelsExternes\InpiFichiers\StockInpi;
-use App\Domaines\Commun\Rattachement\Rattachement;
-use App\Domaines\Commun\Rattachement\SirenInvalide;
-use App\Domaines\Commun\Regles\PerimetreSuivi;
 use App\Domaines\Commun\Taches\TacheStockInpi;
 use App\Domaines\Comptes\Ecriture\Bilan;
+use App\Domaines\Comptes\Ecriture\LotDExercices;
 use App\Domaines\Comptes\Regles\CompteMalForme;
-use App\Domaines\Comptes\Regles\ExerciceRetenu;
 use App\Domaines\Comptes\Regles\LiasseInpi;
 use Carbon\CarbonInterface;
 
@@ -82,7 +79,7 @@ final class ChargerStockComptes extends TacheStockInpi
     {
         return [
             "comptes sans bilan à écrire (supprimés, confidentiels, autre liasse, sans montant) : {$this->nonLus}",
-            "comptes hors du périmètre suivi ou au SIREN mal formé : {$this->horsPerimetre}",
+            "comptes hors du périmètre suivi : {$this->horsPerimetre}",
             "SIREN mal formés : {$this->sirenMalForme}",
         ];
     }
@@ -92,22 +89,10 @@ final class ChargerStockComptes extends TacheStockInpi
      */
     private function ecrireLot(array $lot, CarbonInterface $le): void
     {
-        $suivis = PerimetreSuivi::parmi(array_map(static fn (LiasseInpi $liasse): string => $liasse->siren, $lot));
-        $valides = [];
+        $exercices = LotDExercices::depuis($lot);
+        $this->horsPerimetre += $exercices->horsPerimetre;
+        $this->sirenMalForme += $exercices->sirenMalFormes;
 
-        // Un SIREN mal formé n'a pas d'entreprise : compté à part, sans faire échouer la tâche, comme le jeu des ratios.
-        foreach ($suivis as $siren) {
-            try {
-                $valides[Rattachement::valider($siren)] = true;
-            } catch (SirenInvalide) {
-                $this->sirenMalForme++;
-            }
-        }
-
-        $aEcrire = array_values(array_filter($lot, static fn (LiasseInpi $liasse): bool => isset($valides[$liasse->siren])));
-        $this->horsPerimetre += count($lot) - count($aEcrire);
-        $entreprises = Rattachement::correspondances(array_map(strval(...), array_keys($valides)));
-
-        $this->traite(Bilan::ecrire(ExerciceRetenu::retenir($aEcrire), $entreprises, $le));
+        $this->traite(Bilan::ecrire($exercices->exercices, $exercices->entreprises, $le));
     }
 }

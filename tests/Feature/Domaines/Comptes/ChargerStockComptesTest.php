@@ -131,7 +131,7 @@ test('un SIREN hors du périmètre suivi est ignoré ; un compte mal formé est 
     expect(Artisan::call('comptes:charger-stock-inpi'))->toBe(1)
         ->and(bilansEcrits())->toBe([STOCK_COMPTES_ENTREPRISE.' 2024-12-31' => ['total_assets' => 2_000, 'equity' => 200]])
         ->and(Artisan::output())->toContain('traités : 1, échecs : 1')
-        ->toContain('comptes hors du périmètre suivi ou au SIREN mal formé : 1');
+        ->toContain('comptes hors du périmètre suivi : 1');
 });
 
 test('le bilan rejoint le compte de résultat du même exercice, dont la source reste la première', function (): void {
