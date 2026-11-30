@@ -128,3 +128,34 @@ M7	rne	415	0
   s'effacent qu'au fil de ces passages. Une reprise jouée une fois ne suffit donc pas : suite
   à trancher dans #536, qui retire la tâche.
 - M1 : l'âge des cibles ne progresse pas encore (14436, dont 268 par le RNE).
+
+== 5. Mesure avant la reprise de nuit (#552) — 2026-11-30, vers 18:12 Paris, avant son déploiement
+# ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < database/audit/mesures-lot7.sql
+# Aucun passage du RNE depuis la section 4 (planifiés de 08:00 à 15:59) ; aucune tâche de #552 en prod.
+
+mesure	cibles	avec_age	avec_age_rne
+M1	95702	14436	268
+mesure	sans_mandat_actif	sans_mandat_nouveau_code
+M2	65021	95404
+mesure	mandats_sans_siren	comptes_sans_siren
+M6	0	0
+mesure	source	actifs	fermes
+M7	annuaire	593709	0
+M7	inpi	2306	0
+M7	inpi_formalites	43325	0
+M7	pappers	659	0
+M7	rne	415	0
+
+-- Lecture
+- Rien n'a bougé depuis la section 4 : les 639999 mandats anciens restent, faute de passage du
+  RNE en soirée. C'est le point de départ de la reprise de nuit.
+- Durée restante, estimée : le complément de la Recherche d'entreprises essaie 10000 entreprises
+  par nuit, cibles d'abord (débit mesuré en dev : 3,2 par seconde, environ 52 minutes). Les 95404
+  cibles sans mandat du nouveau code demandent donc une dizaine de nuits après le déploiement ;
+  le reste de `companies`, non compté par ces mesures, au même rythme (en dev, 337000 entreprises
+  éligibles, soit environ 34 nuits). Chaque nuit, la reprise efface les mandats anciens des SIREN
+  couverts. Supposé : une entreprise que l'Annuaire ne connaît pas garde ses mandats anciens
+  jusqu'au RNE ; leur nombre se lira par M7 à la mesure suivante.
+- Prochaine mesure : après une semaine de nuits, pour confirmer le rythme (M2 baisse de 10000 au
+  plus par nuit, moins les entreprises que l'Annuaire ignore, tant qu'il reste des cibles) ;
+  #555 attend la fin.
