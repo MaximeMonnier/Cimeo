@@ -4,6 +4,7 @@ namespace Tests\Support\AppelsExternes;
 
 use App\Domaines\Commun\AppelsExternes\InpiFichiers\TransportEnEchec;
 use App\Domaines\Commun\AppelsExternes\InpiFichiers\TransportFtp;
+use Closure;
 
 /**
  * Serveur FTP de l'INPI simulé : un listage, des fichiers par nom, et des échecs rendus dans
@@ -13,6 +14,9 @@ final class TransportFtpEssai implements TransportFtp
 {
     /** @var list<array{string, string}> échange (`lister` ou `telecharger`) et adresse, dans l'ordre */
     public array $echanges = [];
+
+    /** @var (Closure(): void)|null appelée au début de chaque téléchargement, pour regarder le disque à ce moment */
+    public ?Closure $auTelechargement = null;
 
     /** @var list<TransportEnEchec> */
     private array $echecs = [];
@@ -54,6 +58,11 @@ final class TransportFtpEssai implements TransportFtp
     public function telecharger(string $adresse, string $utilisateur, string $motDePasse, string $chemin): void
     {
         $this->echanges[] = ['telecharger', $adresse];
+
+        if ($this->auTelechargement !== null) {
+            ($this->auTelechargement)();
+        }
+
         // Une coupure laisse un fichier entamé, que le client doit effacer.
         file_put_contents($chemin, 'entamé');
         $this->echouerSiPrevu();

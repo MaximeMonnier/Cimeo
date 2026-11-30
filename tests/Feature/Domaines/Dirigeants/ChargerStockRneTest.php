@@ -96,14 +96,19 @@ test('les fiches du périmètre suivi s\'écrivent, datées du stock ; une fiche
         ->and(Storage::disk(DisqueEntreprises::NOM)->allFiles())->toBe([]);
 });
 
-test('un stock déjà chargé n\'est ni retéléchargé ni relu', function (): void {
+test('un stock déjà chargé n\'est ni retéléchargé ni relu, et aucun fichier du jeu ne reste sur le disque', function (): void {
     $transport = stockDesFormalites();
     TacheAvancement::query()->create(['tache' => 'dirigeants:charger-stock-rne', 'position' => StocksInpiEssai::FORMALITES.'|fini']);
+    // Restes d'un passage tué avant sa fin : ils ne doivent pas s'accumuler.
+    Storage::disk(DisqueEntreprises::NOM)->put('inpi/'.StocksInpiEssai::FORMALITES, 'reste');
+    Storage::disk(DisqueEntreprises::NOM)->put('inpi/'.StocksInpiEssai::FORMALITES.'.partiel', 'reste');
+    Storage::disk(DisqueEntreprises::NOM)->put('inpi/'.StocksInpiEssai::COMPTES, 'autre jeu');
 
     expect(Artisan::call('dirigeants:charger-stock-rne'))->toBe(0)
         ->and(Artisan::output())->toContain('déjà chargé')
         ->and(array_column($transport->echanges, 0))->toBe(['lister'])
-        ->and(sirensAvecMandatRne())->toBe([]);
+        ->and(sirensAvecMandatRne())->toBe([])
+        ->and(Storage::disk(DisqueEntreprises::NOM)->allFiles())->toBe(['inpi/'.StocksInpiEssai::COMPTES]);
 });
 
 test('un SIREN que l\'API a relu depuis la date du stock garde sa lecture', function (): void {
@@ -147,15 +152,21 @@ test('une entrée au JSON coupé garde les fiches lues avant la coupure, compte 
         ->and(Artisan::output())->toContain('traités : 2, échecs : 1');
 });
 
-test('un stock nouveau remplace l\'archive du précédent', function (): void {
-    stockDesFormalites();
+test('un stock nouveau supprime l\'archive du précédent avant d\'être téléchargé, puis lui-même une fois lu', function (): void {
+    $transport = stockDesFormalites();
     TacheAvancement::query()->create(['tache' => 'dirigeants:charger-stock-rne', 'position' => 'stock_RNE_formalites_NIVEAU1_20250101_1400.zip|3']);
     Storage::disk(DisqueEntreprises::NOM)->put('inpi/stock_RNE_formalites_NIVEAU1_20250101_1400.zip', 'ancien');
+    Storage::disk(DisqueEntreprises::NOM)->put('inpi/stock_RNE_formalites_NIVEAU1_20250101_1400.zip.partiel', 'ancien entamé');
     Storage::disk(DisqueEntreprises::NOM)->put('inpi/'.StocksInpiEssai::COMPTES, 'autre jeu');
+    $auTelechargement = [];
+    $transport->auTelechargement = function () use (&$auTelechargement): void {
+        $auTelechargement = Storage::disk(DisqueEntreprises::NOM)->allFiles();
+    };
 
     Artisan::call('dirigeants:charger-stock-rne');
 
     expect(sirensAvecMandatRne())->toBe([STOCK_RNE_EMPLOYEUR, STOCK_RNE_ENTREPRISE, STOCK_RNE_RELUE])
+        ->and($auTelechargement)->toBe(['inpi/'.StocksInpiEssai::COMPTES])
         ->and(Storage::disk(DisqueEntreprises::NOM)->allFiles())->toBe(['inpi/'.StocksInpiEssai::COMPTES]);
 });
 

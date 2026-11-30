@@ -96,18 +96,20 @@ abstract class TacheStockInpi extends Tache
         [$nom, $lues] = array_pad(explode('|', (string) $this->position(), 2), 2, null);
 
         if ($nom === $stock->nom && $lues === self::FINI) {
+            // Rien à garder : une archive restée d'un passage tué avant sa fin s'en va aussi.
+            $this->nettoyer(null);
             $this->info("Stock {$stock->nom} déjà chargé.");
 
             return;
         }
 
+        // Avant le téléchargement : deux stocks d'un jeu ne tiennent jamais ensemble sur le disque.
+        $this->nettoyer($stock->nom);
         $chemin = Storage::disk(DisqueEntreprises::NOM)->path(self::DOSSIER.'/'.$stock->nom);
 
         if (! $this->client->telecharger($stock, $chemin)) {
             $this->info("Stock {$stock->nom} déjà téléchargé.");
         }
-
-        $this->supprimerAnciens($stock);
 
         try {
             $entrees = ArchiveInpi::entrees($chemin);
@@ -168,16 +170,17 @@ abstract class TacheStockInpi extends Tache
     }
 
     /**
-     * Une archive d'un stock précédent du même jeu, qu'un stock nouveau rend inutile.
+     * Supprime chaque fichier du jeu sur le disque (archive ou `.partiel`), sauf ceux du stock
+     * `$garde` : les archives ne s'accumulent jamais, même après un passage tué en cours de route.
      */
-    private function supprimerAnciens(StockInpi $stock): void
+    private function nettoyer(?string $garde): void
     {
         $disque = Storage::disk(DisqueEntreprises::NOM);
 
         foreach ($disque->files(self::DOSSIER) as $fichier) {
             $nom = basename($fichier);
 
-            if (str_starts_with($nom, $this->prefixe()) && ! str_starts_with($nom, $stock->nom)) {
+            if (str_starts_with($nom, $this->prefixe()) && ! in_array($nom, [$garde, "{$garde}.partiel"], true)) {
                 $disque->delete($fichier);
             }
         }
