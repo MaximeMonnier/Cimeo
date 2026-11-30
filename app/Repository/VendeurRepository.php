@@ -379,7 +379,7 @@ class VendeurRepository
      *     nom_dirigeant: string|null, fonction_dirigeant: string|null,
      *     date_naissance_dirigeant: string|null,
      *     capital_social: int|null, forme_juridique: string|null,
-     *     inpi_enriched_at: string|null, dirigeants_lus_le: string|null,
+     *     dirigeants_lus_le: string|null,
      *     company_id: int|null, opportunity_score: int|null, opportunity_level: string|null,
      *     valuation_median: float|null, signaux: list<array>
      * }|null
@@ -429,7 +429,6 @@ class VendeurRepository
                 DB::raw('MAX(COALESCE(c.legal_form, c.forme_juridique_inpi)) AS forme_juridique'),
                 DB::raw('MAX(c.health_status) AS health_status'),
                 DB::raw('MAX(c.effectifs) AS effectifs'),
-                DB::raw('MAX(c.inpi_enriched_at) AS inpi_enriched_at'),
                 // Score M&A
                 DB::raw('MAX(os.score) AS opportunity_score'),
                 DB::raw('MAX(os.level) AS opportunity_level'),
@@ -492,7 +491,6 @@ class VendeurRepository
             'date_naissance_dirigeant' => $first->date_naissance_dirigeant,
             'capital_social' => $first->capital_social !== null ? (int) $first->capital_social : null,
             'forme_juridique' => $first->forme_juridique,
-            'inpi_enriched_at' => $first->inpi_enriched_at,
             'dirigeants_lus_le' => DirigeantsDuSiren::lusLe($siren),
             'company_id' => $first->company_id !== null ? (int) $first->company_id : null,
             'opportunity_score' => $first->opportunity_score !== null ? (int) $first->opportunity_score : null,
@@ -563,7 +561,6 @@ class VendeurRepository
                 DB::raw('COALESCE(c.legal_form, c.forme_juridique_inpi) AS forme_juridique'),
                 'c.health_status',
                 'c.effectifs',
-                'c.inpi_enriched_at',
                 DB::raw('MAX(os.score) AS opportunity_score'),
                 DB::raw('MAX(os.level) AS opportunity_level'),
                 DB::raw('MAX(vs.score) AS vendeur_score'),
@@ -579,7 +576,7 @@ class VendeurRepository
             ->groupBy([
                 'c.id', 'c.name', 'c.naf_code', 'c.postal_code', 'c.capital',
                 'c.legal_form', 'c.forme_juridique_inpi', 'c.health_status',
-                'c.effectifs', 'c.inpi_enriched_at',
+                'c.effectifs',
             ])
             ->first();
 
@@ -598,7 +595,6 @@ class VendeurRepository
                 'date_naissance_dirigeant' => null,
                 'capital_social' => null,
                 'forme_juridique' => null,
-                'inpi_enriched_at' => null,
                 'dirigeants_lus_le' => DirigeantsDuSiren::lusLe($siren),
                 'company_id' => null,
                 'opportunity_score' => null,
@@ -647,7 +643,6 @@ class VendeurRepository
             'date_naissance_dirigeant' => $bodacc?->date_naissance_dirigeant ?? null,
             'capital_social' => $company?->capital !== null ? (int) $company->capital : null,
             'forme_juridique' => $company?->forme_juridique ?? null,
-            'inpi_enriched_at' => $company?->inpi_enriched_at ?? null,
             'dirigeants_lus_le' => DirigeantsDuSiren::lusLe($siren),
             'company_id' => $companyId,
             'opportunity_score' => $company?->opportunity_score !== null ? (int) $company->opportunity_score : null,
