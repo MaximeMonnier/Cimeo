@@ -16,7 +16,7 @@ final class ReprendreAnciensDirigeants extends Tache
 
     protected $signature = 'dirigeants:reprendre-anciens {--essai : compte sans rien écrire}';
 
-    protected $description = 'Rend leur SIREN aux mandats de l\'ancien code et efface ses mandats fermés des SIREN que le nouveau code couvre';
+    protected $description = 'Rend leur SIREN aux mandats de l\'ancien code et efface ses mandats des SIREN que le nouveau code couvre';
 
     public function chaine(): ?string
     {
@@ -24,14 +24,16 @@ final class ReprendreAnciensDirigeants extends Tache
     }
 
     /**
-     * Après les tâches de la nuit qui écrivent les mandats : le complément de la Recherche
-     * d'entreprises, qui couvre un SIREN, et le rattachement, qui rend son SIREN à un mandat.
+     * Après la qualification et le rattachement des mandats. Pas après le complément de la Recherche
+     * d'entreprises : il finit en échec dès qu'une entreprise échoue, et la reprise ne passerait
+     * plus ; elle vient après lui dans l'ordre de la chaîne, et un SIREN qu'il couvre sans qu'elle
+     * le voie est repris la nuit suivante.
      *
      * @return list<string>
      */
     public function apres(): array
     {
-        return ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'];
+        return ['procedures:qualifier-entreprises', 'dirigeants:rattacher'];
     }
 
     protected function executer(): void

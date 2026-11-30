@@ -18,7 +18,7 @@ const SIREN_NON_COUVERT = '732829320';
 
 /**
  * Deux SIREN : l'un couvert par un mandat du RNE, l'autre non ; chacun a un mandat ancien fermé,
- * un inactif et un actif ; et un mandat écrit sans SIREN, sur le SIREN non couvert.
+ * un inactif et un actif, et un mandat écrit sans SIREN.
  *
  * @return array{couvert: Company, non_couvert: Company, sans_siren: CompanyOfficer}
  */
@@ -36,7 +36,8 @@ function mandatsAReprendre(): array
     }
 
     $sansSiren = CompanyOfficer::factory()->for($nonCouvert)->create(['name' => 'Sans SIREN', 'source' => 'inpi_formalites', 'is_active' => true, 'removal_date' => null]);
-    CompanyOfficer::query()->whereKey($sansSiren->id)->update(['siren' => null]);
+    $sansSirenCouvert = CompanyOfficer::factory()->for($couvert)->create(['name' => 'Sans SIREN couvert', 'source' => 'inpi_formalites', 'is_active' => true, 'removal_date' => null]);
+    CompanyOfficer::query()->whereKey([$sansSiren->id, $sansSirenCouvert->id])->update(['siren' => null]);
 
     return ['couvert' => $couvert, 'non_couvert' => $nonCouvert, 'sans_siren' => $sansSiren];
 }
@@ -57,14 +58,14 @@ test('l\'essai à blanc compte sans rien écrire', function (): void {
 
     $sortie = Artisan::output();
 
-    expect($sortie)->toContain('mandats sans SIREN à remplir : 1')
+    expect($sortie)->toContain('mandats sans SIREN à remplir : 2')
         ->and($sortie)->toContain('mandats anciens à effacer : 3')
-        ->and($sortie)->toContain('mandats anciens gardés : 4')
+        ->and($sortie)->toContain('mandats anciens gardés : 5')
         ->and(CompanyOfficer::query()->orderBy('id')->get()->toArray())->toBe($avant)
         ->and($lignes['sans_siren']->refresh()->siren)->toBeNull();
 });
 
-test('les mandats anciens d\'un SIREN couvert sont effacés, actifs compris, ceux d\'un SIREN non couvert gardés', function (): void {
+test('les mandats anciens d\'un SIREN couvert sont effacés, actifs et sans SIREN compris, ceux d\'un SIREN non couvert gardés', function (): void {
     mandatsAReprendre();
 
     expect(Artisan::call(TACHE_REPRENDRE_DIRIGEANTS))->toBe(0)
@@ -79,7 +80,7 @@ test('un mandat écrit sans SIREN reçoit celui de son entreprise, retirée comp
     Artisan::call(TACHE_REPRENDRE_DIRIGEANTS);
 
     expect($lignes['sans_siren']->refresh()->siren)->toBe(SIREN_NON_COUVERT)
-        ->and(Artisan::output())->toContain('mandats sans SIREN remplis : 1');
+        ->and(Artisan::output())->toContain('mandats sans SIREN remplis : 2');
 });
 
 test('un mandat du complément de la Recherche d\'entreprises couvre aussi le SIREN', function (): void {

@@ -47,7 +47,7 @@ const TACHES_DIRIGEANTS_COMPTES = [
     'dirigeants:completer-annuaire' => ['procedures:qualifier-entreprises'],
     'dirigeants:completer-registre' => ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'],
     'dirigeants:rattacher' => ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'],
-    'dirigeants:reprendre-anciens' => ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'],
+    'dirigeants:reprendre-anciens' => ['procedures:qualifier-entreprises', 'dirigeants:rattacher'],
     'effectifs:ecrire-tranches' => ['procedures:qualifier-entreprises', 'identite:charger-stock-sirene'],
 ];
 
@@ -164,17 +164,19 @@ test('la chaîne lance les tâches des dirigeants, des comptes et des effectifs 
     }
 });
 
-test('un échec de l\'Annuaire n\'empêche ni les comptes ni les effectifs', function (): void {
+test('un échec de l\'Annuaire n\'empêche ni les comptes, ni les effectifs, ni la reprise, qui passe après lui', function (): void {
     Company::factory()->create(['siren' => InseePayload::SIREN, 'is_target' => true]);
     servicesDeLaNuit([ChercherEntreprises::class => MockResponse::make(['erreur' => 'panne'], 500)]);
 
     expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1);
 
     $statuts = statutsDeLaNuit();
+    $rang = array_flip(array_keys($statuts));
 
     expect($statuts['dirigeants:completer-annuaire'])->toBe('failed')
         ->and($statuts['dirigeants:completer-registre'])->toBe('ignored')
-        ->and($statuts['dirigeants:reprendre-anciens'])->toBe('ignored')
+        ->and($statuts['dirigeants:reprendre-anciens'])->toBe('success')
+        ->and($rang['dirigeants:completer-annuaire'])->toBeLessThan($rang['dirigeants:reprendre-anciens'])
         ->and(array_intersect_key($statuts, array_flip(['comptes:charger-ratios', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:rattacher', 'dirigeants:rattacher', 'effectifs:ecrire-tranches'])))
         ->toEqual(array_fill_keys(['comptes:charger-ratios', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:rattacher', 'dirigeants:rattacher', 'effectifs:ecrire-tranches'], 'success'));
 });
