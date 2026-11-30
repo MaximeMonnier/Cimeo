@@ -8,7 +8,6 @@ use App\Domaines\Commun\AppelsExternes\InpiFichiers\ClientInpiFichiers;
 use App\Domaines\Commun\AppelsExternes\InpiFichiers\StockInpi;
 use App\Domaines\Commun\Fichiers\DisqueEntreprises;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -78,19 +77,7 @@ abstract class TacheStockInpi extends Tache
             return;
         }
 
-        $verrou = Cache::lock("{$this->getName()}:verrou", self::VERROU_SECONDES);
-
-        if (! $verrou->get()) {
-            $this->echec('chargement déjà en cours');
-
-            return;
-        }
-
-        try {
-            $this->charger($minutes);
-        } finally {
-            $verrou->release();
-        }
+        $this->sousVerrou("{$this->getName()}:verrou", self::VERROU_SECONDES, fn () => $this->charger($minutes));
 
         foreach ($this->decomptes() as $ligne) {
             $this->line($ligne);

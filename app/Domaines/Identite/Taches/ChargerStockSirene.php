@@ -19,7 +19,6 @@ use App\Support\CacheKeys;
 use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
@@ -87,19 +86,7 @@ final class ChargerStockSirene extends Tache
 
     protected function executer(): void
     {
-        $verrou = Cache::lock(self::VERROU, self::VERROU_SECONDES);
-
-        if (! $verrou->get()) {
-            $this->echec('chargement déjà en cours');
-
-            return;
-        }
-
-        try {
-            $this->charger();
-        } finally {
-            $verrou->release();
-        }
+        $this->sousVerrou(self::VERROU, self::VERROU_SECONDES, $this->charger(...));
     }
 
     private function charger(): void
