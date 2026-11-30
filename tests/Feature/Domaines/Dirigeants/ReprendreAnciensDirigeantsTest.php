@@ -106,6 +106,6 @@ test('une seconde reprise ne trouve plus rien', function (): void {
         ->and(CompanyOfficer::query()->orderBy('id')->get()->toArray())->toBe($apres);
 });
 
-test('la reprise n\'entre dans aucune chaîne', function (): void {
-    expect(Artisan::all()[TACHE_REPRENDRE_DIRIGEANTS]->chaine())->toBeNull();
+test('la reprise passe chaque nuit, dans la chaîne', function (): void {
+    expect(Artisan::all()[TACHE_REPRENDRE_DIRIGEANTS]->chaine())->toBe('nuit');
 });

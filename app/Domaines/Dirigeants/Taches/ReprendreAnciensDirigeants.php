@@ -6,9 +6,9 @@ use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Dirigeants\Ecriture\RepriseAnciensDirigeants;
 
 /**
- * Lancée à la main, une fois, après les premiers passages du RNE (#534) : hors de toute chaîne.
- * `--essai` compte sans rien écrire ; l'essai compte les mandats sans SIREN à part, avant qu'ils
- * puissent entrer parmi les effaçables.
+ * Chaque nuit (#552), jusqu'à ce que plus aucun mandat de l'ancien code ne reste (mesure M7,
+ * `database/audit/mesures-lot7.sql`), puis retirée. `--essai` compte sans rien écrire ; l'essai
+ * compte les mandats sans SIREN à part, avant qu'ils puissent entrer parmi les effaçables.
  */
 final class ReprendreAnciensDirigeants extends Tache
 {
@@ -17,6 +17,22 @@ final class ReprendreAnciensDirigeants extends Tache
     protected $signature = 'dirigeants:reprendre-anciens {--essai : compte sans rien écrire}';
 
     protected $description = 'Rend leur SIREN aux mandats de l\'ancien code et efface ses mandats fermés des SIREN que le nouveau code couvre';
+
+    public function chaine(): ?string
+    {
+        return 'nuit';
+    }
+
+    /**
+     * Après les tâches de la nuit qui écrivent les mandats : le complément de la Recherche
+     * d'entreprises, qui couvre un SIREN, et le rattachement, qui rend son SIREN à un mandat.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'];
+    }
 
     protected function executer(): void
     {

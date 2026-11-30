@@ -47,6 +47,7 @@ const TACHES_DIRIGEANTS_COMPTES = [
     'dirigeants:completer-annuaire' => ['procedures:qualifier-entreprises'],
     'dirigeants:completer-registre' => ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'],
     'dirigeants:rattacher' => ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'],
+    'dirigeants:reprendre-anciens' => ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'],
     'effectifs:ecrire-tranches' => ['procedures:qualifier-entreprises', 'identite:charger-stock-sirene'],
 ];
 
@@ -173,6 +174,7 @@ test('un échec de l\'Annuaire n\'empêche ni les comptes ni les effectifs', fun
 
     expect($statuts['dirigeants:completer-annuaire'])->toBe('failed')
         ->and($statuts['dirigeants:completer-registre'])->toBe('ignored')
+        ->and($statuts['dirigeants:reprendre-anciens'])->toBe('ignored')
         ->and(array_intersect_key($statuts, array_flip(['comptes:charger-ratios', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:rattacher', 'dirigeants:rattacher', 'effectifs:ecrire-tranches'])))
         ->toEqual(array_fill_keys(['comptes:charger-ratios', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:rattacher', 'dirigeants:rattacher', 'effectifs:ecrire-tranches'], 'success'));
 });
@@ -238,9 +240,10 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
             'identite:creer-entreprises-en-attente' => 'failed',
             'identite:geocoder-entreprises' => 'failed',
             'identite:purger-entreprises-retirees' => 'success',
-            // Le rattachement attend la création des entreprises ; le registre, le rattachement.
+            // Le rattachement attend la création des entreprises ; le registre et la reprise, le rattachement.
             'comptes:rattacher' => 'ignored',
             'dirigeants:rattacher' => 'ignored',
             'dirigeants:completer-registre' => 'ignored',
+            'dirigeants:reprendre-anciens' => 'ignored',
         ] + array_fill_keys(['comptes:charger-ratios', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
 });
