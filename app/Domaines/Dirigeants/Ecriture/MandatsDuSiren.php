@@ -5,6 +5,7 @@ namespace App\Domaines\Dirigeants\Ecriture;
 use App\Domaines\Dirigeants\Regles\Mandat;
 use App\Models\CompanyOfficer;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -14,6 +15,21 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final class MandatsDuSiren
 {
+    /**
+     * Les SIREN que le nouveau code couvre : ceux qui ont un mandat du RNE ou du complément. Un
+     * mandat de l'ancien code n'a pas de `dirigeants_source`. Sans SIREN nul : un `NOT IN` qui en
+     * lit un ne rend aucune ligne.
+     *
+     * @return Builder<CompanyOfficer>
+     */
+    public static function sirenCouverts(): Builder
+    {
+        return CompanyOfficer::query()
+            ->select('siren')
+            ->whereNotNull('siren')
+            ->whereIn('dirigeants_source', [EcritureDirigeants::SOURCE, ComplementDirigeants::SOURCE]);
+    }
+
     /**
      * @param  list<Mandat>  $mandats  tels que la source les liste, doublons compris
      */

@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
@@ -99,6 +100,30 @@ abstract class Tache extends Command
         }
 
         Log::warning("Tâche {$this->getName()} : échec", ['motif' => $message] + $contexte);
+    }
+
+    /**
+     * Lance `$travail` sous un verrou partagé entre app, scheduler et queue (store `database`), libéré
+     * à la fin, exception comprise ; au-delà de `$secondes`, un travail est tenu pour mort et le
+     * verrou se libère. Verrou déjà pris : un échec compté, rien n'est lancé.
+     *
+     * @param  Closure(): void  $travail
+     */
+    protected function sousVerrou(string $nom, int $secondes, Closure $travail): void
+    {
+        $verrou = Cache::lock($nom, $secondes);
+
+        if (! $verrou->get()) {
+            $this->echec('chargement déjà en cours');
+
+            return;
+        }
+
+        try {
+            $travail();
+        } finally {
+            $verrou->release();
+        }
     }
 
     protected function position(): ?string

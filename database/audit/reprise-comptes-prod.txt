@@ -1,0 +1,193 @@
+# Reprise des comptes et des effectifs en production (#534)
+# Mesures selon database/audit/METHODE.md. Une section par étape, dans l'ordre où elles se lancent.
+
+== 1a. Comparaison des comptes avant reprise — 2026-11-30, après le déploiement de #530 à #533
+# docker exec -u www-data laravel-inertia-app-prod php artisan domaines:comparer comptes
+# Échantillon : 200 cibles au hasard parmi celles qui ont une ligne de financial_data écrite par
+# l'ancien code (compte_resultat_source vide). Le nouveau est lu par l'API du jeu des ratios
+# BCE / INPI ; « nouveau » est le dernier exercice daté une fois les lignes du jeu écrites par-dessus.
+# Un premier passage, tué par la recréation du conteneur app (code 137), n'a rien gardé en base.
+
++--------------------+------------+------------+---------------------+--------------------+
+| colonne            | identiques | différents | absents de l'ancien | absents du nouveau |
++--------------------+------------+------------+---------------------+--------------------+
+| cloture            | 164        | 36         | 0                   | 0                  |
+| chiffre_d_affaires | 100        | 100        | 0                   | 0                  |
+| resultat           | 121        | 79         | 0                   | 0                  |
+| ebe                | 72         | 128        | 0                   | 0                  |
++--------------------+------------+------------+---------------------+--------------------+
+cloture · clé 25512 : ancien « 2017-12-31 », nouveau « 2019-12-31 »
+cloture · clé 347787 : ancien « 2023-06-30 », nouveau « 2024-12-31 »
+cloture · clé 346821 : ancien « 2019-12-31 », nouveau « 2024-12-31 »
+cloture · clé 47099 : ancien « 2021-12-31 », nouveau « 2024-12-31 »
+cloture · clé 46131 : ancien « 2019-12-31 », nouveau « 2024-12-31 »
+chiffre_d_affaires · clé 3872 : ancien « 405106 », nouveau « 1018593 »
+chiffre_d_affaires · clé 25512 : ancien « 2973 », nouveau null
+chiffre_d_affaires · clé 347787 : ancien « 672748 », nouveau « 695375 »
+chiffre_d_affaires · clé 16067 : ancien « 1272618 », nouveau null
+chiffre_d_affaires · clé 346821 : ancien « 2957025 », nouveau « 3226695 »
+resultat · clé 25512 : ancien « -4730 », nouveau « 0 »
+resultat · clé 347787 : ancien « 68320 », nouveau « 59040 »
+resultat · clé 16067 : ancien null, nouveau « -803 »
+resultat · clé 346821 : ancien « 24306 », nouveau « 270592 »
+resultat · clé 47099 : ancien « 364068 », nouveau « 5586 »
+ebe · clé 36726 : ancien null, nouveau « -24160 »
+ebe · clé 3872 : ancien null, nouveau « -6148 »
+ebe · clé 347787 : ancien null, nouveau « 108236 »
+ebe · clé 22231 : ancien null, nouveau « -168766 »
+ebe · clé 346821 : ancien null, nouveau « 423183 »
+Clés en erreur : 0
+
+-- Écarts expliqués
+- Aucune clé en erreur.
+- cloture (36 différents) : dans chaque exemple, le nouveau est plus récent (jusqu'à 2024) ; le jeu
+  des ratios porte des exercices que l'ancien code n'avait pas chargés. Écart attendu.
+- ebe (128 différents) : dans chaque exemple, l'ancien est vide ; l'ancien code ne l'écrivait
+  presque jamais. Complément attendu.
+- chiffre_d_affaires et resultat : deux causes dans les exemples. (1) Un exercice plus récent
+  (347787, 346821, 47099) : valeurs d'années différentes, non comparables. (2) Un exercice dont la
+  déclaration de confidentialité retire le compte de résultat (16067, 25512) : le nouveau laisse le
+  chiffre d'affaires vide, comme le veut LigneRatios (CONFIDENTIALITE_PUBLIQUE), et garde le résultat
+  net publié. (3) Un faux chiffre d'affaires de l'ancien import INPI (3872, ci-dessous).
+- 3872 (SIREN 388499675), vérifié le 2026-11-30 : financial_data porte, source inpi, 2016 CA 554 529
+  et 2017 CA 405 106 ; le jeu porte, mêmes clôtures, 1 060 413 et 1 018 593, avec le même résultat
+  net (23 896 et −12 079). L'ancien import lisait un autre montant que le chiffre d'affaires, ici
+  trop bas : une seconde forme du faux CA de l'INPI, que la reprise efface avec les lignes inpi.
+- 25512 (SIREN 841612146), vérifié le 2026-11-30 : la seule ligne du jeu (2019, « Partiellement
+  confidentiel », type S) porte 0 au chiffre d'affaires, à l'EBE et au résultat net. Sur tout le jeu
+  (hors consolidés), le résultat net vaut 0 sur 191 325 des 1 612 045 lignes « Partiellement
+  confidentiel » (11,9 %), contre 35 073 des 5 108 248 lignes « Public » (0,69 %) : sur une ligne
+  confidentielle, un 0 est le plus souvent une valeur retirée, non un résultat nul. LigneRatios le
+  garde comme résultat : défaut du nouveau code, à corriger avant le premier chargement du jeu.
+  Requêtes : API explore v2.1 du jeu ratios_inpi_bce, group_by=confidentiality, where
+  type_bilan!="K" (puis and resultat_net=0).
+
+== 1b. Comparaison des effectifs avant reprise — 2026-11-30
+# docker exec -u www-data laravel-inertia-app-prod php artisan domaines:comparer effectifs
+# Échantillon : 1000 cibles au hasard parmi celles du stock SIRENE (aucun appel extérieur).
+
++------------------+------------+------------+---------------------+--------------------+
+| colonne          | identiques | différents | absents de l'ancien | absents du nouveau |
++------------------+------------+------------+---------------------+--------------------+
+| tranche_effectif | 0          | 1000       | 0                   | 0                  |
+| effectifs        | 772        | 228        | 0                   | 0                  |
++------------------+------------+------------+---------------------+--------------------+
+tranche_effectif · clé 26278 : ancien null, nouveau « NN »
+tranche_effectif · clé 352573 : ancien null, nouveau « NN »
+tranche_effectif · clé 550813 : ancien null, nouveau « NN »
+tranche_effectif · clé 875001 : ancien null, nouveau « 00 »
+tranche_effectif · clé 703496 : ancien null, nouveau « NN »
+effectifs · clé 35991 : ancien « 0 », nouveau « 7 »
+effectifs · clé 45053 : ancien « 0 », nouveau « 1 »
+effectifs · clé 30283 : ancien « 3 », nouveau « 5 »
+effectifs · clé 752090 : ancien « 0 », nouveau « 35 »
+effectifs · clé 713663 : ancien « 0 », nouveau « 7 »
+Clés en erreur : 0
+
+-- Écarts expliqués
+- tranche_effectif (1000 différents) : l'ancien code ne l'écrivait jamais ; le nouveau écrit celle
+  du stock SIRENE, « NN » (non déclarée) compris. Écart attendu (#195).
+- effectifs (228 différents) : dans 4 exemples sur 5, l'ancien vaut 0 (« non renseigné », colonne
+  NOT NULL DEFAULT 0) et le nouveau un effectif approché de la tranche ; 30283 passe de 3 à 5, le
+  milieu de la tranche remplaçant une valeur d'une autre source. Écart attendu (#195).
+- Verdict : écarts attendus. La reprise peut suivre.
+
+== 2. Mesure avant les chargements et les reprises — 2026-11-30, vers 12:40 Paris, avant le déploiement de #534
+# ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < database/audit/mesures-lot7.sql
+# Tâches qui ont pu écrire pendant la mesure : l'ancien code encore planifié (enrich:annuaire, à 12:00
+# Paris, écrit company_officers) ; aucune tâche de #534. runtime_ms de cron_runs est vide (R77) : la
+# durée des deux lecteurs lourds ne se mesure pas par cette table.
+
+mesure	lignes_inpi	avec_ca_et_actif	signature_faux_ca
+M3	44709	43492	41133
+mesure	couples_en_double
+M4	1376
+mesure	avec_tranche	cibles_avec_tranche	tranche_nn
+M5	0	0	0
+mesure	mandats_sans_siren	comptes_sans_siren
+M6	0	0
+mesure	source	lignes	actif_ancien_code	capitaux_ancien_code
+M8	datainfogreffe	308328	618	615
+M8	inpi	44709	44685	44313
+mesure	command	ran_at	runtime_ms
+M9	admin:warm-status	2026-11-30 11:08:33	NULL
+M9	admin:warm-status	2026-11-30 11:04:31	NULL
+M9	admin:warm-status	2026-11-30 11:00:40	NULL
+M9	admin:warm-status	2026-11-30 10:56:35	NULL
+M9	admin:warm-status	2026-11-30 10:52:36	NULL
+M9	vendeur:rebuild-potentiels	2026-11-29 23:49:25	NULL
+M9	vendeur:rebuild-potentiels	2026-11-28 23:49:25	NULL
+M9	vendeur:rebuild-potentiels	2026-11-27 23:48:57	NULL
+M9	vendeur:rebuild-potentiels	2026-11-26 23:55:52	NULL
+M9	vendeur:rebuild-potentiels	2026-11-25 23:52:34	NULL
+# Contrôle avant reprise : SIREN de companies qui n'ont pas neuf caractères : 0.
+
+== 3. Chargements, essai et reprise — 2026-11-30, après le déploiement de #534
+# ssh <serveur> docker exec -u www-data laravel-inertia-app-prod php artisan <commande>
+# Lancées à la main, vers 12:40 Paris, pour ne pas attendre la chaîne de nuit.
+
+effectifs:ecrire-tranches
+traités : 405818, échecs : 0
+
+comptes:charger-ratios (environ 2 h 40)
+lignes illisibles : 0, SIREN mal formés : 0
+traités : 4326817, échecs : 0
+
+comptes:reprendre-anciens --essai
+Essai à blanc : rien n'est écrit.
+lignes inpi à effacer : 6382
+total_assets de l'ancien code à vider : 38897
+equity de l'ancien code à vider : 38586
+lignes sans SIREN à remplir : 0
+lignes sans SIREN à effacer, exercice repris par le nouveau code : 0
+traités : 0, échecs : 0
+
+comptes:reprendre-anciens
+lignes inpi effacées : 6382
+valeurs du bilan vidées : 77483
+lignes sans SIREN effacées, exercice repris par le nouveau code : 0
+lignes sans SIREN remplies : 0
+traités : 83865, échecs : 0
+
+-- Lecture
+- Les 44709 lignes inpi d'avant : 38327 reprises par le chargement (leur source devient
+  ratios_bce_inpi, leur bilan reste celui de l'ancien code), 6382 effacées par la reprise.
+- Bilans vidés : 38897 + 38586 = 77483, pour au plus 38327 lignes reprises plus 618 (actif) et
+  615 (capitaux) lignes datainfogreffe de la mesure avant, soit 38945 et 38942 ; l'écart vient
+  des lignes reprises sans actif ou sans capitaux propres, qui n'ont rien à vider.
+
+== 4. Mesure après la reprise des comptes — 2026-11-30, vers 16:10 Paris
+# Tâches qui ont pu écrire pendant la mesure : appels au RNE (à :05), chaîne de nuit non passée.
+
+mesure	lignes_inpi	avec_ca_et_actif	signature_faux_ca
+M3	0	NULL	NULL
+mesure	couples_en_double
+M4	951
+mesure	avec_tranche	cibles_avec_tranche	tranche_nn
+M5	405818	88103	214555
+mesure	mandats_sans_siren	comptes_sans_siren
+M6	0	0
+mesure	source	lignes	actif_ancien_code	capitaux_ancien_code
+M8	datainfogreffe	7357	0	0
+M8	ratios_bce_inpi	4322432	0	0
+mesure	command	ran_at	runtime_ms
+M9	admin:warm-status	2026-11-30 15:00:32	NULL
+M9	admin:warm-status	2026-11-30 14:56:36	NULL
+M9	admin:warm-status	2026-11-30 14:52:33	NULL
+M9	admin:warm-status	2026-11-30 14:48:31	NULL
+M9	admin:warm-status	2026-11-30 14:44:34	NULL
+M9	vendeur:rebuild-potentiels	2026-11-29 23:49:25	NULL
+M9	vendeur:rebuild-potentiels	2026-11-28 23:49:25	NULL
+M9	vendeur:rebuild-potentiels	2026-11-27 23:48:57	NULL
+M9	vendeur:rebuild-potentiels	2026-11-26 23:55:52	NULL
+M9	vendeur:rebuild-potentiels	2026-11-25 23:52:34	NULL
+
+-- Écarts
+- M3 : plus aucune ligne inpi, ni faux chiffre d'affaires de l'ancien import. Attendu.
+- M8 : plus aucun bilan de l'ancien code. Attendu.
+- M5 : 88103 cibles sur 95702 ont leur tranche ; 214555 entreprises en « NN » (non déclarée).
+- M4 : 951 couples en double (1376 avant). Par sources : ratios_bce_inpi seul 842,
+  datainfogreffe et ratios_bce_inpi 99, datainfogreffe seul 10. Les 842 avaient déjà deux lignes
+  de l'ancien code, créées avant le 2026-11-30 : le nouveau code a repris chacune à sa clôture.
+  Défaut renvoyé à #550 (R38 non tenue sur les anciens doublons).
+- M9 : runtime_ms toujours vide (R77) ; durée non mesurable par cette table.

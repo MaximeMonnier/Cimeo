@@ -41,14 +41,15 @@ final class CompleterRegistreDirigeants extends Tache
     }
 
     /**
-     * Après la qualification, le complément de l'Annuaire et le rattachement des mandats, dont il
-     * rend le dirigeant principal au registre (#534).
+     * Après la qualification et le rattachement des mandats, dont il rend le dirigeant principal au
+     * registre (#534). Pas après le complément de la Recherche d'entreprises : le registre ne lit que
+     * les mandats du RNE, et ce complément finit en échec dès qu'une entreprise échoue (#552).
      *
      * @return list<string>
      */
     public function apres(): array
     {
-        return ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'];
+        return ['procedures:qualifier-entreprises', 'dirigeants:rattacher'];
     }
 
     protected function executer(): void
