@@ -2,10 +2,7 @@
 
 namespace App\Domaines\Comptes\Regles;
 
-use App\Domaines\Commun\AppelsExternes\Economie\TelechargerJeu;
 use Carbon\CarbonImmutable;
-use Generator;
-use RuntimeException;
 
 /**
  * Une ligne du jeu « Ratios financiers des entreprises (BCE / INPI) » de data.economie.gouv.fr :
@@ -80,7 +77,7 @@ final readonly class LigneRatios
     public static function depuis(array $champs): ?self
     {
         $siren = $champs[self::SIREN] ?? null;
-        $date = self::date($champs[self::DATE_CLOTURE] ?? null);
+        $date = DateLue::jour($champs[self::DATE_CLOTURE] ?? null);
 
         if (! is_string($siren) || preg_match('/^\d{9}$/', $siren) !== 1 || $date === null) {
             return null;
@@ -96,70 +93,6 @@ final readonly class LigneRatios
             resultatNet: self::montant($champs[self::RESULTAT_NET] ?? null),
             consolide: ($champs[self::TYPE_BILAN] ?? null) === self::TYPE_CONSOLIDE,
         );
-    }
-
-    /**
-     * Lit l'export CSV du jeu en flux, une ligne à la fois.
-     *
-     * @return Generator<int, self|null> null : ligne illisible (`depuis()`)
-     *
-     * @throws RuntimeException fichier illisible, champ attendu absent de l'en-tête ou ligne tronquée
-     */
-    public static function lignesDuFichier(string $chemin): Generator
-    {
-        $flux = is_file($chemin) ? fopen($chemin, 'rb') : false;
-
-        if ($flux === false) {
-            throw new RuntimeException("Fichier des ratios illisible : {$chemin}");
-        }
-
-        try {
-            $entete = fgetcsv($flux, separator: TelechargerJeu::SEPARATEUR, escape: '');
-
-            if (! is_array($entete) || $entete === [null]) {
-                throw new RuntimeException("En-tête absent : {$chemin}");
-            }
-
-            $entete = array_map(static fn (?string $champ): string => (string) $champ, $entete);
-            $absents = array_diff(self::CHAMPS, $entete);
-
-            if ($absents !== []) {
-                throw new RuntimeException('Champs absents de '.basename($chemin).' : '.implode(', ', $absents));
-            }
-
-            $largeur = count($entete);
-
-            while (($valeurs = fgetcsv($flux, separator: TelechargerJeu::SEPARATEUR, escape: '')) !== false) {
-                if ($valeurs === [null]) {
-                    continue;
-                }
-
-                if (count($valeurs) !== $largeur) {
-                    throw new RuntimeException('Ligne de '.count($valeurs)." champs au lieu de {$largeur} : {$chemin}");
-                }
-
-                yield self::depuis(array_combine($entete, array_map(static fn (?string $valeur): string => (string) $valeur, $valeurs)));
-            }
-
-            // `fgetcsv()` rend aussi `false` sur une lecture coupée : seule la fin du flux est une fin de fichier.
-            if (! feof($flux)) {
-                throw new RuntimeException("Lecture interrompue avant la fin : {$chemin}");
-            }
-        } finally {
-            fclose($flux);
-        }
-    }
-
-    private static function date(mixed $valeur): ?CarbonImmutable
-    {
-        // Une date, ou un horodatage ISO dont seul le jour compte.
-        if (! is_string($valeur) || preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/', $valeur, $parties) !== 1) {
-            return null;
-        }
-
-        [, $annee, $mois, $jour] = array_map(intval(...), $parties);
-
-        return checkdate($mois, $jour, $annee) ? CarbonImmutable::create($annee, $mois, $jour) : null;
     }
 
     private static function montant(mixed $valeur): ?int

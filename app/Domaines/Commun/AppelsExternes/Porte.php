@@ -60,7 +60,7 @@ final class Porte
      *                                  décode en tableau est accepté, vide compris (l'INPI rend `[]` pour une
      *                                  entreprise sans document : 77 réponses sur 791 de la mesure de #470),
      *                                  et `$champsAttendus` ne fait que nommer ce que l'appelant lit ; un
-     *                                  corps qui n'est pas du JSON reste refusé
+     *                                  corps vide ou qui n'est pas du JSON reste refusé
      *
      * @throws EchecAppelExterne
      */
@@ -330,6 +330,11 @@ final class Porte
      */
     private function corpsAttendu(Response $reponse, array $champsAttendus, bool $champsOmissibles): ?array
     {
+        // Saloon décode un corps vide en `[]` : sans ce refus, une réponse vide passerait pour une liste vide.
+        if (trim($reponse->body()) === '') {
+            return null;
+        }
+
         try {
             $corps = $reponse->json();
         } catch (JsonException|TypeError) {

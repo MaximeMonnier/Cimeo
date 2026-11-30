@@ -32,7 +32,7 @@ final class RattacherAnnonces extends Tache
      */
     public function apres(): array
     {
-        return ['procedures:lire-annonces-bodacc'];
+        return [LireAnnoncesBodacc::NOM];
     }
 
     protected function executer(): void

@@ -97,16 +97,12 @@ final readonly class BilanCible
         $identifiant = $element['id'] ?? null;
         $cloture = $element['dateCloture'] ?? null;
 
-        if (! is_string($identifiant) || ! TelechargerBilan::identifiantAdmis($identifiant) || ! is_string($cloture)) {
+        if (! is_string($identifiant) || ! TelechargerBilan::identifiantAdmis($identifiant)) {
             return null;
         }
 
-        $date = CarbonImmutable::createFromFormat('!Y-m-d', substr($cloture, 0, 10));
+        $date = DateLue::jour($cloture);
 
-        if ($date === false || $date->toDateString() !== substr($cloture, 0, 10)) {
-            return null;
-        }
-
-        return new self($identifiant, $date);
+        return $date === null ? null : new self($identifiant, $date);
     }
 }

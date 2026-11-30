@@ -51,7 +51,18 @@ final class ClientRne
                 champsOmissibles: true,
             );
 
-            return $reponse->introuvable ? null : $reponse->corps;
+            if ($reponse->introuvable) {
+                return null;
+            }
+
+            // Omise, la liste est vide ; présente, elle doit être une liste : autre chose est une réponse mal formée.
+            $bilans = $reponse->corps[ListerDocuments::CHAMP_BILANS] ?? [];
+
+            if (! is_array($bilans) || ! array_is_list($bilans)) {
+                throw new EchecAppelExterne(self::SERVICE, $reponse->statut, 'mal formée');
+            }
+
+            return $reponse->corps;
         });
     }
 

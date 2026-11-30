@@ -3,9 +3,11 @@
 namespace App\Domaines\Comptes\Taches;
 
 use App\Domaines\Commun\AppelsExternes\Economie\EconomieConnecteur;
+use App\Domaines\Commun\AppelsExternes\Economie\FichierDuJeu;
 use App\Domaines\Commun\AppelsExternes\Economie\LireJeu;
 use App\Domaines\Commun\AppelsExternes\Economie\TelechargerJeu;
 use App\Domaines\Commun\AppelsExternes\Porte;
+use App\Domaines\Commun\Fichiers\DisqueEntreprises;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Commun\Regles\PerimetreSuivi;
@@ -74,7 +76,7 @@ final class ChargerRatios extends Tache
             return;
         }
 
-        $chemin = Storage::disk('entreprises')->path(self::CHEMIN);
+        $chemin = Storage::disk(DisqueEntreprises::NOM)->path(self::CHEMIN);
 
         $this->porte->telecharger(
             EconomieConnecteur::SERVICE_FICHIERS,
@@ -98,7 +100,9 @@ final class ChargerRatios extends Tache
     {
         $lot = [];
 
-        foreach (LigneRatios::lignesDuFichier($chemin) as $ligne) {
+        foreach (FichierDuJeu::lignes($chemin, LigneRatios::CHAMPS) as $champs) {
+            $ligne = LigneRatios::depuis($champs);
+
             if ($ligne === null) {
                 $this->illisibles++;
 

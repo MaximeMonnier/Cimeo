@@ -7,8 +7,8 @@ use App\Domaines\Commun\AppelsExternes\Economie\EconomieConnecteur;
 use App\Domaines\Commun\AppelsExternes\Economie\LireLignesJeu;
 use App\Domaines\Commun\AppelsExternes\Porte;
 use App\Domaines\Commun\Comparaison\Comparable;
+use App\Domaines\Commun\Comparaison\Echantillon;
 use App\Domaines\Commun\Rattachement\Rattachement;
-use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Comptes\Ecriture\CompteResultat;
 use App\Domaines\Comptes\Regles\ExerciceRetenu;
 use App\Domaines\Comptes\Regles\LigneRatios;
@@ -32,37 +32,16 @@ final class ComparaisonComptes implements Comparable
     public function __construct(private readonly Porte $porte) {}
 
     /**
-     * Le SIREN se valide ici : sa clé de Luhn ne s'exprime pas en SQL portable.
-     *
      * @return list<int>
      */
     public function cles(int $echantillon): array
     {
-        $cibles = Company::query()
-            ->select(['id', 'siren'])
-            ->where('is_target', true)
-            ->where('siren', '<>', '')
-            ->whereIn('id', FinancialData::query()->select('company_id')->whereNull('compte_resultat_source'))
-            ->inRandomOrder()
-            ->cursor();
-
-        $cles = [];
-
-        foreach ($cibles as $cible) {
-            try {
-                Rattachement::valider((string) $cible->siren);
-            } catch (SirenInvalide) {
-                continue;
-            }
-
-            $cles[] = $cible->id;
-
-            if (count($cles) >= min($echantillon, self::ECHANTILLON_MAX)) {
-                break;
-            }
-        }
-
-        return $cles;
+        return Echantillon::tirer(
+            Company::query()
+                ->where('is_target', true)
+                ->whereIn('id', FinancialData::query()->select('company_id')->whereNull('compte_resultat_source')),
+            min($echantillon, self::ECHANTILLON_MAX),
+        );
     }
 
     /**

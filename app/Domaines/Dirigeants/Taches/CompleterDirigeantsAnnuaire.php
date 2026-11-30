@@ -3,6 +3,7 @@
 namespace App\Domaines\Dirigeants\Taches;
 
 use App\Domaines\Commun\Rattachement\SirenInvalide;
+use App\Domaines\Commun\Regles\NouvelEssai;
 use App\Domaines\Commun\Taches\TacheEnPhases;
 use App\Domaines\Dirigeants\Ecriture\ComplementDirigeants;
 use App\Models\Company;
@@ -16,15 +17,13 @@ use Illuminate\Support\Facades\Date;
  * Complète par la Recherche d'entreprises les dirigeants des entreprises qui n'en ont aucun
  * (ADR-015), par clé, en deux phases écrites dans la position : les cibles, puis les autres. Une
  * entreprise que la Recherche d'entreprises ne rend pas, ou sans dirigeant, est datée
- * (`annuaire_essai_le`) et n'est réessayée qu'après 30 jours.
+ * (`annuaire_essai_le`) et n'est réessayée qu'après le délai de `NouvelEssai`.
  */
 final class CompleterDirigeantsAnnuaire extends TacheEnPhases
 {
     private const PHASE_CIBLES = 'cibles';
 
     private const PHASE_AUTRES = 'autres';
-
-    private const JOURS_AVANT_NOUVEL_ESSAI = 30;
 
     protected $signature = 'dirigeants:completer-annuaire {--limite=2000 : nombre d\'entreprises essayées au plus par passage}';
 
@@ -73,7 +72,7 @@ final class CompleterDirigeantsAnnuaire extends TacheEnPhases
             ->whereNotIn('siren', CompanyOfficer::query()->select('siren')->whereNotNull('siren'))
             ->whereNotIn('siren', RneEntreprise::query()
                 ->select('siren')
-                ->where('annuaire_essai_le', '>=', Date::now()->subDays(self::JOURS_AVANT_NOUVEL_ESSAI)));
+                ->where('annuaire_essai_le', '>=', NouvelEssai::depuis(Date::now())));
     }
 
     protected function traiterLigne(string $phase, Model $ligne): bool

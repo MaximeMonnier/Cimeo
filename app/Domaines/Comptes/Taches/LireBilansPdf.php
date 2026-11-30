@@ -9,7 +9,6 @@ use App\Domaines\Comptes\Ecriture\ComptesPdf;
 use App\Domaines\Comptes\Ecriture\MontantsPdf;
 use App\Domaines\Comptes\Regles\DemandeLecture;
 use App\Domaines\Comptes\Regles\MontantsLus;
-use App\Models\Company;
 use App\Models\ComptePdf;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Date;
@@ -76,8 +75,8 @@ final class LireBilansPdf extends Tache
 
         $this->line("bilans envoyés à lire : {$this->envoyes}");
         $this->line("résultats ignorés (bilan inconnu, déjà traité ou à reprendre) : {$this->ignores}");
-        $this->line("résultats de non-cibles, fichier supprimé : {$this->sorties}");
-        $this->line("exercices dont l'année est tenue par une autre clôture : {$this->sansEcriture}");
+        $this->line("bilans de non-cibles, fichier supprimé : {$this->sorties}");
+        $this->line("exercices dont l'année est tenue par une clôture plus tardive : {$this->sansEcriture}");
         $this->line("lignes de résultats illisibles : {$this->illisibles}");
     }
 
@@ -108,15 +107,22 @@ final class LireBilansPdf extends Tache
         }
 
         $resultats = [];
+        $sansBilan = 0;
 
         try {
-            $this->illisibles = $this->claude->lireLesResultats($lotId, $lot['resultats'], function (array $ligne) use (&$resultats): void {
+            $this->illisibles = $this->claude->lireLesResultats($lotId, $lot['resultats'], function (array $ligne) use (&$resultats, &$sansBilan): void {
                 $cle = $ligne['custom_id'] ?? null;
 
-                if (is_string($cle) && ctype_digit($cle)) {
-                    $resultats[(int) $cle] = is_array($ligne['result'] ?? null) ? $ligne['result'] : [];
+                // Une ligne sans identifiant de bilan ne se rattache à rien : illisible, comme une ligne mal formée.
+                if (! is_string($cle) || ! ctype_digit($cle)) {
+                    $sansBilan++;
+
+                    return;
                 }
+
+                $resultats[(int) $cle] = is_array($ligne['result'] ?? null) ? $ligne['result'] : [];
             });
+            $this->illisibles += $sansBilan;
         } catch (EchecAppelExterne $erreur) {
             if ($erreur->statut !== 404) {
                 throw $erreur;
@@ -149,7 +155,8 @@ final class LireBilansPdf extends Tache
      */
     private function ecrire(array $resultats): void
     {
-        $pdfs = ComptePdf::query()->with('entreprise')->whereIn('id', array_keys($resultats))->get()->keyBy('id');
+        $pdfs = ComptePdf::query()->whereIn('id', array_keys($resultats))->get()->keyBy('id');
+        $cibles = ComptesPdf::parmiLesCibles($pdfs->pluck('company_id')->filter()->unique()->values()->all());
 
         foreach ($resultats as $id => $resultat) {
             $pdf = $pdfs->get($id);
@@ -163,7 +170,7 @@ final class LireBilansPdf extends Tache
             }
 
             // Une écriture ne touche que des cibles ; ce que l'entreprise a déjà reçu reste.
-            if ($pdf->entreprise?->is_target !== true) {
+            if (! isset($cibles[$pdf->company_id])) {
                 ComptesPdf::supprimerLeFichier($pdf);
                 ComptesPdf::marquer($pdf, ComptesPdf::SUPPRIME);
                 $this->sorties++;
@@ -174,7 +181,7 @@ final class LireBilansPdf extends Tache
             $montants = $this->montants($resultat, $pdf);
 
             if ($montants === null) {
-                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                ComptesPdf::refuser($pdf);
                 $this->echec('résultat de lecture refusé', ['compte_pdf' => $id, 'type' => $type]);
 
                 continue;
@@ -192,7 +199,7 @@ final class LireBilansPdf extends Tache
             } catch (QueryException $erreur) {
                 // Une écriture refusée par la base ne doit pas bloquer les autres résultats du lot ni
                 // laisser le lot ouvert : ce bilan est refusé, comme tout résultat inutilisable.
-                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                ComptesPdf::refuser($pdf);
                 $this->echec($erreur, ['compte_pdf' => $id]);
             }
         }
@@ -227,10 +234,11 @@ final class LireBilansPdf extends Tache
         $disque = Storage::disk(ComptesPdf::DISQUE);
         $demandes = [];
         $octets = 0;
+        $this->sorties += ComptesPdf::sortirLesNonCibles();
 
         $aLire = ComptePdf::query()
             ->where('etat', ComptesPdf::A_LIRE)
-            ->whereIn('company_id', Company::query()->select('id')->where('is_target', true))
+            ->whereIn('company_id', ComptesPdf::cibles())
             ->orderBy('id')
             ->limit(max(1, (int) config('services.anthropic.pdf_par_lot')))
             ->get();
@@ -240,7 +248,7 @@ final class LireBilansPdf extends Tache
             $taille = $disque->exists($chemin) ? $disque->size($chemin) : null;
 
             if ($taille === null || $taille > self::OCTETS_MAX_PDF) {
-                ComptesPdf::marquer($pdf, ComptesPdf::REFUSE);
+                ComptesPdf::refuser($pdf);
                 $this->echec($taille === null ? 'fichier du bilan absent' : 'fichier du bilan trop lourd', ['compte_pdf' => $pdf->id]);
 
                 continue;
@@ -256,6 +264,9 @@ final class LireBilansPdf extends Tache
             $contenu = $disque->get($chemin);
 
             if ($contenu === null) {
+                ComptesPdf::refuser($pdf);
+                $this->echec('fichier du bilan illisible', ['compte_pdf' => $pdf->id]);
+
                 continue;
             }
 

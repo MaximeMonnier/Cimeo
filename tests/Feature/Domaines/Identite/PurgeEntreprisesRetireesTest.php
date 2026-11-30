@@ -2,8 +2,11 @@
 
 use App\Models\Company;
 use App\Models\CompanyOfficer;
+use App\Models\ComptePdf;
+use App\Models\DepotComptes;
 use App\Models\FinancialData;
 use App\Models\OpportunityScore;
+use App\Models\RneEntreprise;
 use App\Models\TacheAvancement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -53,14 +56,22 @@ test('une entreprise retirée depuis plus de 90 jours est supprimée avec son sc
         ->and(Artisan::all()[TACHE_PURGE]->bilan()->traites)->toBe(1);
 });
 
-test('les dirigeants et les comptes d\'une entreprise purgée restent par SIREN', function (): void {
+test('les dirigeants, le capital, les comptes, les dépôts et les PDF d\'une entreprise purgée restent par SIREN', function (): void {
     $ancienne = entrepriseRetiree(91);
+    $parSiren = ['company_id' => $ancienne->id, 'siren' => $ancienne->siren];
     CompanyOfficer::factory()->create(['company_id' => $ancienne->id]);
+    RneEntreprise::query()->create($parSiren);
+    DepotComptes::query()->create([...$parSiren, 'annonce_id' => 'A1']);
+    ComptePdf::query()->create([...$parSiren, 'bilan_id' => 'B1']);
+    $garde = ['company_id' => null, 'siren' => $ancienne->siren];
 
     expect(Artisan::call(TACHE_PURGE))->toBe(0)
         ->and(Company::withTrashed()->find($ancienne->id))->toBeNull()
-        ->and(CompanyOfficer::query()->sole()->only(['company_id', 'siren']))->toBe(['company_id' => null, 'siren' => $ancienne->siren])
-        ->and(FinancialData::query()->sole()->only(['company_id', 'siren']))->toBe(['company_id' => null, 'siren' => $ancienne->siren]);
+        ->and(CompanyOfficer::query()->sole()->only(['company_id', 'siren']))->toBe($garde)
+        ->and(FinancialData::query()->sole()->only(['company_id', 'siren']))->toBe($garde)
+        ->and(RneEntreprise::query()->sole()->only(['company_id', 'siren']))->toBe($garde)
+        ->and(DepotComptes::query()->sole()->only(['company_id', 'siren']))->toBe($garde)
+        ->and(ComptePdf::query()->sole()->only(['company_id', 'siren']))->toBe($garde);
 });
 
 test('`--jours` règle l\'ancienneté du retrait', function (): void {

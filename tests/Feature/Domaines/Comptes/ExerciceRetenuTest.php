@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Commun\AppelsExternes\Economie\FichierDuJeu;
 use App\Domaines\Comptes\Regles\ExerciceRetenu;
 use App\Domaines\Comptes\Regles\LigneRatios;
 
@@ -105,7 +106,7 @@ test('une ligne sans SIREN de neuf chiffres ou sans date de clôture lisible n\'
 ]);
 
 test('l\'extrait du fichier se lit ligne à ligne, séparateur point-virgule', function (): void {
-    $lignes = iterator_to_array(LigneRatios::lignesDuFichier(base_path('tests/Support/ratios-inpi-bce-extrait.csv')), false);
+    $lignes = array_map(LigneRatios::depuis(...), iterator_to_array(FichierDuJeu::lignes(base_path('tests/Support/ratios-inpi-bce-extrait.csv'), LigneRatios::CHAMPS), false));
 
     expect($lignes)->toHaveCount(3)
         ->and($lignes[0]->chiffreAffaires)->toBe(1_200_000)
@@ -119,11 +120,11 @@ test('un fichier sans l\'un des champs attendus, ou absent, est refusé', functi
     file_put_contents($chemin, "siren;date_cloture_exercice\n552100554;2023-12-31\n");
 
     try {
-        expect(fn () => iterator_to_array(LigneRatios::lignesDuFichier($chemin)))
+        expect(fn () => iterator_to_array(FichierDuJeu::lignes($chemin, LigneRatios::CHAMPS)))
             ->toThrow(RuntimeException::class, 'Champs absents de '.basename($chemin).' : chiffre_d_affaires, ebe, resultat_net, confidentiality, type_bilan');
     } finally {
         unlink($chemin);
     }
 
-    expect(fn () => iterator_to_array(LigneRatios::lignesDuFichier($chemin)))->toThrow(RuntimeException::class, 'illisible');
+    expect(fn () => iterator_to_array(FichierDuJeu::lignes($chemin, LigneRatios::CHAMPS)))->toThrow(RuntimeException::class, 'illisible');
 });

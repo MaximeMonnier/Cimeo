@@ -168,7 +168,7 @@ function appelsClaude(string $requete): int
 test('sans lot ouvert, les bilans à lire des cibles partent en un lot, PDF joint en base64', function (): void {
     $premiere = bilanAlire(entrepriseCible(SIREN_LU_UN), bilan: 'un');
     $seconde = bilanAlire(entrepriseCible(SIREN_LU_DEUX), bilan: 'deux');
-    bilanAlire(entrepriseCible('732829320', false), bilan: 'pas-une-cible');
+    $nonCible = bilanAlire(entrepriseCible('732829320', false), bilan: 'pas-une-cible');
     bilanAlire(Company::query()->where('siren', SIREN_LU_UN)->sole(), '2024-12-31', 'deja-lu', 'lu');
     claudeRepondLots();
 
@@ -185,7 +185,9 @@ test('sans lot ouvert, les bilans à lire des cibles partent en un lot, PDF join
         ->and($contenu['source']['media_type'])->toBe('application/pdf')
         ->and(base64_decode($contenu['source']['data']))->toBe((string) file_get_contents(base_path('tests/Support/bilan-essai.pdf')))
         ->and(lotPosition())->toBe(LOT_SUIVANT)
-        ->and(ComptePdf::query()->where('etat', 'a_lire')->count())->toBe(3)
+        ->and(ComptePdf::query()->where('etat', 'a_lire')->count())->toBe(2)
+        ->and($nonCible->refresh()->etat)->toBe('supprime')
+        ->and(Storage::disk('entreprises')->exists('bilans/732829320/pas-une-cible.pdf'))->toBeFalse()
         ->and(FinancialData::query()->count())->toBe(0)
         ->and(appelsClaude(LireLot::class))->toBe(0);
 });
@@ -223,6 +225,7 @@ test('un fichier absent ou trop lourd est refusé, compté en échec, et ne part
     expect(lireLesBilans())->toBe(1)
         ->and($absent->refresh()->etat)->toBe('refuse')
         ->and($lourd->refresh()->etat)->toBe('refuse')
+        ->and(Storage::disk('entreprises')->exists("bilans/{$entreprise->siren}/lourd.pdf"))->toBeFalse()
         ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $bon->id]);
 });
 
@@ -315,18 +318,76 @@ test('une ligne de l\'ancien code sans SIREN, de même clôture, est complétée
         ->and($ancienne->revenue)->toBe(1_200_000);
 });
 
-test('une autre clôture de la même année tient l\'année : rien n\'est écrit, le bilan est lu', function (): void {
+test('une clôture plus tardive de la même année tient l\'année : rien n\'est écrit, le bilan est lu', function (): void {
     $entreprise = entrepriseCible();
-    $pdf = bilanAlire($entreprise);
-    $courte = FinancialData::query()->create(['siren' => $entreprise->siren, 'company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-06-30', 'revenue' => 500]);
+    $pdf = bilanAlire($entreprise, '2025-06-30');
+    $longue = FinancialData::query()->create(['siren' => $entreprise->siren, 'company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31', 'revenue' => 500]);
     lotOuvert();
-    claudeRepondLots([ligneLue($pdf, entreeLue())]);
+    claudeRepondLots([ligneLue($pdf, entreeLue(['date_cloture' => '2025-06-30']))]);
 
     expect(lireLesBilans())->toBe(0)
         ->and(FinancialData::query()->count())->toBe(1)
-        ->and($courte->refresh()->revenue)->toBe(500)
-        ->and($courte->equity)->toBeNull()
+        ->and($longue->refresh()->fiscal_year_end->toDateString())->toBe('2025-12-31')
+        ->and($longue->revenue)->toBe(500)
+        ->and($longue->equity)->toBeNull()
         ->and($pdf->refresh()->etat)->toBe('lu');
+});
+
+test('un bilan plus tardif reprend la ligne d\'une clôture plus ancienne de la même année, sans garder ses montants', function (): void {
+    $entreprise = entrepriseCible();
+    $pdf = bilanAlire($entreprise);
+    $courte = FinancialData::query()->create([
+        'siren' => $entreprise->siren,
+        'company_id' => $entreprise->id,
+        'fiscal_year' => 2025,
+        'fiscal_year_end' => '2025-06-30',
+        'revenue' => 500,
+        'ebitda' => 50,
+        'compte_resultat_source' => 'ratios_bce_inpi',
+        'compte_resultat_maj_le' => '2026-10-01 00:00:00',
+        'equity' => 7,
+        'equity_source' => 'pdf',
+        'equity_maj_le' => '2026-10-01 00:00:00',
+        'source' => 'ratios_bce_inpi',
+    ]);
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue())]);
+
+    expect(lireLesBilans())->toBe(0);
+
+    expect(FinancialData::query()->count())->toBe(1)
+        ->and($courte->refresh()->fiscal_year_end->toDateString())->toBe('2025-12-31')
+        ->and($courte->revenue)->toBe(1_200_000)
+        ->and($courte->revenue_source)->toBe('pdf')
+        ->and($courte->ebitda)->toBeNull()
+        ->and($courte->compte_resultat_source)->toBeNull()
+        ->and($courte->equity)->toBe(150_000)
+        ->and($courte->source)->toBe('pdf')
+        ->and($pdf->refresh()->etat)->toBe('lu');
+});
+
+test('un bilan plus tardif reprend une ligne DataInfogreffe plus ancienne sans garder ses montants sans source', function (): void {
+    $entreprise = entrepriseCible();
+    $pdf = bilanAlire($entreprise);
+    $courte = FinancialData::query()->create([
+        'siren' => $entreprise->siren,
+        'company_id' => $entreprise->id,
+        'fiscal_year' => 2025,
+        'fiscal_year_end' => '2025-06-30',
+        'revenue' => 500,
+        'total_assets' => 777,
+        'source' => 'datainfogreffe',
+    ]);
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue(['total_bilan' => null]))]);
+
+    lireLesBilans();
+
+    expect($courte->refresh()->fiscal_year_end->toDateString())->toBe('2025-12-31')
+        ->and($courte->revenue)->toBe(1_200_000)
+        ->and($courte->revenue_source)->toBe('pdf')
+        ->and($courte->total_assets)->toBeNull()
+        ->and($courte->source)->toBe('pdf');
 });
 
 test('un montant absent du PDF reste vide : un compte confidentiel ne porte pas le compte de résultat', function (): void {
@@ -364,6 +425,7 @@ test('une date de clôture différente de celle du bilan est refusée, comptée 
 
     expect(lireLesBilans())->toBe(1)
         ->and($pdf->refresh()->etat)->toBe('refuse')
+        ->and(Storage::disk('entreprises')->allFiles())->toBe([])
         ->and(FinancialData::query()->count())->toBe(0)
         ->and(lotPosition())->toBeNull();
 });
@@ -419,11 +481,21 @@ test('un résultat dont le bilan n\'est plus à lire, ou inconnu, est ignoré', 
     $dejaLu = bilanAlire($entreprise, bilan: 'lu', etat: 'lu');
     $supprime = bilanAlire($entreprise, '2024-12-31', 'supprime', 'supprime');
     lotOuvert();
-    claudeRepondLots([ligneLue($dejaLu, entreeLue()), ligneLue($supprime, entreeLue(['date_cloture' => '2024-12-31'])), ['custom_id' => '9999', 'result' => ['type' => 'succeeded']], ['custom_id' => 'x', 'result' => []]]);
+    claudeRepondLots([ligneLue($dejaLu, entreeLue()), ligneLue($supprime, entreeLue(['date_cloture' => '2024-12-31'])), ['custom_id' => '9999', 'result' => ['type' => 'succeeded']]]);
 
     expect(lireLesBilans())->toBe(0)
         ->and(FinancialData::query()->count())->toBe(0)
         ->and($supprime->refresh()->etat)->toBe('supprime');
+});
+
+test('une ligne de résultats sans identifiant de bilan est un échec, comme une ligne illisible', function (): void {
+    $pdf = bilanAlire(entrepriseCible());
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue()), ['custom_id' => 'x', 'result' => []], ['result' => []]]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and(Artisan::output())->toContain('lignes de résultats illisibles : 2')
+        ->and($pdf->refresh()->etat)->toBe('lu');
 });
 
 test('le résultat d\'une entreprise qui n\'est plus une cible n\'est pas écrit : fichier supprimé, ses montants restent', function (): void {

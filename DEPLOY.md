@@ -500,7 +500,7 @@ docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
 libère celui d'une tâche vivante, et le tick suivant en lance une seconde en parallèle.
 
 `deploy.sh` s'en charge à chaque déploiement, et c'est pour ça que le **scheduler démarre
-en dernier** (étape 7b) : verrous libérés et logs remis à `www-data` alors qu'aucune tâche
+en dernier** (étape 7b) : verrous libérés, logs et fichiers des entreprises (`storage/app/entreprises`) remis à `www-data` alors qu'aucune tâche
 ne tourne, puis seulement `up -d --no-deps nginx scheduler`. Ne pas remettre son démarrage à l'étape 3.
 
 ### Retrouver les erreurs d'un cron

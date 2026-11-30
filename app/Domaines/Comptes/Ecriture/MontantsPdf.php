@@ -3,11 +3,11 @@
 namespace App\Domaines\Comptes\Ecriture;
 
 use App\Domaines\Commun\Provenance\Provenance;
+use App\Domaines\Comptes\Regles\ExerciceDeLAnnee;
 use App\Domaines\Comptes\Regles\MontantsLus;
 use App\Models\ComptePdf;
 use App\Models\FinancialData;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -22,23 +22,30 @@ final class MontantsPdf
 
     /**
      * Complète l'exercice de la clôture du bilan, valeur vide seulement (ADR-011, « Source et date »).
-     * L'exercice que `financial_data` ne connaît pas encore est créé, sous la règle d'un exercice par
-     * année : une autre clôture de la même année déjà écrite par une autre source tient l'année, et
-     * ses montants, ceux d'un autre exercice, ne se mélangent pas à ceux du PDF.
+     * La ligne de l'année se choisit par `ExerciceDeLAnnee` (R38) : une clôture plus tardive déjà
+     * écrite tient l'année, et le bilan n'écrit rien ; une ligne plus ancienne est reprise et prend
+     * la clôture du bilan, après avoir perdu tous les montants de l'autre exercice, de toute source
+     * (`ExercicesDesSirens::changerDeCloture()`) ; aucune ligne : l'exercice est créé. `source` suit
+     * l'ADR-015 (`ExercicesDesSirens::source()`).
      *
-     * @return int|null le nombre de montants posés ; null : l'année est tenue par une autre clôture
+     * @return int|null le nombre de montants posés ; null : l'année est tenue par une clôture plus tardive
      */
     public static function ecrire(ComptePdf $pdf, MontantsLus $montants, CarbonInterface $le): ?int
     {
         $cloture = $pdf->date_cloture;
+
+        if ($cloture === null) {
+            return null;
+        }
+
         $lignes = self::lignes($pdf);
-        $exercice = $lignes->first(static fn (FinancialData $ligne): bool => $ligne->fiscal_year_end?->toDateString() === $cloture?->toDateString());
+        $choix = ExerciceDeLAnnee::pour($lignes, $cloture);
 
-        if ($exercice === null) {
-            if ($cloture === null || $lignes->contains(static fn (FinancialData $ligne): bool => ($ligne->fiscal_year_end?->year ?? $ligne->fiscal_year) === $cloture->year)) {
-                return null;
-            }
+        if ($choix->tenueParUnePlusTardive) {
+            return null;
+        }
 
+        if ($choix->ligne === null) {
             // Relue : `Provenance` exige que la ligne porte toutes ses colonnes, celles de complément comprises.
             $exercice = FinancialData::query()->create([
                 'siren' => $pdf->siren,
@@ -48,16 +55,15 @@ final class MontantsPdf
                 'source' => self::SOURCE,
             ])->refresh();
         } else {
-            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan,
-            // sauf si l'entreprise a déjà cette clôture sur une autre ligne : l'index unique
-            // (company_id, fiscal_year_end) refuserait l'écriture (même règle que `CompteResultat`).
-            $exercice->siren ??= $pdf->siren;
+            $exercice = $choix->ligne;
 
-            if ($pdf->company_id !== null && ! $lignes->contains(static fn (FinancialData $ligne): bool => $ligne->id !== $exercice->id
-                && $ligne->company_id === $pdf->company_id
-                && $ligne->fiscal_year_end?->toDateString() === $cloture?->toDateString())) {
-                $exercice->company_id ??= $pdf->company_id;
+            if ($choix->changeDeCloture($cloture)) {
+                ExercicesDesSirens::changerDeCloture($exercice, $cloture);
             }
+
+            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan.
+            $exercice->siren ??= $pdf->siren;
+            $exercice->company_id = ExercicesDesSirens::entreprisePermise($lignes, $exercice, $pdf->company_id, $cloture->toDateString());
         }
 
         $ecrits = 0;
@@ -67,6 +73,8 @@ final class MontantsPdf
                 $ecrits++;
             }
         }
+
+        $exercice->source = ExercicesDesSirens::source($exercice);
 
         if ($exercice->isDirty()) {
             $exercice->save();
@@ -88,6 +96,15 @@ final class MontantsPdf
             return;
         }
 
+        self::retirer($ligne);
+        $ligne->save();
+    }
+
+    /**
+     * Vide les montants de source `pdf` de la ligne, sans l'enregistrer : son bilan est retiré.
+     */
+    private static function retirer(FinancialData $ligne): void
+    {
         foreach (self::COLONNES as $colonne) {
             if ($ligne->getAttribute("{$colonne}_source") === self::SOURCE) {
                 $ligne->setAttribute($colonne, null);
@@ -95,26 +112,13 @@ final class MontantsPdf
                 $ligne->setAttribute("{$colonne}_maj_le", null);
             }
         }
-
-        $ligne->save();
     }
 
     /**
-     * Les exercices de l'entreprise, par son SIREN ou, pour une ligne que l'ancien code a écrite sans
-     * SIREN, par son identifiant ; ceux qui ont un SIREN d'abord.
-     *
      * @return Collection<int, FinancialData>
      */
     private static function lignes(ComptePdf $pdf): Collection
     {
-        return FinancialData::query()
-            ->where(fn (Builder $requete): Builder => $requete
-                ->where('siren', $pdf->siren)
-                ->when($pdf->company_id !== null, fn (Builder $suite): Builder => $suite->orWhere('company_id', $pdf->company_id)))
-            ->orderBy('id')
-            ->get()
-            // Tri en PHP, stable : l'ordre de `id` reste entre deux lignes de même rang.
-            ->sortBy(static fn (FinancialData $exercice): int => $exercice->siren === null ? 1 : 0)
-            ->values();
+        return ExercicesDesSirens::lire([$pdf->siren], $pdf->company_id === null ? [] : [$pdf->siren => $pdf->company_id])[$pdf->siren];
     }
 }

@@ -3,8 +3,8 @@
 namespace App\Domaines\Comptes\Ecriture;
 
 use App\Domaines\Commun\Rattachement\Rattachement;
-use App\Domaines\Comptes\Regles\DepotComptes;
-use App\Models\DepotComptes as LigneDepot;
+use App\Domaines\Comptes\Regles\AnnonceDepot;
+use App\Models\DepotComptes;
 use Illuminate\Support\Facades\Date;
 
 /**
@@ -19,7 +19,7 @@ final class DepotsComptes
      * Écrit chaque annonce sous son numéro : une annonce relue met sa ligne à jour. `company_id`
      * est celui de l'entreprise du SIREN si elle existe, retirée comprise.
      *
-     * @param  list<DepotComptes>  $depots  de SIREN valides (`Rattachement::valider()`)
+     * @param  list<AnnonceDepot>  $depots  de SIREN valides (`Rattachement::valider()`)
      * @return int le nombre d'annonces écrites
      */
     public static function ecrire(array $depots): int
@@ -28,13 +28,13 @@ final class DepotsComptes
 
         foreach (array_chunk($depots, self::TAILLE_LOT) as $lot) {
             $entreprises = Rattachement::correspondances(array_values(array_unique(array_map(
-                static fn (DepotComptes $depot): string => $depot->siren,
+                static fn (AnnonceDepot $depot): string => $depot->siren,
                 $lot,
             ))));
 
             // L'index UNIQUE d'`annonce_id` décide de la mise à jour (MySQL ignore `$uniqueBy`).
-            LigneDepot::query()->upsert(
-                array_map(static fn (DepotComptes $depot): array => [
+            DepotComptes::query()->upsert(
+                array_map(static fn (AnnonceDepot $depot): array => [
                     'annonce_id' => $depot->annonceId,
                     'siren' => $depot->siren,
                     'company_id' => $entreprises[$depot->siren] ?? null,

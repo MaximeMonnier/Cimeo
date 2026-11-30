@@ -37,6 +37,28 @@ test('une entreprise créée plus tard reçoit ses mandats et son capital', func
         ->and(CompanyOfficer::query()->sole()->company_id)->toBe($entreprise->id)
         ->and(RneEntreprise::query()->sole()->company_id)->toBe($entreprise->id)
         ->and(Artisan::all()[TACHE_RATTACHER]->bilan()->traites)->toBe(2);
+
+    $entreprise->refresh();
+
+    expect($entreprise->capital)->toEqual(RneEntreprise::query()->sole()->capital)
+        ->and($entreprise->capital)->not->toBeNull()
+        ->and($entreprise->rne_source)->toBe('rne')
+        ->and($entreprise->rne_maj_le?->toDateTimeString())->toBe('2026-11-29 10:00:00');
+});
+
+test('le capital d\'une lecture de l\'entreprise plus récente que la ligne du RNE est gardé', function (): void {
+    ecrireSansEntreprise(SIREN_A_RATTACHER, 'Dupont');
+    $entreprise = Company::factory()->create([
+        'siren' => SIREN_A_RATTACHER,
+        'capital' => 42,
+        'rne_source' => 'rne',
+        'rne_maj_le' => '2026-11-29 11:00:00',
+    ]);
+
+    Artisan::call(TACHE_RATTACHER);
+
+    expect($entreprise->refresh()->capital)->toEqual(42)
+        ->and(RneEntreprise::query()->sole()->company_id)->toBe($entreprise->id);
 });
 
 test('un SIREN sans entreprise reste sans company_id, et rien d\'autre ne bouge', function (): void {

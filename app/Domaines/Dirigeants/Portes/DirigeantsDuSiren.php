@@ -3,13 +3,13 @@
 namespace App\Domaines\Dirigeants\Portes;
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
-use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
 use App\Domaines\Commun\AppelsExternes\Rne\CoupureRne;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Dirigeants\Ecriture\ComplementDirigeants;
 use App\Domaines\Dirigeants\Ecriture\RafraichissementRne;
 use App\Domaines\Dirigeants\Ecriture\RegistreDirigeants;
+use App\Domaines\Dirigeants\Regles\EchecsRne;
 use App\Domaines\Dirigeants\Regles\FicheMalFormee;
 use App\Domaines\Dirigeants\Regles\FicheRne;
 use App\Models\CompanyOfficer;
@@ -70,9 +70,9 @@ final class DirigeantsDuSiren
         try {
             return $this->rne->rafraichir($siren, $le);
         } catch (CoupureRne $coupure) {
-            throw new EchecAppelExterne(ClientRne::SERVICE, null, 'coupure du RNE', $coupure);
+            throw EchecsRne::coupure($coupure);
         } catch (FicheMalFormee $erreur) {
-            throw new EchecAppelExterne(ClientRne::SERVICE, 200, 'fiche mal formée', $erreur);
+            throw EchecsRne::ficheMalFormee($erreur);
         }
     }
 }

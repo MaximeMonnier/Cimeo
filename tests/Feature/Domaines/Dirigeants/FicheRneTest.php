@@ -39,17 +39,25 @@ test('la date d\'effet est dateEffet, sinon dateDebut', function (): void {
         ->toBe(['2019-01-02', '2010-05-06', null, null]);
 });
 
-test('une date de naissance implausible ou illisible est vide', function (?string $naissance): void {
+test('une date de naissance illisible est vide, et absente de la clé de la personne', function (?string $naissance): void {
     $fiche = FicheRne::depuis(RnePayload::fiche([RnePayload::pouvoir('Dupont', ['Jean'], '30', $naissance)]));
 
     expect($fiche->mandats[0]->naissance)->toBeNull()
         ->and($fiche->mandats[0]->personneCle)->toBe('DUPONT|JEAN|');
 })->with([
-    'trop jeune' => [date('Y').'-01'],
-    'trop vieux' => ['1850-01'],
     'mois impossible' => ['1965-13'],
     'illisible' => ['inconnue'],
     'absente' => [null],
+]);
+
+test('une date de naissance implausible est vide, mais son mois reste dans la clé : elle ne change pas quand l\'âge passe une borne', function (string $naissance): void {
+    $fiche = FicheRne::depuis(RnePayload::fiche([RnePayload::pouvoir('Dupont', ['Jean'], '30', $naissance)]));
+
+    expect($fiche->mandats[0]->naissance)->toBeNull()
+        ->and($fiche->mandats[0]->personneCle)->toBe('DUPONT|JEAN|'.$naissance);
+})->with([
+    'trop jeune' => [date('Y').'-01'],
+    'trop vieux' => ['1850-01'],
 ]);
 
 test('un code absent de la table reste en code, une fonction sans code n\'en a pas', function (): void {

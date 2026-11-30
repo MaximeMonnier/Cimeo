@@ -5,10 +5,12 @@ namespace App\Domaines\Comptes\Taches;
 use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
+use App\Domaines\Commun\Regles\NouvelEssai;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Comptes\Ecriture\ComptesPdf;
 use App\Domaines\Comptes\Regles\BilanCible;
 use App\Models\Company;
+use App\Models\RneEntreprise;
 use Illuminate\Support\Facades\Date;
 
 /**
@@ -54,7 +56,15 @@ final class TelechargerBilansPdf extends Tache
         $this->retires = 0;
 
         $this->parcourirParCleBorne(
-            Company::query()->select(['id', 'siren'])->where('is_target', true)->where('siren', '<>', ''),
+            // Les cibles de la lecture (`ComptesPdf::cibles()`), avec un SIREN à demander au RNE.
+            ComptesPdf::cibles()
+                ->addSelect('siren')
+                ->where('siren', '<>', '')
+                // Une cible que le RNE ignore n'est redemandée qu'après le délai des dirigeants : même
+                // registre (`rne_entreprises.rne_introuvable_le`, ADR-015, « Complément »), lu sans l'écrire.
+                ->whereNotIn('siren', RneEntreprise::query()
+                    ->select('siren')
+                    ->where('rne_introuvable_le', '>=', NouvelEssai::depuis(Date::now()))),
             $limite,
             $this->traiterCible(...),
             static fn (Company $entreprise): array => ['siren' => $entreprise->siren],

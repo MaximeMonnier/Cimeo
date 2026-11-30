@@ -4,6 +4,7 @@ namespace App\Domaines\Commun\AppelsExternes\Claude;
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Porte;
+use App\Domaines\Commun\Fichiers\DisqueEntreprises;
 use Closure;
 use Illuminate\Support\Facades\Storage;
 
@@ -18,8 +19,6 @@ final class ClientClaude
 
     /** Un seul envoi : un lot reçu par l'API mais dont la réponse s'est perdue serait payé deux fois. */
     public const SERVICE_CREATION = 'claude_creation';
-
-    private const DISQUE = 'entreprises';
 
     public function __construct(private readonly Porte $porte) {}
 
@@ -83,7 +82,7 @@ final class ClientClaude
             throw new EchecAppelExterne(self::SERVICE, null, 'adresse de résultats refusée');
         }
 
-        $disque = Storage::disk(self::DISQUE);
+        $disque = Storage::disk(DisqueEntreprises::NOM);
         $chemin = "claude/lots/{$lotId}.jsonl";
         $illisibles = 0;
 

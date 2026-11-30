@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\RnePayload;
 
 /**
@@ -144,6 +145,23 @@ test('seuls les SIREN changés depuis le dernier passage sont réécrits, la pos
         ->and($premiere->refresh()->nom_dirigeant)->toBe('Eve Durand')
         ->and($seconde->refresh()->nom_dirigeant)->toBe('Reste')
         ->and(TacheAvancement::query()->where('tache', TACHE_REGISTRE)->value('position'))->toBe('2026-11-30 10:00:00');
+});
+
+test('une fiche datée juste avant le début du passage précédent, mais validée pendant, est rendue au passage suivant', function (): void {
+    $ligne = ligneDuRegistre(SIREN_REGISTRE_UN);
+    TacheAvancement::query()->create(['tache' => TACHE_REGISTRE, 'position' => '2026-11-29 10:00:00']);
+    // Une tâche du RNE a pris son instant à 09:58, avant le passage de 10:00, et n'a validé qu'après lui.
+    EcritureDirigeants::ecrire(SIREN_REGISTRE_UN, FicheRne::depuis(RnePayload::fiche([RnePayload::pouvoir('Dupont', ['Jean'], '30')])), Date::parse('2026-11-29 09:58:00'));
+    Date::setTestNow('2026-11-30 10:00:00');
+
+    Artisan::call(TACHE_REGISTRE);
+
+    expect($ligne->refresh()->nom_dirigeant)->toBe('Jean Dupont');
+});
+
+test('les dates que lit la fenêtre du registre sont indexées', function (): void {
+    expect(Schema::hasIndex('company_officers', ['dirigeants_maj_le']))->toBeTrue()
+        ->and(Schema::hasIndex('rne_entreprises', ['rne_maj_le']))->toBeTrue();
 });
 
 test('un capital qui change seul réécrit le registre', function (): void {

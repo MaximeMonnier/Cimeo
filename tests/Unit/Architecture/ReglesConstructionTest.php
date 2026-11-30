@@ -143,6 +143,12 @@ if (is_dir($domaines)) {
         arch("règle 1 · propriétaire des colonnes · {$domaine}")
             ->expect("App\\Domaines\\{$domaine}\\Ecriture")
             ->toOnlyBeUsedIn("App\\Domaines\\{$domaine}");
+
+        // Les règles reçoivent leurs données : la dépendance va de l'écriture vers les règles, jamais
+        // l'inverse, et une règle ne construit pas de requête.
+        arch("rangement · règles sans écriture ni requête · {$domaine}")
+            ->expect("App\\Domaines\\{$domaine}\\Regles")
+            ->not->toUse(["App\\Domaines\\{$domaine}\\Ecriture", 'Illuminate\\Database\\Eloquent\\Builder']);
     }
 }
 
