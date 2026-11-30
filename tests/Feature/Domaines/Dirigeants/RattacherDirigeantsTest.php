@@ -103,10 +103,3 @@ test('une entreprise au SIREN mal formé se compte à part sans faire échouer l
         ->and(CompanyOfficer::query()->sole()->company_id)->toBeNull()
         ->and($entreprise->id)->not->toBeNull();
 });
-
-test('la tâche déclare la chaîne dirigeants-comptes et aucune dépendance', function (): void {
-    $tache = Artisan::all()[TACHE_RATTACHER];
-
-    expect($tache->chaine())->toBe('dirigeants-comptes')
-        ->and($tache->apres())->toBe([]);
-});

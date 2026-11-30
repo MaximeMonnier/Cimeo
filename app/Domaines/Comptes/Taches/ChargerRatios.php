@@ -47,12 +47,20 @@ final class ChargerRatios extends Tache
         parent::__construct();
     }
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification, et après le chargement du stock SIRENE : un chargement du jeu (6,8 millions
+     * de lignes) ne retarde pas l'identité (#534).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises', 'identite:charger-stock-sirene'];
     }
 
     protected function executer(): void

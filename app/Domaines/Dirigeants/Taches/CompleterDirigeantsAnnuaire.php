@@ -38,13 +38,19 @@ final class CompleterDirigeantsAnnuaire extends TacheEnPhases
         parent::__construct();
     }
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle : la dépendance à
-     * la création des entreprises en attente se pose avec la planification.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification (#534) : un échec de l'Annuaire n'empêche ni les comptes ni les effectifs.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises'];
     }
 
     protected function executer(): void

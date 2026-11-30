@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\CarteController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DirigeantsController;
 use App\Http\Controllers\MesDonneesController;
 use App\Http\Controllers\OpportunitiesController;
 use App\Http\Controllers\SavedSearchController;
@@ -44,13 +45,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/opportunites', [OpportunitiesController::class, 'index'])->name('opportunites');
 
-    // Page "Mes données" + enrichissements on-demand
+    // Page "Mes données", bouton « Dirigeants » de la fiche entreprise et retrait du suivi
     Route::get('/mes-donnees', [MesDonneesController::class, 'index'])->name('mes-donnees');
     Route::middleware('throttle:10,1')->group(function () {
-        Route::post('/api/companies/{siren}/enrich/annuaire', [MesDonneesController::class, 'enrichAnnuaire'])->name('api.enrich.annuaire');
-        Route::post('/api/companies/{siren}/enrich/pappers', [MesDonneesController::class, 'enrichPappers'])->name('api.enrich.pappers');
-        Route::post('/api/companies/{siren}/enrich/inpi', [MesDonneesController::class, 'enrichInpi'])->name('api.enrich.inpi');
-        Route::post('/api/companies/{siren}/enrich/infogreffe', [MesDonneesController::class, 'enrichInfogreffe'])->name('api.enrich.infogreffe');
+        Route::post('/api/companies/{siren}/dirigeants', DirigeantsController::class)->where('siren', '\d{9}')->name('api.dirigeants');
         Route::delete('/api/companies/{siren}/untrack', [MesDonneesController::class, 'untrack'])->name('api.untrack');
     });
 

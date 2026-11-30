@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\ModuleCessions;
 
+use App\Domaines\Dirigeants\Portes\DirigeantsDuSiren;
 use App\Http\Controllers\Controller;
 use App\Repository\CessionsRepository;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -90,11 +90,11 @@ class CessionsDetailController extends Controller
                 'capital_social' => $primary->capital_social,
                 'nom_dirigeant' => $primary->nom_dirigeant,
                 'fonction_dirigeant' => $primary->fonction_dirigeant,
-                'date_naissance_dirigeant' => $this->extractDateNaissance($primary->inpi_raw),
+                'date_naissance_dirigeant' => $primary->date_naissance_dirigeant,
                 'nb_etablissements' => $primary->nb_etablissements,
                 'inpi_has_bilans_pdf' => (bool) ($primary->inpi_has_bilans_pdf ?? false),
                 'is_enriched' => $primary->enriched_at !== null,
-                'is_inpi_enriched' => $primary->inpi_enriched_at !== null,
+                'dirigeants_lus_le' => DirigeantsDuSiren::lusLe($siren),
                 'tribunal' => $primary->tribunal,
                 'numero_annonce' => $primary->numero_annonce,
                 'company_id' => $primary->company_id,
@@ -110,45 +110,5 @@ class CessionsDetailController extends Controller
             'signaux' => $signaux,
             'financial_data' => $financialData,
         ]);
-    }
-
-    /**
-     * Extrait la date de naissance du dirigeant principal depuis inpi_raw.
-     * Format retourné : "YYYY-MM" ou "YYYY-MM-DD" selon les données INPI.
-     */
-    private function extractDateNaissance(?string $inpiRaw): ?string
-    {
-        if (! $inpiRaw) {
-            return null;
-        }
-
-        $raw = json_decode($inpiRaw, true);
-        if (json_last_error() !== JSON_ERROR_NONE || ! is_array($raw)) {
-            return null;
-        }
-
-        if (! isset($raw['content']) || ! is_array($raw['content'])) {
-            Log::warning('Structure inpi_raw inattendue pour extraction date de naissance', [
-                'keys' => array_keys($raw),
-            ]);
-        }
-
-        $content = isset($raw['content']) && is_array($raw['content']) ? $raw['content'] : $raw;
-
-        // Cherche dans personneMorale (société)
-        $pouvoirs = data_get($content, 'personneMorale.composition.pouvoirs', []);
-        foreach ($pouvoirs as $pouvoir) {
-            if (data_get($pouvoir, 'individu') === null) {
-                continue;
-            }
-            $nom = data_get($pouvoir, 'individu.descriptionPersonne.nom');
-            $date = data_get($pouvoir, 'individu.descriptionPersonne.dateDeNaissance');
-            if ($nom && $date) {
-                return $date;
-            }
-        }
-
-        // Fallback personnePhysique (entrepreneur individuel)
-        return data_get($content, 'personnePhysique.identite.entrepreneur.descriptionPersonne.dateDeNaissance');
     }
 }
