@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
  * Seul le compte de résultat est lu (ADR-015) : chiffre d'affaires, excédent brut d'exploitation
  * (EBE) et résultat net. Les ratios d'endettement restent au lot 8.
  */
-final readonly class LigneRatios
+final readonly class LigneRatios implements ExerciceLu
 {
     public const SIREN = 'siren';
 
