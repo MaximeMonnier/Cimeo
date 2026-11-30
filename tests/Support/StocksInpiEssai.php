@@ -66,7 +66,8 @@ final class StocksInpiEssai
         $lignes = [];
 
         foreach ($liasses as $code => $colonnes) {
-            $ligne = ['code' => $code, 'm1' => '', 'm2' => '', 'm3' => '', 'm4' => ''];
+            // Une clé numérique (`110`) devient un entier en PHP : le stock écrit chaque code en texte.
+            $ligne = ['code' => (string) $code, 'm1' => '', 'm2' => '', 'm3' => '', 'm4' => ''];
 
             foreach ($colonnes as $colonne => $montant) {
                 $ligne[$colonne] = ($montant < 0 ? '-' : '').str_pad((string) abs($montant), 15, '0', STR_PAD_LEFT);
