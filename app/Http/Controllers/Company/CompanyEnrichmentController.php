@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Company;
 
+use App\Domaines\Dirigeants\Portes\DirigeantsDuSiren;
 use App\Domaines\Procedures\Regles\LectureAnnonce;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
@@ -134,6 +135,7 @@ class CompanyEnrichmentController extends Controller
                 'has_valuation' => $valuation !== null,
                 'has_public_contracts' => $publicContracts->isNotEmpty(),
                 'last_enriched' => $company->enrichmentLogs()->latest()->value('created_at'),
+                'dirigeants_lus_le' => DirigeantsDuSiren::lusLe((string) $company->siren),
             ],
         ]);
     }

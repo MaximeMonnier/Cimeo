@@ -2,159 +2,16 @@
 
 namespace App\Http\Controllers\ModuleVendeur;
 
-use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
-use App\Domaines\Identite\Portes\EntrepriseDuSiren;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
-use App\Models\Company;
-use App\Services\AnnuaireEntreprisesService;
-use App\Services\InfogreffeService;
-use App\Services\InpiEnrichmentService;
 use App\Services\Scoring\VendeurScorer;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\RateLimiter;
 
 class VendeurEnrichmentController extends Controller
 {
     use ApiResponds;
-
-    /**
-     * Enrichit un SIREN vendeur via l'API INPI (RNE).
-     * - enrichSiren()   → table bodacc_scan (date_naissance_dirigeant)
-     * - enrichCompany() → table companies   (capital_social, forme_juridique)
-     *
-     * POST /api/module-vendeur/vendeurs/{siren}/enrich/inpi
-     */
-    public function enrichInpi(string $siren, InpiEnrichmentService $service): JsonResponse
-    {
-        try {
-            $result = $service->enrichSiren($siren, force: true);
-
-            if ($result['error']) {
-                Log::error('Échec enrichissement INPI module vendeur (bodacc_scan)', [
-                    'siren' => $siren,
-                    'error' => $result['error'],
-                ]);
-
-                return $this->apiError('Erreur lors de l\'enrichissement INPI.', 500);
-            }
-
-            if ($result['not_found']) {
-                return $this->apiError('SIREN introuvable dans le RNE (INPI).', 404);
-            }
-
-            // Enrichit aussi la table companies si l'entreprise est connue
-            $company = Company::where('siren', $siren)->whereNull('deleted_at')->first();
-            if ($company) {
-                $service->enrichCompany($company, force: true);
-            }
-
-            return $this->apiSuccess([], 'Enrichissement INPI effectué.');
-        } catch (\Exception $e) {
-            Log::error('Exception enrichissement INPI module vendeur', [
-                'siren' => $siren,
-                'exception' => $e,
-            ]);
-
-            return $this->apiError('Erreur lors de l\'enrichissement INPI.', 500);
-        }
-    }
-
-    /**
-     * Enrichissement Annuaire Entreprises pour un vendeur potentiel.
-     * Une entreprise absente est lue à l'INSEE et créée par la porte de l'identité (ADR-013).
-     *
-     * POST /api/module-vendeur/vendeurs/{siren}/enrich/annuaire
-     */
-    public function enrichVendeurAnnuaire(
-        string $siren,
-        Request $request,
-        EntrepriseDuSiren $entrepriseDuSiren,
-        AnnuaireEntreprisesService $annuaire
-    ): JsonResponse {
-        $key = 'enrich_vendeur_annuaire:'.$request->ip();
-        if (RateLimiter::tooManyAttempts($key, 20)) {
-            return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
-        }
-        RateLimiter::hit($key, 60);
-
-        try {
-            $company = $entrepriseDuSiren->obtenir($siren);
-            if ($company === null) {
-                return $this->apiError('SIREN inconnu de l\'INSEE.', 404);
-            }
-
-            $success = $annuaire->enrichCompany($company);
-
-            return $this->apiSuccess([], $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée dans l\'Annuaire.');
-        } catch (EchecAppelExterne $echec) {
-            Log::error('Enrichissement Annuaire vendeur : un service ne répond pas', [
-                'siren' => $siren,
-                'service' => $echec->service,
-                'statut' => $echec->statut,
-                'motif' => $echec->motif,
-            ]);
-
-            return $this->apiError(
-                $echec->service === ChercherEntreprises::SERVICE ? ChercherEntreprises::MESSAGE_PANNE : 'L\'INSEE ne répond pas, réessayez plus tard.',
-                503,
-            );
-        } catch (\Exception $e) {
-            Log::error('Exception enrichissement Annuaire vendeur', ['siren' => $siren, 'exception' => $e]);
-
-            return $this->apiError('Erreur lors de l\'enrichissement Annuaire.', 500);
-        }
-    }
-
-    /**
-     * Enrichissement Infogreffe pour un vendeur potentiel.
-     * Ajoute les comptes annuels (CA, résultat) dans financial_data.
-     * Une entreprise absente est lue à l'INSEE et créée par la porte de l'identité (ADR-013).
-     *
-     * POST /api/module-vendeur/vendeurs/{siren}/enrich/infogreffe
-     */
-    public function enrichVendeurInfogreffe(
-        string $siren,
-        Request $request,
-        EntrepriseDuSiren $entrepriseDuSiren,
-        InfogreffeService $infogreffe
-    ): JsonResponse {
-        $key = 'enrich_vendeur_infogreffe:'.$request->ip();
-        if (RateLimiter::tooManyAttempts($key, 20)) {
-            return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
-        }
-        RateLimiter::hit($key, 60);
-
-        try {
-            $company = $entrepriseDuSiren->obtenir($siren);
-            if ($company === null) {
-                return $this->apiError('SIREN inconnu de l\'INSEE.', 404);
-            }
-
-            $success = $infogreffe->enrichCompany($company);
-
-            return $this->apiSuccess(
-                [],
-                $success ? 'Comptes annuels Infogreffe mis à jour.' : 'Aucune donnée trouvée sur Infogreffe.'
-            );
-        } catch (EchecAppelExterne $echec) {
-            Log::error('Enrichissement Infogreffe vendeur : l\'INSEE ne répond pas', [
-                'siren' => $siren,
-                'statut' => $echec->statut,
-                'motif' => $echec->motif,
-            ]);
-
-            return $this->apiError('L\'INSEE ne répond pas, réessayez plus tard.', 503);
-        } catch (\Exception $e) {
-            Log::error('Exception enrichissement Infogreffe vendeur', ['siren' => $siren, 'exception' => $e]);
-
-            return $this->apiError('Erreur lors de l\'enrichissement Infogreffe.', 500);
-        }
-    }
 
     /**
      * Recalcule le score de probabilité de cession pour un vendeur potentiel.

@@ -3,7 +3,11 @@
 use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
 use App\Domaines\Commun\AppelsExternes\Insee\LireEtablissement;
 use App\Domaines\Commun\AppelsExternes\Insee\LireUniteLegale;
+use App\Domaines\Commun\AppelsExternes\Rne\LireEntreprise;
+use App\Domaines\Commun\AppelsExternes\Rne\SeConnecter;
+use App\Http\Controllers\DirigeantsController;
 use App\Models\Company;
+use App\Models\CompanyOfficer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Date;
@@ -12,6 +16,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use Tests\Support\InseePayload;
+use Tests\Support\RnePayload;
 
 /*
  * Écrans branchés sur les portes du domaine de l'identité (ADR-013) : réponses seules (statut,
@@ -131,31 +136,52 @@ test('le retrait du suivi réussit', function (): void {
     $this->deleteJson('/api/companies/'.InseePayload::SIREN.'/untrack')->assertOk();
 });
 
-test('l\'enrichissement Annuaire du module Vendeur d\'un SIREN absent réussit', function (): void {
-    portesInseeConnait();
+/**
+ * Le bouton « Dirigeants » des trois fiches : le RNE, puis la Recherche d'entreprises (ADR-015).
+ */
+function portesRneRepond(MockResponse $fiche, MockResponse $annuaire): void
+{
+    config(['services.inpi.username' => 'identifiant-de-test', 'services.inpi.password' => 'mot-de-passe-de-test']);
+    MockClient::global([
+        SeConnecter::class => MockResponse::make(['token' => 'jeton-de-test']),
+        LireEntreprise::class => $fiche,
+        ChercherEntreprises::class => $annuaire,
+    ]);
+}
 
-    $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/annuaire')->assertOk();
-});
+dataset('routes dirigeants', [
+    'fiche entreprise' => '/api/companies/'.InseePayload::SIREN.'/dirigeants',
+    'fiche vendeur' => '/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/dirigeants',
+    'fiche cession' => '/api/module-cessions/cessions/'.InseePayload::SIREN.'/dirigeants',
+]);
 
-test('l\'enrichissement Annuaire du module Vendeur d\'un SIREN inconnu de l\'INSEE répond 404', function (): void {
-    portesInseeRepondAvec(404);
+test('route dirigeants : les mandats du RNE s\'écrivent par SIREN et la fiche est dite faite', function (string $route): void {
+    portesRneRepond(MockResponse::make(RnePayload::fiche([RnePayload::pouvoir('Dupont', ['Jean'], '30')])), MockResponse::make(['results' => []]));
 
-    $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/annuaire')->assertNotFound();
-});
+    $this->postJson($route)
+        ->assertOk()
+        ->assertJsonPath('message', 'Dirigeants mis à jour.')
+        ->assertJsonPath('dirigeants_lus_le', '2026-11-21 10:00:00');
 
-test('l\'enrichissement du module Vendeur répond 503 quand l\'INSEE ne répond pas', function (string $source): void {
-    portesInseeRepondAvec(500);
+    expect(CompanyOfficer::query()->where('siren', InseePayload::SIREN)->pluck('name')->all())->toBe(['Jean Dupont'])
+        ->and(Company::withTrashed()->count())->toBe(0);
+})->with('routes dirigeants');
 
-    $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/'.$source)
+test('route dirigeants : un SIREN inconnu du RNE et de la Recherche d\'entreprises répond 404', function (string $route): void {
+    portesRneRepond(MockResponse::make([], 404), MockResponse::make(['results' => []]));
+
+    $this->postJson($route)
+        ->assertNotFound()
+        ->assertJsonPath('message', 'SIREN inconnu du registre des dirigeants.');
+})->with('routes dirigeants');
+
+test('route dirigeants : le RNE en panne répond 503', function (string $route): void {
+    portesRneRepond(MockResponse::make([], 503), MockResponse::make(['results' => []]));
+
+    $this->postJson($route)
         ->assertStatus(503)
-        ->assertJsonPath('message', 'L\'INSEE ne répond pas, réessayez plus tard.');
-})->with(['annuaire', 'infogreffe']);
-
-test('l\'enrichissement Infogreffe du module Vendeur d\'un SIREN inconnu de l\'INSEE répond 404', function (): void {
-    portesInseeRepondAvec(404);
-
-    $this->postJson('/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/infogreffe')->assertNotFound();
-});
+        ->assertJsonPath('message', DirigeantsController::MESSAGE_PANNE);
+})->with('routes dirigeants');
 
 test('le bouton « Enrichir SIRENE » de la fiche cession réussit', function (): void {
     portesInseeConnait();
@@ -181,4 +207,12 @@ test('les routes de l\'ancien code qu\'aucun écran n\'appelle répondent 404', 
     'GET /api/companies/{siren}' => ['GET', '/api/companies/'.InseePayload::SIREN],
     'POST /companies/{siren}/sync' => ['POST', '/companies/'.InseePayload::SIREN.'/sync'],
     'POST /companies/search' => ['POST', '/companies/search'],
+    'POST /api/companies/{siren}/enrich/annuaire' => ['POST', '/api/companies/'.InseePayload::SIREN.'/enrich/annuaire'],
+    'POST /api/companies/{siren}/enrich/inpi' => ['POST', '/api/companies/'.InseePayload::SIREN.'/enrich/inpi'],
+    'POST /api/companies/{siren}/enrich/pappers' => ['POST', '/api/companies/'.InseePayload::SIREN.'/enrich/pappers'],
+    'POST /api/companies/{siren}/enrich/infogreffe' => ['POST', '/api/companies/'.InseePayload::SIREN.'/enrich/infogreffe'],
+    'POST /api/module-vendeur/vendeurs/{siren}/enrich/annuaire' => ['POST', '/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/annuaire'],
+    'POST /api/module-vendeur/vendeurs/{siren}/enrich/inpi' => ['POST', '/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/inpi'],
+    'POST /api/module-vendeur/vendeurs/{siren}/enrich/infogreffe' => ['POST', '/api/module-vendeur/vendeurs/'.InseePayload::SIREN.'/enrich/infogreffe'],
+    'POST /api/module-cessions/cessions/{siren}/enrich/inpi' => ['POST', '/api/module-cessions/cessions/'.InseePayload::SIREN.'/enrich/inpi'],
 ]);

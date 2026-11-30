@@ -23,13 +23,19 @@ final class EcrireTranches extends Tache
 
     protected $description = 'Écrit la tranche d\'effectif du fichier SIRENE chez chaque entreprise du stock, et son historique';
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle : la dépendance au
-     * chargement du stock SIRENE se pose avec la planification.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification et le chargement du stock SIRENE, dont il lit les tranches (#534).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises', 'identite:charger-stock-sirene'];
     }
 
     protected function executer(): void

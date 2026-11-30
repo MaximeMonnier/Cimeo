@@ -32,8 +32,6 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withSchedule(function (Schedule $schedule): void {
-        $enableAnnuaireTasks = filter_var(env('SCHEDULE_ENABLE_ANNUAIRE_TASKS', true), FILTER_VALIDATE_BOOLEAN);
-
         // ⚠️ withoutOverlapping() prend des MINUTES (Laravel : `expiresAt * 60`), pas des secondes.
         //    Le verrou survit au process : trop long, il gèle la commande sans qu'elle apparaisse
         //    jamais en échec. Mesuré le 19/08/2026 : `3600` = 60 h, enrich:annuaire gelée 2 jours.
@@ -123,43 +121,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ valuation:calculate COMPLETED at '.now()));
 
         // ========================
-        // ENRICHISSEMENT INPI BODACC (Module Cessions) — 05:00
-        // Tout le quota INPI (10k appels/j = ~5000 SIRENs) est alloué au Module Cessions.
-        // Pour le Module Reprise, lancer manuellement :
-        //   php artisan companies:enrich-inpi --limit=5000
-        // ========================
-        $schedule->command('bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600')
-            ->dailyAt('05:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(360)
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-inpi FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-inpi COMPLETED at '.now()));
-
-        // DÉSACTIVÉ — Module Reprise INPI (quota basculé sur Module Cessions)
-        // Réactiver quand Module Cessions sera suffisamment enrichi (~96 jours à 5000/j)
-        // $schedule->command('companies:enrich-inpi --limit=5000')
-        //     ->dailyAt('05:00')
-        //     ->timezone('Europe/Paris')
-        //     ->withoutOverlapping(360)
-        //     ->runInBackground()
-        //     ->onFailure(fn() => \Log::error('🔴 companies:enrich-inpi FAILED at ' . now()))
-        //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
-
-        // ========================
         // CHAÎNE DE NUIT — 01:15
         // ========================
-        // Chaîne de nuit des procédures et de l'identité (ADR-012, ADR-013) : lit le BODACC de la
-        // veille, rattache les annonces, requalifie les entreprises, puis met à jour l'identité des
-        // entreprises (fichier SIRENE mensuel, entreprises en attente, registre, géocodage, purge) ;
-        // chaque tâche a sa ligne dans `cron_runs`. Verrou de 12 h pour les passages de rattrapage
+        // Chaîne de nuit des procédures, de l'identité, des dirigeants, des comptes et des effectifs
+        // (ADR-012, ADR-013, ADR-015) : lit le BODACC de la veille, rattache les annonces, requalifie
+        // les entreprises, puis met à jour l'identité des entreprises (fichier SIRENE mensuel,
+        // entreprises en attente, registre, géocodage, purge), les dirigeants (Annuaire, rattachement,
+        // registre), les comptes (ratios, dépôts du BODACC, bilans PDF, rattachement) et les tranches
+        // d'effectif ; chaque tâche a sa ligne dans `cron_runs`. Verrou de 12 h pour les passages de rattrapage
         // et le chargement mensuel du fichier SIRENE (plusieurs heures).
         // ⚠️ Après les calculs de 00:00 à 01:00 : l'`INSERT … SELECT` de `vendeur:rebuild-potentiels`
         //    verrouille les lignes de `bodacc_scan` qu'il lit. Partie à 21:00, la chaîne l'a croisé
         //    le 22/11/2026 et une écriture de `identite:completer-registre` a échoué sur l'attente
         //    de verrou (#480). Mesuré en prod cette nuit-là : reconstruction finie à 00:47, valorisation
-        //    à 01:02. Une chaîne longue croise `bodacc:enrich-inpi` (05:00) : tous deux n'écrivent
-        //    `bodacc_scan` que par `UPDATE … WHERE siren`, hors transaction, aux verrous brefs.
+        //    à 01:02. Une chaîne longue croise les appels au RNE (à :05 de chaque heure dès 02:00) :
+        //    `bodacc_scan` ne s'y écrit que par `UPDATE … WHERE siren`, hors transaction, aux verrous brefs.
         //    Prix accepté (ADR-013) : scores et valorisation lisent la qualification de la veille.
         $schedule->command('taches:enchainer nuit')
             ->dailyAt('01:15')
@@ -170,8 +146,30 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ taches:enchainer nuit COMPLETED at '.now()));
 
         // ========================
+        // APPELS AU RNE — chaque heure à :05, hors de la chaîne (ADR-015)
+        // ========================
+        // Un seul à la fois sur une heure donnée, aucun au départ de la chaîne de nuit (01:15), qu'une
+        // chaîne longue peut croiser : chacun son créneau, verrou de 55 min, sous l'heure qui le
+        // sépare du suivant. Délais attendus, à mesurer :
+        // dirigeants des cibles sans mandat `rne` en ~30 jours (8 passages de 150 par jour), liste et
+        // PDF des bilans des cibles en ~55 jours (8 passages de 80).
+        foreach ([
+            'dirigeants:rafraichir-modifies' => ['02:00', '07:59'],
+            'dirigeants:rafraichir-cibles' => ['08:00', '15:59'],
+            'comptes:telecharger-bilans-pdf' => ['16:00', '23:59'],
+        ] as $commande => [$debut, $fin]) {
+            // `timezone()` avant `between()` : `between()` lit le fuseau au moment où il est appelé.
+            $schedule->command($commande)
+                ->hourlyAt(5)
+                ->timezone('Europe/Paris')
+                ->between($debut, $fin)
+                ->withoutOverlapping(55)
+                ->runInBackground()
+                ->onFailure(fn () => \Log::error("🔴 {$commande} FAILED at ".now()));
+        }
+
+        // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
-        // Après l'enrichissement INPI du matin.
         // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
         // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
@@ -257,21 +255,6 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn () => \Log::error('🔴 carte:warm FAILED at '.now()));
 
         // ========================
-        // ENRICHISSEMENT ANNUAIRE — 12:00  (RÉACTIVÉ le 2026-06-06 après expiration du ban IP data.gouv)
-        // ========================
-        // Avait été désactivé le temps du test de silence Annuaire (IP de prod bannie).
-        // ⚠️ Si le ban réapparaît : recommenter ce bloc + vérifier l'IP via curl depuis le VPS.
-        if ($enableAnnuaireTasks) {
-            $schedule->command('enrich:annuaire')
-                ->dailyAt('12:00')
-                ->timezone('Europe/Paris')
-                ->withoutOverlapping(960)
-                ->runInBackground()
-                ->onFailure(fn () => \Log::error('🔴 enrich:annuaire FAILED at '.now()))
-                ->onSuccess(fn () => \Log::info('✅ enrich:annuaire COMPLETED at '.now()));
-        }
-
-        // ========================
         // RÉCAP CRONS (monitoring ntfy) — 20:00
         // Envoie un récap quotidien de l'état des crons (réussis / échoués / non exécutés).
         // Voir App\Console\Commands\CronDigestCommand + App\Listeners\RecordCronRun.
@@ -346,7 +329,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ listings:cleanup COMPLETED at '.now()));
 
         // ========================
-        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après l'enrichissement INPI)
+        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet)
         // ========================
         $schedule->command('decp:import --force')
             ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr

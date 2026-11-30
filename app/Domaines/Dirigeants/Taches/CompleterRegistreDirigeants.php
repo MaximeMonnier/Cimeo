@@ -35,12 +35,20 @@ final class CompleterRegistreDirigeants extends Tache
 
     protected $description = 'Rend au registre le dirigeant principal et le capital des SIREN changés depuis le dernier passage';
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification, le complément de l'Annuaire et le rattachement des mandats, dont il
+     * rend le dirigeant principal au registre (#534).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises', 'dirigeants:completer-annuaire', 'dirigeants:rattacher'];
     }
 
     protected function executer(): void
