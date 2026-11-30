@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Domaines\Commun\Taches;
+
+use App\Domaines\Commun\AppelsExternes\InpiFichiers\ArchiveIllisible;
+use App\Domaines\Commun\AppelsExternes\InpiFichiers\ArchiveInpi;
+use App\Domaines\Commun\AppelsExternes\InpiFichiers\ClientInpiFichiers;
+use App\Domaines\Commun\AppelsExternes\InpiFichiers\StockInpi;
+use App\Domaines\Commun\Fichiers\DisqueEntreprises;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use JsonMachine\Exception\JsonMachineException;
+
+/**
+ * Charge un stock du serveur de fichiers de l'INPI (ADR-015, § Fichiers de l'INPI) : chaque nuit,
+ * un listage ; un stock nouveau est téléchargé sur le disque `entreprises`, lu entrée par entrée,
+ * la position (`nom|entrées lues`) posée après chacune, puis supprimé. Un passage s'arrête après
+ * `--minutes` ; le suivant reprend à l'entrée d'après. Une entrée illisible est un échec compté,
+ * et la lecture passe à la suivante.
+ */
+abstract class TacheStockInpi extends Tache
+{
+    private const DOSSIER = 'inpi';
+
+    private const FINI = 'fini';
+
+    /** 12 h : au-delà, un chargement est tenu pour mort et le verrou libéré. */
+    private const VERROU_SECONDES = 43200;
+
+    public function __construct(private readonly ClientInpiFichiers $client)
+    {
+        parent::__construct();
+    }
+
+    /**
+     * @return string `StockInpi::FORMALITES` ou `StockInpi::COMPTES_ANNUELS`
+     */
+    abstract protected function prefixe(): string;
+
+    /**
+     * Écrit les fiches d'une entrée de l'archive, datées du jour du stock.
+     *
+     * @param  iterable<mixed>  $fiches
+     */
+    abstract protected function lireEntree(iterable $fiches, CarbonInterface $le): void;
+
+    /**
+     * @return list<string> les décomptes propres à la tâche, affichés à la fin du passage
+     */
+    abstract protected function decomptes(): array;
+
+    public function chaine(): ?string
+    {
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification : un stock nouveau (plusieurs heures de lecture) ne retarde pas les
+     * procédures (#535).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises'];
+    }
+
+    protected function executer(): void
+    {
+        $minutes = $this->optionEntiere('minutes', 1);
+
+        if ($minutes === null) {
+            $this->echec('--minutes doit être un entier positif');
+
+            return;
+        }
+
+        $verrou = Cache::lock("{$this->getName()}:verrou", self::VERROU_SECONDES);
+
+        if (! $verrou->get()) {
+            $this->echec('chargement déjà en cours');
+
+            return;
+        }
+
+        try {
+            $this->charger($minutes);
+        } finally {
+            $verrou->release();
+        }
+
+        foreach ($this->decomptes() as $ligne) {
+            $this->line($ligne);
+        }
+    }
+
+    private function charger(int $minutes): void
+    {
+        $stock = $this->client->plusRecent($this->prefixe());
+        [$nom, $lues] = array_pad(explode('|', (string) $this->position(), 2), 2, null);
+
+        if ($nom === $stock->nom && $lues === self::FINI) {
+            $this->info("Stock {$stock->nom} déjà chargé.");
+
+            return;
+        }
+
+        $chemin = Storage::disk(DisqueEntreprises::NOM)->path(self::DOSSIER.'/'.$stock->nom);
+
+        if (! $this->client->telecharger($stock, $chemin)) {
+            $this->info("Stock {$stock->nom} déjà téléchargé.");
+        }
+
+        $this->supprimerAnciens($stock);
+        $entrees = ArchiveInpi::entrees($chemin);
+        $fin = Date::now()->addMinutes($minutes);
+
+        for ($i = $nom === $stock->nom ? (int) $lues : 0; $i < count($entrees); $i++) {
+            if (Date::now()->greaterThanOrEqualTo($fin)) {
+                $this->info("Arrêt après {$minutes} min : {$i} entrées lues sur ".count($entrees).'.');
+
+                return;
+            }
+
+            try {
+                $this->lireEntree(ArchiveInpi::fiches($chemin, $entrees[$i]), $stock->date);
+            } catch (ArchiveIllisible|JsonMachineException $erreur) {
+                $this->echec($erreur, ['stock' => $stock->nom, 'entree' => $entrees[$i]]);
+            }
+
+            $this->avancer("{$stock->nom}|".($i + 1));
+        }
+
+        $this->avancer("{$stock->nom}|".self::FINI);
+        File::delete($chemin);
+        $this->info("Stock {$stock->nom} chargé : ".count($entrees).' entrées.');
+    }
+
+    /**
+     * Une archive d'un stock précédent du même jeu, qu'un stock nouveau rend inutile.
+     */
+    private function supprimerAnciens(StockInpi $stock): void
+    {
+        $disque = Storage::disk(DisqueEntreprises::NOM);
+
+        foreach ($disque->files(self::DOSSIER) as $fichier) {
+            $nom = basename($fichier);
+
+            if (str_starts_with($nom, $this->prefixe()) && ! str_starts_with($nom, $stock->nom)) {
+                $disque->delete($fichier);
+            }
+        }
+    }
+}
