@@ -6,16 +6,17 @@ use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Commun\Regles\NouvelEssai;
 use App\Domaines\Commun\Taches\TacheEnPhases;
 use App\Domaines\Dirigeants\Ecriture\ComplementDirigeants;
+use App\Domaines\Dirigeants\Ecriture\MandatsDuSiren;
 use App\Models\Company;
-use App\Models\CompanyOfficer;
 use App\Models\RneEntreprise;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Date;
 
 /**
- * Complète par la Recherche d'entreprises les dirigeants des entreprises qui n'en ont aucun
- * (ADR-015), par clé, en deux phases écrites dans la position : les cibles, puis les autres. Une
+ * Complète par la Recherche d'entreprises les dirigeants des entreprises sans mandat du nouveau code
+ * (ADR-015) : aucun mandat, ou seulement ceux de l'ancien code, que la reprise efface ensuite
+ * (#552). Par clé, en deux phases écrites dans la position : les cibles, puis les autres. Une
  * entreprise que la Recherche d'entreprises ne rend pas, ou sans dirigeant, est datée
  * (`annuaire_essai_le`) et n'est réessayée qu'après le délai de `NouvelEssai`.
  */
@@ -25,9 +26,13 @@ final class CompleterDirigeantsAnnuaire extends TacheEnPhases
 
     private const PHASE_AUTRES = 'autres';
 
-    protected $signature = 'dirigeants:completer-annuaire {--limite=2000 : nombre d\'entreprises essayées au plus par passage}';
+    /**
+     * 10000 par passage : environ 52 minutes au débit mesuré en dev le 2026-11-30 (300 entreprises en
+     * 93 s, 3,2 par seconde, sous les 240 par minute de la porte `annuaire`, `config/appels_externes.php`).
+     */
+    protected $signature = 'dirigeants:completer-annuaire {--limite=10000 : nombre d\'entreprises essayées au plus par passage}';
 
-    protected $description = 'Complète par la Recherche d\'entreprises les dirigeants des entreprises qui n\'en ont aucun';
+    protected $description = 'Complète par la Recherche d\'entreprises les dirigeants des entreprises sans mandat du nouveau code';
 
     private int $sirenMalForme = 0;
 
@@ -75,7 +80,7 @@ final class CompleterDirigeantsAnnuaire extends TacheEnPhases
             ->select(['id', 'siren'])
             ->where('siren', '<>', '')
             ->where('is_target', $phase === self::PHASE_CIBLES)
-            ->whereNotIn('siren', CompanyOfficer::query()->select('siren')->whereNotNull('siren'))
+            ->whereNotIn('siren', MandatsDuSiren::sirenCouverts())
             ->whereNotIn('siren', RneEntreprise::query()
                 ->select('siren')
                 ->where('annuaire_essai_le', '>=', NouvelEssai::depuis(Date::now())));

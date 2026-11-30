@@ -16,9 +16,6 @@ final class RepriseAnciensDirigeants
     /** Sources de l'ancien code. */
     public const SOURCES_ANCIENNES = ['annuaire', 'inpi', 'inpi_formalites', 'pappers'];
 
-    /** Sources du nouveau code : un SIREN qui a un mandat de l'une d'elles est couvert. */
-    private const SOURCES_NOUVELLES = [EcritureDirigeants::SOURCE, ComplementDirigeants::SOURCE];
-
     /**
      * Les mandats écrits sans SIREN, dont l'entreprise en a un.
      *
@@ -53,7 +50,7 @@ final class RepriseAnciensDirigeants
     {
         return CompanyOfficer::query()
             ->whereIn('source', self::SOURCES_ANCIENNES)
-            ->whereIn('siren', CompanyOfficer::query()->select('siren')->whereIn('dirigeants_source', self::SOURCES_NOUVELLES));
+            ->whereIn('siren', MandatsDuSiren::sirenCouverts());
     }
 
     /**
