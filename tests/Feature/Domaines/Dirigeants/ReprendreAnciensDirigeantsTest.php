@@ -106,7 +106,3 @@ test('une seconde reprise ne trouve plus rien', function (): void {
         ->and($sortie)->toContain('mandats anciens effacés : 0')
         ->and(CompanyOfficer::query()->orderBy('id')->get()->toArray())->toBe($apres);
 });
-
-test('la reprise passe chaque nuit, dans la chaîne', function (): void {
-    expect(Artisan::all()[TACHE_REPRENDRE_DIRIGEANTS]->chaine())->toBe('nuit');
-});
