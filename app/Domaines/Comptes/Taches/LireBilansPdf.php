@@ -51,12 +51,19 @@ final class LireBilansPdf extends Tache
         parent::__construct();
     }
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification (#534) : un échec de Claude n'empêche ni les autres comptes ni les effectifs.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises'];
     }
 
     protected function executer(): void

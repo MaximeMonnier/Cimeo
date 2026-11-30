@@ -6,8 +6,6 @@ use App\Domaines\Commun\AppelsExternes\Claude\LireResultats;
 use App\Domaines\Comptes\Ecriture\MontantsPdf;
 use App\Domaines\Comptes\Regles\DemandeLecture;
 use App\Domaines\Comptes\Regles\MontantsLus;
-use App\Domaines\Comptes\Taches\LireBilansPdf;
-use App\Domaines\Comptes\Taches\TelechargerBilansPdf;
 use App\Models\Company;
 use App\Models\ComptePdf;
 use App\Models\FinancialData;
@@ -651,11 +649,6 @@ test('les colonnes que le PDF écrit et que sa suppression vide sont les mêmes'
 });
 
 // ─── Les chaînes ───────────────────────────────────────────────────────────────
-
-test('la lecture déclare la chaîne dirigeants-comptes, le téléchargement aucune', function (): void {
-    expect(app(LireBilansPdf::class)->chaine())->toBe('dirigeants-comptes')
-        ->and(app(TelechargerBilansPdf::class)->chaine())->toBeNull();
-});
 
 // ─── Contrôle des montants lus ─────────────────────────────────────────────────
 

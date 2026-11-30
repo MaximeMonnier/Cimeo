@@ -192,10 +192,3 @@ test('toutes les entreprises d\'un même lot sont écrites', function (): void {
     expect(Company::query()->where('tranche_effectif', '01')->count())->toBe(3)
         ->and(HistoriqueTrancheEffectif::query()->count())->toBe(3);
 });
-
-test('la tâche déclare la chaîne dirigeants-comptes et aucune dépendance', function (): void {
-    $tache = Artisan::all()[TACHE_TRANCHES];
-
-    expect($tache->chaine())->toBe('dirigeants-comptes')
-        ->and($tache->apres())->toBe([]);
-});

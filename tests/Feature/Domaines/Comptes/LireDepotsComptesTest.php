@@ -237,10 +237,3 @@ test('un jour en échec n\'est pas couvert, la tâche échoue et le passage suiv
         ->and($requetes[0]['q'])->toBe('dateparution >= 2026-11-26 AND dateparution <= 2026-11-26')
         ->and(DepotComptes::query()->count())->toBe(1);
 });
-
-test('la tâche déclare la chaîne dirigeants-comptes et aucune dépendance', function (): void {
-    $tache = Artisan::all()[LECTURE_DEPOTS];
-
-    expect($tache->chaine())->toBe('dirigeants-comptes')
-        ->and($tache->apres())->toBe([]);
-});

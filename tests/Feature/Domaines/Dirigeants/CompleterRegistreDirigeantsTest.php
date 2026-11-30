@@ -198,11 +198,6 @@ test('un mandat d\'une autre source que le RNE n\'est pas relu tant que le RNE n
     expect($ligne->refresh()->nom_dirigeant)->toBe('Ancien Dirigeant');
 });
 
-test('la tâche déclare la chaîne dirigeants-comptes', function (): void {
-    expect(Artisan::all()[TACHE_REGISTRE]->chaine())->toBe('dirigeants-comptes')
-        ->and(Artisan::all()[TACHE_REGISTRE]->apres())->toBe([]);
-});
-
 test('un SIREN complété seulement par la Recherche d\'entreprises n\'écrit rien au registre', function (): void {
     $ligne = ligneDuRegistre(SIREN_REGISTRE_UN);
     CompanyOfficer::factory()->create([

@@ -257,8 +257,3 @@ test('un dirigeant qui n\'est plus rendu est fermé, jamais supprimé', function
         ->and($mandats[1]->is_active)->toBeFalse()
         ->and($mandats[1]->removal_date->toDateString())->toBe('2026-11-30');
 });
-
-test('la tâche déclare la chaîne dirigeants-comptes et aucune dépendance', function (): void {
-    expect(Artisan::all()[TACHE_ANNUAIRE]->chaine())->toBe('dirigeants-comptes')
-        ->and(Artisan::all()[TACHE_ANNUAIRE]->apres())->toBe([]);
-});

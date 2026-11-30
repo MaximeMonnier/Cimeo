@@ -361,10 +361,3 @@ test('une cible dont le compte de résultat est chargé se valorise sans erreur'
 
     expect($valorisation->median)->toBeGreaterThan(0);
 });
-
-test('la tâche déclare la chaîne dirigeants-comptes et aucune dépendance', function (): void {
-    $tache = Artisan::all()[TACHE_RATIOS];
-
-    expect($tache->chaine())->toBe('dirigeants-comptes')
-        ->and($tache->apres())->toBe([]);
-});

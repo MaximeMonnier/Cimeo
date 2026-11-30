@@ -28,13 +28,19 @@ final class RattacherDirigeants extends Tache
 
     private int $sirenMalForme = 0;
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle : la dépendance à
-     * la création des entreprises en attente se pose avec la planification.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification et la création des entreprises en attente, qu'il rattache (#534).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'];
     }
 
     protected function executer(): void

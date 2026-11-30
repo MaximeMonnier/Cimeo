@@ -42,12 +42,19 @@ final class LireDepotsBodacc extends Tache
         parent::__construct();
     }
 
-    /**
-     * Chaîne non planifiée jusqu'à la bascule (#534), sans dépendance hors d'elle.
-     */
     public function chaine(): ?string
     {
-        return 'dirigeants-comptes';
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification, et après la lecture des annonces du BODACC, même service `bodacc` (#534).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises', 'procedures:lire-annonces-bodacc'];
     }
 
     protected function executer(): void
