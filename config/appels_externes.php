@@ -49,6 +49,9 @@ return [
         'economie' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000],
         // Aucun quota publié pour l'export du jeu, un fichier par mise à jour du jeu (mensuelle).
         'economie_fichiers' => ['par_minute' => 2, 'envois' => 3, 'pause_ms' => 5000],
+        // Serveur de fichiers de l'INPI (FTP) : aucun quota publié ; un listage par nuit et par
+        // stock, un téléchargement par stock nouveau (ADR-015, § Fichiers de l'INPI).
+        'inpi_fichiers' => ['par_minute' => 6, 'envois' => 3, 'pause_ms' => 5000],
         // API des lots de Claude : les limites dépendent du niveau du compte, publiées avec le
         // niveau, https://platform.claude.com/docs/en/api/rate-limits (non relues pour #533). 30 par
         // minute est le choix du ticket, à confronter à cette page avec la clé du compte (#534) ; un
