@@ -127,17 +127,19 @@ test('un exercice par année : la clôture la plus tardive est gardée', functio
     ]);
 });
 
-test('un SIREN hors du périmètre suivi est ignoré ; un compte mal formé est un échec compté qui n\'arrête rien', function (): void {
+test('un SIREN hors du périmètre suivi est ignoré, même mal formé ; un compte suivi mal formé est un échec compté qui n\'arrête rien', function (): void {
     stockDesComptes([
         StocksInpiEssai::complete(STOCK_COMPTES_HORS_PERIMETRE, '2024-12-31', 1_000, 100),
-        ['siren' => 'ABC', 'bilanSaisi' => []],
+        ['siren' => STOCK_COMPTES_HORS_PERIMETRE, 'bilanSaisi' => []],
+        ['siren' => STOCK_COMPTES_ENTREPRISE, 'bilanSaisi' => []],
+        ['bilanSaisi' => []],
         StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2024-12-31', 2_000, 200),
     ]);
 
     expect(Artisan::call('comptes:charger-stock-inpi'))->toBe(1)
         ->and(bilansEcrits())->toBe([STOCK_COMPTES_ENTREPRISE.' 2024-12-31' => ['total_assets' => 2_000, 'equity' => 200]])
-        ->and(Artisan::output())->toContain('traités : 1, échecs : 1')
-        ->toContain('comptes hors du périmètre suivi : 1');
+        ->and(Artisan::output())->toContain('traités : 1, échecs : 2')
+        ->toContain('comptes hors du périmètre suivi : 2');
 });
 
 test('le bilan rejoint le compte de résultat du même exercice, dont la source reste la première', function (): void {

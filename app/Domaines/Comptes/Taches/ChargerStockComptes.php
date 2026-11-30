@@ -3,6 +3,7 @@
 namespace App\Domaines\Comptes\Taches;
 
 use App\Domaines\Commun\AppelsExternes\InpiFichiers\StockInpi;
+use App\Domaines\Commun\Regles\PerimetreSuivi;
 use App\Domaines\Commun\Taches\TacheStockInpi;
 use App\Domaines\Comptes\Ecriture\Bilan;
 use App\Domaines\Comptes\Ecriture\LotDExercices;
@@ -40,31 +41,68 @@ final class ChargerStockComptes extends TacheStockInpi
         return StockInpi::COMPTES_ANNUELS;
     }
 
+    /**
+     * Le périmètre suivi d'abord, comme pour le stock du RNE : un compte mal formé d'une entreprise
+     * qu'on ne suit pas est ignoré, pas compté en échec. Un compte sans SIREN en est un.
+     */
     protected function ecrireLot(array $fiches, CarbonInterface $le): void
     {
-        $lot = [];
+        $parSiren = [];
 
         foreach ($fiches as $compte) {
-            try {
-                $liasse = LiasseInpi::depuis($compte);
-            } catch (CompteMalForme $erreur) {
-                $this->echec($erreur);
+            $siren = is_array($compte) ? ($compte['siren'] ?? null) : null;
+
+            if (! is_string($siren)) {
+                $this->echec(new CompteMalForme);
 
                 continue;
             }
 
-            if ($liasse === null) {
-                $this->nonLus++;
+            $parSiren[$siren][] = $compte;
+        }
 
-                continue;
+        // Clés numériques d'un tableau PHP : rendues en texte, comme les SIREN lus.
+        $sirens = array_map(strval(...), array_keys($parSiren));
+        $suivis = PerimetreSuivi::parmi($sirens);
+        $estSuivi = array_flip($suivis);
+        $lot = [];
+
+        foreach ($sirens as $siren) {
+            if (! isset($estSuivi[$siren])) {
+                $this->horsPerimetre += count($parSiren[$siren]);
             }
+        }
 
-            $lot[] = $liasse;
+        foreach ($suivis as $siren) {
+            foreach ($parSiren[$siren] as $compte) {
+                $liasse = $this->liasse($compte);
+
+                if ($liasse !== null) {
+                    $lot[] = $liasse;
+                }
+            }
         }
 
         if ($lot !== []) {
             $this->ecrireLiasses($lot, $le);
         }
+    }
+
+    private function liasse(mixed $compte): ?LiasseInpi
+    {
+        try {
+            $liasse = LiasseInpi::depuis($compte);
+        } catch (CompteMalForme $erreur) {
+            $this->echec($erreur);
+
+            return null;
+        }
+
+        if ($liasse === null) {
+            $this->nonLus++;
+        }
+
+        return $liasse;
     }
 
     protected function decomptes(): array
@@ -81,8 +119,8 @@ final class ChargerStockComptes extends TacheStockInpi
      */
     private function ecrireLiasses(array $lot, CarbonInterface $le): void
     {
+        // Le lot ne porte que des SIREN suivis : seuls les SIREN mal formés restent à compter.
         $exercices = LotDExercices::depuis($lot);
-        $this->horsPerimetre += $exercices->horsPerimetre;
         $this->sirenMalForme += $exercices->sirenMalFormes;
 
         $this->traite(Bilan::ecrire($exercices->exercices, $exercices->entreprises, $le));
