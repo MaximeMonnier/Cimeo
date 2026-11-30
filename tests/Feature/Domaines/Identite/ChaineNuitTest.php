@@ -5,6 +5,7 @@ use App\Domaines\Commun\AppelsExternes\Ban\Geocoder;
 use App\Domaines\Commun\AppelsExternes\Bodacc\LireAnnoncesDuJour;
 use App\Domaines\Commun\AppelsExternes\DataGouv\LireJeuSirene;
 use App\Domaines\Commun\AppelsExternes\Economie\LireJeu;
+use App\Domaines\Commun\AppelsExternes\InpiFichiers\TransportFtp;
 use App\Domaines\Commun\AppelsExternes\Insee\LireUniteLegale;
 use App\Domaines\Commun\Rattachement\Rattachement;
 use App\Models\Company;
@@ -18,8 +19,10 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Tests\Support\AppelsExternes\TransportFtpEssai;
 use Tests\Support\DataGouvPayload;
 use Tests\Support\InseePayload;
+use Tests\Support\StocksInpiEssai;
 
 /*
  * Chaîne de nuit (ADR-012, ADR-013, ADR-015) : lire le BODACC, puis rattacher et qualifier, puis les
@@ -41,9 +44,11 @@ const TACHES_DE_L_IDENTITE = [
 /** Les tâches des dirigeants, des comptes et des effectifs, et celles qu'elles attendent (#534). */
 const TACHES_DIRIGEANTS_COMPTES = [
     'comptes:charger-ratios' => ['procedures:qualifier-entreprises', 'identite:charger-stock-sirene'],
+    'comptes:charger-stock-inpi' => ['procedures:qualifier-entreprises'],
     'comptes:lire-bilans-pdf' => ['procedures:qualifier-entreprises'],
     'comptes:lire-depots-bodacc' => ['procedures:qualifier-entreprises', 'procedures:lire-annonces-bodacc'],
     'comptes:rattacher' => ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'],
+    'dirigeants:charger-stock-rne' => ['procedures:qualifier-entreprises'],
     'dirigeants:completer-annuaire' => ['procedures:qualifier-entreprises'],
     'dirigeants:completer-registre' => ['procedures:qualifier-entreprises', 'dirigeants:rattacher'],
     'dirigeants:rattacher' => ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'],
@@ -70,6 +75,11 @@ beforeEach(function (): void {
     // Jeu des ratios déjà chargé, dépôts du BODACC couverts jusqu'à l'avant-veille : un seul jour à lire.
     TacheAvancement::query()->create(['tache' => 'comptes:charger-ratios', 'position' => RATIOS_MODIFIES]);
     TacheAvancement::query()->create(['tache' => 'comptes:lire-depots-bodacc', 'position' => '2026-11-06']);
+    // Stocks de l'INPI déjà chargés : chaque tâche liste le serveur, sans télécharger.
+    config(['services.inpi_fichiers.utilisateur' => 'utilisateur-essai', 'services.inpi_fichiers.mot_de_passe' => 'mot-de-passe-essai']);
+    app()->instance(TransportFtp::class, new TransportFtpEssai([StocksInpiEssai::FORMALITES => 'x', StocksInpiEssai::COMPTES => 'x']));
+    TacheAvancement::query()->create(['tache' => 'dirigeants:charger-stock-rne', 'position' => StocksInpiEssai::FORMALITES.'|fini']);
+    TacheAvancement::query()->create(['tache' => 'comptes:charger-stock-inpi', 'position' => StocksInpiEssai::COMPTES.'|fini']);
 });
 
 afterEach(function (): void {
@@ -247,5 +257,5 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
             'dirigeants:rattacher' => 'ignored',
             'dirigeants:completer-registre' => 'ignored',
             'dirigeants:reprendre-anciens' => 'ignored',
-        ] + array_fill_keys(['comptes:charger-ratios', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
+        ] + array_fill_keys(['comptes:charger-ratios', 'comptes:charger-stock-inpi', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'dirigeants:charger-stock-rne', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
 });

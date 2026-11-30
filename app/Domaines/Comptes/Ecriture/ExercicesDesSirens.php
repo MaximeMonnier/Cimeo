@@ -2,8 +2,11 @@
 
 namespace App\Domaines\Comptes\Ecriture;
 
+use App\Domaines\Comptes\Regles\ExerciceDeLAnnee;
+use App\Domaines\Comptes\Regles\ExerciceLu;
 use App\Models\FinancialData;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -61,6 +64,67 @@ final class ExercicesDesSirens
         }
 
         return $parSiren;
+    }
+
+    /**
+     * Une ligne par SIREN et par année, choisie par `ExerciceDeLAnnee` (R38), pour toute source
+     * principale : une ligne de la même année, quelle que soit sa source (`datainfogreffe`, ancien
+     * code, PDF, autre groupe), est reprise si sa clôture n'est pas plus tardive (ADR-011, « Source
+     * et date ») ; plus tardive, elle tient l'année et l'exercice n'écrit rien. Une ligne qui change
+     * de clôture perd tous les montants de l'autre exercice (`changerDeCloture()`).
+     *
+     * @template T of ExerciceLu
+     *
+     * @param  array<string, T>  $exercices  retenus (`ExerciceRetenu::retenir()`), tous de SIREN du périmètre suivi
+     * @param  array<int|string, int>  $entreprises  id de l'entreprise, par SIREN (`Rattachement::correspondances()`)
+     * @param  Closure(FinancialData, T): void  $ecrire  écrit le groupe de la source sur la ligne, siren et clôture posés, et l'enregistre
+     * @return int le nombre d'exercices écrits
+     */
+    public static function ecrireParAnnee(array $exercices, array $entreprises, Closure $ecrire): int
+    {
+        if ($exercices === []) {
+            return 0;
+        }
+
+        $parSiren = self::lire(array_values(array_unique(array_map(
+            static fn (ExerciceLu $exercice): string => $exercice->siren,
+            $exercices,
+        ))), $entreprises);
+        $ecrits = 0;
+
+        foreach ($exercices as $exercice) {
+            $lignes = $parSiren[$exercice->siren];
+            $choix = ExerciceDeLAnnee::pour($lignes, $exercice->dateCloture);
+
+            if ($choix->tenueParUnePlusTardive) {
+                continue;
+            }
+
+            $ligne = $choix->ligne ?? new FinancialData;
+
+            if ($choix->changeDeCloture($exercice->dateCloture)) {
+                self::changerDeCloture($ligne, $exercice->dateCloture);
+            }
+
+            $cloture = $exercice->dateCloture->toDateString();
+
+            $ligne->fill([
+                'siren' => $exercice->siren,
+                'company_id' => self::entreprisePermise($lignes, $ligne, $entreprises[$exercice->siren] ?? null, $cloture),
+                'fiscal_year' => $exercice->annee(),
+                'fiscal_year_end' => $cloture,
+            ]);
+
+            $ecrire($ligne, $exercice);
+
+            if ($choix->ligne === null) {
+                $lignes->push($ligne);
+            }
+
+            $ecrits++;
+        }
+
+        return $ecrits;
     }
 
     /**

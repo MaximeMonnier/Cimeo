@@ -13,8 +13,10 @@ final class ExerciceRetenu
      * Les comptes consolidés sont écartés : ils décrivent le groupe, non l'unité du SIREN. À date
      * de clôture égale, la première ligne lue est gardée.
      *
-     * @param  iterable<LigneRatios>  $lignes
-     * @return array<string, LigneRatios> par clé `siren|année` (`cle()`)
+     * @template T of ExerciceLu
+     *
+     * @param  iterable<T>  $lignes
+     * @return array<string, T> par clé `siren|année` (`cle()`)
      */
     public static function retenir(iterable $lignes): array
     {

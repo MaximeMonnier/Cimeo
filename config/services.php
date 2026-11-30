@@ -53,6 +53,13 @@ return [
         'proxy' => env('INPI_PROXY'),
     ],
 
+    // Serveur de fichiers de l'INPI, identifiants propres (ADR-015, § Fichiers de l'INPI).
+    'inpi_fichiers' => [
+        'adresse' => 'ftp://www.inpi.net/',
+        'utilisateur' => env('INPI_FICHIERS_UTILISATEUR'),
+        'mot_de_passe' => env('INPI_FICHIERS_MOT_DE_PASSE'),
+    ],
+
     'infogreffe' => [
         'api_key' => env('INFOGREFFE_API_KEY'),
     ],

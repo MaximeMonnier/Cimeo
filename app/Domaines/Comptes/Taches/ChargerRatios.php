@@ -8,12 +8,9 @@ use App\Domaines\Commun\AppelsExternes\Economie\LireJeu;
 use App\Domaines\Commun\AppelsExternes\Economie\TelechargerJeu;
 use App\Domaines\Commun\AppelsExternes\Porte;
 use App\Domaines\Commun\Fichiers\DisqueEntreprises;
-use App\Domaines\Commun\Rattachement\Rattachement;
-use App\Domaines\Commun\Rattachement\SirenInvalide;
-use App\Domaines\Commun\Regles\PerimetreSuivi;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Comptes\Ecriture\CompteResultat;
-use App\Domaines\Comptes\Regles\ExerciceRetenu;
+use App\Domaines\Comptes\Ecriture\LotDExercices;
 use App\Domaines\Comptes\Regles\LigneRatios;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Date;
@@ -135,21 +132,9 @@ final class ChargerRatios extends Tache
      */
     private function ecrireLot(array $lot, CarbonInterface $le): void
     {
-        $suivis = PerimetreSuivi::parmi(array_map(static fn (LigneRatios $ligne): string => $ligne->siren, $lot));
-        $valides = [];
+        $exercices = LotDExercices::depuis($lot);
+        $this->sirenMalForme += $exercices->sirenMalFormes;
 
-        // Un SIREN mal formé n'a pas d'entreprise : compté à part, sans faire échouer la tâche.
-        foreach ($suivis as $siren) {
-            try {
-                $valides[Rattachement::valider($siren)] = true;
-            } catch (SirenInvalide) {
-                $this->sirenMalForme++;
-            }
-        }
-
-        $entreprises = Rattachement::correspondances(array_map(strval(...), array_keys($valides)));
-        $exercices = ExerciceRetenu::retenir(array_filter($lot, static fn (LigneRatios $ligne): bool => isset($valides[$ligne->siren])));
-
-        $this->traite(CompteResultat::ecrire($exercices, $entreprises, $le));
+        $this->traite(CompteResultat::ecrire($exercices->exercices, $exercices->entreprises, $le));
     }
 }
