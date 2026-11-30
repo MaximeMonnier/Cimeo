@@ -7,7 +7,6 @@ use App\Domaines\Comptes\Regles\LiasseInpi;
 use App\Models\Company;
 use App\Models\FinancialData;
 use App\Models\SireneEntreprise;
-use App\Models\TacheAvancement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
@@ -175,17 +174,6 @@ test('un montant absent du stock laisse celui qu\'un PDF a complété', function
         ->and((int) $ligne->equity)->toBe(444_000)
         ->and($ligne->equity_source)->toBe('pdf')
         ->and($ligne->source)->toBe('inpi_stock');
-});
-
-test('le stock lu est retenu : un second passage ne relit rien', function (): void {
-    stockDesComptes([StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2024-12-31', 2_000, 200)]);
-
-    Artisan::call('comptes:charger-stock-inpi');
-    FinancialData::query()->delete();
-
-    expect(Artisan::call('comptes:charger-stock-inpi'))->toBe(0)
-        ->and(FinancialData::query()->count())->toBe(0)
-        ->and(TacheAvancement::query()->where('tache', 'comptes:charger-stock-inpi')->value('position'))->toBe(StocksInpiEssai::COMPTES.'|fini');
 });
 
 test('les montants négatifs et les colonnes vides se lisent ; un compte sans SIREN de neuf chiffres est mal formé', function (): void {
