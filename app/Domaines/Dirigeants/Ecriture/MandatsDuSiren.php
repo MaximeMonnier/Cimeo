@@ -17,7 +17,7 @@ final class MandatsDuSiren
 {
     /**
      * Les SIREN que le nouveau code couvre : ceux qui ont un mandat du RNE ou du complément. Un
-     * mandat de l'ancien code n'a pas de `dirigeants_source`. Sans SIREN vide : un `NOT IN` qui en
+     * mandat de l'ancien code n'a pas de `dirigeants_source`. Sans SIREN nul : un `NOT IN` qui en
      * lit un ne rend aucune ligne.
      *
      * @return Builder<CompanyOfficer>

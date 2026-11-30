@@ -6,8 +6,8 @@ use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Dirigeants\Ecriture\RepriseAnciensDirigeants;
 
 /**
- * Chaque nuit (#552), jusqu'à ce que plus aucun mandat de l'ancien code ne reste (mesure M7,
- * `database/audit/mesures-lot7.sql`), puis retirée. `--essai` compte sans rien écrire ; l'essai
+ * Chaque nuit (#552), jusqu'à ce que plus rien ne soit effaçable et que le complément ait essayé
+ * toutes les entreprises, puis retirée (#555, ADR-015). `--essai` compte sans rien écrire ; l'essai
  * compte les mandats sans SIREN à part, avant qu'ils puissent entrer parmi les effaçables.
  */
 final class ReprendreAnciensDirigeants extends Tache
