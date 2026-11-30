@@ -76,8 +76,17 @@ test('un compte de résultat confidentiel n\'écrit ni chiffre d\'affaires ni EB
         ->and($ligne->resultatNet)->toBe(80_000);
 })->with(['Partiellement confidentiel', 'Partiellement confidentiel (RAPCAC)', 'Publication simplifiee']);
 
-test('un compte public garde un chiffre d\'affaires à zéro', function (): void {
-    expect(ligneDuJeu(['chiffre_d_affaires' => 0, 'ebe' => 0])->chiffreAffaires)->toBe(0);
+test('un résultat net à zéro d\'un compte confidentiel reste vide : il est le plus souvent retiré, non nul', function (string $confidentialite): void {
+    $ligne = ligneDuJeu(['confidentiality' => $confidentialite, 'chiffre_d_affaires' => 0, 'ebe' => 0, 'resultat_net' => 0]);
+
+    expect($ligne->resultatNet)->toBeNull();
+})->with(['Partiellement confidentiel', 'Partiellement confidentiel (RAPCAC)', 'Publication simplifiee']);
+
+test('un compte public garde un chiffre d\'affaires et un résultat net à zéro', function (): void {
+    $ligne = ligneDuJeu(['chiffre_d_affaires' => 0, 'ebe' => 0, 'resultat_net' => 0]);
+
+    expect($ligne->chiffreAffaires)->toBe(0)
+        ->and($ligne->resultatNet)->toBe(0);
 });
 
 test('les montants se lisent en entier, texte du CSV comme nombre de l\'API, et un montant vide reste vide', function (): void {
