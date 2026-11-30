@@ -1,0 +1,130 @@
+# Reprise des dirigeants en production (#534)
+# Mesures selon database/audit/METHODE.md. Une section par étape, dans l'ordre où elles se lancent.
+
+== 1. Comparaison avant reprise — 2026-11-30, après le déploiement de #530 à #533 (09:09 UTC)
+# docker exec -u www-data laravel-inertia-app-prod php artisan domaines:comparer dirigeants
+# Échantillon : 200 cibles au hasard parmi celles qui ont un mandat des sources annuaire, inpi ou
+# inpi_formalites (plafond de ComparaisonDirigeants, sous la coupure de l'INPI vers 250 appels).
+
++---------------------+------------+------------+---------------------+--------------------+
+| colonne             | identiques | différents | absents de l'ancien | absents du nouveau |
++---------------------+------------+------------+---------------------+--------------------+
+| dirigeant_nom       | 77         | 123        | 0                   | 0                  |
+| dirigeant_fonction  | 5          | 195        | 0                   | 0                  |
+| dirigeant_naissance | 78         | 122        | 0                   | 0                  |
+| capital             | 134        | 66         | 0                   | 0                  |
+| rne_introuvable     | 200        | 0          | 0                   | 0                  |
++---------------------+------------+------------+---------------------+--------------------+
+dirigeant_nom · clé 390628 : ancien null, nouveau « CYRILLE TARICA »
+dirigeant_nom · clé 346698 : ancien null, nouveau « SANDRINE RENOULT »
+dirigeant_nom · clé 626749 : ancien null, nouveau « MARC STEFANELLI »
+dirigeant_nom · clé 287925 : ancien null, nouveau « Christophe GILLIER »
+dirigeant_nom · clé 5480 : ancien null, nouveau « OLAF BIERHOFF »
+dirigeant_fonction · clé 390628 : ancien null, nouveau « Président de SAS »
+dirigeant_fonction · clé 346698 : ancien null, nouveau « Gérant »
+dirigeant_fonction · clé 626749 : ancien null, nouveau « Gérant »
+dirigeant_fonction · clé 33439 : ancien « 30 », nouveau « Gérant »
+dirigeant_fonction · clé 38771 : ancien « 30 », nouveau « Gérant »
+dirigeant_naissance · clé 390628 : ancien null, nouveau « 1972-10 »
+dirigeant_naissance · clé 346698 : ancien null, nouveau « 1968-04 »
+dirigeant_naissance · clé 626749 : ancien null, nouveau « 1968-07 »
+dirigeant_naissance · clé 287925 : ancien null, nouveau « 1974-03 »
+dirigeant_naissance · clé 5480 : ancien null, nouveau « 1963-08 »
+capital · clé 346698 : ancien null, nouveau « 180000 »
+capital · clé 626749 : ancien null, nouveau « 20000 »
+capital · clé 47066 : ancien null, nouveau « 5000 »
+capital · clé 348636 : ancien null, nouveau « 1000 »
+capital · clé 346607 : ancien null, nouveau « 5000 »
+Clés en erreur : 0
+
+-- Écarts expliqués
+- Aucune clé en erreur, aucun SIREN ignoré du RNE (rne_introuvable : 200 identiques à 0) : le RNE
+  couvre toutes les cibles de l'échantillon.
+- dirigeant_nom et dirigeant_naissance (≈ 61 % différents) : dans chaque exemple, l'ancien est vide.
+  L'ancien code retient le plus âgé des mandats actifs datés ; une cible dont aucun mandat ancien
+  n'a de date de naissance n'a pas de dirigeant. Le nouveau lit le dirigeant principal de la fiche
+  du RNE, daté (R31, R36). Les écarts où l'ancien avait un autre dirigeant (liquidateur ou plus âgé
+  retenu, R31) ne figurent pas parmi les 5 exemples : leur part n'est pas mesurée ici.
+- dirigeant_fonction (195 différents sur 200) : l'ancien écrit un code (« 30 ») ou rien, le nouveau
+  le libellé du rôle (« Gérant », « Président de SAS ») : écart attendu (R34).
+- capital (66 différents) : dans chaque exemple, l'ancien est vide et le nouveau lu dans la fiche du
+  RNE : complément attendu.
+- Verdict : écarts attendus ; aucun ne contredit le nouveau code. La reprise peut suivre.
+
+== 2. Mesure avant les chargements et les reprises — 2026-11-30, vers 12:40 Paris, avant le déploiement de #534
+# ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < database/audit/mesures-lot7.sql
+# Tâches qui ont pu écrire pendant la mesure : l'ancien code encore planifié (enrich:annuaire, à 12:00
+# Paris, écrit company_officers) ; aucune tâche de #534. runtime_ms de cron_runs est vide (R77) : la
+# durée des deux lecteurs lourds ne se mesure pas par cette table.
+
+mesure	cibles	avec_age	avec_age_rne
+M1	95702	14436	0
+mesure	sans_mandat_actif	sans_mandat_nouveau_code
+M2	65043	95702
+mesure	mandats_sans_siren	comptes_sans_siren
+M6	0	0
+mesure	source	actifs	fermes
+M7	annuaire	594034	0
+M7	inpi	2306	0
+M7	inpi_formalites	43597	0
+M7	pappers	695	0
+mesure	command	ran_at	runtime_ms
+M9	admin:warm-status	2026-11-30 11:08:33	NULL
+M9	admin:warm-status	2026-11-30 11:04:31	NULL
+M9	admin:warm-status	2026-11-30 11:00:40	NULL
+M9	admin:warm-status	2026-11-30 10:56:35	NULL
+M9	admin:warm-status	2026-11-30 10:52:36	NULL
+M9	vendeur:rebuild-potentiels	2026-11-29 23:49:25	NULL
+M9	vendeur:rebuild-potentiels	2026-11-28 23:49:25	NULL
+M9	vendeur:rebuild-potentiels	2026-11-27 23:48:57	NULL
+M9	vendeur:rebuild-potentiels	2026-11-26 23:55:52	NULL
+M9	vendeur:rebuild-potentiels	2026-11-25 23:52:34	NULL
+
+== 3. Essai et reprise — 2026-11-30, vers 16:30 Paris, après le déploiement de #534
+# ssh <serveur> docker exec -u www-data laravel-inertia-app-prod php artisan <commande>
+# Passages du RNE déjà faits : ceux de l'après-midi (à :05), 150 fiches au plus chacun.
+
+M7 juste avant la reprise (mesure des comptes, vers 16:10)
+M7	annuaire	593709	325
+M7	inpi	2306	0
+M7	inpi_formalites	43325	272
+M7	pappers	659	36
+M7	rne	415	0
+
+dirigeants:reprendre-anciens --essai
+Essai à blanc : rien n'est écrit.
+mandats sans SIREN à remplir : 0
+mandats anciens à effacer : 633
+mandats anciens gardés : 639999
+traités : 0, échecs : 0
+
+dirigeants:reprendre-anciens
+mandats sans SIREN remplis : 0
+mandats anciens effacés : 633
+mandats anciens gardés : 639999
+traités : 633, échecs : 0
+
+== 4. Mesure après la reprise des dirigeants — 2026-11-30, vers 16:35 Paris
+
+mesure	cibles	avec_age	avec_age_rne
+M1	95702	14436	268
+mesure	sans_mandat_actif	sans_mandat_nouveau_code
+M2	65021	95404
+mesure	mandats_sans_siren	comptes_sans_siren
+M6	0	0
+mesure	source	actifs	fermes
+M7	annuaire	593709	0
+M7	inpi	2306	0
+M7	inpi_formalites	43325	0
+M7	pappers	659	0
+M7	rne	415	0
+
+-- Lecture
+- Les 633 mandats effacés sont les 325 + 272 + 36 mandats anciens fermés par le RNE dans
+  l'après-midi (#531) : la reprise les a tous pris.
+- M2 : 298 cibles seulement ont un mandat du nouveau code. Au rythme planifié
+  (`dirigeants:rafraichir-cibles`, 150 fiches par passage, huit passages par jour de 08:00 à
+  15:59), les 95702 cibles demandent environ 80 jours ; les 639999 mandats anciens gardés ne
+  s'effacent qu'au fil de ces passages. Une reprise jouée une fois ne suffit donc pas : suite
+  à trancher dans #536, qui retire la tâche.
+- M1 : l'âge des cibles ne progresse pas encore (14436, dont 268 par le RNE).
