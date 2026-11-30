@@ -19,7 +19,8 @@ use Tests\Support\RnePayload;
 
 /**
  * Complément des dirigeants par la Recherche d'entreprises (ADR-015) : seulement pour un SIREN sans
- * aucun mandat, jamais en remplacement d'une ligne du RNE.
+ * mandat du nouveau code (aucun, ou seulement de l'ancien code, #552), jamais en remplacement d'une
+ * ligne du RNE.
  */
 uses(RefreshDatabase::class);
 
@@ -179,15 +180,26 @@ test('un essai sans résultat n\'est réessayé qu\'après 30 jours', function (
         ->and(CompanyOfficer::query()->sole()->name)->toBe('Jean Dupont');
 });
 
-test('une entreprise qui a déjà un mandat, de n\'importe quelle source, n\'est pas cherchée', function (string $source): void {
+test('une entreprise qui a un mandat du nouveau code, même fermé, n\'est pas cherchée', function (string $source): void {
     $entreprise = entrepriseSansDirigeant(SIREN_ANNUAIRE_UN);
-    CompanyOfficer::factory()->for($entreprise)->create(['source' => $source, 'is_active' => false]);
+    CompanyOfficer::factory()->for($entreprise)->create(['source' => $source, 'dirigeants_source' => $source, 'is_active' => false]);
     annuaireRepond([SIREN_ANNUAIRE_UN => [resultatAnnuaire(SIREN_ANNUAIRE_UN, [dirigeantAnnuaire('Dupont', 'Jean', 'Gérant')])]]);
 
     Artisan::call(TACHE_ANNUAIRE);
 
     expect(sirenCherches())->toBe([]);
-})->with(['rne', 'pappers', 'inpi', 'recherche_entreprises']);
+})->with(['rne', 'recherche_entreprises']);
+
+test('une entreprise qui n\'a que des mandats de l\'ancien code est cherchée, et ses mandats anciens restent jusqu\'à la reprise', function (string $source): void {
+    $entreprise = entrepriseSansDirigeant(SIREN_ANNUAIRE_UN, cible: true);
+    CompanyOfficer::factory()->for($entreprise)->create(['name' => 'Ancien', 'source' => $source, 'is_active' => true, 'removal_date' => null]);
+    annuaireRepond([SIREN_ANNUAIRE_UN => [resultatAnnuaire(SIREN_ANNUAIRE_UN, [dirigeantAnnuaire('Dupont', 'Jean', 'Gérant')])]]);
+
+    expect(Artisan::call(TACHE_ANNUAIRE))->toBe(0)
+        ->and(sirenCherches())->toBe([SIREN_ANNUAIRE_UN])
+        ->and(CompanyOfficer::query()->where('siren', SIREN_ANNUAIRE_UN)->orderBy('id')->pluck('dirigeants_source', 'name')->all())
+        ->toBe(['Ancien' => null, 'Jean Dupont' => 'recherche_entreprises']);
+})->with(['annuaire', 'inpi', 'inpi_formalites', 'pappers']);
 
 test('les cibles se cherchent avant les autres entreprises, la limite se partage et la position dit la phase', function (): void {
     entrepriseSansDirigeant(SIREN_ANNUAIRE_UN);

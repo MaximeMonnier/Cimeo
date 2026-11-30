@@ -127,7 +127,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // (ADR-012, ADR-013, ADR-015) : lit le BODACC de la veille, rattache les annonces, requalifie
         // les entreprises, puis met à jour l'identité des entreprises (fichier SIRENE mensuel,
         // entreprises en attente, registre, géocodage, purge), les dirigeants (Annuaire, rattachement,
-        // registre), les comptes (ratios, dépôts du BODACC, bilans PDF, rattachement) et les tranches
+        // registre, reprise de l'ancien code), les comptes (ratios, dépôts du BODACC, bilans PDF, rattachement) et les tranches
         // d'effectif ; chaque tâche a sa ligne dans `cron_runs`. Verrou de 12 h pour les passages de rattrapage
         // et le chargement mensuel du fichier SIRENE (plusieurs heures).
         // ⚠️ Après les calculs de 00:00 à 01:00 : l'`INSERT … SELECT` de `vendeur:rebuild-potentiels`
