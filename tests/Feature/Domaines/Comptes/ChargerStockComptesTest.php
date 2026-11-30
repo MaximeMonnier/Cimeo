@@ -92,18 +92,25 @@ test('la liasse simplifiée se lit aux codes 110 et 142, net de l\'exercice', fu
         ->and(FinancialData::query()->value('company_id'))->toBeNull();
 });
 
-test('un compte partiellement confidentiel publie son bilan ; un compte confidentiel, supprimé ou d\'une autre liasse n\'écrit rien', function (): void {
+test('les comptes partiellement confidentiels et à publication simplifiée publient leur bilan ; un compte confidentiel, supprimé ou d\'une autre liasse n\'écrit rien', function (): void {
     stockDesComptes([
         StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2023-12-31', 500_000, 120_000, '2'),
+        StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2017-12-31', 170_000, 17_000, '3'),
+        StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2016-12-31', 160_000, 16_000, '4'),
         StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2022-12-31', 400_000, 100_000, '1'),
         StocksInpiEssai::compte(STOCK_COMPTES_ENTREPRISE, '2021-12-31', 'C', ['CO' => ['m3' => 300_000]], supprime: true),
+        ['siren' => STOCK_COMPTES_ENTREPRISE, 'deleted' => true, 'bilanSaisi' => []],
         StocksInpiEssai::compte(STOCK_COMPTES_ENTREPRISE, '2020-12-31', 'K', ['CO' => ['m3' => 9_000_000], 'DL' => ['m1' => 1_000_000]]),
         StocksInpiEssai::compte(STOCK_COMPTES_ENTREPRISE, '2019-12-31', 'B', ['A1' => ['m1' => 42]]),
     ]);
 
     expect(Artisan::call('comptes:charger-stock-inpi'))->toBe(0)
-        ->and(bilansEcrits())->toBe([STOCK_COMPTES_ENTREPRISE.' 2023-12-31' => ['total_assets' => 500_000, 'equity' => 120_000]])
-        ->and(Artisan::output())->toContain('comptes sans bilan à écrire (supprimés, confidentiels, autre liasse, sans montant) : 4');
+        ->and(bilansEcrits())->toBe([
+            STOCK_COMPTES_ENTREPRISE.' 2016-12-31' => ['total_assets' => 160_000, 'equity' => 16_000],
+            STOCK_COMPTES_ENTREPRISE.' 2017-12-31' => ['total_assets' => 170_000, 'equity' => 17_000],
+            STOCK_COMPTES_ENTREPRISE.' 2023-12-31' => ['total_assets' => 500_000, 'equity' => 120_000],
+        ])
+        ->and(Artisan::output())->toContain('comptes sans bilan à écrire (supprimés, confidentiels, autre liasse, sans montant) : 5');
 });
 
 test('un exercice par année : la clôture la plus tardive est gardée', function (): void {

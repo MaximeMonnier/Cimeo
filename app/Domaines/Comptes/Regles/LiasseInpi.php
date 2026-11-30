@@ -22,7 +22,12 @@ final readonly class LiasseInpi implements ExerciceLu
         'S' => ['total' => ['110', 'm3'], 'capitaux_propres' => ['142', 'm3']],
     ];
 
-    /** Codes de confidentialité qui publient le bilan : public, partiellement confidentiels, publication simplifiée. */
+    /**
+     * Codes de confidentialité qui publient le bilan, nommés par le champ `confidentiality` du même
+     * compte : `0` « Public », `2` « Partiellement confidentiel », `3` « Publication simplifiee »,
+     * `4` « Partiellement confidentiel (RAPCAC) » ; chacun porte les postes du bilan dans le stock
+     * (ADR-015, § Fichiers de l'INPI).
+     */
     public const CONFIDENTIALITES_PUBLIEES = ['0', '2', '3', '4'];
 
     public bool $consolide;
@@ -44,23 +49,32 @@ final readonly class LiasseInpi implements ExerciceLu
     /**
      * @return self|null null : compte qui n'écrit rien (supprimé, bilan non publié, liasse d'un autre type, aucun montant)
      *
-     * @throws CompteMalForme SIREN, date de clôture ou identité illisible
+     * @throws CompteMalForme SIREN, date de clôture ou identité illisible d'un compte non supprimé
      */
     public static function depuis(mixed $compte): ?self
     {
-        $identite = is_array($compte) ? data_get($compte, 'bilanSaisi.bilan.identite') : null;
         $siren = is_array($compte) ? ($compte['siren'] ?? null) : null;
+
+        if (! is_string($siren) || preg_match('/^\d{9}$/', $siren) !== 1) {
+            throw new CompteMalForme;
+        }
+
+        // Un compte supprimé n'écrit rien, quelle que soit la forme de ce qui reste de lui.
+        if (($compte['deleted'] ?? false) !== false) {
+            return null;
+        }
+
+        $identite = data_get($compte, 'bilanSaisi.bilan.identite');
         $cloture = is_array($identite) ? DateLue::jour($identite['dateClotureExercice'] ?? null) : null;
 
-        if (! is_string($siren) || preg_match('/^\d{9}$/', $siren) !== 1 || $cloture === null) {
+        if ($cloture === null) {
             throw new CompteMalForme;
         }
 
         $type = $identite['codeTypeBilan'] ?? null;
         $codes = is_string($type) ? (self::CODES[$type] ?? null) : null;
 
-        if (($compte['deleted'] ?? false) !== false || $codes === null
-            || ! in_array($identite['codeConfidentialite'] ?? null, self::CONFIDENTIALITES_PUBLIEES, true)) {
+        if ($codes === null || ! in_array($identite['codeConfidentialite'] ?? null, self::CONFIDENTIALITES_PUBLIEES, true)) {
             return null;
         }
 
