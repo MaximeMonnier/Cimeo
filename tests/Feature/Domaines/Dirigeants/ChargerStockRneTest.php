@@ -158,6 +158,18 @@ test('un stock nouveau remplace l\'archive du précédent', function (): void {
         ->and(Storage::disk(DisqueEntreprises::NOM)->allFiles())->toBe(['inpi/'.StocksInpiEssai::COMPTES]);
 });
 
+test('une archive à la bonne taille mais illisible est supprimée, puis retéléchargée au passage suivant', function (): void {
+    $transport = new TransportFtpEssai([StocksInpiEssai::FORMALITES => 'pas une archive']);
+    app()->instance(TransportFtp::class, $transport);
+
+    expect(Artisan::call('dirigeants:charger-stock-rne'))->toBe(1)
+        ->and(Storage::disk(DisqueEntreprises::NOM)->allFiles())->toBe([]);
+
+    Artisan::call('dirigeants:charger-stock-rne');
+
+    expect(array_column($transport->echanges, 0))->toBe(['lister', 'telecharger', 'lister', 'telecharger']);
+});
+
 test('une durée qui n\'est pas un entier positif est un échec, sans appel', function (): void {
     $transport = stockDesFormalites();
 

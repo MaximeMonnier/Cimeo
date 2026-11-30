@@ -102,7 +102,15 @@ abstract class TacheStockInpi extends Tache
         }
 
         $this->supprimerAnciens($stock);
-        $entrees = ArchiveInpi::entrees($chemin);
+
+        try {
+            $entrees = ArchiveInpi::entrees($chemin);
+        } catch (ArchiveIllisible $erreur) {
+            // À la bonne taille mais illisible : supprimée, elle sera retéléchargée au passage suivant.
+            File::delete($chemin);
+
+            throw $erreur;
+        }
         $fin = Date::now()->addMinutes($minutes);
 
         for ($i = $nom === $stock->nom ? (int) $lues : 0; $i < count($entrees); $i++) {
