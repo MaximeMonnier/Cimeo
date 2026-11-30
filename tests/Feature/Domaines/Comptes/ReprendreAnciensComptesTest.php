@@ -16,7 +16,8 @@ const SIREN_COMPTES = '552100554';
 
 /**
  * Une ligne `inpi`, une `datainfogreffe` au bilan de l'ancien code, une reprise par les ratios qui
- * garde ce bilan, une dont le bilan vient d'un PDF, et une `datainfogreffe` écrite sans SIREN.
+ * garde ce bilan, une dont le bilan vient d'un PDF, une dont le bilan vient du stock du RNE (#535),
+ * et une `datainfogreffe` écrite sans SIREN.
  *
  * @return array<string, FinancialData>
  */
@@ -36,6 +37,10 @@ function comptesAReprendre(): array
             'source' => 'pdf', 'revenue' => 700_000, 'total_assets' => 380_000, 'equity' => 19_000,
             'total_assets_source' => 'pdf', 'total_assets_maj_le' => '2026-11-30 10:00:00',
             'equity_source' => 'pdf', 'equity_maj_le' => '2026-11-30 10:00:00',
+        ]),
+        'bilan_rne' => $ligne(2018, [
+            'source' => 'inpi_stock', 'revenue' => null, 'total_assets' => 320_000, 'equity' => 17_000,
+            'bilan_source' => 'inpi_stock', 'bilan_maj_le' => '2026-11-30 10:00:00',
         ]),
         'sans_siren' => $ligne(2023, ['source' => 'datainfogreffe', 'revenue' => 800_000, 'total_assets' => null, 'equity' => null]),
     ];
@@ -73,8 +78,28 @@ test('les lignes inpi sont effacées, le bilan de l\'ancien code vidé, celui d\
             ->and($ligne->revenue)->not->toBeNull($cle);
     }
 
-    expect($lignes['pdf']->refresh()->total_assets)->toBe(380_000)
-        ->and($lignes['pdf']->equity)->toBe(19_000);
+    foreach (['pdf' => [380_000, 19_000], 'bilan_rne' => [320_000, 17_000]] as $cle => [$actif, $capitaux]) {
+        expect($lignes[$cle]->refresh()->total_assets)->toBe($actif, $cle)
+            ->and($lignes[$cle]->equity)->toBe($capitaux, $cle);
+    }
+});
+
+test('une ligne sans SIREN dont la clôture est déjà prise sous le SIREN de l\'entreprise est gardée et comptée', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_COMPTES]);
+    $ancienne = FinancialData::factory()->for($entreprise)->forYear(2024)->create(['source' => 'datainfogreffe', 'total_assets' => null, 'equity' => null]);
+    FinancialData::query()->whereKey($ancienne->id)->update(['siren' => null]);
+    FinancialData::factory()->forYear(2024)->create(['siren' => SIREN_COMPTES, 'company_id' => null, 'source' => 'ratios_bce_inpi']);
+
+    Artisan::call(TACHE_REPRENDRE_COMPTES, ['--essai' => true]);
+    $essai = Artisan::output();
+
+    expect(Artisan::call(TACHE_REPRENDRE_COMPTES))->toBe(0);
+    $sortie = Artisan::output();
+
+    expect($essai)->toContain('lignes sans SIREN à remplir : 0')
+        ->and($essai)->toContain('lignes sans SIREN gardées, clôture déjà prise : 1')
+        ->and($sortie)->toContain('lignes sans SIREN gardées, clôture déjà prise : 1')
+        ->and($ancienne->refresh()->siren)->toBeNull();
 });
 
 test('une ligne écrite sans SIREN reçoit celui de son entreprise', function (): void {
