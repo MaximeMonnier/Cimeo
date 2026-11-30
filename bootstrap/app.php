@@ -169,7 +169,6 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
-        // Après l'enrichissement INPI du matin.
         // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
         // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
@@ -329,7 +328,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ listings:cleanup COMPLETED at '.now()));
 
         // ========================
-        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après l'enrichissement INPI)
+        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet)
         // ========================
         $schedule->command('decp:import --force')
             ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr

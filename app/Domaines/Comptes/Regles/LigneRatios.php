@@ -52,9 +52,10 @@ final readonly class LigneRatios
      * Seule valeur de `confidentiality` qui publie le compte de résultat : « Partiellement
      * confidentiel », « Partiellement confidentiel (RAPCAC) » et « Publication simplifiee » écrivent
      * `0` au chiffre d'affaires et à l'EBE, que la déclaration de confidentialité a retirés
-     * (article L. 232-25 du code de commerce), et le plus souvent le résultat net du bilan. Un
-     * résultat net à `0` y vaut donc « retiré » : 11,9 % des lignes « Partiellement confidentiel »
-     * le portent, contre 0,69 % des lignes publiques (`database/audit/reprise-comptes-prod.txt`).
+     * (article L. 232-25 du code de commerce), tout en publiant le plus souvent le résultat net du
+     * bilan. Un résultat net à `0` y vaut donc « retiré » : 11,9 % des lignes « Partiellement
+     * confidentiel » le portent, contre 0,69 % des lignes publiques
+     * (`database/audit/reprise-comptes-prod.txt`).
      */
     public const CONFIDENTIALITE_PUBLIQUE = 'Public';
 

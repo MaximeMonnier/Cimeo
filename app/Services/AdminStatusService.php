@@ -298,7 +298,7 @@ class AdminStatusService
                 'base_url' => null,
                 'base_label' => 'stock RNE (fichiers locaux storage/app/inpi_formalites/)',
                 'log_source' => null,
-                'note' => 'Import ponctuel via inpi:import-formalites (auto-resume). Les dirigeants se relisent depuis au RNE par les passages horaires dirigeants:rafraichir-modifies et dirigeants:rafraichir-cibles.',
+                'note' => 'Import ponctuel via inpi:import-formalites (auto-resume). Les dirigeants se relisent désormais au RNE par les passages horaires dirigeants:rafraichir-modifies et dirigeants:rafraichir-cibles.',
             ],
             [
                 'key' => 'datainfogreffe',
