@@ -14,11 +14,6 @@ use Tests\TestCase;
  */
 class CacheKeysCentralisationTest extends TestCase
 {
-    /** Connecteur : ses constantes portent un token OAuth, pas une donnée de page. */
-    private const EXEMPTS = [
-        'app/Http/Integrations/Inpi/InpiConnector.php',
-    ];
-
     public function test_aucune_cle_de_cache_en_litteral_hors_de_cache_keys(): void
     {
         $fautifs = [];
@@ -43,7 +38,6 @@ class CacheKeysCentralisationTest extends TestCase
     /** @return list<string> */
     private function fichiersPhpDeApp(): array
     {
-        $exempts = array_map(fn ($c) => base_path($c), self::EXEMPTS);
         $fichiers = [];
 
         $iterateur = new \RecursiveIteratorIterator(
@@ -52,9 +46,7 @@ class CacheKeysCentralisationTest extends TestCase
 
         foreach ($iterateur as $fichier) {
             $chemin = $fichier->getPathname();
-            if (str_ends_with($chemin, '.php')
-                && $chemin !== base_path('app/Support/CacheKeys.php')
-                && ! in_array($chemin, $exempts, true)) {
+            if (str_ends_with($chemin, '.php') && $chemin !== base_path('app/Support/CacheKeys.php')) {
                 $fichiers[] = $chemin;
             }
         }

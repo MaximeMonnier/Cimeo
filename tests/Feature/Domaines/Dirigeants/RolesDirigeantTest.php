@@ -44,6 +44,16 @@ test('un code absent de la table reste en code, libellé « Fonction non reconnu
         ->and(RolesDirigeant::type('999'))->toBe('board');
 });
 
+test('la fonction affichée : libellé tel quel, code de la table traduit, code inconnu ou vide masqué', function (?string $role, ?string $affichee): void {
+    expect(RolesDirigeant::affichee($role))->toBe($affichee);
+})->with([
+    'libellé' => ['Président de SAS', 'Président de SAS'],
+    'code de la table' => ['30', 'Gérant'],
+    'code inconnu' => ['999', null],
+    'vide' => ['  ', null],
+    'absent' => [null, null],
+]);
+
 test('un libellé retrouve son code, sans casse, accents ni différence d\'apostrophe', function (): void {
     expect(RolesDirigeant::codeDuLibelle('gerant'))->toBe('30')
         ->and(RolesDirigeant::codeDuLibelle('PRÉSIDENT DE SAS'))->toBe('73')

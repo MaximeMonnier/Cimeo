@@ -5,7 +5,7 @@
  * part des entreprises dont l'INPI publie des comptes récents, la part confidentielle et la part sans
  * dépôt ; en lecture seule, rien ne s'écrit en base.
  *
- * Par SIREN, un appel `GET /api/companies/{siren}/attachments` (`CheckBilansRequest`) ; sa réponse
+ * Par SIREN, un appel `GET /api/companies/{siren}/attachments` (`ClientRne::documents()`) ; sa réponse
  * porte `bilans` (comptes déposés, en PDF) et `bilansSaisis` (comptes saisis), absents quand ils sont
  * vides. Aucun code du dépôt ne lit la date de clôture ni la confidentialité d'un bilan : leurs noms
  * se relèvent sur le premier bilan lu, PDF ou saisi, et s'écrivent en tête de la sortie ; un bilan sans l'un d'eux
@@ -41,21 +41,19 @@
 declare(strict_types=1);
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
-use App\Http\Integrations\Inpi\InpiConnector;
-use App\Http\Integrations\Inpi\Requests\CheckBilansRequest;
-use Saloon\Http\Response;
+use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
+use App\Domaines\Commun\AppelsExternes\Rne\CoupureRne;
 
 require __DIR__.'/echantillon-sources.php';
 
 final class MesureComptesInpi
 {
-    /** 300 ms conseillées entre deux appels (`InpiConnector`). */
+    /** 300 ms conseillées entre deux appels par l'INPI. */
     public const ESPACEMENT_MS = 300;
 
     /**
-     * Seuil de coupure de l'INPI, 45 SIREN par session :
-     * `git grep -n -A6 'coupure nette' -- app/Console/Commands/EnrichBodaccInpiCommand.php`
-     * (un appel par SIREN ici, deux là-bas).
+     * Seuil de coupure de l'INPI, 45 SIREN par session, relevé par l'ancien code (retiré par #536,
+     * `git log --all -S 'coupure nette' --oneline`) : un appel par SIREN ici, deux là-bas.
      */
     public const PAQUET = 45;
 
@@ -88,7 +86,7 @@ final class MesureComptesInpi
 
     private readonly string $seuil36;
 
-    public function __construct(private readonly InpiConnector $connecteur, private readonly string $dossierReponses)
+    public function __construct(private readonly ClientRne $rne, private readonly string $dossierReponses)
     {
         foreach (['cible', 'vendeur'] as $population) {
             $this->comptes[$population] = array_fill_keys(self::COLONNES, 0);
@@ -108,27 +106,23 @@ final class MesureComptesInpi
      */
     public function collecter(string $siren): bool
     {
-        $reponse = $this->envoyer($siren);
-        $statut = $reponse?->status();
-
-        if ($reponse !== null && ($statut === 404 || $reponse->successful())) {
-            try {
-                $corps = $statut === 404 ? null : $reponse->json();
-            } catch (JsonException) {
-                // Une page HTML (Cloudflare) en 200 : ce SIREN reste en échec, sans panne.
-                fwrite(STDERR, "SIREN {$siren} : échec, réponse {$statut} qui n'est pas du JSON\n");
-
-                return false;
-            }
-
-            file_put_contents($this->cheminReponse($siren), json_encode(['statut' => $statut, 'corps' => $corps], JSON_THROW_ON_ERROR));
+        try {
+            $corps = $this->rne->documents($siren);
+        } catch (CoupureRne $coupure) {
+            // Refusé encore juste après une reconnexion, l'accès lui-même est refusé : la mesure
+            // s'arrête au lieu de se reconnecter à chaque SIREN, que Cloudflare bloque (429).
+            $this->arreter("accès refusé juste après une reconnexion ({$coupure->getMessage()})");
 
             return false;
+        } catch (EchecAppelExterne $echec) {
+            fwrite(STDERR, "SIREN {$siren} : échec, {$echec->getMessage()}\n");
+
+            return $echec->estUnePanne();
         }
 
-        fwrite(STDERR, "SIREN {$siren} : échec, HTTP ".($statut ?? 'aucune réponse')."\n");
+        file_put_contents($this->cheminReponse($siren), json_encode(['statut' => $corps === null ? 404 : 200, 'corps' => $corps], JSON_THROW_ON_ERROR));
 
-        return (new EchecAppelExterne('inpi', $statut, 'mesure #470'))->estUnePanne();
+        return false;
     }
 
     /**
@@ -232,30 +226,6 @@ final class MesureComptesInpi
     private function cheminReponse(string $siren): string
     {
         return "{$this->dossierReponses}/{$siren}.json";
-    }
-
-    private function envoyer(string $siren): ?Response
-    {
-        try {
-            $reponse = $this->connecteur->send(new CheckBilansRequest($siren));
-
-            // Jeton expiré : une reconnexion. Refusé encore juste après, l'accès lui-même est refusé :
-            // la mesure s'arrête au lieu de se reconnecter à chaque SIREN, que Cloudflare bloque (429).
-            if ($reponse->status() === 401) {
-                $this->connecteur->invalidateToken();
-                $reponse = $this->connecteur->send(new CheckBilansRequest($siren));
-
-                if ($reponse->status() === 401) {
-                    $this->arret = 'accès refusé (HTTP 401) juste après une reconnexion';
-                }
-            }
-
-            return $reponse;
-        } catch (Throwable $e) {
-            fwrite(STDERR, "SIREN {$siren} : aucune réponse (".$e::class.' : '.mb_substr($e->getMessage(), 0, 200).")\n");
-
-            return null;
-        }
     }
 
     /**
@@ -391,7 +361,7 @@ if (! is_dir($dossierReponses) && ! mkdir($dossierReponses, 0775) && ! is_dir($d
     throw new RuntimeException("Dossier des réponses impossible à créer : {$dossierReponses}");
 }
 
-$mesure = new MesureComptesInpi(new InpiConnector, $dossierReponses);
+$mesure = new MesureComptesInpi(app(ClientRne::class), $dossierReponses);
 $debutUtc = now()->toDateTimeString();
 
 $complet = $echantillon

@@ -13,7 +13,6 @@ import {
     Server,
     Shield,
     Terminal,
-    XCircle,
     Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -22,15 +21,6 @@ import { useEffect, useState } from 'react';
 
 interface EnvStatus {
     [key: string]: boolean;
-}
-
-interface LastCall {
-    status: 'success' | 'error' | 'warning';
-    records_added: number | null;
-    records_updated: number | null;
-    error_message: string | null;
-    duration_ms: number | null;
-    at: string | null;
 }
 
 interface ServiceCoverage {
@@ -52,7 +42,6 @@ interface Service {
     base_label?: string;
     note: string | null;
     coverage: ServiceCoverage | null;
-    last_call: LastCall | null;
 }
 
 interface EnrichmentError {
@@ -405,36 +394,6 @@ export default function Admin() {
                                                 <Clock className="h-3 w-3" />
                                                 {svc.rate_limit}
                                             </span>
-
-                                            {/* Dernier appel */}
-                                            {svc.last_call ? (
-                                                <span
-                                                    className={`flex items-center gap-1 ${svc.last_call.status === 'error' ? 'text-red-600' : 'text-muted-foreground'}`}
-                                                >
-                                                    {svc.last_call.status ===
-                                                    'error' ? (
-                                                        <XCircle className="h-3 w-3" />
-                                                    ) : (
-                                                        <CheckCircle2 className="h-3 w-3 text-green-600" />
-                                                    )}
-                                                    Dernier appel :{' '}
-                                                    {formatDate(
-                                                        svc.last_call.at,
-                                                    )}
-                                                    {svc.last_call
-                                                        .duration_ms !== null &&
-                                                        ` (${formatDuration(svc.last_call.duration_ms)})`}
-                                                    {svc.last_call
-                                                        .records_added !==
-                                                        null &&
-                                                        ` · +${fmt(svc.last_call.records_added)} ajoutés`}
-                                                </span>
-                                            ) : (
-                                                <span className="flex items-center gap-1 text-muted-foreground italic">
-                                                    <Clock className="h-3 w-3" />
-                                                    Jamais appelé
-                                                </span>
-                                            )}
                                         </div>
 
                                         {/* Note contextuelle (sandbox, données locales, etc.) */}
@@ -444,17 +403,6 @@ export default function Admin() {
                                                 {svc.note}
                                             </div>
                                         )}
-
-                                        {/* Message d'erreur du dernier appel */}
-                                        {svc.last_call?.status === 'error' &&
-                                            svc.last_call.error_message && (
-                                                <div className="mt-2 rounded border border-red-200 bg-red-50 px-2.5 py-1.5 font-mono text-[10px] text-red-700">
-                                                    {
-                                                        svc.last_call
-                                                            .error_message
-                                                    }
-                                                </div>
-                                            )}
                                     </div>
                                 ))}
                             </CardContent>
