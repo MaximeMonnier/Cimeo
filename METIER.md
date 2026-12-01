@@ -335,7 +335,7 @@ Validée par l'utilisateur le 2026-11-03.
   `git grep -n -E "is_patrimonial|SANS filtre patrimonial" -- app/Repository/VendeurRepository.php`.
   La fiche vendeur, lue sur `bodacc_scan`, ne passe pas par ce filtre —
   `git grep -n "function getVendeurDetail" -- app/Repository/VendeurRepository.php`. Le chiffre
-  d'affaires lu est le plus grand de tous les exercices, pas le dernier — `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` ; #193.
+  d'affaires lu est le plus grand de tous les exercices, pas le dernier — `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` ; lot 8 (#346).
 - Dev (MT3, `lu_utc` 2026-11-03 15:26:55) : 258867 lignes dans `vendeur_potentiels`, dont 39741
   patrimoniales et 1645 en procédure collective selon le statut copié de l'entreprise liée à la
   reconstruction du 2026-11-02 à 23:45 UTC, patrimoniales comprises. MT4 (même heure) : 219126
