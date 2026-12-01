@@ -88,7 +88,8 @@ final class ArchiveInpi
             $lu = fread($flux, self::MORCEAU);
 
             if ($lu === false) {
-                break;
+                // Pas une fin d'entrée : une virgule retenue ne doit pas devenir `]` et taire les fiches restantes.
+                throw new ArchiveIllisible('Lecture interrompue d\'une entrée');
             }
 
             // La fin du morceau (virgules, blancs) attend le suivant : seule la fin de l'entrée dit si elle est finale.
