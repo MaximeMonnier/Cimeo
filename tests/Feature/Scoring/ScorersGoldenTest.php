@@ -128,7 +128,7 @@ class ScorersGoldenTest extends TestCase
 
             $siren = $this->siren(900010000 + $retardMin);
             $companyId = $this->company(['siren' => $siren, 'name' => "RETARD {$retardMin}"]);
-            DB::table('financial_data')->insert(['company_id' => $companyId, 'fiscal_year' => (int) date('Y') - $recul]);
+            DB::table('financial_data')->insert(['siren' => $siren, 'company_id' => $companyId, 'fiscal_year' => (int) date('Y') - $recul]);
 
             $resultat = $critere->evaluate(['company_id' => $companyId]);
             $exerces[] = $retardMin;

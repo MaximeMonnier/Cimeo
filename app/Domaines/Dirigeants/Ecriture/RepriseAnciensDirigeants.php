@@ -2,44 +2,18 @@
 
 namespace App\Domaines\Dirigeants\Ecriture;
 
-use App\Models\Company;
 use App\Models\CompanyOfficer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Reprise des mandats de l'ancien code (#534, #552, ADR-015) : le SIREN des mandats écrits sans lui,
- * puis l'effacement de tous les mandats de l'ancien code, actifs compris, d'un SIREN que le nouveau
- * code couvre, où le nouveau code fait foi. Ceux d'un SIREN non couvert sont gardés.
+ * Reprise des mandats de l'ancien code (#534, #552, ADR-015) : l'effacement de tous ses mandats,
+ * actifs compris, d'un SIREN que le nouveau code couvre, où le nouveau code fait foi. Ceux d'un
+ * SIREN non couvert sont gardés.
  */
 final class RepriseAnciensDirigeants
 {
     /** Sources de l'ancien code. */
     public const SOURCES_ANCIENNES = ['annuaire', 'inpi', 'inpi_formalites', 'pappers'];
-
-    /**
-     * Les mandats écrits sans SIREN, dont l'entreprise en a un.
-     *
-     * @return Builder<CompanyOfficer>
-     */
-    public static function sansSiren(): Builder
-    {
-        return CompanyOfficer::query()
-            ->whereNull('siren')
-            ->whereIn('company_id', Company::withTrashed()->select('id')->where('siren', '<>', ''));
-    }
-
-    /**
-     * Une seule requête : le SIREN est lu sur l'entreprise par une sous-requête corrélée, que
-     * MySQL et PostgreSQL (ADR-009) acceptent dans un UPDATE.
-     *
-     * @return int les mandats qui ont reçu leur SIREN
-     */
-    public static function remplirSiren(): int
-    {
-        return self::sansSiren()->update([
-            'siren' => Company::withTrashed()->select('siren')->whereColumn('companies.id', 'company_officers.company_id'),
-        ]);
-    }
 
     /**
      * Les mandats de l'ancien code, actifs ou non, d'un SIREN couvert par le nouveau code.

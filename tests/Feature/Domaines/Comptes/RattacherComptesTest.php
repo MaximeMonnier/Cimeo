@@ -53,19 +53,17 @@ test('un SIREN sans entreprise reste sans company_id, et un rattachement existan
         ->and(FinancialData::query()->where('siren', SIREN_COMPTES_DEJA_RATTACHE)->sole()->company_id)->toBe($autre->id);
 });
 
-test('un exercice dont la clôture existe déjà chez l\'entreprise reste sans entreprise, les autres sont rattachés', function (): void {
-    $pris = compteSansEntreprise(SIREN_COMPTES_A_RATTACHER, ['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31']);
-    $libre = compteSansEntreprise(SIREN_COMPTES_A_RATTACHER, ['fiscal_year' => 2022, 'fiscal_year_end' => '2022-12-31']);
+test('chaque exercice du SIREN est rattaché, même une clôture que l\'entreprise porte sous un autre SIREN', function (): void {
+    $memeCloture = compteSansEntreprise(SIREN_COMPTES_A_RATTACHER, ['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31']);
+    $autreCloture = compteSansEntreprise(SIREN_COMPTES_A_RATTACHER, ['fiscal_year' => 2022, 'fiscal_year_end' => '2022-12-31']);
     $sansCloture = compteSansEntreprise(SIREN_COMPTES_A_RATTACHER, ['fiscal_year' => 2021, 'fiscal_year_end' => null]);
     $entreprise = Company::factory()->create(['siren' => SIREN_COMPTES_A_RATTACHER]);
-    // Ligne de l'ancien code, écrite sans SIREN pour la même clôture.
-    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'siren' => '999999999'])->update(['siren' => null]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'siren' => '999999999']);
 
     expect(Artisan::call(TACHE_RATTACHER_COMPTES))->toBe(0)
-        ->and($pris->refresh()->company_id)->toBeNull()
-        ->and($libre->refresh()->company_id)->toBe($entreprise->id)
-        ->and($sansCloture->refresh()->company_id)->toBe($entreprise->id)
-        ->and(Artisan::output())->toContain('clôture déjà prise : 1');
+        ->and($memeCloture->refresh()->company_id)->toBe($entreprise->id)
+        ->and($autreCloture->refresh()->company_id)->toBe($entreprise->id)
+        ->and($sansCloture->refresh()->company_id)->toBe($entreprise->id);
 });
 
 test('l\'entreprise retirée est rattachée comme les autres', function (): void {

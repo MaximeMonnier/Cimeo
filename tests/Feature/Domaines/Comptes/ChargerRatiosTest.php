@@ -152,20 +152,6 @@ test('une ligne de DataInfogreffe d\'une clôture plus ancienne est reprise sans
         ->equity->toBeNull();
 });
 
-test('une ligne que l\'ancien code a écrite sans SIREN est reprise, sans doublon ni refus de l\'index unique', function (): void {
-    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
-    // L'usine recopie le SIREN de l'entreprise : l'ancien code, lui, ne l'écrit pas.
-    FinancialData::query()->update(['siren' => null]);
-    jeuDesRatios();
-
-    expect(chargerLesRatios())->toBe(0);
-
-    expect(FinancialData::query()->sole())
-        ->siren->toBe(SIREN_RATIOS)
-        ->revenue->toBe(1_200_000);
-});
-
 test('deux exercices de la même année écrits par l\'ancien code : celui de même clôture est repris', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
     FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 1]);
@@ -176,28 +162,16 @@ test('deux exercices de la même année écrits par l\'ancien code : celui de m�
         ->and(FinancialData::query()->orderBy('fiscal_year_end')->pluck('revenue')->all())->toBe([300, 1]);
 });
 
-test('une clôture que l\'entreprise a déjà sur une ligne de l\'ancien code n\'est pas rattachée à l\'entreprise, et le chargement n\'échoue pas', function (bool $ancienEnPremier): void {
+test('une ligne écrite avant l\'entreprise la reçoit, même si l\'entreprise porte cette clôture sous un autre SIREN', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    $ancien = fn (): FinancialData => tap(
-        FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5, 'siren' => '999999999']),
-        fn (FinancialData $ligne): bool => $ligne->update(['siren' => null]),
-    );
-    $orpheline = fn (): FinancialData => FinancialData::factory()->create(['company_id' => null, 'siren' => SIREN_RATIOS, 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 6]);
-
-    if ($ancienEnPremier) {
-        $deLAncienCode = $ancien();
-        $sansEntreprise = $orpheline();
-    } else {
-        $sansEntreprise = $orpheline();
-        $deLAncienCode = $ancien();
-    }
-
+    $autreSiren = FinancialData::factory()->for($entreprise)->create(['siren' => '999999999', 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
+    $sansEntreprise = FinancialData::factory()->create(['company_id' => null, 'siren' => SIREN_RATIOS, 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 6]);
     jeuDesRatios();
 
     expect(chargerLesRatios())->toBe(0)
-        ->and($sansEntreprise->refresh())->revenue->toBe(1_200_000)->company_id->toBeNull()->siren->toBe(SIREN_RATIOS)
-        ->and($deLAncienCode->refresh())->revenue->toBe(5)->company_id->toBe($entreprise->id)->siren->toBeNull();
-})->with(['ligne de l\'ancien code écrite la première' => [true], 'ligne sans entreprise écrite la première' => [false]]);
+        ->and($sansEntreprise->refresh())->revenue->toBe(1_200_000)->company_id->toBe($entreprise->id)
+        ->and($autreSiren->refresh())->revenue->toBe(5)->company_id->toBe($entreprise->id);
+});
 
 test('une ligne sans clôture ne prend jamais l\'exercice d\'une ligne datée de la même année', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
