@@ -365,7 +365,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R35 | faite par le lot 7 | date de naissance écrite vide quand `AgeDirigeant::plausible()` refuse l'âge (#531, ADR-015) |
 | R36 | faire | dirigeants et comptes : 65021 cibles sans mandat actif à la mesure de #534 ; cibles complétées d'abord par la Recherche d'entreprises chaque nuit (#552), faite avec #555 |
 | R37 | refaite par la phase I | fiche et filtres (I1, I2) |
-| R38 | faire | dirigeants et comptes : règle d'un exercice par année tenue par le nouveau code (`Comptes\Regles\ExerciceDeLAnnee`, ADR-015) ; 842 années gardent deux exercices de l'ancien code à la mesure de #534, reprises par #550 |
+| R38 | faire | dirigeants et comptes : règle d'un exercice par année tenue par le nouveau code (`Comptes\Regles\ExerciceDeLAnnee`, ADR-015) ; 842 années gardent deux exercices de l'ancien code à la mesure de #534 ; #550 les efface, écrivains et `comptes:reprendre-exercices-en-double` chaque nuit |
 | R39 | faire | scores et prédiction (valorisation), avant le chantier de `financial_data` |
 | R40 | faite par le lot 7 | `enrich:annuaire` retiré (#536) ; le complément de la Recherche d'entreprises ne réessaie un SIREN qu'après 30 jours (`annuaire_essai_le`, #531, #552, ADR-015) ; `logs:purge` et `enrichment_logs`, sans écrivain, relèvent du chantier B1 de la table |
 | R41 | faire | scores et prédiction, sur la pièce tâches de nuit |
