@@ -17,6 +17,9 @@ final class ArchiveInpi
 {
     private const ENTREE = '/^stock_\d+\.json$/';
 
+    /** Octets lus à la fois dans une entrée. */
+    private const MORCEAU = 1048576;
+
     /**
      * @return list<string> les fichiers JSON de l'archive, dans l'ordre de leur nom
      *
@@ -62,11 +65,43 @@ final class ArchiveInpi
         }
 
         try {
-            yield from Items::fromStream($flux, ['decoder' => new ExtJsonDecoder(true)]);
+            yield from Items::fromIterable(self::morceaux($flux), ['decoder' => new ExtJsonDecoder(true)]);
         } finally {
             fclose($flux);
             $archive->close();
         }
+    }
+
+    /**
+     * Le contenu de l'entrée par morceaux. Des entrées du stock se terminent par `},` au lieu de
+     * `}]`, la dernière fiche complète (#559) : une virgule finale tient lieu du `]` manquant. Une
+     * entrée coupée au milieu d'une fiche reste mal formée, la fiche n'étant pas fermée.
+     *
+     * @param  resource  $flux
+     * @return Generator<int, string>
+     */
+    private static function morceaux($flux): Generator
+    {
+        $retenu = '';
+
+        while (! feof($flux)) {
+            $lu = fread($flux, self::MORCEAU);
+
+            if ($lu === false) {
+                break;
+            }
+
+            // La fin du morceau (virgules, blancs) attend le suivant : seule la fin de l'entrée dit si elle est finale.
+            $morceau = $retenu.$lu;
+            $garde = strlen(rtrim($morceau, ", \t\r\n"));
+            $retenu = substr($morceau, $garde);
+
+            if ($garde > 0) {
+                yield substr($morceau, 0, $garde);
+            }
+        }
+
+        yield trim($retenu) === ',' ? ']' : $retenu;
     }
 
     private static function ouvrir(string $chemin): ZipArchive

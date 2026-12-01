@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
+use JsonMachine\Exception\JsonMachineException;
 use Tests\Support\AppelsExternes\TransportFtpEssai;
 use Tests\Support\StocksInpiEssai;
 
@@ -179,6 +180,28 @@ test('l\'archive se lit entrée par entrée, dans l\'ordre des noms, fiche par f
     expect($entrees)->toBe(['stock_000001.json', 'stock_000002.json'])
         ->and(iterator_to_array(ArchiveInpi::fiches($this->chemin, $entrees[0]), false))->toBe([['siren' => '1'], ['siren' => '2']]);
 });
+
+test('une entrée finie par une virgule au lieu du crochet se lit en entier, sans erreur', function (): void {
+    $longue = array_map(fn (int $i): array => ['siren' => (string) $i, 'texte' => str_repeat('x', 1000)], range(1, 3000));
+    File::ensureDirectoryExists($this->dossier);
+    file_put_contents($this->chemin, StocksInpiEssai::archive([
+        'stock_000001.json' => '[{"siren":"1"},{"siren":"2"},'."\n",
+        'stock_000002.json' => rtrim((string) json_encode($longue), ']').',',
+    ]));
+
+    expect(iterator_to_array(ArchiveInpi::fiches($this->chemin, 'stock_000001.json'), false))->toBe([['siren' => '1'], ['siren' => '2']])
+        ->and(iterator_to_array(ArchiveInpi::fiches($this->chemin, 'stock_000002.json'), false))->toBe($longue);
+});
+
+test('une entrée coupée au milieu d\'une fiche reste une erreur, même après une virgule', function (string $contenu): void {
+    File::ensureDirectoryExists($this->dossier);
+    file_put_contents($this->chemin, StocksInpiEssai::archive(['stock_000001.json' => $contenu]));
+
+    expect(fn () => iterator_to_array(ArchiveInpi::fiches($this->chemin, 'stock_000001.json'), false))->toThrow(JsonMachineException::class);
+})->with([
+    'après une virgule' => ['[{"siren":"1"},{"siren":"2",'],
+    'sans virgule' => ['[{"siren":"1"},{"siren":"2"'],
+]);
 
 test('une archive illisible est une erreur', function (): void {
     File::ensureDirectoryExists($this->dossier);
