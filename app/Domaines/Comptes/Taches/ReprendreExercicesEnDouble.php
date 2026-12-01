@@ -9,7 +9,8 @@ use App\Domaines\Comptes\Ecriture\ExercicesEnDouble;
  * Chaque nuit, garde la règle d'un exercice par année (R38, #550) : efface les lignes de
  * `financial_data` qu'une année garde en trop, la clôture la plus tardive retenue. Les écrivains
  * n'effacent qu'en repassant sur une année ; celle-ci reprend les années qu'aucune source ne
- * réécrit. `--essai` compte sans rien écrire.
+ * réécrit. `--essai` compte sans rien écrire. Sans position enregistrée (règle 4 de l'ADR-010) :
+ * interrompue, elle repart du début et ne trouve que ce qui reste en trop.
  */
 final class ReprendreExercicesEnDouble extends Tache
 {

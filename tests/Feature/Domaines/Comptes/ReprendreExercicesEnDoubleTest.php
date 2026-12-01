@@ -57,14 +57,18 @@ test('l\'essai à blanc compte sans rien effacer', function (): void {
 
 test('les SIREN se parcourent par lots, sans en sauter', function (): void {
     $restantes = exercicesEnDouble();
-    // 1000 SIREN avant les deux en double : le premier lot n'a aucun doublon, le second les porte.
+    // 1000 SIREN en double avant les deux autres : ils remplissent le premier lot, le second porte les deux autres.
     foreach (range(1, 1000) as $rang) {
-        FinancialData::factory()->create(['company_id' => null, 'siren' => sprintf('1%08d', $rang), 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31']);
+        foreach (['2023-06-30', '2023-12-31'] as $cloture) {
+            FinancialData::factory()->create(['company_id' => null, 'siren' => sprintf('1%08d', $rang), 'fiscal_year' => 2023, 'fiscal_year_end' => $cloture]);
+        }
     }
 
     Artisan::call(TACHE_EXERCICES_EN_DOUBLE);
 
     expect(FinancialData::query()->whereIn('siren', [SIREN_EN_DOUBLE, SIREN_EN_DOUBLE_AUTRE])->orderBy('id')->pluck('id')->all())
         ->toBe(array_map(fn (FinancialData $ligne): int => $ligne->id, array_values($restantes)))
-        ->and(FinancialData::query()->count())->toBe(1004);
+        ->and(FinancialData::query()->where('fiscal_year_end', '2023-06-30')->count())->toBe(0)
+        ->and(FinancialData::query()->count())->toBe(1004)
+        ->and(Artisan::output())->toContain('années en double : 1003, lignes effacées : 1003');
 });

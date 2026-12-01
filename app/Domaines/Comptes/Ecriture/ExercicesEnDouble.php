@@ -14,7 +14,9 @@ use Illuminate\Database\Eloquent\Builder;
 final class ExercicesEnDouble
 {
     /**
-     * Les SIREN de `financial_data` après `$dernier`, dans l'ordre : la reprise les parcourt par lots.
+     * Les SIREN après `$dernier`, dans l'ordre, qui ont plus d'une ligne sous une même année
+     * (`fiscal_year`, année de `fiscal_year_end` : ADR-015) : la reprise les parcourt par lots, sans
+     * relire chaque nuit toute la table.
      *
      * @return list<string>
      */
@@ -24,6 +26,9 @@ final class ExercicesEnDouble
             ->select('siren')
             ->distinct()
             ->when($dernier !== null, static fn (Builder $requete): Builder => $requete->where('siren', '>', $dernier))
+            ->groupBy('siren', 'fiscal_year')
+            // Eloquent n'exprime pas un compte dans HAVING : `COUNT(*)`, portable, écrit à la main.
+            ->havingRaw('COUNT(*) > 1')
             ->orderBy('siren')
             ->limit($taille)
             ->pluck('siren')
