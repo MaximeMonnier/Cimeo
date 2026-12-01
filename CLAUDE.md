@@ -136,16 +136,14 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 
 ## Pièges
 
-- `companies.effectifs = 0` veut dire « non renseigné » (colonne `NOT NULL DEFAULT 0`), pas « aucun
-  salarié ». Plafond de vraisemblance : `TrancheEffectif::maxPlausible()`.
+- `companies.effectifs = 0` vaut « aucun salarié » ou « inconnu » : lire `companies.tranche_effectif` (sens des codes : ADR-015). Plafond : `TrancheEffectif::maxPlausible()`.
 - `bodacc_scan.bodacc_raw` est une colonne JSON, collationnée en binaire : tout `LIKE` y est sensible
   à la casse. Comparer sur `LOWER(bodacc_raw)`.
 - Sur une annonce de cession (`bodacc_scan`, `type_annonce = 'cession_fonds'`), `siren` est celui de
   l'acquéreur : rien sur le cédant ne s'en déduit.
 - Textes SIRENE `[ND]` ou `[NON-DIFFUSIBLE]` : écrits vides par le nouveau code ; une ancienne valeur
   passe par `cleanText()` (`resources/js/lib/utils.ts`) avant affichage.
-- `decp:import`, `datainfogreffe:import-chiffres-cles` et `inpi:import-comptes` ne rattachent que
-  les SIREN déjà présents dans `companies` : créer les lignes avant d'importer.
+- `decp:import` ne rattache que les SIREN déjà présents dans `companies` : créer les lignes avant d'importer. Dirigeants et comptes se rangent par SIREN et se rattachent chaque nuit (ADR-015).
 - L'API SIRENE limite le débit par IP : tout appel passe par la porte, service `insee` (ADR-011).
 
 ## Avant de rendre la main

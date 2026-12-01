@@ -141,6 +141,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/companies.md`
 
 ### company_officers
+- Note du 2026-12-01 (#536) : fiche relevée avant le lot 7. Les écrivains cités sont retirés ; les mandats s'écrivent par SIREN (`siren` obligatoire), depuis le RNE et la Recherche d'entreprises, fermés et jamais supprimés (ADR-015) ; R31, R34 et R35 sont faites, R32 et R36 suivies par #552 et #555 (`database/audit/reparations.md`).
 - Famille : D1d
 - Volume (prod, 2026-10-20) : 576772 lignes, 138.98 Mo
 - Rôle : dirigeants des entreprises, avec leur fonction, et leur date de naissance pour deux sources seulement : une ligne par personne et par source pour l'Annuaire (`annuaire`) et Pappers (`pappers`), une seule par entreprise pour les deux sources INPI (`inpi`, `inpi_formalites`). Elle donne le dirigeant, sa fonction et son âge aux couches reprises et annonces de la carte d'accueil, à son export et à son filtre « Âge du dirigeant », la liste des dirigeants de la fiche entreprise et la tuile Admin « Dirigeant connu ».
@@ -153,6 +154,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/company_officers.md`
 
 ### financial_data
+- Note du 2026-12-01 (#536) : fiche relevée avant le lot 7. Les imports INPI, DataInfogreffe, Pappers et Infogreffe sont retirés ; les exercices s'écrivent par SIREN (`siren` obligatoire, unique avec la clôture), depuis le jeu des ratios BCE / INPI, le stock des comptes de l'INPI et les PDF des cibles (ADR-015) ; les lignes de l'ancien import INPI sont effacées (`database/audit/reprise-comptes-prod.txt`), R38 est suivie par #550.
 - Famille : D1d
 - Volume (prod, 2026-10-20) : 353037 lignes, 70.19 Mo
 - Rôle : comptes annuels des entreprises, une ligne par exercice clos (date de clôture) : chiffre d'affaires, résultat, total de l'actif, capitaux propres, effectif, et des colonnes de ratios que seul Pappers remplissait. Elle nourrit la colonne « CA » de la carte d'accueil et des listes, les comptes des fiches entreprise, cession et vendeur, la valorisation des cibles et le repérage des sociétés de détention dans la population vendeur.
@@ -177,6 +179,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/company_documents.md`
 
 ### enrichment_logs
+- Note du 2026-12-01 (#536) : fiche relevée avant le lot 7. Plus aucun code n'écrit cette table depuis le retrait de l'ancien code ; la page Admin n'en lit plus que le compte et les erreurs passées. R40 est faite ; table et `logs:purge` relèvent du chantier B1.
 - Famille : D1d
 - Volume (prod, 2026-10-20) : 1347387 lignes, 531.64 Mo
 - Rôle : journal des appels d'enrichissement des entreprises : une ligne par entreprise, source et passage, jamais modifiée, avec statut (`success`, `failed` ou `partial`), compteurs, message d'erreur et durée. Sources : Annuaire Entreprises (`annuaire`), géocodage BAN (`ban` : coordonnées d'une adresse), chronologie des procédures (`boamp`, nom historique : elle lit les annonces BODACC en base, sans aucun appel au site BOAMP), raisons de difficulté (`legifrance`, nom historique : même lecture des annonces en base), Infogreffe et Pappers. Sert aussi de marque « déjà fait » : un `success` retire l'entreprise des crons quotidiens de l'Annuaire, de la chronologie et des raisons de difficulté.

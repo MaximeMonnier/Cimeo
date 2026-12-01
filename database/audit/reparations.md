@@ -358,16 +358,16 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R28 | faire | sécurité, à placer (non urgent, application sans utilisateur), avant le chantier `inpi_raw` |
 | R29 | refaite par la phase I | export de la liste de prospection (I1, #201) |
 | R30 | sans objet en grande partie | lectures du module Cessions éteint par I4 (#204) ; les lectures gardées se vérifient dans leur domaine |
-| R31 | faire | dirigeants et comptes, avec #194 |
-| R32 | faire | dirigeants et comptes, couverture affichée par I1 ; mandats repris et complétés chaque nuit (#552), faite avec #555 |
+| R31 | faite par le lot 7 | dirigeant principal choisi par sa fonction, jamais un liquidateur (`Dirigeants\Regles\DirigeantPrincipal`, #531, ADR-015) ; la carte lit la table des fonctions du RNE (#536) |
+| R32 | faire | dirigeants et comptes : âge connu pour 14436 cibles sur 95702 à la mesure de #534 (`database/audit/reprise-dirigeants-prod.txt`) ; couverture affichée par I1 ; mandats repris et complétés chaque nuit (#552), faite avec #555 |
 | R33 | refaite par la phase I | fiche entreprise (I2, #202) |
-| R34 | faire | dirigeants et comptes, historique gardé |
-| R35 | faire | dirigeants et comptes |
-| R36 | faire | dirigeants et comptes ; cibles complétées d'abord par la Recherche d'entreprises chaque nuit (#552), faite avec #555 |
+| R34 | faite par le lot 7 | un mandat absent d'une fiche relue est fermé (`removal_date`, `is_active` faux), jamais supprimé (`Dirigeants\Ecriture\MandatsDuSiren`, #531, ADR-015) |
+| R35 | faite par le lot 7 | date de naissance écrite vide quand `AgeDirigeant::plausible()` refuse l'âge (#531, ADR-015) |
+| R36 | faire | dirigeants et comptes : 65021 cibles sans mandat actif à la mesure de #534 ; cibles complétées d'abord par la Recherche d'entreprises chaque nuit (#552), faite avec #555 |
 | R37 | refaite par la phase I | fiche et filtres (I1, I2) |
-| R38 | faire | dirigeants et comptes, avec #193 |
+| R38 | faire | dirigeants et comptes : règle d'un exercice par année tenue par le nouveau code (`Comptes\Regles\ExerciceDeLAnnee`, ADR-015) ; 842 années gardent deux exercices de l'ancien code à la mesure de #534, reprises par #550 |
 | R39 | faire | scores et prédiction (valorisation), avant le chantier de `financial_data` |
-| R40 | faire | dirigeants et comptes (lot 7, Annuaire des entreprises), sur la pièce appels externes (relances bornées), avant tout changement de `logs:purge` |
+| R40 | faite par le lot 7 | `enrich:annuaire` retiré (#536) ; le complément de la Recherche d'entreprises ne réessaie un SIREN qu'après 30 jours (`annuaire_essai_le`, #531, #552, ADR-015) ; `logs:purge` et `enrichment_logs`, sans écrivain, relèvent du chantier B1 de la table |
 | R41 | faire | scores et prédiction, sur la pièce tâches de nuit |
 | R42 | faire | scores et prédiction |
 | R43 | faire | scores et prédiction |
@@ -407,7 +407,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R77 | faire | pièces communes (lot 3) : durée et nom stable pour le code réécrit, heure de Paris du récapitulatif pour toutes les tâches ; les anciennes tâches sortent avec leur domaine |
 | R78 | faire | sans objet pour le code réécrit : la porte ne garde aucune réponse en cache, les caches des anciens connecteurs sortent avec eux ; clés du limiteur de connexion : comptes utilisateur (ADR-002) |
 | R79 | sans objet | caches du module Cessions éteint par I4 (#204) |
-| R80 | faire | dirigeants et comptes (lot 7, INPI), sécurité, sur la pièce appels externes |
+| R80 | faite par le lot 7 | le jeton du RNE vit le temps d'un passage, jamais en cache (`ClientRne`, #531, ADR-015) ; l'ancien connecteur qui le gardait 23 h retiré (#536) |
 | R81 | faire | pièces communes (lot 3) : un nom stable par tâche pour le code réécrit ; verrou posé par le lot qui planifie la chaîne (lot 4, ADR-011) ; les anciennes passes homonymes sortent avec leur domaine |
 | R82 | faire | à placer : feuille de route #349, « À placer plus tard » (latent : table vide) |
 | R83 | faire | sécurité, à placer |

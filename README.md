@@ -73,7 +73,6 @@ docker compose exec node npm run build
 
 # 4. Lecture du BODACC, enrichissement, scoring
 docker compose exec app php artisan taches:enchainer nuit
-docker compose exec app php artisan enrich:annuaire
 docker compose exec app php artisan scoring:calculate
 docker compose exec app php artisan valuation:calculate --no-interaction
 ```

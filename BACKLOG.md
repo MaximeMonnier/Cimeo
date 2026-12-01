@@ -46,9 +46,9 @@ mode fixés au plan de chaque phase.
 | R3 | Revue complète de Docker, dev et prod | ☐ | |
 | T1 | Plan de couverture des tests | ☐ | |
 | D1 | Audit de la base, table par table (lecture seule) | ☐ | |
-| D2 | Comptes annuels justes | ☐ | |
-| D3 | Dirigeants et âge | ☐ | |
-| D4 | Effectifs | ☐ | |
+| D2 | Comptes annuels justes | ☑ lot 7, sauf `is_patrimonial` (lot 8) | |
+| D3 | Dirigeants et âge | ☑ lot 7, sauf `vendeur_potentiels` (lot 8) | |
+| D4 | Effectifs | ☑ lots 5 et 7, sauf lecteurs de `effectifs = 0` (lot 8) | |
 | D5 | Identité et géographie | ☐ | |
 | D6 | Fraîcheur des scores et des crons | ☐ | |
 | D7 | Critère secteur recalculé sur le parc | ☐ | |
@@ -108,6 +108,10 @@ sont complètes et à jour, ce qu'aucun ticket ne vérifie. Rendu : `audit-base.
 Puis réimport, et mesure : part des sociétés avec comptes publiés, part confidentielle. Mesure faite
 au lot 6 (K1) ; sources choisies par l'ADR-014 de `DECISIONS.md`.
 
+État au 2026-12-01 : les trois premiers points sont réglés par le lot 7 (ADR-015, #532, #535,
+#536 : stock des comptes de l'INPI aux bons codes, une ligne par SIREN et clôture, anciens imports
+retirés) ; le dernier, lecture de `vendeur_potentiels`, relève du lot 8 (#346).
+
 - `inpi:import-comptes` lit de mauvais codes de liasse : `EE` (total du passif) est stocké comme chiffre d'affaires, `DL` (capitaux propres) comme total actif, `DI` (résultat) comme capitaux propres ; le CA est `FL` (liasse complète) ou `210`+`214`+`218` (simplifiée). Constaté le 28/09/2026 sur 3 sociétés en recoupant l'API INPI : 43 514 lignes `financial_data` (source `inpi`, 11 324 sociétés) portent un faux CA — `grep -n "private const CODE_" app/Console/Commands/ImportInpiComptesCommand.php`
 - `financial_data` : les imports INPI et DataInfogreffe font un `upsert` sur `(company_id, fiscal_year, source)` alors que l'index unique est `(company_id, fiscal_year_end)` : une source écrase l'autre pour un même exercice — `grep -n "'company_id', 'fiscal_year" app/Console/Commands/Import*.php database/migrations/2025_12_07_120000_create_financial_data_table.php`
 - `enrich:infogreffe` échoue sur toute entreprise : l'API v1 `data.infogreffe.fr` (dataset `comptes-annuels`) répond 404 (343/424 appels le 25/09/2026, le reste en cURL 7), et le catalogue ouvert `opendata.datainfogreffe.fr` ne publie plus les chiffres clés — `grep -n "return '" app/Http/Integrations/Infogreffe/InfogreffeConnector.php app/Http/Integrations/Infogreffe/Requests/GetComptesAnnuelsRequest.php`
@@ -117,12 +121,21 @@ au lot 6 (K1) ; sources choisies par l'ADR-014 de `DECISIONS.md`.
 
 Mesurer la couverture de l'âge avant et après.
 
+État au 2026-12-01 : fonctions, date de naissance et ancien cron INPI réglés par le lot 7 (table des
+fonctions et dirigeant principal de l'ADR-015, #531, #536) ; couverture mesurée le 2026-11-30 :
+âge connu pour 14436 cibles sur 95702 (`database/audit/reprise-dirigeants-prod.txt`), suivie par
+#552 et #555. Les trois `MAX()` de `vendeur_potentiels` relèvent du lot 8 (#346).
+
 - `RoleDirigeant::CODES` traduit mal les codes INPI : croisés avec l'Annuaire sur 423 sociétés (25/09/2026), `30` est « Gérant » (220/221), pas « Président » ; `40` est « Liquidateur », pas « Directeur Général » ; `73` (« Président de SAS », 175/177) et `53` (« Directeur Général ») sont masqués — `grep -n "=> '" app/Support/RoleDirigeant.php`
 - `companies:enrich-inpi` lit la date de naissance du dirigeant (`parseCompanyData`) mais ne l'écrit pas dans `company_officers.birth_date` : l'âge des sociétés enrichies par l'API reste inconnu à l'écran — `grep -n -A12 'CompanyOfficer::updateOrCreate' app/Services/InpiEnrichmentService.php`
 - `vendeur_potentiels` : nom, date de naissance et fonction du dirigeant sont trois `MAX()` indépendants ; pour une entreprise qui a changé de dirigeant, ils peuvent venir de deux personnes (lu, non mesuré) — `grep -n -e 'MAX(m.date_naissance_dirigeant)' -e 'MAX(m.nom_dirigeant)' -e 'MAX(m.fonction_dirigeant)' app/Console/Commands/RebuildVendeurPotentielsCommand.php`
 - Le cron `bodacc:enrich-inpi` passe un `--session-size` supérieur au seuil de blocage INPI documenté dans la commande : la pause n'arrive qu'après le blocage — `grep -n 'session-size=' bootstrap/app.php; grep -n -A2 'coupure nette' app/Console/Commands/EnrichBodaccInpiCommand.php`
 
 ### D4 — Effectifs
+
+État au 2026-12-01 : le cast de la tranche est retiré avec l'ancien code de l'identité (lot 5) ;
+`companies.tranche_effectif` est écrite depuis le fichier SIRENE (lot 7, ADR-015, § Effectifs) ;
+les deux lecteurs de `effectifs = 0` ci-dessous relèvent du lot 8 (#346).
 
 - `InseeDto` caste le code de tranche INSEE en entier, qui finit dans `companies.effectifs` ; `TrancheEffectif` annonce un correctif « traité à part » qu'aucun ticket ne porte — `grep -n 'trancheEffectifsUniteLegale' app/DTO/Insee/InseeDto.php; grep -n 'traité à part' app/Support/TrancheEffectif.php`
 - `CompanyRepository` : un `effectifs_max` seul garde les lignes `effectifs = 0` (non renseigné), contrairement aux repositories Vendeur et Sirene et au commentaire voisin — `grep -n -A1 "'effectifs_max'))" app/Repository/CompanyRepository.php`
