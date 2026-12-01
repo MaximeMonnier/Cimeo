@@ -3,6 +3,7 @@
 use App\Models\Company;
 use App\Models\CompanyOfficer;
 use App\Models\FinancialData;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ beforeEach(function (): void {
     $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
 });
 
-const MIGRATION_SIREN = 'database/migrations/2026_11_27_000001_ajouter_siren_aux_dirigeants_et_comptes.php';
+const MIGRATION_SIREN_OBLIGATOIRE = 'database/migrations/2026_12_01_000001_rendre_siren_obligatoire_dirigeants_et_comptes.php';
 
 test('les colonnes et les tables du lot dirigeants, comptes et effectifs existent', function (string $table, array $colonnes): void {
     expect(Schema::hasTable($table))->toBeTrue()
@@ -51,46 +52,42 @@ test('les colonnes et les tables du lot dirigeants, comptes et effectifs existen
     ]],
 ]);
 
-test('la migration remplit le SIREN des dirigeants et des comptes existants, retirées comprises, sauf un SIREN vide ou trop long', function (): void {
-    $active = Company::factory()->create(['siren' => '552100554']);
-    $retiree = Company::factory()->create(['siren' => '732829320']);
-    $retiree->delete();
+test('le siren obligatoire : un mandat ou un exercice sans SIREN est refusé', function (string $table, array $ligne): void {
+    $entreprise = Company::factory()->create();
 
-    $sansIdentite = Company::factory()->create(['siren' => '']);
-    $tropLong = Company::factory()->create(['siren' => '5521005540']);
+    expect(fn () => DB::table($table)->insert(['company_id' => $entreprise->id, 'siren' => null] + $ligne))
+        ->toThrow(QueryException::class);
+})->with([
+    'mandat' => ['company_officers', ['name' => 'Jeanne Martin', 'role' => 'Gérant']],
+    'exercice' => ['financial_data', ['fiscal_year_end' => '2024-12-31']],
+]);
 
-    $migration = require base_path(MIGRATION_SIREN);
+test('la migration s\'arrête avant tout changement quand une ligne n\'a pas de SIREN', function (): void {
+    $entreprise = Company::factory()->create(['siren' => '552100554']);
+    $migration = require base_path(MIGRATION_SIREN_OBLIGATOIRE);
     $migration->down();
+    DB::table('financial_data')->insert(['company_id' => $entreprise->id, 'siren' => null, 'fiscal_year_end' => '2024-12-31']);
 
-    foreach ([$active, $retiree, $sansIdentite, $tropLong] as $entreprise) {
-        DB::table('company_officers')->insert(['company_id' => $entreprise->id, 'name' => 'Jeanne Martin', 'role' => 'Gérant']);
-        DB::table('financial_data')->insert(['company_id' => $entreprise->id, 'fiscal_year_end' => '2024-12-31']);
-    }
+    expect(fn () => $migration->up())->toThrow(RuntimeException::class, 'financial_data : 1 ligne(s) sans SIREN')
+        ->and(collect(Schema::getColumns('company_officers'))->firstWhere('name', 'siren')['nullable'])->toBeTrue();
 
+    DB::table('financial_data')->delete();
     $migration->up();
 
-    $attendu = [$active->id => '552100554', $retiree->id => '732829320', $sansIdentite->id => null, $tropLong->id => null];
-
-    expect(CompanyOfficer::query()->orderBy('company_id')->pluck('siren', 'company_id')->all())->toBe($attendu)
-        ->and(FinancialData::query()->orderBy('company_id')->pluck('siren', 'company_id')->all())->toBe($attendu);
+    expect(collect(Schema::getColumns('company_officers'))->firstWhere('name', 'siren')['nullable'])->toBeFalse()
+        ->and(collect(Schema::getColumns('financial_data'))->firstWhere('name', 'siren')['nullable'])->toBeFalse();
 });
 
-test('la migration défaite supprime les lignes sans entreprise, que la cascade aurait emportées', function (): void {
-    $entreprise = Company::factory()->create();
-    CompanyOfficer::factory()->create(['company_id' => $entreprise->id]);
-    CompanyOfficer::factory()->create(['company_id' => null, 'siren' => '732829320']);
+test('une entreprise peut porter deux exercices de même clôture sous deux SIREN', function (): void {
+    // L'index unique `(company_id, fiscal_year_end)` de l'ancien code est retiré : seul `(siren, fiscal_year_end)` compte.
+    $entreprise = Company::factory()->create(['siren' => '552100554']);
+    FinancialData::factory()->create(['siren' => '552100554', 'company_id' => $entreprise->id, 'fiscal_year_end' => '2024-12-31']);
+    FinancialData::factory()->create(['siren' => '732829320', 'company_id' => $entreprise->id, 'fiscal_year_end' => '2024-12-31']);
 
-    $migration = require base_path(MIGRATION_SIREN);
-    $migration->down();
-
-    expect(DB::table('company_officers')->pluck('company_id')->all())->toBe([$entreprise->id]);
-
-    $migration->up();
+    expect(FinancialData::query()->where('company_id', $entreprise->id)->count())->toBe(2);
 });
 
 test('un second exercice de même clôture pour un SIREN sans entreprise est refusé', function (): void {
-    // Sans entreprise, `company_id` vide échappe à l'index unique `(company_id, fiscal_year_end)` : seul
-    // l'index sur le SIREN le refuse.
     FinancialData::factory()->create(['siren' => '552100554', 'company_id' => null, 'fiscal_year_end' => '2024-12-31']);
 
     expect(fn () => FinancialData::factory()->create(['siren' => '552100554', 'company_id' => null, 'fiscal_year_end' => '2024-12-31']))

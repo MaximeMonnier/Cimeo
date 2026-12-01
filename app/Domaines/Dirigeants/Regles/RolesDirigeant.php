@@ -123,6 +123,27 @@ final class RolesDirigeant
         return self::FONCTIONS[$code][0] ?? self::LIBELLE_INCONNU;
     }
 
+    /**
+     * La fonction à afficher sous le nom d'un dirigeant, ou null quand elle n'apprendrait rien :
+     * `company_officers.role` porte un libellé, sauf sur un mandat de l'ancien code, qui y laissait
+     * le code du RNE. Un code de la table rend son libellé ; un code inconnu est masqué, un « 999 »
+     * nu sous un nom n'informant pas.
+     */
+    public static function affichee(?string $role): ?string
+    {
+        $role = trim((string) $role);
+
+        if ($role === '') {
+            return null;
+        }
+
+        if (! ctype_digit($role)) {
+            return $role;
+        }
+
+        return self::estConnu($role) ? self::libelle($role) : null;
+    }
+
     public static function type(string $code): string
     {
         return self::FONCTIONS[$code][1] ?? self::TYPE_CONSEIL;

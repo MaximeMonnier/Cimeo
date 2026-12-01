@@ -9,11 +9,13 @@
  *   annuaire — API Recherche d'entreprises, par la porte (`ChercherEntreprises`) ;
  *   bodacc   — annonces du SIREN, toutes familles, par la porte (service `bodacc`) ;
  *   ratios   — jeu « Ratios financiers BCE / INPI » de data.economie.gouv.fr, par `Http` ;
- *   inpi     — fiche du RNE (`GET /api/companies/{siren}`), `InpiConnector` ; la présence des
+ *   inpi     — fiche du RNE (`GET /api/companies/{siren}`), `ClientRne` ; la présence des
  *              comptes n'est pas réessayée (`database/audit/mesure-comptes-inpi.txt`) ;
  *   sirene   — tranche d'effectif de `sirene_entreprises`, lue dans la base de dev.
  * Les sources payantes ne sont pas essayées (aucun compte d'essai, décision du 2026-11-25) : la
- * sortie dit seulement le solde de jetons Pappers et les clés de `storage/app/audit/cles-essai.json`.
+ * sortie dit seulement les clés de `storage/app/audit/cles-essai.json`. La sortie versionnée du
+ * 2026-11-25 porte encore le solde de jetons Pappers, que le script ne lit plus depuis le retrait
+ * de l'ancien code (#536).
  *
  * Sortie (comptes seulement), colonnes séparées par des tabulations :
  *   ES1 à ES10 — une ligne par source et population : SIREN essayés ; trouvés ; avec un compte de
@@ -50,10 +52,9 @@ use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
 use App\Domaines\Commun\AppelsExternes\Bodacc\BodaccConnecteur;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Porte;
+use App\Domaines\Commun\AppelsExternes\Rne\ClientRne;
+use App\Domaines\Commun\AppelsExternes\Rne\CoupureRne;
 use App\Http\Integrations\Claude\ClaudeConnector;
-use App\Http\Integrations\Inpi\InpiConnector;
-use App\Http\Integrations\Inpi\Requests\GetCompanyRequest;
-use App\Http\Integrations\Pappers\PappersConnector;
 use App\Models\Company;
 use App\Models\FinancialData;
 use App\Models\SireneEntreprise;
@@ -61,7 +62,6 @@ use Illuminate\Support\Facades\Http;
 use Saloon\Contracts\Body\HasBody;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
-use Saloon\Http\Response;
 use Saloon\Traits\Body\HasJsonBody;
 
 require __DIR__.'/echantillon-sources.php';
@@ -162,7 +162,7 @@ final class EssaisSourcesEntreprise
 
     public function __construct(
         private readonly Porte $porte,
-        private readonly InpiConnector $inpi,
+        private readonly ClientRne $rne,
         private readonly string $dossier,
     ) {
         $this->seuil24 = now()->subMonths(24)->toDateString();
@@ -264,35 +264,17 @@ final class EssaisSourcesEntreprise
      */
     public function telechargerPdf(string $chemin, string $bilan): ?bool
     {
-        $requete = new class($bilan) extends Request
-        {
-            protected Method $method = Method::GET;
+        try {
+            $this->rne->telecharger($bilan, $chemin);
+        } catch (CoupureRne $coupure) {
+            $this->couperInpi($coupure);
 
-            public function __construct(private readonly string $bilan) {}
+            return null;
+        } catch (EchecAppelExterne $e) {
+            fwrite(STDERR, "PDF {$bilan} : échec, {$e->getMessage()}\n");
 
-            public function resolveEndpoint(): string
-            {
-                return "/api/bilans/{$this->bilan}/download";
-            }
-
-            /**
-             * @return array<string, int>
-             */
-            protected function defaultConfig(): array
-            {
-                return ['timeout' => 120];
-            }
-        };
-
-        $reponse = $this->envoyerInpi($requete);
-
-        if ($reponse === null || ! $reponse->successful() || ! str_starts_with($reponse->body(), '%PDF')) {
-            fwrite(STDERR, "PDF {$bilan} : échec, HTTP ".($reponse?->status() ?? 'aucune réponse')."\n");
-
-            return $this->inpiArrete ? null : $reponse === null || (new EchecAppelExterne('inpi', $reponse->status(), 'PDF'))->estUnePanne();
+            return $e->estUnePanne();
         }
-
-        file_put_contents($chemin, $reponse->body());
 
         return false;
     }
@@ -382,35 +364,6 @@ final class EssaisSourcesEntreprise
         return is_int($valeur) || is_float($valeur) ? (int) round($valeur) : null;
     }
 
-    public function jetonsPappers(): string
-    {
-        $requete = new class extends Request
-        {
-            protected Method $method = Method::GET;
-
-            public function resolveEndpoint(): string
-            {
-                return '/suivi-jetons';
-            }
-        };
-
-        try {
-            $reponse = (new PappersConnector)->send($requete);
-        } catch (Throwable $e) {
-            return 'aucune réponse ('.$e::class.')';
-        }
-
-        if (! $reponse->successful()) {
-            return "HTTP {$reponse->status()}";
-        }
-
-        $solde = $reponse->json();
-
-        return sprintf('jetons d\'abonnement restants %d, jetons à l\'unité %d',
-            (int) ($solde['jetons_abonnement'] ?? 0) - (int) ($solde['jetons_abonnement_utilises'] ?? 0),
-            (int) ($solde['jetons_pay_as_you_go_restants'] ?? 0));
-    }
-
     /**
      * @return array{statut: int, corps: array<array-key, mixed>}
      */
@@ -470,50 +423,32 @@ final class EssaisSourcesEntreprise
     /**
      * @return ?array{statut: int, corps: mixed} null sur un échec
      */
+    /**
+     * Un échec du RNE remonte à `collecter()` (`EchecAppelExterne`).
+     *
+     * @return ?array{statut: int, corps: mixed} null quand l'accès est coupé
+     */
     private function inpiEntreprise(string $siren): ?array
     {
-        $reponse = $this->envoyerInpi(new GetCompanyRequest($siren));
-
-        if ($reponse === null || ($reponse->status() !== 404 && ! $reponse->successful())) {
-            fwrite(STDERR, "inpi {$siren} : échec, HTTP ".($reponse?->status() ?? 'aucune réponse')."\n");
-
-            return null;
-        }
-
         try {
-            return ['statut' => $reponse->status(), 'corps' => $reponse->status() === 404 ? null : $reponse->json()];
-        } catch (JsonException) {
-            fwrite(STDERR, "inpi {$siren} : échec, réponse qui n'est pas du JSON\n");
+            $fiche = $this->rne->fiche($siren);
+        } catch (CoupureRne $coupure) {
+            $this->couperInpi($coupure);
 
             return null;
         }
+
+        return ['statut' => $fiche === null ? 404 : 200, 'corps' => $fiche];
     }
 
     /**
-     * Jeton expiré : une reconnexion ; refusé encore juste après, l'accès lui-même est refusé et
-     * l'essai s'arrête, au lieu de se reconnecter à chaque appel, que Cloudflare bloque (429).
+     * Refusé encore juste après une reconnexion (`ClientRne`), l'accès lui-même est refusé : les
+     * appels au RNE s'arrêtent, au lieu de se reconnecter à chaque appel, que Cloudflare bloque (429).
      */
-    private function envoyerInpi(Request $requete): ?Response
+    private function couperInpi(CoupureRne $coupure): void
     {
-        try {
-            $reponse = $this->inpi->send($requete);
-
-            if ($reponse->status() === 401) {
-                $this->inpi->invalidateToken();
-                $reponse = $this->inpi->send($requete);
-
-                if ($reponse->status() === 401) {
-                    $this->inpiArrete = true;
-                    $this->arreter('INPI : accès refusé (HTTP 401) juste après une reconnexion');
-                }
-            }
-
-            return $reponse;
-        } catch (Throwable $e) {
-            fwrite(STDERR, 'inpi : aucune réponse ('.$e::class.' : '.mb_substr($e->getMessage(), 0, 200).")\n");
-
-            return null;
-        }
+        $this->inpiArrete = true;
+        $this->arreter("INPI : accès refusé juste après une reconnexion ({$coupure->getMessage()})");
     }
 
     /**
@@ -688,7 +623,7 @@ $cheminEchantillon = $argv[1] ?? '';
 $echantillon = EchantillonSources::lire($cheminEchantillon);
 $dossier = dirname($cheminEchantillon);
 $base = basename($cheminEchantillon, '.txt');
-$essais = new EssaisSourcesEntreprise(app(Porte::class), new InpiConnector, $dossier);
+$essais = new EssaisSourcesEntreprise(app(Porte::class), app(ClientRne::class), $dossier);
 $debutUtc = now()->toDateTimeString();
 
 // Les PAR_POPULATION premiers SIREN de chaque population, dans l'ordre de l'échantillon.
@@ -872,7 +807,6 @@ $lignes = [
     "# Essais du lot 6 (#471) : database/audit/essais-sources-entreprise.php {$cheminEchantillon}",
     "# dernière passe, début (UTC) : {$debutUtc} ; fin (UTC) : ".now()->toDateTimeString(),
     '# au plus '.EssaisSourcesEntreprise::PAR_POPULATION.' SIREN par population, en tête de l\'échantillon ; exercices clos depuis le '.$essais->seuil24().' (24 mois)',
-    '# Pappers : '.$essais->jetonsPappers().' ; non essayé',
     '# clés d\'essai de storage/app/audit/cles-essai.json : '.($cles === [] ? 'aucune' : implode(', ', $cles)).' ; sources payantes non essayées',
     ...$essais->notes,
     implode("\t", ['mesure', 'source', 'population', 'essayes', 'trouves', ...ComptesSource::COLONNES, 'en_echec', 'autres']),

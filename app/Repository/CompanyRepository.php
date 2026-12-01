@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Domaines\Identite\Regles\Departement;
 use App\Models\Company;
 use App\Models\Favorite;
+use App\Models\OpportunityScore;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
@@ -529,50 +530,28 @@ class CompanyRepository
     }
 
     /**
-     * KPIs globaux pour la page Opportunités — Pattern 6 : 2 requêtes au lieu de 6.
+     * KPIs globaux pour la page Opportunités, mis en cache par l'appelant (`CacheKeys::OPPORTUNITIES_STATS`).
      */
     public function getOpportunitiesStats(): array
     {
-        // Requête 1 — companies scorées + relations (une seule passe avec LEFT JOINs DISTINCT)
-        $cutoff = now()->subMonths(3)->toDateString();
-        $row = DB::selectOne("
-            SELECT
-                COUNT(*)                                                       AS total,
-                SUM(cv.company_id IS NOT NULL)                                 AS with_valuation,
-                SUM(fd.company_id IS NOT NULL)                                 AS with_financial_data,
-                SUM(c.procedure_date >= :cutoff)                               AS recent_3months
-            FROM companies c
-            INNER JOIN opportunity_scores os ON os.company_id = c.id
-            LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations) cv  ON cv.company_id = c.id
-            LEFT JOIN (SELECT DISTINCT company_id FROM financial_data WHERE source = 'pappers') fd ON fd.company_id = c.id
-            WHERE c.deleted_at IS NULL
-        ", ['cutoff' => $cutoff]);
+        // Entreprises scorées, chacune comptée une fois ; données financières de toute source (ADR-015, § Comptes).
+        $scorees = fn (): Builder => Company::query()->has('opportunityScore');
 
-        // Requête 2 — score moyen + répartition par niveau (table légère)
-        $scoreRow = DB::selectOne("
-            SELECT
-                AVG(os.score)               AS avg_score,
-                SUM(os.level = 'excellent') AS excellent,
-                SUM(os.level = 'good')      AS good,
-                SUM(os.level = 'medium')    AS medium,
-                SUM(os.level = 'low')       AS low
-            FROM opportunity_scores os
-            INNER JOIN companies c ON c.id = os.company_id
-            WHERE c.deleted_at IS NULL
-        ");
+        // Scores des entreprises non retirées : moyenne et nombre par niveau.
+        $scores = fn (): Builder => OpportunityScore::query()->has('company');
+        $parNiveau = [];
+
+        foreach (['excellent', 'good', 'medium', 'low'] as $niveau) {
+            $parNiveau[$niveau] = $scores()->where('level', $niveau)->count();
+        }
 
         return [
-            'total' => (int) ($row->total ?? 0),
-            'by_level' => [
-                'excellent' => (int) ($scoreRow->excellent ?? 0),
-                'good' => (int) ($scoreRow->good ?? 0),
-                'medium' => (int) ($scoreRow->medium ?? 0),
-                'low' => (int) ($scoreRow->low ?? 0),
-            ],
-            'with_valuation' => (int) ($row->with_valuation ?? 0),
-            'with_financial_data' => (int) ($row->with_financial_data ?? 0),
-            'avg_score' => round((float) ($scoreRow->avg_score ?? 0), 1),
-            'recent_3months' => (int) ($row->recent_3months ?? 0),
+            'total' => $scorees()->count(),
+            'by_level' => $parNiveau,
+            'with_valuation' => $scorees()->has('valuation')->count(),
+            'with_financial_data' => $scorees()->has('financialData')->count(),
+            'avg_score' => round((float) ($scores()->avg('score') ?? 0), 1),
+            'recent_3months' => $scorees()->where('procedure_date', '>=', now()->subMonths(3)->toDateString())->count(),
         ];
     }
 

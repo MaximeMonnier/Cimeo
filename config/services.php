@@ -43,10 +43,6 @@ return [
         'cle' => env('INSEE_API_KEY'),
     ],
 
-    'pappers' => [
-        'api_key' => env('PAPPERS_API_KEY'),
-    ],
-
     'inpi' => [
         'username' => env('INPI_USERNAME'),
         'password' => env('INPI_PASSWORD'),
@@ -58,10 +54,6 @@ return [
         'adresse' => 'ftp://www.inpi.net/',
         'utilisateur' => env('INPI_FICHIERS_UTILISATEUR'),
         'mot_de_passe' => env('INPI_FICHIERS_MOT_DE_PASSE'),
-    ],
-
-    'infogreffe' => [
-        'api_key' => env('INFOGREFFE_API_KEY'),
     ],
 
     'anthropic' => [

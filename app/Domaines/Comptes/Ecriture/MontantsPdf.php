@@ -61,9 +61,8 @@ final class MontantsPdf
                 ExercicesDesSirens::changerDeCloture($exercice, $cloture);
             }
 
-            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan.
-            $exercice->siren ??= $pdf->siren;
-            $exercice->company_id = ExercicesDesSirens::entreprisePermise($lignes, $exercice, $pdf->company_id, $cloture->toDateString());
+            // Une ligne écrite avant que l'entreprise existe reçoit celle du bilan.
+            $exercice->company_id = $pdf->company_id ?? $exercice->company_id;
         }
 
         $ecrits = 0;
@@ -119,6 +118,6 @@ final class MontantsPdf
      */
     private static function lignes(ComptePdf $pdf): Collection
     {
-        return ExercicesDesSirens::lire([$pdf->siren], $pdf->company_id === null ? [] : [$pdf->siren => $pdf->company_id])[$pdf->siren];
+        return ExercicesDesSirens::lire([$pdf->siren])[$pdf->siren];
     }
 }

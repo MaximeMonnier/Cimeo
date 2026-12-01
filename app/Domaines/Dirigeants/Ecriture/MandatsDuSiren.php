@@ -17,8 +17,7 @@ final class MandatsDuSiren
 {
     /**
      * Les SIREN que le nouveau code couvre : ceux qui ont un mandat du RNE ou du complément. Un
-     * mandat de l'ancien code n'a pas de `dirigeants_source`. Sans SIREN nul : un `NOT IN` qui en
-     * lit un ne rend aucune ligne.
+     * mandat de l'ancien code n'a pas de `dirigeants_source`.
      *
      * @return Builder<CompanyOfficer>
      */
@@ -26,7 +25,6 @@ final class MandatsDuSiren
     {
         return CompanyOfficer::query()
             ->select('siren')
-            ->whereNotNull('siren')
             ->whereIn('dirigeants_source', [EcritureDirigeants::SOURCE, ComplementDirigeants::SOURCE]);
     }
 

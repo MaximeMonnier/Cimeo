@@ -6,11 +6,11 @@ use App\Domaines\Commun\AppelsExternes\Rne\SeConnecter;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\CompanyOfficer;
-use App\Models\EnrichmentLog;
 use App\Models\User;
 use App\Services\JalScraperService;
 use App\Services\MaNews\MaNewsWatcherService;
 use App\Services\SirenResolverService;
+use App\Support\TrancheEffectif;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
@@ -52,34 +52,32 @@ function annuaireCoupe(array &$textes = []): void
     }]);
 }
 
-/** `enrich:annuaire` se reconnecte à chaque paquet : hors de la transaction du test, il ne verrait plus ses lignes. */
-function sansReconnexion(): void
-{
-    DB::partialMock()->shouldReceive('reconnect')->andReturnNull();
-}
+test('la recherche par SIREN hors base rend l\'entreprise de la recherche d\'entreprises, effectif approché comme pour une entreprise suivie', function (): void {
+    MockClient::global([ChercherEntreprises::class => MockResponse::make(['results' => [[
+        'siren' => '356000000',
+        'nom_complet' => 'LA POSTE',
+        'etat_administratif' => 'A',
+        'tranche_effectif_salarie' => '11',
+        'siege' => ['activite_principale' => '53.10Z', 'libelle_commune' => 'PARIS'],
+    ]]])]);
 
-test('enrich:annuaire s\'arrête au premier refus réseau, sans appeler l\'entreprise suivante', function (): void {
-    [$premiere, $seconde] = Company::factory()->count(2)->create()->sortBy('id')->values()->all();
-    sansReconnexion();
-    $textes = [];
-    annuaireCoupe($textes);
-
-    $this->artisan('enrich:annuaire')->assertFailed();
-
-    expect(array_unique($textes))->toBe([$premiere->siren])
-        ->and(EnrichmentLog::where('company_id', $seconde->id)->exists())->toBeFalse();
+    $this->actingAs(User::factory()->create())
+        ->getJson('/api/lookup?q=356000000')
+        ->assertOk()
+        ->assertJsonPath('source', 'annuaire')
+        ->assertJsonPath('results.0.name', 'LA POSTE')
+        ->assertJsonPath('results.0.health_status', 'healthy')
+        ->assertJsonPath('results.0.effectifs', TrancheEffectif::approxHeadcount('11'));
 });
 
-test('enrich:annuaire passe à l\'entreprise suivante sur un refus de la demande', function (int $statut): void {
-    Company::factory()->count(2)->create();
-    sansReconnexion();
-    $client = MockClient::global([ChercherEntreprises::class => MockResponse::make(['erreur' => 'requête invalide'], $statut)]);
+test('la recherche par SIREN hors base, sur un refus de la demande, dit l\'entreprise introuvable', function (): void {
+    MockClient::global([ChercherEntreprises::class => MockResponse::make(['erreur' => 'requête invalide'], 400)]);
 
-    $this->artisan('enrich:annuaire')->assertSuccessful();
-
-    $client->assertSentCount(2);
-    expect(EnrichmentLog::where('status', 'failed')->count())->toBe(2);
-})->with(['400' => 400, '404' => 404]);
+    $this->actingAs(User::factory()->create())
+        ->getJson('/api/lookup?q=356000000')
+        ->assertOk()
+        ->assertJsonPath('source', 'not_found');
+});
 
 test('listings:resolve-sirens s\'arrête au premier refus réseau et sort en échec, sans chercher l\'annonce suivante', function (): void {
     foreach (['BOULANGERIE DUPONT', 'GARAGE MARTIN'] as $rang => $titre) {

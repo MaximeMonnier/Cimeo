@@ -7,8 +7,7 @@ use App\Domaines\Dirigeants\Ecriture\RepriseAnciensDirigeants;
 
 /**
  * Chaque nuit (#552), jusqu'à ce que plus rien ne soit effaçable et que le complément ait essayé
- * toutes les entreprises, puis retirée (#555, ADR-015). `--essai` compte sans rien écrire ; l'essai
- * compte les mandats sans SIREN à part, avant qu'ils puissent entrer parmi les effaçables.
+ * toutes les entreprises, puis retirée (#555, ADR-015). `--essai` compte sans rien écrire.
  */
 final class ReprendreAnciensDirigeants extends Tache
 {
@@ -16,7 +15,7 @@ final class ReprendreAnciensDirigeants extends Tache
 
     protected $signature = 'dirigeants:reprendre-anciens {--essai : compte sans rien écrire}';
 
-    protected $description = 'Rend leur SIREN aux mandats de l\'ancien code et efface ses mandats des SIREN que le nouveau code couvre';
+    protected $description = 'Efface les mandats de l\'ancien code des SIREN que le nouveau code couvre';
 
     public function chaine(): ?string
     {
@@ -40,18 +39,15 @@ final class ReprendreAnciensDirigeants extends Tache
     {
         if ($this->option('essai')) {
             $this->line('Essai à blanc : rien n\'est écrit.');
-            $this->line('mandats sans SIREN à remplir : '.RepriseAnciensDirigeants::sansSiren()->count());
             $this->line('mandats anciens à effacer : '.RepriseAnciensDirigeants::effacables()->count());
             $this->line('mandats anciens gardés : '.RepriseAnciensDirigeants::gardes()->count());
 
             return;
         }
 
-        $remplis = RepriseAnciensDirigeants::remplirSiren();
         $effaces = RepriseAnciensDirigeants::effacer(self::TAILLE_LOT);
-        $this->traite($remplis + $effaces);
+        $this->traite($effaces);
 
-        $this->line("mandats sans SIREN remplis : {$remplis}");
         $this->line("mandats anciens effacés : {$effaces}");
         $this->line('mandats anciens gardés : '.RepriseAnciensDirigeants::gardes()->count());
     }

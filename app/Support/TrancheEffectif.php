@@ -7,16 +7,13 @@ namespace App\Support;
  *
  * ⚠️ PIÈGE : le code de tranche N'EST PAS un nombre de salariés.
  *    Le code « 12 » signifie « 20 à 49 salariés », pas « 12 salariés ».
- *    Ne jamais faire `(int) $tranche` : l'INSEE n'écrit plus `companies.effectifs`, le cast qui
- *    le faisait a disparu avec l'ancien code de l'identité ; les lignes qui en gardent la trace
- *    sont comptées par l'audit (`database/audit/preuves/companies.md`, Q8, point 6) et corrigées par le
- *    lot 7 (#345).
+ *    Ne jamais faire `(int) $tranche`. Sens des codes (`NN`, `00`, vide) : ADR-015, § Effectifs.
  *
  * Deux usages : `approxHeadcount()` (valeur numérique approchée, pour trier et filtrer) et
  * `label()` (libellé de la tranche, pour l'affichage).
  *
- * ⚠️ Les valeurs d'`approxHeadcount()` sont reprises À L'IDENTIQUE d'`AnnuaireEntreprisesService`
- *    pour ne rien changer aux données déjà en base. Toutes ne sont pas le centre exact de leur
+ * ⚠️ Les valeurs d'`approxHeadcount()` sont celles de l'ancien code de l'Annuaire, gardées pour ne
+ *    rien changer aux données déjà en base. Toutes ne sont pas le centre exact de leur
  *    tranche (code 31 = « 200 à 249 » renvoie 300), mais la suite reste strictement croissante,
  *    donc l'ordre de tri est juste. Ne pas les « corriger » sans mesurer l'impact sur le scoring
  *    et la valorisation, qui lisent `companies.effectifs`.
@@ -25,8 +22,8 @@ final class TrancheEffectif
 {
     /** Code de tranche → nombre de salariés approché (ordre croissant garanti). */
     private const HEADCOUNTS = [
-        'NN' => 0,      // Unité non employeuse
-        '00' => 0,      // 0 salarié
+        'NN' => 0,      // Unité non employeuse, ou présumée telle faute de déclaration
+        '00' => 0,      // Aucun salarié au 31 décembre, des salariés dans l'année
         '01' => 1,      // 1 ou 2
         '02' => 5,      // 3 à 5
         '03' => 7,      // 6 à 9

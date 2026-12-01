@@ -300,10 +300,10 @@ test('l\'exercice que financial_data ne connaît pas est créé, puis complété
         ->and($exercice->equity_source)->toBe('pdf');
 });
 
-test('une ligne de l\'ancien code sans SIREN, de même clôture, est complétée et non doublée', function (): void {
+test('une ligne de même clôture écrite avant l\'entreprise est complétée, non doublée, et reçoit l\'entreprise', function (): void {
     $entreprise = entrepriseCible();
     $pdf = bilanAlire($entreprise);
-    $ancienne = FinancialData::query()->create(['company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31', 'source' => 'datainfogreffe']);
+    $ancienne = FinancialData::query()->create(['siren' => $entreprise->siren, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31', 'source' => 'datainfogreffe']);
     lotOuvert();
     claudeRepondLots([ligneLue($pdf, entreeLue())]);
 
@@ -312,7 +312,7 @@ test('une ligne de l\'ancien code sans SIREN, de même clôture, est complétée
     $ancienne->refresh();
 
     expect(FinancialData::query()->count())->toBe(1)
-        ->and($ancienne->siren)->toBe($entreprise->siren)
+        ->and($ancienne->company_id)->toBe($entreprise->id)
         ->and($ancienne->revenue)->toBe(1_200_000);
 });
 
@@ -577,20 +577,19 @@ test('les résultats se lisent une fois : un passage relu n\'écrit rien de plus
         ->and($exercice->updated_at->equalTo($premier))->toBeTrue();
 });
 
-test('une ligne laissée sans entreprise par une clôture déjà prise ne reçoit pas l\'entreprise : l\'écriture ne bloque pas le lot', function (): void {
+test('une clôture que l\'entreprise porte sous un autre SIREN ne bloque ni l\'entreprise ni le lot', function (): void {
     $entreprise = entrepriseCible();
     $pdf = bilanAlire($entreprise);
     $autre = bilanAlire(entrepriseCible(SIREN_LU_DEUX), bilan: 'autre');
-    // L1 porte le SIREN sans entreprise ; L2, de l'ancien code, porte l'entreprise sans SIREN, à la même clôture.
     $sansEntreprise = FinancialData::query()->create(['siren' => $entreprise->siren, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31']);
-    $ancienne = FinancialData::query()->create(['company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31']);
+    $autreSiren = FinancialData::query()->create(['siren' => '999999999', 'company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31']);
     lotOuvert();
     claudeRepondLots([ligneLue($pdf, entreeLue()), ligneLue($autre, entreeLue())]);
 
     expect(lireLesBilans())->toBe(0)
-        ->and($sansEntreprise->refresh()->company_id)->toBeNull()
+        ->and($sansEntreprise->refresh()->company_id)->toBe($entreprise->id)
         ->and($sansEntreprise->equity)->toBe(150_000)
-        ->and($ancienne->refresh()->equity)->toBeNull()
+        ->and($autreSiren->refresh()->equity)->toBeNull()
         ->and($pdf->refresh()->etat)->toBe('lu')
         ->and($autre->refresh()->etat)->toBe('lu')
         ->and(lotPosition())->toBeNull();
