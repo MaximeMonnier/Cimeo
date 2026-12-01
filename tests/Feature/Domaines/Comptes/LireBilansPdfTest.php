@@ -331,6 +331,19 @@ test('une clôture plus tardive de la même année tient l\'année : rien n\'est
         ->and($pdf->refresh()->etat)->toBe('lu');
 });
 
+test('un bilan de même clôture qu\'une ligne de l\'ancien code, sous une clôture plus tardive de la même année : rien n\'est écrit, la ligne plus ancienne s\'efface', function (): void {
+    $entreprise = entrepriseCible();
+    $pdf = bilanAlire($entreprise, '2025-06-30');
+    FinancialData::query()->create(['siren' => $entreprise->siren, 'company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-06-30', 'revenue' => 300]);
+    $longue = FinancialData::query()->create(['siren' => $entreprise->siren, 'company_id' => $entreprise->id, 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31', 'revenue' => 500]);
+    lotOuvert();
+    claudeRepondLots([ligneLue($pdf, entreeLue(['date_cloture' => '2025-06-30']))]);
+
+    expect(lireLesBilans())->toBe(0)
+        ->and(FinancialData::query()->sole())->id->toBe($longue->id)->revenue->toBe(500)->equity->toBeNull()
+        ->and($pdf->refresh()->etat)->toBe('lu');
+});
+
 test('un bilan plus tardif reprend la ligne d\'une clôture plus ancienne de la même année, sans garder ses montants', function (): void {
     $entreprise = entrepriseCible();
     $pdf = bilanAlire($entreprise);

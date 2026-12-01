@@ -6,20 +6,29 @@ use App\Models\FinancialData;
 use Carbon\CarbonInterface;
 
 /**
- * Quelle ligne de `financial_data` reçoit l'exercice d'une clôture, pour tout écrivain du domaine
- * (R38, ADR-015) : une ligne par SIREN et par année, la clôture la plus tardive gardée, quelle que
- * soit la source de la ligne déjà écrite.
+ * Quelle ligne de `financial_data` tient l'année d'une clôture, pour tout écrivain du domaine et pour
+ * la reprise des exercices en double (R38, ADR-015) : une ligne par SIREN et par année, celle de la
+ * clôture la plus tardive, quelle que soit sa source. Une ligne sans clôture passe après toute ligne
+ * datée ; entre lignes sans clôture, la première gardée.
  *
- * - La ligne de même clôture d'abord : l'ancien code a pu écrire deux exercices sous une année.
- * - Sinon la ligne de l'année : plus tardive, elle tient l'année et l'exercice n'est pas écrit ;
- *   plus ancienne ou sans clôture, elle est reprise et prend la nouvelle clôture.
- * - Sinon aucune : l'exercice crée sa ligne.
+ * - La ligne retenue de l'année est plus tardive que la clôture : elle tient l'année, l'exercice
+ *   n'est pas écrit.
+ * - Sinon elle reçoit l'exercice : de même clôture, elle est complétée ; plus ancienne ou sans
+ *   clôture, elle est reprise et prend la nouvelle clôture.
+ * - Aucune ligne : l'exercice crée sa ligne.
+ *
+ * Les autres lignes de l'année, écrites par l'ancien code, sont en trop (`enTrop`) : l'écrivain les
+ * efface (#550).
  */
 final class ExerciceDeLAnnee
 {
+    /**
+     * @param  list<FinancialData>  $enTrop
+     */
     private function __construct(
         public readonly ?FinancialData $ligne,
         public readonly bool $tenueParUnePlusTardive,
+        public readonly array $enTrop,
     ) {}
 
     /**
@@ -27,24 +36,48 @@ final class ExerciceDeLAnnee
      */
     public static function pour(iterable $lignes, CarbonInterface $cloture): self
     {
-        $date = $cloture->toDateString();
-        $deLAnnee = null;
+        $deLAnnee = self::deLAnnee($lignes, $cloture->year);
+        $retenue = self::retenue($deLAnnee);
+        $enTrop = array_values(array_filter($deLAnnee, static fn (FinancialData $ligne): bool => $ligne !== $retenue));
+
+        if ($retenue?->fiscal_year_end?->greaterThan($cloture)) {
+            return new self(null, true, $enTrop);
+        }
+
+        return new self($retenue, false, $enTrop);
+    }
+
+    /**
+     * Les lignes de chaque année que la ligne retenue de l'année laisse en trop.
+     *
+     * @param  iterable<FinancialData>  $lignes  les lignes d'un SIREN, dans l'ordre de préférence
+     * @return list<FinancialData>
+     */
+    public static function lignesEnTrop(iterable $lignes): array
+    {
+        $parAnnee = [];
 
         foreach ($lignes as $ligne) {
-            if ($ligne->fiscal_year_end?->toDateString() === $date) {
-                return new self($ligne, false);
-            }
+            $annee = self::annee($ligne);
 
-            if (self::annee($ligne) === $cloture->year && ($deLAnnee === null || self::plusTardive($ligne, $deLAnnee))) {
-                $deLAnnee = $ligne;
+            if ($annee !== null) {
+                $parAnnee[$annee][] = $ligne;
             }
         }
 
-        if ($deLAnnee?->fiscal_year_end?->greaterThan($cloture)) {
-            return new self(null, true);
+        $enTrop = [];
+
+        foreach ($parAnnee as $deLAnnee) {
+            $retenue = self::retenue($deLAnnee);
+
+            foreach ($deLAnnee as $ligne) {
+                if ($ligne !== $retenue) {
+                    $enTrop[] = $ligne;
+                }
+            }
         }
 
-        return new self($deLAnnee, false);
+        return $enTrop;
     }
 
     /**
@@ -58,6 +91,39 @@ final class ExerciceDeLAnnee
     public static function annee(FinancialData $ligne): ?int
     {
         return $ligne->fiscal_year_end?->year ?? $ligne->fiscal_year;
+    }
+
+    /**
+     * @param  iterable<FinancialData>  $lignes
+     * @return list<FinancialData>
+     */
+    private static function deLAnnee(iterable $lignes, int $annee): array
+    {
+        $deLAnnee = [];
+
+        foreach ($lignes as $ligne) {
+            if (self::annee($ligne) === $annee) {
+                $deLAnnee[] = $ligne;
+            }
+        }
+
+        return $deLAnnee;
+    }
+
+    /**
+     * @param  list<FinancialData>  $deLAnnee
+     */
+    private static function retenue(array $deLAnnee): ?FinancialData
+    {
+        $retenue = null;
+
+        foreach ($deLAnnee as $ligne) {
+            if ($retenue === null || self::plusTardive($ligne, $retenue)) {
+                $retenue = $ligne;
+            }
+        }
+
+        return $retenue;
     }
 
     /**
