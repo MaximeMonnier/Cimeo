@@ -31,20 +31,22 @@ test('les données financières comptent les entreprises scorées qui ont un exe
 
 test('une entreprise compte une fois, valorisée, récente ou retirée', function (): void {
     $recente = Company::factory()->create(['procedure_date' => now()->subMonth()->toDateString()]);
-    OpportunityScore::factory()->create(['company_id' => $recente->id]);
+    OpportunityScore::factory()->create(['company_id' => $recente->id, 'score' => 80, 'level' => 'excellent']);
     CompanyValuation::factory()->create(['company_id' => $recente->id]);
     FinancialData::factory()->create(['company_id' => $recente->id, 'fiscal_year_end' => '2023-12-31']);
     FinancialData::factory()->create(['company_id' => $recente->id, 'fiscal_year_end' => '2024-12-31']);
 
     $ancienne = Company::factory()->create(['procedure_date' => now()->subYear()->toDateString()]);
-    OpportunityScore::factory()->create(['company_id' => $ancienne->id]);
+    OpportunityScore::factory()->create(['company_id' => $ancienne->id, 'score' => 41, 'level' => 'medium']);
 
     $retiree = Company::factory()->create();
-    OpportunityScore::factory()->create(['company_id' => $retiree->id]);
+    OpportunityScore::factory()->create(['company_id' => $retiree->id, 'score' => 10, 'level' => 'low']);
     $retiree->delete();
 
     expect(app(CompanyRepository::class)->getOpportunitiesStats())
         ->total->toBe(2)
+        ->by_level->toBe(['excellent' => 1, 'good' => 0, 'medium' => 1, 'low' => 0])
+        ->avg_score->toBe(60.5)
         ->with_valuation->toBe(1)
         ->with_financial_data->toBe(1)
         ->recent_3months->toBe(1);

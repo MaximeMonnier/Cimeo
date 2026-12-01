@@ -1247,7 +1247,7 @@ class CarteController extends Controller
      * Attache le dirigeant et son âge (`dirigeant`, `dirigeant_role`, `age`) à chaque ligne via son
      * SIREN — une seule requête pour la page.
      *
-     * Source : `company_officers` (import INPI RNE), couverture 89 % des reprises.
+     * Source : `company_officers` (RNE et Recherche d'entreprises, ADR-015, § Dirigeants).
      *
      * ⚠️ N'écrase JAMAIS une valeur déjà posée par la couche. Les vendeurs portent l'âge figé au
      *    rebuild nocturne ; le recalculer ferait diverger la valeur affichée de celle sur laquelle

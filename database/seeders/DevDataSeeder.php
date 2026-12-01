@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * Seeder de développement — simule les données de production :
  *   - BODACC 2022-2025 (historique + récent)
  *   - Enrichissement INPI (capital, dirigeant, date_naissance)
- *   - DataInfogreffe / INPI comptes annuels (financial_data)
+ *   - Comptes annuels (financial_data)
  *   - Scores M&A et valorisations calculés
  *
  * Usage : php artisan db:seed --class=DevDataSeeder
@@ -165,9 +165,9 @@ class DevDataSeeder extends Seeder
         foreach ($companies as $company) {
             $years = fake()->randomElements([2021, 2022, 2023, 2024], fake()->numberBetween(1, 3));
             foreach ($years as $year) {
-                // Éviter les doublons (unique key company_id + fiscal_year_end)
-                $exists = DB::table('financial_data')
-                    ->where('company_id', $company->id)
+                // Éviter les doublons de l'index unique (siren, fiscal_year_end) : la fabrique recopie le SIREN de l'entreprise.
+                $exists = FinancialData::query()
+                    ->where('siren', $company->siren)
                     ->where('fiscal_year_end', $year.'-12-31')
                     ->exists();
 

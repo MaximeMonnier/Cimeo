@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Domaines\Identite\Regles\Departement;
 use App\Models\Company;
 use App\Models\Favorite;
+use App\Models\OpportunityScore;
 use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
@@ -536,30 +537,20 @@ class CompanyRepository
         // Entreprises scorées, chacune comptée une fois ; données financières de toute source (ADR-015, § Comptes).
         $scorees = fn (): Builder => Company::query()->has('opportunityScore');
 
-        // Score moyen + répartition par niveau (table légère)
-        $scoreRow = DB::selectOne("
-            SELECT
-                AVG(os.score)               AS avg_score,
-                SUM(os.level = 'excellent') AS excellent,
-                SUM(os.level = 'good')      AS good,
-                SUM(os.level = 'medium')    AS medium,
-                SUM(os.level = 'low')       AS low
-            FROM opportunity_scores os
-            INNER JOIN companies c ON c.id = os.company_id
-            WHERE c.deleted_at IS NULL
-        ");
+        // Scores des entreprises non retirées : moyenne et nombre par niveau.
+        $scores = fn (): Builder => OpportunityScore::query()->has('company');
+        $parNiveau = [];
+
+        foreach (['excellent', 'good', 'medium', 'low'] as $niveau) {
+            $parNiveau[$niveau] = $scores()->where('level', $niveau)->count();
+        }
 
         return [
             'total' => $scorees()->count(),
-            'by_level' => [
-                'excellent' => (int) ($scoreRow->excellent ?? 0),
-                'good' => (int) ($scoreRow->good ?? 0),
-                'medium' => (int) ($scoreRow->medium ?? 0),
-                'low' => (int) ($scoreRow->low ?? 0),
-            ],
+            'by_level' => $parNiveau,
             'with_valuation' => $scorees()->has('valuation')->count(),
             'with_financial_data' => $scorees()->has('financialData')->count(),
-            'avg_score' => round((float) ($scoreRow->avg_score ?? 0), 1),
+            'avg_score' => round((float) ($scores()->avg('score') ?? 0), 1),
             'recent_3months' => $scorees()->where('procedure_date', '>=', now()->subMonths(3)->toDateString())->count(),
         ];
     }
