@@ -121,7 +121,7 @@ ADR-002 de `DECISIONS.md`).
 | R | Réparation | Défauts (fiche) | Gravité | Ordre |
 |---|---|---|---|---|
 | R41 | Ne plus sauter un lot sur deux dans les passes de nuit des scores reprise et vendeur, qui paginent par décalage une sélection que l'écriture rétrécit : 200 cibles laissées sans score par la passe du 2026-10-11 à 22:00 UTC, 1680 vendeurs par celle du 2026-10-23 à 22:30 UTC | opportunity_scores (1), vendeur_scores (1) | faux | avec R8 (même mécanisme) et la passe `--force` de #196 |
-| R42 | Retirer l'`ON UPDATE CURRENT_TIMESTAMP` de `calculated_at` des scores reprise et des valorisations, hérité de MySQL 5.7 (cause supposée) : latent en prod (0 date réécrite dans les deux tables), 15633 dates de scores réécrites en dev ; ligne versée depuis `AMELIORATIONS.md` le 2026-10-25 | opportunity_scores (3), company_valuations (3) | interne | avant tout `scoring:recompute-levels`, avec R43 |
+| R42 | Retirer l'`ON UPDATE CURRENT_TIMESTAMP` de `calculated_at` des scores reprise et des valorisations, hérité de MySQL 5.7 (cause supposée) : latent en prod (0 date réécrite dans les deux tables), 15633 dates de scores réécrites en dev ; ligne versée depuis `AMELIORATIONS.md` le 2026-10-25 | opportunity_scores (3), company_valuations (3) | interne | avant tout `scoring:recompute-levels` |
 | R43 | Retirer `scores:recalculate-with-financials`, ou lui faire refaire tout le score et poser la date : il change le score sans le détail des critères et cumule ses bonus (aucune entreprise à comptes Pappers en prod ; dev : 107 scores) | opportunity_scores (5) | interne | avec R42 |
 | R44 | Arrondir les mois du libellé de fraîcheur du score reprise (« il y a 0.029570765165771 mois » sur les 48335 scores) | opportunity_scores (6) | faux | corrigé dans le calcul, ne change les scores existants qu'à la passe `--force` de #196 |
 | R45 | Départager le top 10 du tableau de bord Reprise, trié par score seul (9 scores à 100, puis 2 à 99 pour la dixième place) | opportunity_scores (7) | faux | — |
@@ -370,7 +370,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R40 | faite par le lot 7 | `enrich:annuaire` retiré (#536) ; le complément de la Recherche d'entreprises ne réessaie un SIREN qu'après 30 jours (`annuaire_essai_le`, #531, #552, ADR-015) ; `logs:purge` et `enrichment_logs`, sans écrivain, relèvent du chantier B1 de la table |
 | R41 | faire | scores et prédiction, sur la pièce tâches de nuit |
 | R42 | faire | scores et prédiction |
-| R43 | faire | scores et prédiction |
+| R43 | faite par le lot 7 | `scores:recalculate-with-financials` retiré avec l'ancien code (#536) |
 | R44 | faire | scores et prédiction |
 | R45 | sans objet | tableau de bord éteint par I4 (#204) |
 | R46 | sans objet | Analytics éteint par I4 (#204) |

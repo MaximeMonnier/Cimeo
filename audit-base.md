@@ -154,7 +154,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/company_officers.md`
 
 ### financial_data
-- Note du 2026-12-01 (#536) : fiche relevée avant le lot 7. Les imports INPI, DataInfogreffe, Pappers et Infogreffe sont retirés ; les exercices s'écrivent par SIREN (`siren` obligatoire, unique avec la clôture), depuis le jeu des ratios BCE / INPI, le stock des comptes de l'INPI et les PDF des cibles (ADR-015) ; les lignes de l'ancien import INPI sont effacées (`database/audit/reprise-comptes-prod.txt`), R38 est suivie par #550.
+- Note du 2026-12-01 (#536) : fiche relevée avant le lot 7. Les imports INPI, DataInfogreffe, Pappers et Infogreffe sont retirés ; les exercices s'écrivent par SIREN (`siren` obligatoire, unique avec la clôture), depuis le jeu des ratios BCE / INPI, le stock des comptes de l'INPI et les PDF des cibles (ADR-015) ; les lignes de l'ancien import INPI sont effacées (`database/audit/reprise-comptes-prod.txt`), R38 est suivie par #550. L'index `financial_data_company_id_index` n'est plus un doublon depuis le retrait de l'index unique `(company_id, fiscal_year_end)` : c'est celui de la clé étrangère, à garder.
 - Famille : D1d
 - Volume (prod, 2026-10-20) : 353037 lignes, 70.19 Mo
 - Rôle : comptes annuels des entreprises, une ligne par exercice clos (date de clôture) : chiffre d'affaires, résultat, total de l'actif, capitaux propres, effectif, et des colonnes de ratios que seul Pappers remplissait. Elle nourrit la colonne « CA » de la carte d'accueil et des listes, les comptes des fiches entreprise, cession et vendeur, la valorisation des cibles et le repérage des sociétés de détention dans la population vendeur.

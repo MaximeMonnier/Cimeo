@@ -231,7 +231,7 @@ volumes:
   # INPI effaces une heure avant qu'on les cherche.
   app_logs:
     driver: local
-  # Fichier de reprise de opportunities:enrich (disque local, lancé dans app) : sans volume, perdu à chaque déploiement.
+  # Disque local (storage/app/private) : plus aucun écrivain depuis le retrait de opportunities:enrich (#536) ; volume gardé, son retrait suit le déroulé de docker-compose.prod.yml.
   app_private:
     driver: local
   # Fichiers mensuels de l'INSEE (identite:charger-stock-sirene, ADR-013) : une archive complète est relue, pas retéléchargée, après un chargement échoué ; sans volume, perdue à chaque déploiement.
