@@ -127,6 +127,23 @@ test('un exercice par année : la clôture la plus tardive est gardée', functio
     ]);
 });
 
+test('deux clôtures d\'une année dans deux entrées du stock, sur deux lignes de l\'ancien code : une seule ligne reste, la plus tardive', function (): void {
+    FinancialData::factory()->for($this->entreprise)->create(['fiscal_year' => 2024, 'fiscal_year_end' => '2024-06-30']);
+    FinancialData::factory()->for($this->entreprise)->create(['fiscal_year' => 2024, 'fiscal_year_end' => '2024-12-31']);
+    app()->instance(TransportFtp::class, new TransportFtpEssai([
+        StocksInpiEssai::COMPTES => StocksInpiEssai::archive([
+            'stock_000001.json' => [StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2024-12-31', 200_000, 20_000)],
+            'stock_000002.json' => [StocksInpiEssai::complete(STOCK_COMPTES_ENTREPRISE, '2024-06-30', 100_000, 10_000)],
+        ]),
+    ]));
+
+    Artisan::call('comptes:charger-stock-inpi');
+
+    expect(bilansEcrits())->toBe([
+        STOCK_COMPTES_ENTREPRISE.' 2024-12-31' => ['total_assets' => 200_000, 'equity' => 20_000],
+    ]);
+});
+
 test('un SIREN hors du périmètre suivi est ignoré, même mal formé ; un compte suivi mal formé est un échec compté qui n\'arrête rien', function (): void {
     stockDesComptes([
         StocksInpiEssai::complete(STOCK_COMPTES_HORS_PERIMETRE, '2024-12-31', 1_000, 100),

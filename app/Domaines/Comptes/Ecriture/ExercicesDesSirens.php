@@ -42,10 +42,11 @@ final class ExercicesDesSirens
 
     /**
      * Une ligne par SIREN et par année, choisie par `ExerciceDeLAnnee` (R38), pour toute source
-     * principale : une ligne de la même année, quelle que soit sa source (`datainfogreffe`, ancien
+     * principale : la ligne retenue de l'année, quelle que soit sa source (`datainfogreffe`, ancien
      * code, PDF, autre groupe), est reprise si sa clôture n'est pas plus tardive (ADR-011, « Source
      * et date ») ; plus tardive, elle tient l'année et l'exercice n'écrit rien. Une ligne qui change
-     * de clôture perd tous les montants de l'autre exercice (`changerDeCloture()`).
+     * de clôture perd tous les montants de l'autre exercice (`changerDeCloture()`). Les autres lignes
+     * de l'année s'effacent (`effacerEnTrop()`).
      *
      * @template T of ExerciceLu
      *
@@ -69,6 +70,7 @@ final class ExercicesDesSirens
         foreach ($exercices as $exercice) {
             $lignes = $parSiren[$exercice->siren];
             $choix = ExerciceDeLAnnee::pour($lignes, $exercice->dateCloture);
+            self::effacerEnTrop($lignes, $choix->enTrop);
 
             if ($choix->tenueParUnePlusTardive) {
                 continue;
@@ -97,6 +99,21 @@ final class ExercicesDesSirens
         }
 
         return $ecrits;
+    }
+
+    /**
+     * Efface les lignes que la ligne retenue de leur année laisse en trop (`ExerciceDeLAnnee`), et
+     * les retire des lignes du SIREN déjà lues.
+     *
+     * @param  Collection<int, FinancialData>  $lignes
+     * @param  list<FinancialData>  $enTrop
+     */
+    public static function effacerEnTrop(Collection $lignes, array $enTrop): void
+    {
+        foreach ($enTrop as $ligne) {
+            $ligne->delete();
+            $lignes->forget($lignes->search($ligne, true));
+        }
     }
 
     /**
