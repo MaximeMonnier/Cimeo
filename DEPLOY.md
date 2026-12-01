@@ -543,7 +543,7 @@ docker exec laravel-inertia-scheduler-prod sh -c 'grep -i "INPI" storage/logs/la
 │   └── nginx/nginx.prod.conf   # Nginx prod (gzip, cache assets, real IP)
 ├── docker-compose.prod.yml     # Services prod (credentials via .env)
 ├── deploy.sh                   # Script de déploiement
-├── .env.prod.example           # Template .env à copier sur le serveur
+├── .env.example                # Modèle du .env à copier sur le serveur
 └── .env                        # Variables secrètes (NON commité en git)
 ```
 

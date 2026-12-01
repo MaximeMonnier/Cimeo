@@ -31,7 +31,7 @@ echo ""
 # Charger le fichier .env (production)
 if [ ! -f .env ]; then
     log_error "Fichier .env introuvable !"
-    log_error "Copie .env.prod.example en .env et remplis les variables."
+    log_error "Copie .env.example en .env et remplis les variables (DEPLOY.md, § 2)."
     exit 1
 fi
 set -a
