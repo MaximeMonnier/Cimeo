@@ -258,5 +258,5 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
             'dirigeants:rattacher' => 'ignored',
             'dirigeants:completer-registre' => 'ignored',
             'dirigeants:reprendre-anciens' => 'ignored',
-        ] + array_fill_keys(['comptes:charger-ratios', 'comptes:charger-stock-inpi', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'dirigeants:charger-stock-rne', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
+        ] + array_fill_keys(['comptes:charger-ratios', 'comptes:charger-stock-inpi', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:reprendre-exercices-en-double', 'dirigeants:charger-stock-rne', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
 });
