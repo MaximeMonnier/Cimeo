@@ -120,6 +120,20 @@ test('le capital et sa devise viennent de la description, un capital à 0 s\'éc
         ->and($absent->capital)->toBeNull();
 });
 
+test('la devise est un code à trois lettres : le franc écrit en toutes lettres devient FRF, un autre texte s\'écrit vide', function (string $lue, ?string $attendue): void {
+    $fiche = FicheRne::depuis(RnePayload::fiche([], ['montantCapital' => 50000, 'deviseCapital' => $lue]));
+
+    expect($fiche->capital)->toBe(50000)
+        ->and($fiche->devise)->toBe($attendue);
+})->with([
+    'code' => ['USD', 'USD'],
+    'Franc Français' => ['Franc Français', 'FRF'],
+    'Francs' => ['Francs', 'FRF'],
+    'Francs Français' => ['Francs Français', 'FRF'],
+    'texte inconnu trop long' => ['Livre sterling britannique', null],
+    'vide' => ['', null],
+]);
+
 test('l\'opposition à la prospection est vraie quand diffusionCommerciale vaut false', function (): void {
     $opposee = FicheRne::depuis(RnePayload::fiche(formality: ['diffusionCommerciale' => false]));
     $diffusee = FicheRne::depuis(RnePayload::fiche());

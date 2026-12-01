@@ -37,12 +37,12 @@ final readonly class FicheRne
 
         [$mandats, $ignores] = self::mandats($contenu);
         $capital = self::capital(data_get($contenu, 'personneMorale.identite.description.montantCapital'));
-        $devise = data_get($contenu, 'personneMorale.identite.description.deviseCapital');
+        $devise = self::devise(data_get($contenu, 'personneMorale.identite.description.deviseCapital'));
 
         return new self(
             mandats: $mandats,
             capital: $capital,
-            devise: $capital !== null && is_string($devise) && $devise !== '' ? $devise : null,
+            devise: $capital !== null ? $devise : null,
             opposition: self::opposition($fiche),
             pouvoirsIgnores: $ignores,
             oppositionLue: self::diffusion($fiche) !== null,
@@ -138,6 +138,25 @@ final readonly class FicheRne
         $entier = (int) round((float) $montant);
 
         return $entier > 0 ? $entier : null;
+    }
+
+    /**
+     * Un code ISO à trois lettres (`EUR`). Les fiches anciennes du stock écrivent le franc en
+     * toutes lettres (« Franc Français », « Francs ») : il devient `FRF`. Tout autre texte s'écrit vide.
+     */
+    private static function devise(mixed $devise): ?string
+    {
+        if (! is_string($devise)) {
+            return null;
+        }
+
+        $devise = trim($devise);
+
+        if (preg_match('/^[A-Z]{3}$/', $devise) === 1) {
+            return $devise;
+        }
+
+        return preg_match('/^francs?( fran[cç]ais)?$/iu', $devise) === 1 ? 'FRF' : null;
     }
 
     /**
