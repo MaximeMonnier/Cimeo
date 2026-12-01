@@ -31,7 +31,7 @@ class ScorersGoldenTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const SNAPSHOT = __DIR__ . '/snapshots/scorers_golden.json';
+    private const SNAPSHOT = __DIR__.'/snapshots/scorers_golden.json';
 
     /** Fige `now()` pour les critères qui passent par Carbon (timeline, fenêtre de dissolution). */
     private const NOW = '2026-08-18 12:00:00';
@@ -54,7 +54,7 @@ class ScorersGoldenTest extends TestCase
 
         if (getenv('SCORERS_GOLDEN_UPDATE')) {
             $this->writeSnapshot($actual);
-            $this->markTestSkipped('Snapshot régénéré (' . count($actual) . ' cas) — relire le diff git.');
+            $this->markTestSkipped('Snapshot régénéré ('.count($actual).' cas) — relire le diff git.');
         }
 
         $this->assertFileExists(
@@ -86,7 +86,7 @@ class ScorersGoldenTest extends TestCase
             "%d cas sur %d ont changé :\n%s",
             count($diffs),
             count($expected),
-            implode("\n", array_slice($diffs, 0, 10)) . (count($diffs) > 10 ? "\n  … (" . (count($diffs) - 10) . ' autres)' : '')
+            implode("\n", array_slice($diffs, 0, 10)).(count($diffs) > 10 ? "\n  … (".(count($diffs) - 10).' autres)' : '')
         ));
     }
 
@@ -104,8 +104,8 @@ class ScorersGoldenTest extends TestCase
      */
     public function test_le_retard_de_depot_suit_ses_paliers(): void
     {
-        $critere = new RetardDepotCriterion();
-        $mois    = (int) date('m');
+        $critere = new RetardDepotCriterion;
+        $mois = (int) date('m');
 
         $this->assertSame(0, $critere->evaluate([])['score'], 'Sans company_id : aucun point.');
 
@@ -113,8 +113,8 @@ class ScorersGoldenTest extends TestCase
         $this->assertSame(0, $critere->evaluate(['company_id' => $sansExercice])['score'], 'Sans exercice déposé : aucun point.');
 
         // Retard visé → nombre d'années à remonter, quand la congruence le permet.
-        $attendus  = [0 => 0, 12 => 5, 18 => 10, 24 => 15];
-        $exerces   = [];
+        $attendus = [0 => 0, 12 => 5, 18 => 10, 24 => 15];
+        $exerces = [];
         $inatteignables = [];
 
         foreach ($attendus as $retardMin => $scoreAttendu) {
@@ -122,14 +122,15 @@ class ScorersGoldenTest extends TestCase
 
             if ($recul === null) {
                 $inatteignables[] = $retardMin;
+
                 continue;
             }
 
-            $siren     = $this->siren(900010000 + $retardMin);
+            $siren = $this->siren(900010000 + $retardMin);
             $companyId = $this->company(['siren' => $siren, 'name' => "RETARD {$retardMin}"]);
             DB::table('financial_data')->insert(['company_id' => $companyId, 'fiscal_year' => (int) date('Y') - $recul]);
 
-            $resultat  = $critere->evaluate(['company_id' => $companyId]);
+            $resultat = $critere->evaluate(['company_id' => $companyId]);
             $exerces[] = $retardMin;
 
             $this->assertSame($scoreAttendu, $resultat['score'], "Palier « retard ≥ {$retardMin} mois » : score inattendu ({$resultat['details']}).");
@@ -175,19 +176,19 @@ class ScorersGoldenTest extends TestCase
     /** @return array<string, mixed> */
     private function casDifficulty(): array
     {
-        $critere = new DifficultyCriterion();
+        $critere = new DifficultyCriterion;
 
         $jeux = [
-            'aucune'          => [],
-            'une_non_grave'   => ['liquidity_crisis'],
-            'une_grave'       => ['insolvency'],
+            'aucune' => [],
+            'une_non_grave' => ['liquidity_crisis'],
+            'une_grave' => ['insolvency'],
             'deux_dont_grave' => ['insolvency', 'debt_burden'],
-            'trois'           => ['liquidity_crisis', 'market_loss', 'competition'],
-            'six'             => ['liquidity_crisis', 'market_loss', 'competition', 'debt_burden', 'structural', 'external_shock'],
+            'trois' => ['liquidity_crisis', 'market_loss', 'competition'],
+            'six' => ['liquidity_crisis', 'market_loss', 'competition', 'debt_burden', 'structural', 'external_shock'],
         ];
 
         $snapshot = [];
-        $n        = 0;
+        $n = 0;
 
         foreach ($jeux as $cas => $raisons) {
             $companyId = $this->company(['siren' => $this->siren(100000000 + $n++), 'name' => "DIFF {$cas}"]);
@@ -205,7 +206,7 @@ class ScorersGoldenTest extends TestCase
     /** @return array<string, mixed> */
     private function casTimeline(): array
     {
-        $critere  = new TimelineCriterion();
+        $critere = new TimelineCriterion;
         $snapshot = [];
 
         $sansRien = $this->company(['siren' => '200000000', 'name' => 'TL vide']);
@@ -218,10 +219,10 @@ class ScorersGoldenTest extends TestCase
         // Les SIX bornes du barème, encadrées à un jour près depuis la date figée — échantillonner
         // le milieu des paliers laisserait passer un seuil déplacé d'un mois.
         $dates = [
-            'sous_3_mois'  => '2026-05-19',
-            'pile_3_mois'  => '2026-05-18',
-            'sous_6_mois'  => '2026-02-19',
-            'pile_6_mois'  => '2026-02-18',
+            'sous_3_mois' => '2026-05-19',
+            'pile_3_mois' => '2026-05-18',
+            'sous_6_mois' => '2026-02-19',
+            'pile_6_mois' => '2026-02-18',
             'sous_12_mois' => '2025-08-19',
             'pile_12_mois' => '2025-08-18',
             'sous_18_mois' => '2025-02-19',
@@ -254,20 +255,20 @@ class ScorersGoldenTest extends TestCase
     /** @return array<string, mixed> */
     private function casListing(): array
     {
-        $critere  = new ListingDetectedCriterion();
+        $critere = new ListingDetectedCriterion;
         $snapshot = [];
 
-        $snapshot['listing|sans_siren']  = $critere->evaluate([]);
-        $snapshot['listing|aucune']      = $critere->evaluate(['siren' => '300000000']);
+        $snapshot['listing|sans_siren'] = $critere->evaluate([]);
+        $snapshot['listing|aucune'] = $critere->evaluate(['siren' => '300000000']);
 
         $jeux = [
             'greffe_confiance_100' => [['source' => 'greffe', 'siren_confidence' => 100, 'is_active' => 1]],
-            'jal_confiance_70'     => [['source' => 'jal', 'siren_confidence' => 70, 'is_active' => 1]],
-            'jal_confiance_50'     => [['source' => 'jal', 'siren_confidence' => 50, 'is_active' => 1]],
-            'transentreprise'      => [['source' => 'transentreprise', 'siren_confidence' => 100, 'is_active' => 1]],
-            'inactive'             => [['source' => 'greffe', 'siren_confidence' => 100, 'is_active' => 0]],
+            'jal_confiance_70' => [['source' => 'jal', 'siren_confidence' => 70, 'is_active' => 1]],
+            'jal_confiance_50' => [['source' => 'jal', 'siren_confidence' => 50, 'is_active' => 1]],
+            'transentreprise' => [['source' => 'transentreprise', 'siren_confidence' => 100, 'is_active' => 1]],
+            'inactive' => [['source' => 'greffe', 'siren_confidence' => 100, 'is_active' => 0]],
             // Greffe l'emporte sur JAL, quel que soit l'ordre d'insertion.
-            'jal_puis_greffe'      => [
+            'jal_puis_greffe' => [
                 ['source' => 'jal', 'siren_confidence' => 100, 'is_active' => 1],
                 ['source' => 'greffe', 'siren_confidence' => 80, 'is_active' => 1],
             ],
@@ -279,11 +280,11 @@ class ScorersGoldenTest extends TestCase
 
             foreach ($annonces as $i => $annonce) {
                 DB::table('listings')->insert($annonce + [
-                    'siren'            => $siren,
-                    'external_id'      => "{$siren}-{$i}",
-                    'titre'            => "Fonds de commerce {$cas}",
+                    'siren' => $siren,
+                    'external_id' => "{$siren}-{$i}",
+                    'titre' => "Fonds de commerce {$cas}",
                     'date_publication' => '2026-07-01',
-                    'prix_demande'     => 150000,
+                    'prix_demande' => 150000,
                 ]);
             }
 
@@ -296,11 +297,11 @@ class ScorersGoldenTest extends TestCase
     /** @return array<string, mixed> */
     private function casDissolution(): array
     {
-        $critere  = new DissolutionAmiableCriterion();
+        $critere = new DissolutionAmiableCriterion;
         $snapshot = [];
 
         $snapshot['dissolution|sans_siren'] = $critere->evaluate([]);
-        $snapshot['dissolution|aucune']     = $critere->evaluate(['siren' => '400000000']);
+        $snapshot['dissolution|aucune'] = $critere->evaluate(['siren' => '400000000']);
 
         $jeux = [
             // ⚠️ Majuscule : le cas qui ne matchait PAS avant le passage au `LOWER()`. `bodacc_raw`
@@ -310,8 +311,8 @@ class ScorersGoldenTest extends TestCase
             'minuscule_json_imbrique' => ['2026-05-10', BodaccPayload::modificationsGenerales('dissolution anticipée de la société')],
             // ⚠️ Forme OBJET, que l'API n'envoie jamais (elle envoie la chaîne JSON ci-dessus) —
             //    seule façon d'exercer l'autre branche du critère. D'où l'écriture à la main.
-            'minuscule_objet_direct'   => ['2026-05-10', ['descriptif' => 'liquidation amiable décidée']],
-            'hors_fenetre_36_mois'     => ['2022-01-10', BodaccPayload::modificationsGenerales('dissolution anticipée')],
+            'minuscule_objet_direct' => ['2026-05-10', ['descriptif' => 'liquidation amiable décidée']],
+            'hors_fenetre_36_mois' => ['2022-01-10', BodaccPayload::modificationsGenerales('dissolution anticipée')],
         ];
 
         $n = 1;
@@ -319,10 +320,10 @@ class ScorersGoldenTest extends TestCase
             $siren = $this->siren(400000000 + $n++);
 
             DB::table('bodacc_scan')->insert([
-                'siren'            => $siren,
-                'type_annonce'     => 'modification',
+                'siren' => $siren,
+                'type_annonce' => 'modification',
                 'date_publication' => $date,
-                'bodacc_raw'       => json_encode(['fields' => ['modificationsgenerales' => $modifications]]),
+                'bodacc_raw' => json_encode(['fields' => ['modificationsgenerales' => $modifications]]),
             ]);
 
             $snapshot["dissolution|{$cas}"] = $critere->evaluate(['siren' => $siren]);
@@ -335,18 +336,18 @@ class ScorersGoldenTest extends TestCase
     private function casScorers(): array
     {
         $snapshot = [];
-        $scorer   = app(OpportunityScorer::class);
+        $scorer = app(OpportunityScorer::class);
 
         // ⚠️ `sans_donnee` ne reçoit NI raison NI timeline : c'est le seul cas qui exerce les
         //    branches « aucune donnée » des deux critères DB et le plancher de confiance. Poser
         //    des relations partout laisserait ces branches hors du golden.
         $jeux = [
-            'liquidation_tpe'    => [['health_status' => 'liquidation', 'effectifs' => 3, 'naf_code' => '47.11Z', 'procedure_date' => '2026-06-18'], true],
+            'liquidation_tpe' => [['health_status' => 'liquidation', 'effectifs' => 3, 'naf_code' => '47.11Z', 'procedure_date' => '2026-06-18'], true],
             'redressement_sweet' => [['health_status' => 'judicial_recovery', 'effectifs' => 15, 'naf_code' => '62.01Z', 'procedure_date' => '2026-08-01'], true],
-            'sans_donnee'        => [['health_status' => 'unknown', 'effectifs' => 0, 'naf_code' => null, 'procedure_date' => null], false],
+            'sans_donnee' => [['health_status' => 'unknown', 'effectifs' => 0, 'naf_code' => null, 'procedure_date' => null], false],
         ];
 
-        $n   = 1;
+        $n = 1;
         $ids = [];
 
         foreach ($jeux as $cas => [$attributs, $avecRelations]) {
@@ -374,22 +375,22 @@ class ScorersGoldenTest extends TestCase
 
         $profils = [
             'fort' => [
-                'siren'                    => '600000001',
-                'raison_sociale'           => 'VENDEUR FORT',
-                'code_naf'                 => '56.10A',
+                'siren' => '600000001',
+                'raison_sociale' => 'VENDEUR FORT',
+                'code_naf' => '56.10A',
                 'date_naissance_dirigeant' => DateRelative::naissancePourAge(65),
                 'date_creation_entreprise' => DateRelative::creationIlYA(25),
-                'nb_signaux'               => 6,
-                'types_signaux'            => 'direction,capital',
+                'nb_signaux' => 6,
+                'types_signaux' => 'direction,capital',
             ],
             'faible' => [
-                'siren'                    => '600000002',
-                'raison_sociale'           => 'VENDEUR FAIBLE',
-                'code_naf'                 => '62.01Z',
+                'siren' => '600000002',
+                'raison_sociale' => 'VENDEUR FAIBLE',
+                'code_naf' => '62.01Z',
                 'date_naissance_dirigeant' => DateRelative::naissancePourAge(35),
                 'date_creation_entreprise' => DateRelative::creationIlYA(1),
-                'nb_signaux'               => 1,
-                'types_signaux'            => 'autre',
+                'nb_signaux' => 1,
+                'types_signaux' => 'autre',
             ],
             'vide' => ['siren' => '600000003'],
         ];
@@ -422,7 +423,7 @@ class ScorersGoldenTest extends TestCase
 
         file_put_contents(
             self::SNAPSHOT,
-            json_encode($snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"
+            json_encode($snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n"
         );
     }
 }
