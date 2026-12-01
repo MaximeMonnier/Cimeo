@@ -48,6 +48,7 @@ const TACHES_DIRIGEANTS_COMPTES = [
     'comptes:lire-bilans-pdf' => ['procedures:qualifier-entreprises'],
     'comptes:lire-depots-bodacc' => ['procedures:qualifier-entreprises', 'procedures:lire-annonces-bodacc'],
     'comptes:rattacher' => ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'],
+    'comptes:reprendre-exercices-en-double' => ['procedures:qualifier-entreprises'],
     'dirigeants:charger-stock-rne' => ['procedures:qualifier-entreprises'],
     'dirigeants:completer-annuaire' => ['procedures:qualifier-entreprises'],
     'dirigeants:completer-registre' => ['procedures:qualifier-entreprises', 'dirigeants:rattacher'],
