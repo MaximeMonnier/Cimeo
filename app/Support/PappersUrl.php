@@ -21,6 +21,6 @@ final class PappersUrl
     {
         $digits = preg_replace('/\D/', '', (string) $siren);
 
-        return strlen((string) $digits) === 9 ? self::BASE . $digits : null;
+        return strlen((string) $digits) === 9 ? self::BASE.$digits : null;
     }
 }
