@@ -323,7 +323,7 @@ export function FiltersPanel({
                                         className="h-4 w-4 rounded border-gray-300"
                                     />
                                     <span className="text-sm font-medium">
-                                        Données financières (Pappers)
+                                        Données financières
                                     </span>
                                 </label>
                                 <label className="flex cursor-pointer items-center gap-2">

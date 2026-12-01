@@ -148,7 +148,7 @@ class OpportunitiesController extends Controller
             'Score',
             'Niveau',
             'Confiance Score',
-            'Données Pappers',
+            'Données financières',
             'Valorisation Min (€)',
             'Valorisation Médiane (€)',
             'Valorisation Max (€)',

@@ -85,7 +85,7 @@ export function OpportunitiesStatsBar({ stats }: Props) {
                     </div>
                     <div>
                         <p className="text-xs text-muted-foreground">
-                            Données Pappers
+                            Données financières
                         </p>
                         <p className="text-xl font-bold">
                             {stats.with_financial_data.toLocaleString('fr-FR')}
