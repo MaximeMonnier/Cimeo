@@ -17,6 +17,8 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['siren', 'preuve', 'reference']);
+            // L'écriture retrouve, par lot de sources, les ventes déjà écrites d'une preuve.
+            $table->index(['preuve', 'reference']);
         });
     }
 
