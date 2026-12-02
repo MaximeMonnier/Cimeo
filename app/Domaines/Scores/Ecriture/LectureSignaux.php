@@ -106,20 +106,23 @@ final class LectureSignaux
     }
 
     /**
-     * En activité : le stock SIRENE ne garde que les unités actives, et la fiche de l'entreprise n'est
-     * ni fermée ni créée après la date.
+     * En activité : ni fermée ni créée après la date, et connue du stock SIRENE (qui ne garde que les unités
+     * actives) ou fermée depuis seulement, selon `companies`.
      */
     private static function enActivite(?Company $entreprise, ?SireneEntreprise $unite, CarbonImmutable $au): bool
     {
-        if ($unite === null) {
+        $creation = $entreprise?->creation_date ?? self::date($unite?->date_creation);
+        $fermee = $entreprise?->fermee_le;
+
+        if ($fermee !== null && $fermee->toDateString() <= $au->toDateString()) {
             return false;
         }
 
-        $creation = $entreprise?->creation_date ?? self::date($unite->date_creation);
-        $fermee = $entreprise?->fermee_le;
+        if ($creation !== null && $creation->toDateString() > $au->toDateString()) {
+            return false;
+        }
 
-        return ($creation === null || $creation->toDateString() <= $au->toDateString())
-            && ($fermee === null || $fermee->toDateString() > $au->toDateString());
+        return $unite !== null || $fermee !== null;
     }
 
     private static function date(?string $date): ?CarbonImmutable

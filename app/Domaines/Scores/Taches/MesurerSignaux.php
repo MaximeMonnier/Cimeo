@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Domaines\Scores\Taches;
+
+use App\Domaines\Commun\Taches\Tache;
+use App\Domaines\Scores\Ecriture\LectureSignaux;
+use App\Domaines\Scores\Ecriture\PopulationALaDate;
+use App\Domaines\Scores\Regles\PopulationVendeur;
+use App\Domaines\Scores\Regles\Signaux\MesureDesSignaux;
+use App\Domaines\Scores\Regles\Signaux\Paliers;
+use App\Models\Vente;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Mesure, sur le passé, quels signaux annonçaient une vente (ADR-016) : prend la population vendeur au
+ * jour lu, lit chaque signal à ce jour, compte les ventes publiées dans les 24 mois qui suivent, et rend
+ * pour chaque signal et chaque palier le nombre de porteurs, celui des vendues, le taux de vente et son
+ * rapport à celui de la population. Un résultat avec les trois preuves, un autre avec presse et tribunal
+ * seuls. Écrit sur la sortie standard, rien en base ; lancée en production par l'utilisateur, hors de
+ * toute chaîne.
+ */
+final class MesurerSignaux extends Tache
+{
+    private const TAILLE_LOT = 1000;
+
+    private const FUSEAU = 'Europe/Paris';
+
+    protected $signature = 'scores:mesurer-signaux {--au= : jour lu, AAAA-MM-JJ ; par défaut le jour qui précède de 24 mois aujourd\'hui}';
+
+    protected $description = 'Mesure, par signal, le taux de vente dans les 24 mois qui suivent un jour passé';
+
+    protected function executer(): void
+    {
+        $au = $this->jourLu();
+
+        if ($au === null) {
+            return;
+        }
+
+        $fin = $au->addMonths(PopulationALaDate::HORIZON_EN_MOIS);
+
+        if ($fin->isAfter(CarbonImmutable::now(self::FUSEAU))) {
+            $this->warn("L'horizon court jusqu'au {$fin->toDateString()}, après aujourd'hui : les ventes à venir ne sont pas comptées.");
+        }
+
+        $toutes = new MesureDesSignaux;
+        $presseEtTribunal = new MesureDesSignaux;
+
+        foreach (PopulationALaDate::candidats($au) as $candidats) {
+            $candidats->chunkById(self::TAILLE_LOT, function (Collection $lignes) use ($au, $toutes, $presseEtTribunal): void {
+                /** @var Collection<int, Model> $lignes */
+                $this->mesurerLot($lignes->pluck('siren')->all(), $au, $toutes, $presseEtTribunal);
+            });
+        }
+
+        $this->line("Mesure au {$au->toDateString()}, ventes publiées jusqu'au {$fin->toDateString()}");
+        $this->afficher('toutes les preuves (presse, tribunal, fonds)', $toutes);
+        $this->afficher('presse et tribunal seuls', $presseEtTribunal);
+    }
+
+    /**
+     * @param  list<string>  $sirens
+     */
+    private function mesurerLot(array $sirens, CarbonImmutable $au, MesureDesSignaux $toutes, MesureDesSignaux $presseEtTribunal): void
+    {
+        $entreprises = LectureSignaux::lire($sirens, $au);
+        $population = array_filter($entreprises, fn ($entreprise): bool => PopulationVendeur::exclusion(
+            $entreprise->enActivite,
+            $entreprise->tranche,
+            $entreprise->chiffreAffaires,
+            $entreprise->enProcedure(),
+            $entreprise->societeDeDetention,
+            $entreprise->ventes,
+            $au,
+        ) === null);
+
+        $ventes = PopulationALaDate::ventesSuivantes(array_keys($population), $au);
+
+        foreach ($population as $siren => $entreprise) {
+            $preuves = $ventes[$siren] ?? [];
+            $paliers = Paliers::de($entreprise);
+
+            $toutes->ajouter($paliers, $preuves !== []);
+            $presseEtTribunal->ajouter($paliers, array_intersect($preuves, [Vente::PRESSE, Vente::TRIBUNAL]) !== []);
+            $this->traite();
+        }
+    }
+
+    private function afficher(string $titre, MesureDesSignaux $mesure): void
+    {
+        $this->line('');
+        $this->line("== {$titre}");
+        $this->line(implode("\t", ['signal', 'palier', 'porteurs', 'vendues', 'taux %', 'rapport a la population']));
+
+        foreach ($mesure->lignes() as $ligne) {
+            $this->line(implode("\t", [
+                $ligne['signal'],
+                $ligne['palier'],
+                $ligne['porteurs'],
+                $ligne['vendues'],
+                $ligne['taux'] === null ? '-' : sprintf('%.2f', $ligne['taux'] * 100),
+                $ligne['rapport'] === null ? '-' : sprintf('%.2f', $ligne['rapport']),
+            ]));
+        }
+    }
+
+    private function jourLu(): ?CarbonImmutable
+    {
+        $saisi = $this->option('au');
+
+        if ($saisi === null) {
+            return CarbonImmutable::now(self::FUSEAU)->subMonths(PopulationALaDate::HORIZON_EN_MOIS)->startOfDay();
+        }
+
+        $jour = is_string($saisi) ? CarbonImmutable::createFromFormat('!Y-m-d', $saisi, self::FUSEAU) : false;
+
+        if ($jour === false || $jour->toDateString() !== $saisi) {
+            $this->echec('--au doit être un jour au format AAAA-MM-JJ');
+
+            return null;
+        }
+
+        return $jour;
+    }
+}
