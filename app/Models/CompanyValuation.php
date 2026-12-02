@@ -21,7 +21,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $calculated_at
  * @property \Illuminate\Support\Carbon $created_at
  * @property \Illuminate\Support\Carbon $updated_at
- *
  * @property-read Company $company
  */
 class CompanyValuation extends Model
@@ -64,7 +63,7 @@ class CompanyValuation extends Model
      */
     public function getFormattedMedianAttribute(): string
     {
-        return number_format($this->valuation_median, 0, ',', ' ') . ' €';
+        return number_format($this->valuation_median, 0, ',', ' ').' €';
     }
 
     /**
@@ -74,9 +73,9 @@ class CompanyValuation extends Model
     {
         return sprintf(
             '%s - %s - %s',
-            number_format($this->valuation_min, 0, ',', ' ') . ' €',
-            number_format($this->valuation_median, 0, ',', ' ') . ' €',
-            number_format($this->valuation_max, 0, ',', ' ') . ' €'
+            number_format($this->valuation_min, 0, ',', ' ').' €',
+            number_format($this->valuation_median, 0, ',', ' ').' €',
+            number_format($this->valuation_max, 0, ',', ' ').' €'
         );
     }
 
@@ -85,7 +84,7 @@ class CompanyValuation extends Model
      */
     public function getConfidenceBadgeAttribute(): array
     {
-        return match($this->confidence) {
+        return match ($this->confidence) {
             'high' => ['label' => 'Élevée', 'color' => 'green'],
             'medium' => ['label' => 'Moyenne', 'color' => 'yellow'],
             'low' => ['label' => 'Faible', 'color' => 'red'],

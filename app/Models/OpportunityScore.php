@@ -54,7 +54,7 @@ class OpportunityScore extends Model
      */
     public function getLevelLabelAttribute(): string
     {
-        return match($this->level) {
+        return match ($this->level) {
             'excellent' => 'Opportunité Excellente',
             'good' => 'Bonne Opportunité',
             'medium' => 'Opportunité Moyenne',
@@ -68,7 +68,7 @@ class OpportunityScore extends Model
      */
     public function getConfidenceLabelAttribute(): string
     {
-        return match($this->confidence) {
+        return match ($this->confidence) {
             'high' => 'Élevée',
             'medium' => 'Moyenne',
             'low' => 'Faible',
