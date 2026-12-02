@@ -86,6 +86,9 @@ class Company extends Model
         'geocodage_maj_le',
         'geocodage_echec_le',
         'geocodage_adresse',
+        // Scores (ADR-016)
+        'scores_source',
+        'scores_maj_le',
         // Effectifs SIRENE et capital du RNE (ADR-015)
         'tranche_effectif',
         'annee_effectif',
@@ -112,6 +115,7 @@ class Company extends Model
         'identite_maj_le' => 'datetime',
         'geocodage_maj_le' => 'datetime',
         'geocodage_echec_le' => 'datetime',
+        'scores_maj_le' => 'datetime',
         'effectifs_maj_le' => 'datetime',
         'rne_maj_le' => 'datetime',
         'latitude' => 'float',

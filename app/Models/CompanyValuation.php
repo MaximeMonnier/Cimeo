@@ -10,7 +10,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Valorisation d'une entreprise
  *
  * @property int $id
- * @property int $company_id
+ * @property int|null $company_id
+ * @property string|null $siren
+ * @property string|null $base
+ * @property string|null $empreinte
  * @property int $valuation_min
  * @property int $valuation_median
  * @property int $valuation_max
@@ -27,8 +30,21 @@ class CompanyValuation extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        // L'ancien `valuation:calculate`, qui tourne jusqu'à #576, n'écrit plus de ligne sans SIREN.
+        static::saving(function (self $valorisation): void {
+            if ($valorisation->siren === null && $valorisation->company_id !== null) {
+                $valorisation->siren = Company::withTrashed()->whereKey($valorisation->company_id)->value('siren');
+            }
+        });
+    }
+
     protected $fillable = [
         'company_id',
+        'siren',
+        'base',
+        'empreinte',
         'valuation_min',
         'valuation_median',
         'valuation_max',

@@ -17,6 +17,7 @@ class OpportunityScore extends Model
         'confidence',
         'criteria_details',
         'recommendation',
+        'empreinte',
         'calculated_at',
     ];
 
