@@ -153,7 +153,7 @@ outil externe (BI, export) doit joindre en SQL le libellé ou le score, ou si le
 
 ## ADR-006 · Sociétés patrimoniales écartées du périmètre vendeur
 
-Date : 2026-08-17 · Statut : ✅
+Date : 2026-08-17 · Statut : ✅ · règle d'entrée remplacée par l'ADR-016, qui retire aussi le score des sociétés de détention (le drapeau `is_patrimonial` et la règle de détention restent)
 
 **Contexte.** Des sociétés de détention (SCI, foncières, holdings) publient les mêmes annonces
 BODACC qu'une entreprise en activité (changement de gérant, de siège) et scorent donc haut : 76,6 %
@@ -512,7 +512,7 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `companies.procedure_etat` | procédures | BODACC | aucun | non |
 | `companies.procedure_type` | procédures | BODACC | aucun | non |
 | `companies.procedure_date` | procédures | BODACC | aucun | non |
-| `companies.health_status` | procédures (jusqu'au lot 8) | BODACC | aucun | non |
+| `companies.health_status` | scores (depuis le lot 8 ; les procédures l'écrivent jusque-là) | calcul (`procedure_etat`, `procedure_type` et comptes, ADR-016) | aucun | non |
 | `companies.procedure_source` | procédures | groupe `procedure` | aucun | non |
 | `companies.procedure_maj_le` | procédures | groupe `procedure` | aucun | non |
 | `bodacc_announcements.company_id` | procédures | rattachement par SIREN | aucun | non |
@@ -731,6 +731,70 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `historique_tranches_effectif.source` | effectifs | SIRENE | aucun | oui (la table est l'historique) |
 | `historique_tranches_effectif.debut_le` | effectifs | SIRENE (date du fichier) | aucun | oui (la table est l'historique) |
 | `historique_tranches_effectif.fin_le` | effectifs | SIRENE (date du fichier qui apporte une autre valeur) | aucun | oui (la table est l'historique) |
+| `companies.scores_source` | scores | calcul (groupe `scores`, ADR-016) | aucun | non |
+| `companies.scores_maj_le` | scores | calcul (groupe `scores`, ADR-016) | aucun | non |
+| `ventes.siren` | scores | calcul | aucun | non |
+| `ventes.preuve` | scores | calcul | aucun | non |
+| `ventes.vendue_le` | scores | calcul | aucun | non |
+| `ventes.reference` | scores | calcul | aucun | non |
+| `opportunity_scores.company_id` | scores | calcul | aucun | non |
+| `opportunity_scores.score` | scores | calcul | aucun | non |
+| `opportunity_scores.level` | scores | calcul | aucun | non |
+| `opportunity_scores.confidence` | scores | calcul | aucun | non |
+| `opportunity_scores.criteria_details` | scores | calcul | aucun | non |
+| `opportunity_scores.recommendation` | scores | calcul | aucun | non |
+| `opportunity_scores.calculated_at` | scores | calcul | aucun | non |
+| `opportunity_scores.empreinte` | scores | calcul | aucun | non |
+| `vendeur_scores.siren` | scores | calcul | aucun | non |
+| `vendeur_scores.score` | scores | calcul | aucun | non |
+| `vendeur_scores.level` | scores | calcul | aucun | non |
+| `vendeur_scores.confidence` | scores | calcul | aucun | non |
+| `vendeur_scores.details` | scores | calcul | aucun | non |
+| `vendeur_scores.recommendation` | scores | calcul | aucun | non |
+| `vendeur_scores.calculated_at` | scores | calcul | aucun | non |
+| `vendeur_scores.empreinte` | scores | calcul | aucun | non |
+| `company_valuations.siren` | scores | calcul | aucun | non |
+| `company_valuations.company_id` | scores | calcul (entreprise de ce SIREN dans `companies`, vide sinon) | aucun | non |
+| `company_valuations.valuation_min` | scores | calcul | aucun | non |
+| `company_valuations.valuation_median` | scores | calcul | aucun | non |
+| `company_valuations.valuation_max` | scores | calcul | aucun | non |
+| `company_valuations.confidence` | scores | calcul | aucun | non |
+| `company_valuations.methods_used` | scores | calcul | aucun | non |
+| `company_valuations.explanation` | scores | calcul | aucun | non |
+| `company_valuations.details` | scores | calcul | aucun | non |
+| `company_valuations.calculated_at` | scores | calcul | aucun | non |
+| `company_valuations.empreinte` | scores | calcul | aucun | non |
+| `vendeur_potentiels.siren` | scores | calcul | aucun | non |
+| `vendeur_potentiels.raison_sociale` | scores | calcul | aucun | non |
+| `vendeur_potentiels.code_naf` | scores | calcul | aucun | non |
+| `vendeur_potentiels.famille` | scores | calcul | aucun | non |
+| `vendeur_potentiels.code_postal` | scores | calcul | aucun | non |
+| `vendeur_potentiels.ville` | scores | calcul | aucun | non |
+| `vendeur_potentiels.departement_carte` | scores | calcul | aucun | non |
+| `vendeur_potentiels.date_naissance_dirigeant` | scores | calcul | aucun | non |
+| `vendeur_potentiels.age_dirigeant` | scores | calcul | aucun | non |
+| `vendeur_potentiels.nom_dirigeant` | scores | calcul | aucun | non |
+| `vendeur_potentiels.fonction_dirigeant` | scores | calcul | aucun | non |
+| `vendeur_potentiels.nb_signaux` | scores | calcul | aucun | non |
+| `vendeur_potentiels.dernier_signal` | scores | calcul | aucun | non |
+| `vendeur_potentiels.types_signaux` | scores | calcul | aucun | non |
+| `vendeur_potentiels.signal_direction` | scores | calcul | aucun | non |
+| `vendeur_potentiels.signal_capital` | scores | calcul | aucun | non |
+| `vendeur_potentiels.signal_siege` | scores | calcul | aucun | non |
+| `vendeur_potentiels.en_dissolution` | scores | calcul | aucun | non |
+| `vendeur_potentiels.company_id` | scores | calcul | aucun | non |
+| `vendeur_potentiels.health_status` | scores | calcul | aucun | non |
+| `vendeur_potentiels.effectifs` | scores | calcul | aucun | non |
+| `vendeur_potentiels.opportunity_score` | scores | calcul | aucun | non |
+| `vendeur_potentiels.opportunity_level` | scores | calcul | aucun | non |
+| `vendeur_potentiels.vendeur_score` | scores | calcul | aucun | non |
+| `vendeur_potentiels.vendeur_level` | scores | calcul | aucun | non |
+| `vendeur_potentiels.vendeur_confidence` | scores | calcul | aucun | non |
+| `vendeur_potentiels.valuation_median` | scores | calcul | aucun | non |
+| `vendeur_potentiels.has_active_listing` | scores | calcul | aucun | non |
+| `vendeur_potentiels.has_official_listing` | scores | calcul | aucun | non |
+| `vendeur_potentiels.is_patrimonial` | scores | calcul | aucun | non |
+| `vendeur_potentiels.rebuilt_at` | scores | calcul | aucun | non |
 
 **Alternatives écartées.**
 - Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
@@ -1014,3 +1078,38 @@ Date : 2026-11-26 · Statut : ✅ livrée par le lot 7 (`gh issue list --label l
 - Effectifs : `effectifs` seul, sans la tranche (`0` confond « non renseigné » et « aucun salarié », #195) ; historique sur les seules entreprises de `companies`.
 
 **Conséquences.** #530 crée colonnes, tables et clés ci-dessus ; #531 écrit les dirigeants, #532 les comptes publiés, les dépôts et les effectifs, #533 les PDF des cibles ; #534 compare, planifie et bascule ; #535 charge les fichiers en masse de l'INPI et écrit ici leur format et leur accès ; #536 retire l'ancien code, rend `siren` `NOT NULL` et passe les ADR-014 et ADR-015 en « livrée ».
+
+---
+
+## ADR-016 · Domaine des scores et de la prédiction de vente
+
+Date : 2026-12-01 · Statut : ⏳ décidée, construite par le lot 8 (`gh issue list --label lot:scores-prediction --state all --limit 200`)
+
+**Contexte.** Le lot 8 réécrit dans `app/Domaines/Scores/` ce qui note les entreprises, selon l'ADR-010 et sur les pièces de l'ADR-011 : la population des vendeurs, la marque « fragile », les ventes, le score reprise, le score vendeur et la valorisation. L'ADR-006 garde dans le périmètre vendeur les sociétés de détention qui ont un salarié ou un CA (sa règle de substance, `App\Support\SocietePatrimoniale`) et les montre sur filtre ; la définition du vendeur (`METIER.md`, § Vendeur, validée le 2026-11-04) exclut toute société de détention, de toute taille. L'ancien code retire de la population vendeur les acquéreurs de 2024 et 2025 au lieu des cédants (R11), note à 0 ou à 5 les critères du score vendeur sans donnée (R55), applique un malus sur `liquidity_ratio`, que personne n'écrit (R39), pagine ses passes de nuit par décalage (R41) et réécrit `calculated_at` à chaque mise à jour (R42). Choix de l'utilisateur au cadrage du lot (2026-12-01), appliqués ci-dessous.
+
+**Décision.**
+- **Rangement.** `app/Domaines/Scores/` : `Regles/` (règles pures, qui reçoivent leurs données), `Ecriture/` (seul code qui lit et écrit la base, lecture à une date comprise), `Taches/`, `Comparaison/` et `Portes/` (ADR-010).
+- **Ventes.** Une entreprise a vendu quand une preuve publiée le dit (`METIER.md`, § Entreprise qui a vendu), datée de sa publication : article de presse (`ma_news`, quatre opérations), jugement qui arrête un plan de cession non suivi de sa résolution (`bodacc_announcements`), vente de fonds dont l'entreprise est le cédant (`bodacc_raw`, `listeprecedentproprietaire`), suivie de sa radiation. Table `ventes`, une ligne par preuve : `siren`, `preuve` (`presse`, `tribunal`, `fonds`), `vendue_le`, `reference` (référence de la preuve). Écrite par `scores:ecrire-ventes`. Elle remplace le « déjà cédé » qui retire les acquéreurs de 2024 et 2025 (R11).
+- **Population vendeur** (`METIER.md`, § Vendeur) : en activité, au moins un salarié (tranche d'effectif salariée) ou un CA positif au dernier exercice, hors procédure, hors société de détention de toute taille, hors vente de moins de deux ans. Sources : `sirene_entreprises` (employeurs) et `companies`. Les sociétés de détention restent dans `vendeur_potentiels`, marquées `is_patrimonial = 1`, sans score vendeur. Cette règle remplace la règle d'entrée de l'ADR-006 (détention sans salarié ni CA) et renverse son alternative écartée « ne pas scorer les patrimoniales » : elles ne sont plus scorées ; le drapeau et la règle de détention de `App\Support\SocietePatrimoniale` restent.
+- **Marque « fragile ».** Le domaine `Scores` devient propriétaire de `companies.health_status`, que l'ADR-012 lui annonçait. Il la calcule depuis `procedure_etat` et `procedure_type` (lus ; les procédures les écrivent) et les comptes. Les valeurs écrites pour les écrans restent celles de l'ADR-012 ; `in_difficulty` vaut fragile (plan en cours, perte ou capitaux propres négatifs au dernier exercice connu), `unknown` vaut sans difficulté connue. Groupe de provenance `scores` : `companies.scores_source`, `companies.scores_maj_le`.
+- **Signaux lus à une date.** Âge du dirigeant principal, changements de dirigeant, retard de dépôt des comptes, tranche d'effectif et sa baisse, CA et perte, ancienneté, secteur, dissolution amiable, changements de capital et de siège : chaque signal se lit à une date donnée, sans aucune donnée datée après elle. La même lecture sert la mesure, le score et sa vérification.
+- **Mesure sur le passé.** `scores:mesurer-signaux` : horizon de 24 mois ; ventes des trois preuves, et résultat à part pour presse et tribunal ; lancée en prod par l'utilisateur.
+- **Barème du score vendeur.** Proposé par la mesure, validé par l'utilisateur dans un ticket du lot avant d'être codé ; la section « Barème du score vendeur » de cette décision s'écrit alors. Il tranche le critère secteur et les paliers d'âge, et règle R55.
+- **Vérification sur le passé.** `scores:verifier-vendeur` : part des entreprises vendues dans les 24 mois parmi les mieux notées, comparée à la population.
+- **Score reprise.** Réécrit selon sa définition, sans vérification sur le passé ; mêmes cinq critères et mêmes bornes de niveau (`NiveauOpportunite`) ; effectif lu en tranche (ADR-015) ; « aucune raison identifiée » vaut « inconnu » ; l'empreinte contient le nombre de mois écoulés depuis le dernier événement, pour que la fraîcheur décroisse (D6) ; le score d'une entreprise qui n'est plus cible est retiré.
+- **Valorisation** des cibles et des vendeurs, sur la meilleure base disponible, dans cet ordre : comptes de moins de 24 mois, comptes plus anciens, effectif × secteur. Une seule base, pas de moyenne. Fourchette, base, confiance et date ; « non estimable » seulement sans base. `debt_ratio` et `liquidity_ratio`, jamais écrits, ne sont plus lus (R39). Aucun bonus des marchés publics (R67) : le lot 9 le rend s'il le décide. Une valorisation dont l'entreprise sort des cibles et des vendeurs est retirée (R48). Une ligne par SIREN : `company_valuations.siren` est unique, et R51 (unicité de `company_id`) passe à `siren`. `company_id` devient facultatif : rempli quand l'entreprise existe dans `companies`, vide sinon ; aucune entreprise n'est créée ni mise en attente pour un vendeur (ADR-011, « Rattachement » : la mise en attente créerait des centaines de milliers d'entreprises, le stock `sirene_entreprises` portant la plupart des vendeurs).
+- **Recalcul au changement.** Chaque ligne des trois tables de scores (`opportunity_scores`, `vendeur_scores`, `company_valuations`) garde l'empreinte de ses entrées (brique `App\Domaines\Commun\Regles\Empreinte`, à créer par le premier ticket du lot qui s'en sert, et qui remplace l'empreinte écrite à part dans `App\Domaines\Identite\Ecriture\Geocodage`). L'empreinte contient la `VERSION` de la règle, incrémentée à chaque changement de règle ou de barème, et toute grandeur qui dépend de la date du calcul, arrondie à son pas : âge du dirigeant en années, ancienneté, mois de retard de dépôt, base des comptes (moins de 24 mois ou plus ancienne), fin des deux ans qui suivent une vente, mois écoulés depuis le dernier événement. Sans cela, un score ne se recalculerait jamais quand le temps seul passe. Une tâche ne recalcule que les lignes dont l'empreinte a changé et retire celles sorties du périmètre ; ses lots se parcourent par clé (R41, règle 4 de l'ADR-010). Plus de passe hebdomadaire `--force` (R52). `ventes` (une ligne par preuve) et `companies.health_status` (daté par `scores_maj_le`) n'ont pas d'empreinte.
+- **Table `vendeur_potentiels`.** Sans modèle, elle reste reconstruite en entier chaque nuit (`CREATE … LIKE`, `INSERT … SELECT`, `RENAME`, comme l'ancien `vendeur:rebuild-potentiels`) par `scores:reconstruire-potentiels`, dernière tâche du domaine, qui lit les scores et les valorisations déjà écrits ; une reconstruction ne gagne rien à une empreinte, la table étant entière remplacée. Elle remplace l'ancienne commande à la bascule du lot.
+- **Chaîne de nuit.** Dans la chaîne `nuit`, après les dirigeants, les comptes et les effectifs, dans cet ordre : `scores:ecrire-ventes`, `scores:marquer-difficultes` (écrit `health_status` et le groupe `scores`), `scores:valoriser`, `scores:calculer-reprise`, `scores:calculer-vendeurs`, `scores:reconstruire-potentiels`. Une génération des clés de cache des scores (`App\Support\CacheKeys`) s'incrémente à chaque écriture ; `vendeur:warm`, commande à créer au lot (modèle des commandes `*:warm` de `CLAUDE.md`, TTL supérieur à l'intervalle de son cron), réchauffe les pages du module Vendeur après la chaîne.
+- **Écritures.** `calculated_at` n'a pas de `ON UPDATE CURRENT_TIMESTAMP` (R42) ; la date de création d'un score est gardée à sa mise à jour (R54) ; le bouton « Recalculer » de la fiche vendeur passe par la porte `ScoreDuSiren`, même calcul que la nuit (R53).
+- **Propriétaires.** Les colonnes que le domaine écrit sont au tableau des propriétaires (ADR-010) : `ventes`, `opportunity_scores`, `vendeur_scores`, `vendeur_potentiels`, `company_valuations`, `companies.health_status`, `companies.scores_source` et `companies.scores_maj_le`.
+- **Fichier des décisions.** `DECISIONS.md` reste un seul fichier au-delà de 400 lignes (règle « Découpage d'un lot » de `CLAUDE.md`) : registre unique, cité par numéro d'ADR ; l'ADR-010 écarte un tableau par domaine.
+
+**Alternatives écartées.**
+- Barème vendeur gardé tel quel : posé sans mesure, notes des critères sans donnée comprises (R55).
+- Valorisation par moyenne des méthodes : une base faible tire une base forte.
+- Recalcul complet chaque nuit : 2,4 millions d'employeurs en dev.
+- Colonne neuve pour la marque fragile : deux colonnes d'état pour les écrans.
+- Sociétés de détention retirées de `vendeur_potentiels` : le filtre des écrans serait vidé.
+
+**Conséquences.** Le lot 8 écrit `app/Domaines/Scores/` et les colonnes ci-dessus ; #572 écrit le barème du score vendeur. Une colonne que les tickets suivants ajoutent (la base et la date de la valorisation, par exemple) entre au tableau des propriétaires avant son code. L'ancien code des scores sort à la bascule du lot, et `health_status` cesse alors d'être écrit par les procédures. Les sociétés de détention gardent leur place dans `vendeur_potentiels` sans score vendeur : le filtre « inclure les patrimoniales » des écrans les montre sans note, et leur tri sur la note les met en fin ; la phase I décide de leur affichage.
