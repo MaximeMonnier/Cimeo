@@ -5,8 +5,8 @@ use Illuminate\Database\Migrations\Migration;
 
 /**
  * Remet à recalculer les entreprises en procédure en cours, pour que `procedures:qualifier-entreprises`
- * remplisse `procedure_maintien_jusqu_au` et `procedure_offres_avant_le` à son passage suivant : elle
- * ne reprend que les entreprises sans `procedure_maj_le`, seul lecteur de cette colonne (ADR-012, § Recalcul).
+ * remplisse `procedure_maintien_jusqu_au` et `procedure_offres_avant_le` à son passage suivant : une
+ * entreprise à jour n'est reprise que sans `procedure_maj_le`, dont la tâche est le seul lecteur (ADR-012, § Recalcul).
  */
 return new class extends Migration
 {
