@@ -68,6 +68,8 @@ class Company extends Model
         'procedure_date',
         'procedure_type',
         'procedure_etat',
+        'procedure_maintien_jusqu_au',
+        'procedure_offres_avant_le',
         'procedure_source',
         'procedure_maj_le',
         'is_target',
@@ -108,6 +110,8 @@ class Company extends Model
     protected $casts = [
         'creation_date' => 'date',
         'procedure_date' => 'date',
+        'procedure_maintien_jusqu_au' => 'date',
+        'procedure_offres_avant_le' => 'date',
         'procedure_maj_le' => 'datetime',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
