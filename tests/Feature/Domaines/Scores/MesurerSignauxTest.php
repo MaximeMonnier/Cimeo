@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Scores\Regles\Signaux\MesureDesSignaux;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\HistoriqueTrancheEffectif;
@@ -132,4 +133,13 @@ test('un horizon qui dépasse aujourd\'hui est signalé', function (): void {
     CarbonImmutable::setTestNow('2026-12-02 10:00:00');
 
     expect(mesurerAu('2025-06-01'))->toContain('après aujourd\'hui');
+});
+
+test('les paliers d\'un même signal sortent ensemble, après la population', function (): void {
+    $mesure = new MesureDesSignaux;
+    $mesure->ajouter(['age' => '60 a 64 ans', 'effectif' => '1 a 9'], false);
+    $mesure->ajouter(['age' => 'inconnu', 'effectif' => '1 a 9'], true);
+
+    expect(array_map(fn (array $ligne): string => $ligne['signal'].'/'.$ligne['palier'], $mesure->lignes()))
+        ->toBe(['population/', 'age/60 a 64 ans', 'age/inconnu', 'effectif/1 a 9']);
 });

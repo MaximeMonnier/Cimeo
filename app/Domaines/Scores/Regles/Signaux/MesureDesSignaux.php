@@ -26,29 +26,47 @@ final class MesureDesSignaux
     }
 
     /**
+     * La population d'abord, puis les paliers regroupés par signal, signaux et paliers dans l'ordre où ils
+     * sont apparus ; le rapport est le taux du palier sur celui de la population.
+     *
      * @return list<array{signal: string, palier: string, porteurs: int, vendues: int, taux: float|null, rapport: float|null}>
-     *                                                                                                                         la population d'abord, puis chaque palier dans l'ordre des signaux ; le rapport est le taux
-     *                                                                                                                         du palier sur celui de la population
      */
     public function lignes(): array
     {
         $population = $this->comptes[self::POPULATION] ?? ['porteurs' => 0, 'vendues' => 0];
         $tauxDePopulation = self::taux($population);
-        $lignes = [];
+        $parSignal = [];
 
         foreach ($this->comptes as $cle => $compte) {
             [$signal, $palier] = $cle === self::POPULATION ? [self::POPULATION, ''] : explode("\t", $cle, 2);
-            $taux = self::taux($compte);
+            $parSignal[$signal][$palier] = $compte;
+        }
 
-            $lignes[] = $compte + [
-                'signal' => $signal,
-                'palier' => $palier,
-                'taux' => $taux,
-                'rapport' => $taux === null || $tauxDePopulation === null || $tauxDePopulation === 0.0 ? null : $taux / $tauxDePopulation,
-            ];
+        $lignes = [];
+
+        foreach ($parSignal as $signal => $paliers) {
+            foreach ($paliers as $palier => $compte) {
+                $lignes[] = self::ligne((string) $signal, (string) $palier, $compte, $tauxDePopulation);
+            }
         }
 
         return $lignes;
+    }
+
+    /**
+     * @param  array{porteurs: int, vendues: int}  $compte
+     * @return array{signal: string, palier: string, porteurs: int, vendues: int, taux: float|null, rapport: float|null}
+     */
+    private static function ligne(string $signal, string $palier, array $compte, ?float $tauxDePopulation): array
+    {
+        $taux = self::taux($compte);
+
+        return $compte + [
+            'signal' => $signal,
+            'palier' => $palier,
+            'taux' => $taux,
+            'rapport' => $taux === null || $tauxDePopulation === null || $tauxDePopulation === 0.0 ? null : $taux / $tauxDePopulation,
+        ];
     }
 
     private function compter(string $cle, bool $vendue): void

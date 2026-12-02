@@ -47,15 +47,19 @@ final class MesurerSignaux extends Tache
 
         $toutes = new MesureDesSignaux;
         $presseEtTribunal = new MesureDesSignaux;
+        $lus = 0;
 
         foreach (PopulationALaDate::candidats($au) as $candidats) {
-            $candidats->chunkById(self::TAILLE_LOT, function (Collection $lignes) use ($au, $toutes, $presseEtTribunal): void {
+            $candidats->chunkById(self::TAILLE_LOT, function (Collection $lignes) use ($au, $toutes, $presseEtTribunal, &$lus): void {
                 /** @var Collection<int, Model> $lignes */
+                $lus += $lignes->count();
                 $this->mesurerLot($lignes->pluck('siren')->all(), $au, $toutes, $presseEtTribunal);
             });
         }
 
         $this->line("Mesure au {$au->toDateString()}, ventes publiées jusqu'au {$fin->toDateString()}");
+        $this->line("Candidats lus : {$lus} ; la population et les paliers « inconnu » de chaque signal suivent.");
+        $this->line('Limites (ADR-016, « Mesure sur le passé ») : entreprises radiées depuis absentes sauf si `companies` les connaît ; exercices de `financial_data` datés par leur clôture, non par leur dépôt.');
         $this->afficher('toutes les preuves (presse, tribunal, fonds)', $toutes);
         $this->afficher('presse et tribunal seuls', $presseEtTribunal);
     }
