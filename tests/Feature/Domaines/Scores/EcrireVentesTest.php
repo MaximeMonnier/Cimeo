@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Scores\Ecriture\Ventes;
 use App\Domaines\Scores\Taches\EcrireVentes;
 use App\Models\BodaccAnnouncement;
 use App\Models\BodaccScan;
@@ -172,6 +173,15 @@ test('seule une écriture qui change des ventes change la génération des score
     expect(CacheKeys::generationScores())->toBe($avant + 1);
 
     ecrireLesVentes();
+    expect(CacheKeys::generationScores())->toBe($avant + 1);
+});
+
+test('un lot qui change des ventes change la génération dès ce lot, sans attendre la fin du passage', function (): void {
+    article(SIREN_PRESSE, 'rachat', '2025-01-10');
+    $avant = CacheKeys::generationScores();
+
+    Ventes::ecrire(Vente::PRESSE, Ventes::requete(Vente::PRESSE)->get());
+
     expect(CacheKeys::generationScores())->toBe($avant + 1);
 });
 
