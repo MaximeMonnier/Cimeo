@@ -27,13 +27,17 @@ final class EffectifALaDate
 
     /**
      * @param  iterable<HistoriqueTrancheEffectif>  $historique
+     * @return bool|null null : l'une des deux tranches manque à l'historique, la baisse est inconnue
      */
-    public static function baisse(iterable $historique, CarbonImmutable $au): bool
+    public static function baisse(iterable $historique, CarbonImmutable $au): ?bool
     {
         $aujourdhui = self::tranche($historique, $au);
         $avant = self::tranche($historique, $au->subMonths(Modification::FENETRE_EN_MOIS));
 
-        return $aujourdhui !== null && $avant !== null
-            && TrancheEffectif::approxHeadcount($aujourdhui) < TrancheEffectif::approxHeadcount($avant);
+        if ($aujourdhui === null || $avant === null) {
+            return null;
+        }
+
+        return TrancheEffectif::approxHeadcount($aujourdhui) < TrancheEffectif::approxHeadcount($avant);
     }
 }

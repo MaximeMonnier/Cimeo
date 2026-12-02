@@ -21,7 +21,7 @@ final readonly class EntrepriseALaDate
         public ?string $procedureType,
         public bool $societeDeDetention,
         public ?string $tranche,
-        public bool $baisseDEffectif,
+        public ?bool $baisseDEffectif,
         public ?int $chiffreAffaires,
         public ?int $resultat,
         public ?int $age,

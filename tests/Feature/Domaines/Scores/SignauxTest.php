@@ -12,6 +12,7 @@ use App\Domaines\Scores\Regles\Signaux\DernierExercice;
 use App\Domaines\Scores\Regles\Signaux\DissolutionAmiable;
 use App\Domaines\Scores\Regles\Signaux\EffectifALaDate;
 use App\Domaines\Scores\Regles\Signaux\Modification;
+use App\Domaines\Scores\Regles\Signaux\Paliers;
 use App\Domaines\Scores\Regles\Signaux\RetardDeDepot;
 use App\Domaines\Scores\Regles\Signaux\SecteurNaf;
 use App\Models\BodaccScan;
@@ -140,12 +141,13 @@ test('la tranche d\'effectif se lit à la date et sa baisse sur deux ans', funct
         ->and(EffectifALaDate::tranche($historique, auJour('2019-01-01')))->toBeNull()
         ->and(EffectifALaDate::baisse($historique, auJour('2024-11-30')))->toBeTrue()
         ->and(EffectifALaDate::baisse($historique, auJour('2022-06-30')))->toBeFalse()
-        ->and(EffectifALaDate::baisse($historique, auJour('2026-01-01')))->toBeTrue();
+        ->and(EffectifALaDate::baisse($historique, auJour('2026-01-01')))->toBeTrue()
+        ->and(EffectifALaDate::baisse($historique, auJour('2021-06-30')))->toBeNull();
 });
 
-test('le dernier exercice est le plus récent clos avant la date', function (): void {
+test('le dernier exercice est le plus récent clos avant la date, pas celui au plus grand CA', function (): void {
     $exercices = [
-        new FinancialData(['fiscal_year_end' => '2022-12-31', 'revenue' => 100]),
+        new FinancialData(['fiscal_year_end' => '2022-12-31', 'revenue' => 900]),
         new FinancialData(['fiscal_year_end' => '2023-12-31', 'revenue' => 200]),
         new FinancialData(['fiscal_year_end' => '2024-12-31', 'revenue' => 300]),
     ];
@@ -207,6 +209,7 @@ test('un signal lu au 2024-11-30 ignore toute valeur datée après', function ()
         ->and($avant->enActivite)->toBeTrue()
         ->and($avant->societeDeDetention)->toBeFalse()
         ->and($avant->famille)->toBeString()
+        ->and($apres->age)->toBe(65)
         ->and($apres->chiffreAffaires)->toBe(900)
         ->and($apres->tranche)->toBe('03')
         ->and($apres->dissolutionAmiable)->toBeTrue()
@@ -223,7 +226,12 @@ test('un SIREN que la base ne connaît pas rend une entrée vide, hors activité
         ->and($lue->chiffreAffaires)->toBeNull()
         ->and($lue->retardDeDepotEnMois)->toBeNull()
         ->and($lue->anciennete)->toBeNull()
-        ->and($lue->ventes)->toBe([]);
+        ->and($lue->ventes)->toBe([])
+        ->and(Paliers::de($lue))->toMatchArray([
+            'effectif' => Paliers::INCONNU,
+            'baisse d\'effectif sur 24 mois' => Paliers::INCONNU,
+            'chiffre d\'affaires' => Paliers::INCONNU,
+        ]);
 });
 
 test('les mots de direction se lisent dans tout texte, sans tenir compte de la casse', function (): void {

@@ -25,7 +25,10 @@ final class Paliers
             'retard de depot des comptes' => $entreprise->retardDeDepotEnMois === null
                 ? self::INCONNU
                 : self::parPaliers($entreprise->retardDeDepotEnMois, [1 => 'a jour', 12 => '1 a 11 mois', 24 => '12 a 23 mois', PHP_INT_MAX => '24 mois ou plus']),
-            'effectif' => self::parPaliers(TrancheEffectif::approxHeadcount($entreprise->tranche), [1 => 'aucun salarie', 10 => '1 a 9', 50 => '10 a 49', 250 => '50 a 249', PHP_INT_MAX => '250 ou plus']),
+            // Sans tranche connue à la date, l'effectif est inconnu, pas nul (CLAUDE.md, Pièges).
+            'effectif' => $entreprise->tranche === null
+                ? self::INCONNU
+                : self::parPaliers(TrancheEffectif::approxHeadcount($entreprise->tranche), [1 => 'aucun salarie', 10 => '1 a 9', 50 => '10 a 49', 250 => '50 a 249', PHP_INT_MAX => '250 ou plus']),
             'baisse d\'effectif sur 24 mois' => self::ouiNon($entreprise->baisseDEffectif),
             'chiffre d\'affaires' => $entreprise->chiffreAffaires === null
                 ? self::INCONNU
@@ -70,8 +73,12 @@ final class Paliers
         return (string) end($bornes);
     }
 
-    private static function ouiNon(bool $valeur): string
+    private static function ouiNon(?bool $valeur): string
     {
-        return $valeur ? 'oui' : 'non';
+        return match ($valeur) {
+            null => self::INCONNU,
+            true => 'oui',
+            false => 'non',
+        };
     }
 }
