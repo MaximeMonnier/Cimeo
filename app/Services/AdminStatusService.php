@@ -28,21 +28,13 @@ class AdminStatusService
         ]);
 
         // Données fraîches (logs récents, jobs en cours) — toujours live, pas de cache
-        $lastEnrichmentIds = EnrichmentLog::select('source_type', DB::raw('MAX(id) as last_id'))
-            ->groupBy('source_type')
-            ->pluck('last_id', 'source_type');
-
-        $lastEnrichments = EnrichmentLog::whereIn('id', $lastEnrichmentIds->values())
-            ->get(['id', 'source_type', 'status', 'records_added', 'records_updated', 'error_message', 'duration_ms', 'created_at'])
-            ->keyBy('source_type');
-
         $recentErrors = EnrichmentLog::where('status', 'error')
             ->orderByDesc('id')
             ->limit(10)
             ->get(['source_type', 'error_message', 'duration_ms', 'created_at']);
 
         return [
-            'services' => $this->buildServices($lastEnrichments, $this->buildServiceCoverageFromAgg($companies)),
+            'services' => $this->buildServices($this->buildServiceCoverageFromAgg($companies)),
             'recent_errors' => $recentErrors,
             'db_stats' => $this->buildDbStatsFromAgg($companies, $tableCounts),
             'coverage' => $this->buildCoverageFromAgg($companies, $bodacc, $tableCounts),
@@ -68,7 +60,7 @@ class AdminStatusService
                 SUM(c.deleted_at IS NULL AND c.inpi_enriched_at IS NOT NULL)                        AS with_inpi,
                 SUM(c.deleted_at IS NULL AND c.is_target = 1 AND dr.company_id IS NOT NULL)         AS with_reasons,
                 SUM(c.deleted_at IS NULL AND c.is_target = 1 AND pt.company_id IS NOT NULL)         AS with_timeline,
-                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND fd.company_id IS NOT NULL)         AS with_pappers,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND fd.company_id IS NOT NULL)         AS with_financials,
                 SUM(c.deleted_at IS NULL AND c.is_target = 1 AND co.company_id IS NOT NULL)         AS with_officer
             FROM companies c
             LEFT JOIN (SELECT DISTINCT company_id FROM difficulty_reasons WHERE deleted_at IS NULL) dr ON dr.company_id = c.id
@@ -155,11 +147,9 @@ class AdminStatusService
     private function buildServiceCoverageFromAgg(\stdClass $c): array
     {
         $total = (int) $c->active;
-        $targets = (int) $c->targets;
 
         return [
             'annuaire' => ['label' => 'entreprises avec adresse',                 'value' => (int) $c->with_address,   'total' => $total],
-            'pappers' => ['label' => 'cibles enrichies (données financières)',    'value' => (int) $c->with_pappers,    'total' => $targets],
             'inpi' => ['label' => 'entreprises enrichies INPI',                'value' => (int) $c->with_inpi,       'total' => $total],
         ];
     }
@@ -198,7 +188,7 @@ class AdminStatusService
             ['label' => 'Enrichi INPI',                        'value' => (int) $c->with_inpi,                             'total' => $total,             'color' => 'purple'],
             ['label' => 'Raisons de difficulté',               'value' => (int) $c->with_reasons,                           'total' => $isTarget,          'color' => 'cyan'],
             ['label' => 'Timeline procédure',                  'value' => (int) $c->with_timeline,                         'total' => $isTarget,          'color' => 'blue'],
-            ['label' => 'Données financières (Pappers)',       'value' => (int) $c->with_pappers,                          'total' => $isTarget,          'color' => 'emerald'],
+            ['label' => 'Données financières',                 'value' => (int) $c->with_financials,                          'total' => $isTarget,          'color' => 'emerald'],
         ] : [];
 
         $scanSirens = (int) $bodacc->total_sirens;
@@ -234,7 +224,7 @@ class AdminStatusService
 
     // Méthodes inchangées
 
-    private function buildServices(\Illuminate\Support\Collection $lastEnrichments, array $coverage = []): array
+    private function buildServices(array $coverage = []): array
     {
         $defs = [
             [
@@ -245,7 +235,6 @@ class AdminStatusService
                 'free' => true,
                 'rate_limit' => config('appels_externes.services.bodacc.par_minute').' envois / minute',
                 'base_url' => 'https://bodacc-datadila.opendatasoft.com',
-                'log_source' => null,
             ],
             [
                 'key' => 'sirene',
@@ -255,38 +244,24 @@ class AdminStatusService
                 'free' => true,
                 'rate_limit' => config('appels_externes.services.insee.par_minute').' appels par minute, par la porte (ADR-011)',
                 'base_url' => 'https://api.insee.fr',
-                'log_source' => null,
             ],
             [
                 'key' => 'annuaire',
                 'name' => 'Annuaire Entreprises',
-                'description' => 'Effectifs, établissements, dirigeants — données ouvertes gouvernementales',
+                'description' => 'Recherche d\'entreprises de l\'État : dirigeants des entreprises que le RNE ne couvre pas (dirigeants:completer-annuaire), recherche par SIREN et résolution des annonces sans SIREN',
                 'env_keys' => [],
                 'free' => true,
                 'rate_limit' => config('appels_externes.services.annuaire.par_minute').' appels par minute, par la porte (ADR-011)',
                 'base_url' => 'https://recherche-entreprises.api.gouv.fr',
-                'log_source' => 'annuaire',
             ],
             [
                 'key' => 'inpi',
                 'name' => 'INPI — RNE',
-                'description' => 'Brevets et marques déposées, données du Registre National des Entreprises',
+                'description' => 'API du Registre national des entreprises : dirigeants, capital et opposition des entreprises (dirigeants:rafraichir-modifies, dirigeants:rafraichir-cibles), comptes en PDF des cibles (comptes:telecharger-bilans-pdf)',
                 'env_keys' => ['INPI_USERNAME', 'INPI_PASSWORD'],
                 'free' => true,
                 'rate_limit' => '10 000 appels / jour',
                 'base_url' => 'https://registre-national-entreprises.inpi.fr',
-                'log_source' => null,
-            ],
-            [
-                'key' => 'pappers',
-                'name' => 'Pappers',
-                'description' => 'Données financières (CA, résultat, EBITDA) et dirigeants — service payant',
-                'env_keys' => ['PAPPERS_API_KEY'],
-                'free' => false,
-                'cost' => '~0,10 € / appel',
-                'rate_limit' => '1 s entre appels',
-                'base_url' => 'https://api.pappers.fr',
-                'log_source' => 'pappers',
             ],
             [
                 'key' => 'inpi_open_data',
@@ -297,20 +272,7 @@ class AdminStatusService
                 'rate_limit' => 'Un listage par nuit et par stock ; téléchargement seulement quand un stock nouveau paraît',
                 'base_url' => null,
                 'base_label' => 'ftp://www.inpi.net/ (identifiants : data.inpi.fr, onglet « Accès SFTP RNE »)',
-                'log_source' => null,
                 'note' => 'Dans la chaîne de nuit ; un stock nouveau se lit en plusieurs passages de 2 h au plus, repris où le précédent s\'est arrêté, puis l\'archive est supprimée (ADR-015, § Fichiers de l\'INPI).',
-            ],
-            [
-                'key' => 'datainfogreffe',
-                'name' => 'DataInfogreffe — Chiffres Clés',
-                'description' => 'Fichiers CSV opendata.datainfogreffe.fr importés localement via datainfogreffe:import-chiffres-cles → financial_data (CA, résultat, effectifs). Procédure annuelle — télécharger "Chiffres Clés N-1" chaque début d\'année.',
-                'env_keys' => [],
-                'free' => true,
-                'rate_limit' => 'Sans objet — fichiers locaux, aucun appel API',
-                'base_url' => null,
-                'base_label' => 'CSV opendata.datainfogreffe.fr (storage/app/datainfogreffe/)',
-                'log_source' => null,
-                'note' => 'Import annuel. Après import : supprimer les CSV puis relancer scoring:calculate + valuation:calculate.',
             ],
             [
                 'key' => 'decp',
@@ -321,22 +283,17 @@ class AdminStatusService
                 'rate_limit' => 'Sans objet — téléchargement CSV direct, aucun quota API',
                 'base_url' => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
                 'base_label' => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
-                'log_source' => null,
                 'note' => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Après import : relancer valuation:calculate --no-interaction. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
             ],
         ];
 
-        return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
+        return array_map(function (array $def) use ($coverage): array {
             $envStatus = [];
             foreach ($def['env_keys'] as $k) {
                 $envStatus[$k] = ! empty(env($k));
             }
             $configured = empty($def['env_keys'])
                 || collect($envStatus)->every(fn ($v) => $v === true);
-
-            $lastLog = isset($def['log_source'])
-                ? ($lastEnrichments->get($def['log_source']) ?? null)
-                : null;
 
             return [
                 'key' => $def['key'],
@@ -350,14 +307,6 @@ class AdminStatusService
                 'base_url' => $def['base_url'],
                 'note' => $def['note'] ?? null,
                 'coverage' => $coverage[$def['key']] ?? null,
-                'last_call' => $lastLog ? [
-                    'status' => $lastLog->status,
-                    'records_added' => $lastLog->records_added,
-                    'records_updated' => $lastLog->records_updated,
-                    'error_message' => $lastLog->error_message,
-                    'duration_ms' => $lastLog->duration_ms,
-                    'at' => $lastLog->created_at,
-                ] : null,
             ];
         }, $defs);
     }

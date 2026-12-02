@@ -30,17 +30,13 @@ du 2026-11-02 à 23:45:00 UTC (`MAX(rebuilt_at)`) et la file d'attente était vi
   BODACC (section Cible) : `liquidation`, `judicial_recovery` (redressement) et
   `collective_procedure` (sauvegarde) —
   `git grep -n -E "detected = '" -- app/Services/Company/CompanyQualifier.php`
-- `in_difficulty` a deux sens contraires. Le score d'opportunité le lit « en difficulté mais pas
-  encore en procédure » et lui donne 18 points sur 25 —
-  `git grep -n "'in_difficulty' =>" -- app/Services/Scoring/Criteria/HealthCriterion.php`.
-  L'import Pappers l'écrit au contraire quand Pappers signale une procédure collective —
-  `git grep -n -B1 "health_status = 'in_difficulty'" -- app/Services/PappersService.php`. Cet
-  import ne tourne que sur demande, par le bouton Pappers de la fiche entreprise (route
-  `POST /api/companies/{siren}/enrich/pappers`, `MesDonneesController::enrichPappers`) ou la
-  commande `opportunities:enrich`, qui n'est pas planifiée —
-  `git grep -n "enrich('pappers')" -- resources/js/pages/EntrepriseDetails.tsx` ;
-  `git grep -n "enrich/pappers" -- routes/web.php` ;
-  `git grep -n "opportunities:enrich" -- bootstrap/app.php` (vide).
+- `in_difficulty` se lit « en difficulté mais pas encore en procédure » : le score d'opportunité lui
+  donne 18 points sur 25 —
+  `git grep -n "'in_difficulty' =>" -- app/Services/Scoring/Criteria/HealthCriterion.php`. Seul
+  le domaine des procédures l'écrit, pour une entreprise sous plan —
+  `git grep -n "'in_difficulty'" -- app/Domaines/Procedures`. L'import Pappers, qui l'écrivait au
+  contraire pour une procédure collective, est retiré avec l'ancien code (#536) ; les lignes qu'il a
+  écrites gardent ce sens jusqu'à leur requalification.
 - `healthy` se pose sans preuve de bonne santé. Le qualificateur l'écrit quand l'entreprise n'a
   aucune annonce BODACC, y compris quand le BODACC refuse l'appel par une réponse vide ou sans
   annonces, la réponse n'étant pas testée (une panne réseau ou un corps illisible lèvent une
@@ -111,16 +107,15 @@ Validée par l'utilisateur le 2026-11-03.
   « Jugement de plan de redressement » ou « Jugement modifiant le plan », sans résolution ni
   clôture ensuite.
 - Fragile, comptes : `financial_data`, l'exercice au `fiscal_year_end` le plus récent, `profit < 0`
-  ou `equity < 0`, écrits par les imports INPI (perte et capitaux propres) et Datainfogreffe (perte
-  seule), lancés à la main, seules sources présentes en dev
-  (`SELECT source, COUNT(*) FROM financial_data GROUP BY source`, 2026-11-03) ; Pappers et
-  Infogreffe en écrivent aussi, sur demande —
-  `git grep -n -E "'profit'|'equity'" -- app/Console/Commands/ImportInpiComptesCommand.php app/Console/Commands/ImportDatainfogreffeChiffresClesCommand.php`.
-  Ces imports ne rattachent que les SIREN déjà dans `companies` (`CLAUDE.md`, § Pièges) : peu
-  d'entreprises ont des comptes.
-- En activité : `companies.status = 'active'`, posé par l'Annuaire des entreprises (état
-  administratif `A`) ou par Pappers (inscrit au RCS) —
-  `git grep -n -E "status = .*'active' : 'closed'" -- app/Services`.
+  ou `equity < 0`. Depuis le lot 7 (ADR-015, § Comptes), la perte vient du jeu des ratios BCE / INPI
+  (`ratios_bce_inpi`, chaque nuit), les capitaux propres du stock des comptes annuels de l'INPI
+  (`inpi_stock`), et les deux du PDF des cibles (`pdf`) ; les comptes se gardent par SIREN pour tout
+  le périmètre suivi et se rattachent à l'entreprise chaque nuit. En prod le 2026-11-30, après la
+  reprise : 4322432 exercices `ratios_bce_inpi` et 7357 `datainfogreffe` restants, plus aucune
+  ligne de l'ancien import INPI (`database/audit/reprise-comptes-prod.txt`, M3 et M8).
+- En activité : `companies.status = 'active'`, posé par le domaine de l'identité depuis l'état
+  administratif du répertoire SIRENE (`A` ou `C`, ADR-013) —
+  `git grep -n "ETATS = " -- app/Domaines/Identite/Regles/IdentiteSirene.php`.
 - Chiffres (MD1) :
 
   | | dev | prod |
@@ -340,7 +335,7 @@ Validée par l'utilisateur le 2026-11-03.
   `git grep -n -E "is_patrimonial|SANS filtre patrimonial" -- app/Repository/VendeurRepository.php`.
   La fiche vendeur, lue sur `bodacc_scan`, ne passe pas par ce filtre —
   `git grep -n "function getVendeurDetail" -- app/Repository/VendeurRepository.php`. Le chiffre
-  d'affaires lu est le plus grand de tous les exercices, pas le dernier — `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` ; #193.
+  d'affaires lu est le plus grand de tous les exercices, pas le dernier — `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` ; lot 8 (#346).
 - Dev (MT3, `lu_utc` 2026-11-03 15:26:55) : 258867 lignes dans `vendeur_potentiels`, dont 39741
   patrimoniales et 1645 en procédure collective selon le statut copié de l'entreprise liée à la
   reconstruction du 2026-11-02 à 23:45 UTC, patrimoniales comprises. MT4 (même heure) : 219126
@@ -387,16 +382,27 @@ Validée par l'utilisateur le 2026-11-04.
   autres personnes morales inscrites) — ADR-013 de `DECISIONS.md`, § Stock des entreprises actives.
   Chargement de dev du 2026-08-17 (`SELECT MIN(imported_at), MAX(imported_at) FROM sirene_entreprises`,
   2026-11-04). Salariés : tranche d'effectif (`tranche_effectif`) de `01` à `53` ; `00` (aucun
-  salarié) et `NN` (non renseignée : 3113038 des 4318205 lignes de dev,
+  salarié au 31 décembre de l'année de la tranche, mais des salariés dans l'année) et `NN` (unité
+  non employeuse, ou présumée telle faute de déclaration : 3113038 des 4318205 lignes de dev,
   `SELECT tranche_effectif, COUNT(*) FROM sirene_entreprises GROUP BY 1`, 2026-11-04) ne comptent
-  pas.
+  pas ; sens des codes : ADR-015 de `DECISIONS.md`, § Effectifs.
 - Depuis le lot 5, entrepreneurs individuels et sociétés civiles sont dans cette table ; les unités
   non diffusibles n'y sont pas, l'INSEE en interdisant la rediffusion : seule `companies` connaît
-  celles qui y sont déjà (`status`, `effectifs`, où 0 veut dire « non renseigné »). Les chiffres de
-  MV1, mesurés avant le lot 5, ne comptent pas les entrepreneurs individuels ni les sociétés civiles.
+  celles qui y sont déjà. Depuis le lot 7, `companies.tranche_effectif` et `effectifs` y sont
+  recopiés du même fichier (ADR-015, § Effectifs) : `effectifs = 0` vaut « aucun salarié » ou
+  « inconnu », la tranche dit lequel ; en prod le 2026-11-30, 405818 entreprises portent une
+  tranche, dont 88103 cibles, et 214555 la tranche `NN` (`database/audit/reprise-comptes-prod.txt`,
+  M5). Les chiffres de MV1, mesurés avant le lot 5, ne comptent pas les entrepreneurs individuels ni
+  les sociétés civiles.
 - Chiffre d'affaires : `financial_data.revenue` du dernier exercice (`fiscal_year_end` le plus
-  récent), pour les seules entreprises de `companies` (section Entreprise en difficulté, § Donnée
-  et source).
+  récent), du jeu des ratios BCE / INPI ou du PDF d'une cible (section Entreprise en difficulté,
+  § Donnée et source). Les comptes se gardent par SIREN pour tout le périmètre suivi (ADR-015) ;
+  `vendeur_potentiels` ne les lit encore que pour les entreprises de `companies`.
+- Âge du dirigeant : le dirigeant principal (`Dirigeants\Regles\DirigeantPrincipal`), président,
+  gérant, directeur général ou entrepreneur, jamais un liquidateur, lu au RNE, complété par la
+  Recherche d'entreprises (ADR-015, § Dirigeant principal). En prod le 2026-11-30, l'âge est connu
+  pour 14436 cibles sur 95702, dont 268 par le RNE, et 65021 cibles n'ont aucun mandat actif
+  (`database/audit/reprise-dirigeants-prod.txt`, section 4 ; R32, R36).
 - En procédure et fragile : l'état de procédure et les comptes de la section Entreprise en
   difficulté (mesure MD1). Une entreprise absente de `companies` n'a aucune annonce de procédure en
   base : elle est comptée hors procédure (couverture : réparations R1, R2 et R89). L'activité ne se
@@ -471,8 +477,9 @@ Validée par l'utilisateur le 2026-11-04.
 - Le niveau « fragile » n'existe pas (section Entreprise en difficulté, § Écart avec le code) : la
   marque ne peut pas se poser — lot 4 (#342) et lot 8.
 - Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
-  `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — aucune
-  réparation : #193, fermée, est reprise par le lot 7 (#345).
+  `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — le
+  lot 7 écrit des comptes justes (#193, ADR-015) mais ne touche pas cette lecture, qui relève des
+  scores et de la prédiction (lot 8, #346).
 - Une entreprise individuelle ou une société civile non diffusible absente de `companies` n'est
   connue d'aucune table (§ Donnée et source) — aucune source retenue (ADR-014 de `DECISIONS.md`).
 

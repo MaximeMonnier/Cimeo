@@ -152,64 +152,62 @@ test('une ligne de DataInfogreffe d\'une clôture plus ancienne est reprise sans
         ->equity->toBeNull();
 });
 
-test('une ligne que l\'ancien code a écrite sans SIREN est reprise, sans doublon ni refus de l\'index unique', function (): void {
+test('deux exercices de la même année écrits par l\'ancien code : la clôture la plus tardive tient l\'année, l\'autre ligne s\'efface', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
-    // L'usine recopie le SIREN de l'entreprise : l'ancien code, lui, ne l'écrit pas.
-    FinancialData::query()->update(['siren' => null]);
-    jeuDesRatios();
-
-    expect(chargerLesRatios())->toBe(0);
-
-    expect(FinancialData::query()->sole())
-        ->siren->toBe(SIREN_RATIOS)
-        ->revenue->toBe(1_200_000);
-});
-
-test('deux exercices de la même année écrits par l\'ancien code : celui de même clôture est repris', function (): void {
-    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 1]);
+    $tardive = FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 1]);
     FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-06-30', 'revenue' => 2]);
     jeuDesRatios(ENTETE_RATIOS.SIREN_RATIOS.";2023-06-30;300;30;3;Public;C\n");
 
     expect(chargerLesRatios())->toBe(0)
-        ->and(FinancialData::query()->orderBy('fiscal_year_end')->pluck('revenue')->all())->toBe([300, 1]);
+        ->and(FinancialData::query()->sole())->id->toBe($tardive->id)->revenue->toBe(1)
+        ->and(Artisan::all()[TACHE_RATIOS]->bilan()->traites)->toBe(0);
 });
 
-test('une clôture que l\'entreprise a déjà sur une ligne de l\'ancien code n\'est pas rattachée à l\'entreprise, et le chargement n\'échoue pas', function (bool $ancienEnPremier): void {
+test('deux clôtures d\'une année lues dans deux lots, sur deux lignes de l\'ancien code : une seule ligne reste, la plus tardive', function (string $premiere, string $seconde): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    $ancien = fn (): FinancialData => tap(
-        FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5, 'siren' => '999999999']),
-        fn (FinancialData $ligne): bool => $ligne->update(['siren' => null]),
-    );
-    $orpheline = fn (): FinancialData => FinancialData::factory()->create(['company_id' => null, 'siren' => SIREN_RATIOS, 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 6]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2019, 'fiscal_year_end' => '2019-06-30', 'revenue' => 1]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2019, 'fiscal_year_end' => '2019-12-31', 'revenue' => 2]);
+    $montants = ['2019-06-30' => '100;10;1', '2019-12-31' => '200;20;2'];
+    // 999 lignes d'un SIREN hors du périmètre suivi : la seconde clôture tombe dans le lot suivant.
+    $remplissage = str_repeat(SIREN_RATIOS_AUTRE.";2019-12-31;1;1;1;Public;C\n", 999);
+    jeuDesRatios(ENTETE_RATIOS
+        .SIREN_RATIOS.";{$premiere};{$montants[$premiere]};Public;C\n"
+        .$remplissage
+        .SIREN_RATIOS.";{$seconde};{$montants[$seconde]};Public;C\n");
 
-    if ($ancienEnPremier) {
-        $deLAncienCode = $ancien();
-        $sansEntreprise = $orpheline();
-    } else {
-        $sansEntreprise = $orpheline();
-        $deLAncienCode = $ancien();
-    }
+    expect(chargerLesRatios())->toBe(0);
 
+    $ligne = FinancialData::query()->sole();
+
+    expect($ligne->fiscal_year_end->toDateString())->toBe('2019-12-31')
+        ->and($ligne->revenue)->toBe(200)
+        ->and($ligne->compte_resultat_source)->toBe('ratios_bce_inpi');
+})->with([
+    'plus ancienne d\'abord' => ['2019-06-30', '2019-12-31'],
+    'plus tardive d\'abord' => ['2019-12-31', '2019-06-30'],
+]);
+
+test('une ligne écrite avant l\'entreprise la reçoit, même si l\'entreprise porte cette clôture sous un autre SIREN', function (): void {
+    $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
+    $autreSiren = FinancialData::factory()->for($entreprise)->create(['siren' => '999999999', 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 5]);
+    $sansEntreprise = FinancialData::factory()->create(['company_id' => null, 'siren' => SIREN_RATIOS, 'fiscal_year' => 2023, 'fiscal_year_end' => '2023-12-31', 'revenue' => 6]);
     jeuDesRatios();
 
     expect(chargerLesRatios())->toBe(0)
-        ->and($sansEntreprise->refresh())->revenue->toBe(1_200_000)->company_id->toBeNull()->siren->toBe(SIREN_RATIOS)
-        ->and($deLAncienCode->refresh())->revenue->toBe(5)->company_id->toBe($entreprise->id)->siren->toBeNull();
-})->with(['ligne de l\'ancien code écrite la première' => [true], 'ligne sans entreprise écrite la première' => [false]]);
+        ->and($sansEntreprise->refresh())->revenue->toBe(1_200_000)->company_id->toBe($entreprise->id)
+        ->and($autreSiren->refresh())->revenue->toBe(5)->company_id->toBe($entreprise->id);
+});
 
-test('une ligne sans clôture ne prend jamais l\'exercice d\'une ligne datée de la même année', function (): void {
+test('une ligne sans clôture ne prend jamais l\'exercice d\'une ligne datée de la même année : elle s\'efface', function (): void {
     $entreprise = Company::factory()->create(['siren' => SIREN_RATIOS]);
-    $sansCloture = FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => null, 'revenue' => 7]);
+    FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => null, 'revenue' => 7]);
     $datee = FinancialData::factory()->for($entreprise)->create(['fiscal_year' => 2023, 'fiscal_year_end' => '2023-09-30', 'revenue' => 8]);
     jeuDesRatios();
 
     chargerLesRatios();
 
-    expect($sansCloture->refresh()->revenue)->toBe(7)
-        ->and($datee->refresh()->revenue)->toBe(1_200_000)
-        ->and($datee->fiscal_year_end->toDateString())->toBe('2023-12-31');
+    expect(FinancialData::query()->sole())->id->toBe($datee->id)->revenue->toBe(1_200_000)
+        ->and($datee->refresh()->fiscal_year_end->toDateString())->toBe('2023-12-31');
 });
 
 test('un chiffre vide du jeu n\'efface pas celui qu\'un PDF a complété', function (): void {

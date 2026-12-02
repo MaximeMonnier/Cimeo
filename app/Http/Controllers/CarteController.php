@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domaines\Dirigeants\Regles\RolesDirigeant;
 use App\Domaines\Identite\Regles\FormesJuridiques;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
@@ -15,7 +16,6 @@ use App\Services\NafService;
 use App\Support\AgeDirigeant;
 use App\Support\CacheKeys;
 use App\Support\PappersUrl;
-use App\Support\RoleDirigeant;
 use App\Support\TrancheEffectif;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -1247,7 +1247,7 @@ class CarteController extends Controller
      * Attache le dirigeant et son âge (`dirigeant`, `dirigeant_role`, `age`) à chaque ligne via son
      * SIREN — une seule requête pour la page.
      *
-     * Source : `company_officers` (import INPI RNE), couverture 89 % des reprises.
+     * Source : `company_officers` (RNE et Recherche d'entreprises, ADR-015, § Dirigeants).
      *
      * ⚠️ N'écrase JAMAIS une valeur déjà posée par la couche. Les vendeurs portent l'âge figé au
      *    rebuild nocturne ; le recalculer ferait diverger la valeur affichée de celle sur laquelle
@@ -1305,7 +1305,7 @@ class CarteController extends Controller
                 ?? $candidats->first();
 
             $r['dirigeant'] = $retenu['name'] ?? null;
-            $r['dirigeant_role'] = RoleDirigeant::label($retenu['role'] ?? null);
+            $r['dirigeant_role'] = RolesDirigeant::affichee($retenu['role'] ?? null);
             $r['age'] = $retenu['age'] ?? null;
 
             return $r;
@@ -1332,9 +1332,8 @@ class CarteController extends Controller
      * Attache le CA du dernier exercice connu (`revenue` + `fiscal_year`) à chaque ligne via son
      * SIREN — une seule requête pour la page, quelle que soit la couche.
      *
-     * Source : `financial_data` (INPI + DataInfogreffe), couverture 30,6 % des reprises et
-     * marginale ailleurs — affiché « — » plutôt que masqué, l'absence de comptes déposés étant
-     * elle-même une information.
+     * Source : `financial_data` (sources des comptes : ADR-015, § Comptes) — affiché « — » plutôt
+     * que masqué, l'absence de comptes déposés étant elle-même une information.
      *
      * ⚠️ Attaché APRÈS la pagination : la colonne « CA » n'est donc pas triable (volontairement
      *    absente de `SORTABLE`).

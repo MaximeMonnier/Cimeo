@@ -113,6 +113,19 @@ final class CacheKeys
         }
     }
 
+    /** Génération des scores : incrémentée par chaque écriture du domaine `Scores`, elle périme les clés des pages qui les lisent. */
+    const GENERATION_SCORES = 'scores.generation';
+
+    public static function generationScores(): int
+    {
+        return (int) Cache::get(self::GENERATION_SCORES, 1);
+    }
+
+    public static function changerGenerationScores(): void
+    {
+        Cache::forever(self::GENERATION_SCORES, self::generationScores() + 1);
+    }
+
     // ⚠️ Bump collectif du 19/08/2026 (ADR-008) : les clés ci-dessous portent le slug de famille
     //    BRUT, l'expansion ayant lieu à l'intérieur de la méthode cachée. `restauration` et
     //    `commerce_distribution` ne s'étendent plus — même clé, valeur différente, TTL jusqu'à 26 h.

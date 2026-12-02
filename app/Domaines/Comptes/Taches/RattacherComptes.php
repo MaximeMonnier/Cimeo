@@ -26,9 +26,6 @@ final class RattacherComptes extends Tache
 
     private int $sirenMalForme = 0;
 
-    /** @var array<int, true> les exercices laissés sans entreprise, par id */
-    private array $enCollision = [];
-
     public function chaine(): ?string
     {
         return 'nuit';
@@ -47,24 +44,15 @@ final class RattacherComptes extends Tache
     protected function executer(): void
     {
         $this->sirenMalForme = 0;
-        $this->enCollision = [];
 
         $this->parcourirParCle(
             FinancialData::query()
                 ->select(['id', 'siren'])
                 ->whereNull('company_id')
-                ->whereNotNull('siren')
                 ->whereIn('siren', Company::withTrashed()->select('siren')),
             self::TAILLE_LOT,
             function (Collection $comptes): void {
-                [$rattaches, $restants] = RattachementComptes::exercices($this->entreprises($comptes->pluck('siren')->all()));
-
-                $this->traite($rattaches);
-
-                // Par id : un exercice laissé sans entreprise est relu par les lots suivants du passage.
-                foreach ($restants as $id) {
-                    $this->enCollision[$id] = true;
-                }
+                $this->traite(RattachementComptes::exercices($this->entreprises($comptes->pluck('siren')->all())));
             },
         );
 
@@ -79,7 +67,6 @@ final class RattacherComptes extends Tache
             });
 
         $this->line("SIREN mal formés : {$this->sirenMalForme}");
-        $this->line('exercices laissés sans entreprise, clôture déjà prise : '.count($this->enCollision));
     }
 
     /**

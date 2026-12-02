@@ -25,7 +25,7 @@ cd ~/docker/apps/Cimeo
 ### 2. Créer le fichier `.env`
 
 ```bash
-cp .env.prod.example .env
+cp .env.example .env
 nano .env
 ```
 
@@ -34,6 +34,24 @@ Renseigner obligatoirement :
 - `APP_URL` — ton domaine (ex: `https://ma.example.com`)
 - `DB_PASSWORD` — mot de passe fort
 - `DB_ROOT_PASSWORD` — mot de passe root fort
+
+Sources externes (une variable n'entre dans un conteneur que si `docker-compose.prod.yml` la
+déclare : `grep -n -E "INSEE|INPI|ANTHROPIC" docker-compose.prod.yml`) :
+- `INSEE_API_KEY` — API Sirene de l'INSEE (identité, ADR-013).
+- `INPI_USERNAME`, `INPI_PASSWORD` — API du RNE : dirigeants et PDF des comptes (ADR-015). Le mot
+  de passe se change sur data.inpi.fr ; `INPI_PROXY`, facultatif, si l'IP du serveur est bloquée.
+- `INPI_FICHIERS_UTILISATEUR`, `INPI_FICHIERS_MOT_DE_PASSE` — serveur de fichiers de l'INPI (stocks
+  des formalités et des comptes annuels), identifiants propres affichés sur data.inpi.fr, onglet
+  « Accès SFTP RNE » (ADR-015, § Fichiers de l'INPI).
+- `ANTHROPIC_API_KEY` — lecture des bilans en PDF des cibles (ADR-014).
+
+Les appels au RNE tournent toutes les heures, hors de la chaîne de nuit : dirigeants des entreprises
+modifiées de 02:00 à 07:59, dirigeants des cibles de 08:00 à 15:59, PDF des comptes de 16:00 à
+23:59, heure de Paris (`grep -n -A3 "rafraichir-modifies' =>" bootstrap/app.php`). Les PDF et les
+stocks de l'INPI sont gardés dans le volume `app_entreprises`, monté sur `app` et `scheduler`.
+
+`PAPPERS_API_KEY`, `INFOGREFFE_API_KEY` et `SCHEDULE_ENABLE_ANNUAIRE_TASKS` ne sont plus lues depuis
+le retrait de l'ancien code (#536) : les retirer du `.env` du serveur.
 
 **Générer une APP_KEY :**
 ```bash
@@ -525,7 +543,7 @@ docker exec laravel-inertia-scheduler-prod sh -c 'grep -i "INPI" storage/logs/la
 │   └── nginx/nginx.prod.conf   # Nginx prod (gzip, cache assets, real IP)
 ├── docker-compose.prod.yml     # Services prod (credentials via .env)
 ├── deploy.sh                   # Script de déploiement
-├── .env.prod.example           # Template .env à copier sur le serveur
+├── .env.example                # Modèle du .env à copier sur le serveur
 └── .env                        # Variables secrètes (NON commité en git)
 ```
 

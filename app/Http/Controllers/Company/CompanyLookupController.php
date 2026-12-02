@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Company;
 
 use App\Domaines\Commun\AppelsExternes\Annuaire\ChercherEntreprises;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
+use App\Domaines\Commun\AppelsExternes\Porte;
 use App\Domaines\Identite\Portes\AjouterEntreprise;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
-use App\Services\AnnuaireEntreprisesService;
+use App\Support\TrancheEffectif;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -18,7 +19,7 @@ class CompanyLookupController extends Controller
 {
     use ApiResponds;
 
-    public function __construct(protected AnnuaireEntreprisesService $annuaireService) {}
+    public function __construct(private readonly Porte $porte) {}
 
     /**
      * Recherche une entreprise par SIREN (9 chiffres) ou nom (2-60 caractères).
@@ -174,9 +175,20 @@ class CompanyLookupController extends Controller
         ]);
     }
 
+    /**
+     * @return array<string, mixed>|null
+     *
+     * @throws EchecAppelExterne panne de la recherche d'entreprises
+     */
     private function fetchFromAnnuaire(string $siren): ?array
     {
-        $r = $this->annuaireService->getFirstResultBySiren($siren);
+        try {
+            $r = ChercherEntreprises::resultats($this->porte, $siren, 1)[0] ?? null;
+        } catch (EchecAppelExterne $echec) {
+            EchecAppelExterne::arreterSurPanne($echec);
+
+            return null;
+        }
 
         if ($r === null) {
             return null;
@@ -189,39 +201,20 @@ class CompanyLookupController extends Controller
             'name' => $r['nom_complet'] ?? $r['nom_raison_sociale'] ?? 'Nom inconnu',
             'naf_code' => $siege['activite_principale'] ?? $r['activite_principale'] ?? null,
             'city' => $siege['libelle_commune'] ?? null,
-            'health_status' => $r['etat_administratif'] === 'A' ? 'healthy' : 'unknown',
+            'health_status' => ($r['etat_administratif'] ?? null) === 'A' ? 'healthy' : 'unknown',
             'is_target' => false,
             'source' => 'annuaire',
             'in_db' => false,
-            'effectifs' => $this->trancheToEffectifs($r['tranche_effectif_salarie'] ?? null),
+            'effectifs' => self::effectifs($r['tranche_effectif_salarie'] ?? null),
             'opportunity_score' => null,
             'valuation' => null,
         ];
     }
 
-    /**
-     * Convertit le code tranche effectif INSEE en valeur approximative.
-     */
-    private function trancheToEffectifs(?string $code): ?int
+    /** L'effectif approché d'une tranche, comme celui des entreprises suivies ; null pour un code inconnu. */
+    private static function effectifs(?string $tranche): ?int
     {
-        return match ($code) {
-            '00' => 0,
-            '01' => 1,
-            '02' => 4,
-            '03' => 7,
-            '11' => 15,
-            '12' => 35,
-            '21' => 75,
-            '22' => 150,
-            '31' => 225,
-            '32' => 375,
-            '41' => 750,
-            '42' => 1500,
-            '51' => 3000,
-            '52' => 7500,
-            '53' => 10000,
-            default => null,
-        };
+        return TrancheEffectif::label($tranche) === null ? null : TrancheEffectif::approxHeadcount($tranche);
     }
 
     private function formatCompany(Company $company): array

@@ -25,8 +25,9 @@ final class MontantsPdf
      * La ligne de l'année se choisit par `ExerciceDeLAnnee` (R38) : une clôture plus tardive déjà
      * écrite tient l'année, et le bilan n'écrit rien ; une ligne plus ancienne est reprise et prend
      * la clôture du bilan, après avoir perdu tous les montants de l'autre exercice, de toute source
-     * (`ExercicesDesSirens::changerDeCloture()`) ; aucune ligne : l'exercice est créé. `source` suit
-     * l'ADR-015 (`ExercicesDesSirens::source()`).
+     * (`ExercicesDesSirens::changerDeCloture()`) ; aucune ligne : l'exercice est créé. Les autres
+     * lignes de l'année s'effacent (`ExercicesDesSirens::effacerEnTrop()`). `source` suit l'ADR-015
+     * (`ExercicesDesSirens::source()`).
      *
      * @return int|null le nombre de montants posés ; null : l'année est tenue par une clôture plus tardive
      */
@@ -40,6 +41,7 @@ final class MontantsPdf
 
         $lignes = self::lignes($pdf);
         $choix = ExerciceDeLAnnee::pour($lignes, $cloture);
+        ExercicesDesSirens::effacerEnTrop($lignes, $choix->enTrop);
 
         if ($choix->tenueParUnePlusTardive) {
             return null;
@@ -61,9 +63,8 @@ final class MontantsPdf
                 ExercicesDesSirens::changerDeCloture($exercice, $cloture);
             }
 
-            // Une ligne que l'ancien code a écrite sans SIREN ou sans entreprise reçoit ceux du bilan.
-            $exercice->siren ??= $pdf->siren;
-            $exercice->company_id = ExercicesDesSirens::entreprisePermise($lignes, $exercice, $pdf->company_id, $cloture->toDateString());
+            // Une ligne écrite avant que l'entreprise existe reçoit celle du bilan.
+            $exercice->company_id = $pdf->company_id ?? $exercice->company_id;
         }
 
         $ecrits = 0;
@@ -119,6 +120,6 @@ final class MontantsPdf
      */
     private static function lignes(ComptePdf $pdf): Collection
     {
-        return ExercicesDesSirens::lire([$pdf->siren], $pdf->company_id === null ? [] : [$pdf->siren => $pdf->company_id])[$pdf->siren];
+        return ExercicesDesSirens::lire([$pdf->siren])[$pdf->siren];
     }
 }

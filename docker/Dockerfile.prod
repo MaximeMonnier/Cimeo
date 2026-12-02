@@ -24,10 +24,8 @@ RUN npm run build
 FROM php:8.4.27-fpm-alpine3.24
 
 # Install system dependencies
-# ⚠️ `unzip` est une dépendance RUNTIME : `inpi:import-formalites` streame ses archives
-# via `unzip -p` (1 à 15 Go — jamais extraites sur disque). Elle n'était présente que par
-# dépendance transitive, donc cassable à toute mise à jour d'image. Le fichier SIRENE,
-# lui, est lu par `ZipArchive` (extension `zip`).
+# `unzip` sert à composer, qui décompresse ses paquets. Les archives de l'INSEE et de l'INPI
+# sont lues par `ZipArchive` (extension `zip`), entrée par entrée, sans extraction.
 RUN apk add --no-cache \
     git \
     curl \

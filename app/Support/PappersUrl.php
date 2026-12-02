@@ -5,8 +5,7 @@ namespace App\Support;
 /**
  * Lien vers la fiche publique Pappers d'une entreprise.
  *
- * ⚠️ Rien à voir avec `PappersConnector` (API payante, `api.pappers.fr`, jamais activée) :
- * c'est une URL du site public, gratuite et sans clé.
+ * Une URL du site public, gratuite et sans clé : aucune API de Pappers n'est appelée.
  */
 final class PappersUrl
 {
@@ -21,6 +20,6 @@ final class PappersUrl
     {
         $digits = preg_replace('/\D/', '', (string) $siren);
 
-        return strlen((string) $digits) === 9 ? self::BASE . $digits : null;
+        return strlen((string) $digits) === 9 ? self::BASE.$digits : null;
     }
 }

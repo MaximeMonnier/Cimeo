@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * Seeder de développement — simule les données de production :
  *   - BODACC 2022-2025 (historique + récent)
  *   - Enrichissement INPI (capital, dirigeant, date_naissance)
- *   - DataInfogreffe / INPI comptes annuels (financial_data)
+ *   - Comptes annuels (financial_data)
  *   - Scores M&A et valorisations calculés
  *
  * Usage : php artisan db:seed --class=DevDataSeeder
@@ -24,8 +24,9 @@ class DevDataSeeder extends Seeder
 {
     public function run(): void
     {
-        if (!app()->environment('local', 'testing')) {
+        if (! app()->environment('local', 'testing')) {
             $this->command->error('DevDataSeeder must only run in local or testing environments. Aborting.');
+
             return;
         }
 
@@ -101,7 +102,7 @@ class DevDataSeeder extends Seeder
         // Procédures collectives diverses
         $procedures = Company::factory()->count(40)->create([
             'health_status' => 'collective_procedure',
-            'is_target'     => true,
+            'is_target' => true,
         ]);
         $this->attachScores($procedures->take(30), 'random');
         $this->attachOfficers($procedures);
@@ -110,7 +111,7 @@ class DevDataSeeder extends Seeder
         // En difficulté
         $difficulty = Company::factory()->count(30)->create([
             'health_status' => 'in_difficulty',
-            'is_target'     => true,
+            'is_target' => true,
         ]);
         $this->attachScores($difficulty->take(20), 'random');
         $this->attachOfficers($difficulty);
@@ -125,10 +126,10 @@ class DevDataSeeder extends Seeder
     {
         foreach ($companies as $company) {
             $factory = OpportunityScore::factory()->for($company);
-            $score   = match ($profile) {
-                'good'   => $factory->good(),
+            $score = match ($profile) {
+                'good' => $factory->good(),
                 'excellent' => $factory->excellent(),
-                default  => $factory,
+                default => $factory,
             };
             $score->create();
         }
@@ -146,7 +147,7 @@ class DevDataSeeder extends Seeder
         foreach ($companies as $company) {
             // 1 dirigeant principal (senior pour Module Vendeur)
             $isSenior = fake()->boolean(40);
-            $officer  = CompanyOfficer::factory()->for($company);
+            $officer = CompanyOfficer::factory()->for($company);
             if ($isSenior) {
                 $officer->ageSenior();
             }
@@ -164,10 +165,10 @@ class DevDataSeeder extends Seeder
         foreach ($companies as $company) {
             $years = fake()->randomElements([2021, 2022, 2023, 2024], fake()->numberBetween(1, 3));
             foreach ($years as $year) {
-                // Éviter les doublons (unique key company_id + fiscal_year_end)
-                $exists = DB::table('financial_data')
-                    ->where('company_id', $company->id)
-                    ->where('fiscal_year_end', $year . '-12-31')
+                // Éviter les doublons de l'index unique (siren, fiscal_year_end) : la fabrique recopie le SIREN de l'entreprise.
+                $exists = FinancialData::query()
+                    ->where('siren', $company->siren)
+                    ->where('fiscal_year_end', $year.'-12-31')
                     ->exists();
 
                 if (! $exists) {

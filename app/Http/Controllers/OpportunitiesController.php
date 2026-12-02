@@ -2,28 +2,27 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Favorite;
-use App\Repository\CompanyRepository;
-use App\Repository\VendeurRepository;
-use App\Http\Requests\OpportunityFilterRequest;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
-use Inertia\Inertia;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use App\Http\Controllers\Concerns\StreamsCsv;
+use App\Http\Requests\OpportunityFilterRequest;
+use App\Models\Favorite;
+use App\Repository\CompanyRepository;
+use App\Repository\VendeurRepository;
 use App\Support\CacheKeys;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Inertia\Inertia;
 use Inertia\Response;
 
 class OpportunitiesController extends Controller
 {
-    use HandlesVisitorCookie, StreamsCsv, ApiResponds;
+    use ApiResponds, HandlesVisitorCookie, StreamsCsv;
 
     public function __construct(
         protected CompanyRepository $repository,
         protected VendeurRepository $vendeurRepository,
-    ) {
-    }
+    ) {}
 
     /**
      * Affiche la page Opportunités dédiée
@@ -36,9 +35,9 @@ class OpportunitiesController extends Controller
         $stats = $this->computeStats();
 
         return Inertia::render('Entreprises', [
-            'sectors'      => $sectors,
-            'departments'  => $departments,
-            'stats'        => $stats,
+            'sectors' => $sectors,
+            'departments' => $departments,
+            'stats' => $stats,
             'initial_mode' => 'opportunities',
         ]);
     }
@@ -49,7 +48,7 @@ class OpportunitiesController extends Controller
     public function list(OpportunityFilterRequest $request)
     {
         $filters = array_merge($request->validated(), [
-            '_visitor_id'         => $this->getVisitorId(),
+            '_visitor_id' => $this->getVisitorId(),
             'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
         ]);
 
@@ -73,7 +72,7 @@ class OpportunitiesController extends Controller
         $request->merge(['company_id' => $companyId]);
         $validated = $request->validate([
             'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',
-            'notes'      => 'nullable|string|max:1000',
+            'notes' => 'nullable|string|max:1000',
         ]);
 
         $sessionId = $this->getVisitorId();
@@ -84,12 +83,13 @@ class OpportunitiesController extends Controller
 
         if ($favorite) {
             $favorite->delete();
+
             return $this->apiSuccess(['is_favorite' => false, 'favorite_note' => null], 'Retiré des favoris');
         } else {
             Favorite::create([
                 'company_id' => $validated['company_id'],
                 'session_id' => $sessionId,
-                'notes'      => $validated['notes'] ?? null,
+                'notes' => $validated['notes'] ?? null,
             ]);
 
             return $this->apiSuccess(
@@ -107,7 +107,7 @@ class OpportunitiesController extends Controller
         $request->merge(['company_id' => $companyId]);
         $request->validate([
             'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',
-            'notes'      => 'nullable|string|max:1000',
+            'notes' => 'nullable|string|max:1000',
         ]);
         $sessionId = $this->getVisitorId();
 
@@ -115,7 +115,7 @@ class OpportunitiesController extends Controller
             ->where('session_id', $sessionId)
             ->first();
 
-        if (!$favorite) {
+        if (! $favorite) {
             return $this->apiError('Favori introuvable', 404);
         }
 
@@ -130,10 +130,10 @@ class OpportunitiesController extends Controller
     public function exportCsv(OpportunityFilterRequest $request)
     {
         $filters = array_merge($request->validated(), [
-            '_visitor_id'         => $this->getVisitorId(),
+            '_visitor_id' => $this->getVisitorId(),
             'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
         ]);
-        $query   = $this->repository->getOpportunitiesForExport($filters);
+        $query = $this->repository->getOpportunitiesForExport($filters);
 
         $header = [
             'SIREN',
@@ -148,7 +148,7 @@ class OpportunitiesController extends Controller
             'Score',
             'Niveau',
             'Confiance Score',
-            'Données Pappers',
+            'Données financières',
             'Valorisation Min (€)',
             'Valorisation Médiane (€)',
             'Valorisation Max (€)',
@@ -191,8 +191,7 @@ class OpportunitiesController extends Controller
      */
     private function computeStats(): array
     {
-        return Cache::remember(CacheKeys::OPPORTUNITIES_STATS, CacheKeys::TTL_SHORT, fn() =>
-            $this->repository->getOpportunitiesStats()
+        return Cache::remember(CacheKeys::OPPORTUNITIES_STATS, CacheKeys::TTL_SHORT, fn () => $this->repository->getOpportunitiesStats()
         );
     }
 }

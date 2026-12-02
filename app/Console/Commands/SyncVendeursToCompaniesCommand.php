@@ -18,12 +18,6 @@ use Illuminate\Support\Facades\DB;
  *
  * ⚠️ Le SIREN d'une annonce de cession est celui de l'ACHETEUR, jamais du vendeur — vérifié sur
  * 100 % des annonces. Le cédant n'apparaît qu'en texte libre (`origineFonds`), non exploitable.
- *
- * ⚠️ ORDRE OBLIGATOIRE : `datainfogreffe:import-chiffres-cles` doit tourner APRÈS cette commande.
- * Il construit sa correspondance SIREN → `company_id` depuis `companies` et ignore silencieusement
- * les SIREN absents — lancé avant, il ne rattache aucun CA.
- *
- * Enchaîner ensuite `enrich:annuaire` pour combler les noms manquants.
  */
 class SyncVendeursToCompaniesCommand extends Command
 {
@@ -221,11 +215,6 @@ class SyncVendeursToCompaniesCommand extends Command
 
         $this->newLine();
         $this->info('✅ Synchronisation terminée.');
-        $this->newLine();
-        $this->line('📌 <comment>Prochaines étapes recommandées :</comment>');
-        $this->line('   <info>php artisan enrich:annuaire</info>');
-        $this->line('   → comble les noms manquants (60% des nouvelles companies)');
-        $this->line('   → rate limit : 300ms/appel, lancer en cron ou avec --limit=');
 
         return self::SUCCESS;
     }

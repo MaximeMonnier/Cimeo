@@ -1,0 +1,86 @@
+# Premier chargement des stocks de l'INPI en production (#535)
+# Mesures selon database/audit/METHODE.md. Une section par étape, dans l'ordre où elles se lancent.
+# Mesure : ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < database/audit/mesures-stocks-inpi.sql
+
+== 1. Avant — 2026-11-30 19:13 UTC, déploiement de #535 en cours (rien des stocks n'est encore écrit)
+# Serveur : 33 Go libres sur / (99 Go, 68 % utilisés) ; INPI_FICHIERS_UTILISATEUR et
+# INPI_FICHIERS_MOT_DE_PASSE renseignés dans le .env de prod (compte des lignes, valeurs non lues).
+
++--------+--------------------+------------------------+
+| mesure | mandats_rne_actifs | sirens_avec_mandat_rne |
++--------+--------------------+------------------------+
+| S1     |                415 |                    298 |
++--------+--------------------+------------------------+
++--------+------------------------+
+| mesure | cibles_avec_mandat_rne |
++--------+------------------------+
+| S2     |                    298 |
++--------+------------------------+
++--------+------------+--------------+------------+
+| mesure | sirens_rne | avec_capital | opposition |
++--------+------------+--------------+------------+
+| S3     |        299 |          282 |         85 |
++--------+------------+--------------+------------+
++--------+-----------------------+--------+------------------+-----------------------+
+| mesure | exercices_bilan_stock | sirens | avec_total_bilan | avec_capitaux_propres |
++--------+-----------------------+--------+------------------+-----------------------+
+| S4     |                     0 |      0 |             NULL |                  NULL |
++--------+-----------------------+--------+------------------+-----------------------+
++--------+---------------------+
+| mesure | cibles_bilan_recent |
++--------+---------------------+
+| S5     |                   0 |
++--------+---------------------+
+# S6 : aucune ligne (aucune des deux tâches n'a encore de position).
+
+== 2. Pendant — 2026-11-30 19:18 UTC au 2026-12-01 19:03 UTC
+# comptes:charger-stock-inpi --minutes=600, lancé à 19:18 UTC : archive de 4 298 343 268 octets
+# téléchargée en 2 min, 1 437 entrées lues, fin à 23:28 UTC, archive supprimée.
+#   traités : 4075911, échecs : 40 ; hors du périmètre suivi : 2433841 ;
+#   sans bilan à écrire (supprimés, confidentiels, autre liasse, sans montant) : 113440 ; SIREN mal formés : 0.
+#   Les 40 échecs : entrées finies par `},` au lieu de `}]` (50 à 97, 500 à 508). Sur l'archive
+#   retéléchargée, stock_000050.json et stock_000500.json donnent 8 552 et 11 482 fiches, autant lues
+#   avant l'erreur qu'une fois `]` ajouté : aucune fiche perdue (#559, corrigé par #561).
+# dirigeants:charger-stock-rne --minutes=600, lancé à 23:33 UTC : archive de 15 135 083 838 octets
+# téléchargée en 23 min, arrêt à l'entrée 3 sur une devise « Franc Français » (colonne de 10 caractères),
+# corrigé par #561 (devise en code de trois lettres, franc en toutes lettres lu FRF), déployé le
+# 2026-12-01 à 10:26 UTC. La chaîne de nuit a buté sur la même fiche à 05:54 UTC (échec attendu).
+# Relancé à 10:27 UTC, reprise à l'entrée 3 sans retéléchargement, fin à 19:03 UTC, archive supprimée.
+#   traités : 2792578, échecs : 0 ; hors du périmètre suivi : 24542851 ; pouvoirs sans nom ignorés : 273 ;
+#   SIREN relus par l'API depuis le stock, gardés : 2223 ; SIREN mal formés : 0.
+
+== 3. Après — 2026-12-01 19:06 UTC (27 Go libres sur /, dossier des stocks vide)
+
++--------+--------------------+------------------------+
+| mesure | mandats_rne_actifs | sirens_avec_mandat_rne |
++--------+--------------------+------------------------+
+| S1     |            3866596 |                2459463 |
++--------+--------------------+------------------------+
++--------+------------------------+
+| mesure | cibles_avec_mandat_rne |
++--------+------------------------+
+| S2     |                  93817 |
++--------+------------------------+
++--------+------------+--------------+------------+
+| mesure | sirens_rne | avec_capital | opposition |
++--------+------------+--------------+------------+
+| S3     |    2795108 |      2080545 |     644628 |
++--------+------------+--------------+------------+
++--------+-----------------------+--------+------------------+-----------------------+
+| mesure | exercices_bilan_stock | sirens | avec_total_bilan | avec_capitaux_propres |
++--------+-----------------------+--------+------------------+-----------------------+
+| S4     |               4075512 | 861758 |          4074801 |               4074383 |
++--------+-----------------------+--------+------------------+-----------------------+
++--------+---------------------+
+| mesure | cibles_bilan_recent |
++--------+---------------------+
+| S5     |                3584 |
++--------+---------------------+
++--------+------------------------------+----------------------------------------------------------+---------------------+
+| mesure | tache                        | position                                                 | updated_at          |
++--------+------------------------------+----------------------------------------------------------+---------------------+
+| S6     | comptes:charger-stock-inpi   | stock_RNE_comptes_annuels_NIVEAU1_20260320_1400.zip|fini | 2026-11-30 23:28:37 |
+| S6     | dirigeants:charger-stock-rne | stock_RNE_formalites_NIVEAU1_20260304_1400.zip|fini      | 2026-12-01 19:03:30 |
++--------+------------------------------+----------------------------------------------------------+---------------------+
+# Hors du fichier de mesures : 95 491 cibles ; devises de rne_entreprises : EUR 2 079 047, vide 714 808,
+# FRF 1 076, GBP 65, USD 20, CHE 20 (code à trois lettres gardé tel quel, « CHE » n'étant pas une devise).
