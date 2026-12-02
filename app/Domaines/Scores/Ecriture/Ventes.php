@@ -8,6 +8,7 @@ use App\Models\BodaccAnnouncement;
 use App\Models\BodaccScan;
 use App\Models\MaNews;
 use App\Models\Vente;
+use App\Support\CacheKeys;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,7 +19,8 @@ use InvalidArgumentException;
  * Seul code qui écrit la table `ventes` (règle 1 de l'ADR-010, ADR-016) : une ligne par preuve publiée,
  * `reference` donnant la table et la clé de la preuve. Chaque lot de sources est comparé aux ventes qu'il a
  * déjà écrites : une vente nouvelle ou changée s'écrit, une vente qui ne se prouve plus (article devenu non
- * pertinent, plan de cession résolu, SIREN changé) est retirée, une vente inchangée ne compte pas.
+ * pertinent, plan de cession résolu, SIREN changé) est retirée, une vente inchangée ne compte pas. Un lot
+ * qui change des ventes change la génération des scores.
  */
 final class Ventes
 {
@@ -87,7 +89,14 @@ final class Ventes
             Vente::query()->upsert($aEcrire, ['siren', 'preuve', 'reference'], ['vendue_le']);
         }
 
-        return count($retirees) + count($aEcrire);
+        $changees = count($retirees) + count($aEcrire);
+
+        // Dès ce lot : un passage interrompu plus loin a déjà changé des ventes.
+        if ($changees > 0) {
+            CacheKeys::changerGenerationScores();
+        }
+
+        return $changees;
     }
 
     /**

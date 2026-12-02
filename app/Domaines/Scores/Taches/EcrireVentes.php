@@ -5,7 +5,6 @@ namespace App\Domaines\Scores\Taches;
 use App\Domaines\Commun\Taches\PositionEnPhases;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Scores\Ecriture\Ventes;
-use App\Support\CacheKeys;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -34,21 +33,13 @@ final class EcrireVentes extends Tache
 
     protected function executer(): void
     {
-        $ecrites = 0;
-
         foreach (array_slice($this->phases(), $this->phaseDeDepart($this->phases())) as $preuve) {
             $this->phase = $preuve;
 
-            $this->parcourirParCle(Ventes::requete($preuve), self::TAILLE_LOT, function (Collection $lignes) use ($preuve, &$ecrites): void {
+            $this->parcourirParCle(Ventes::requete($preuve), self::TAILLE_LOT, function (Collection $lignes) use ($preuve): void {
                 /** @var Collection<int, Model> $lignes */
-                $nombre = Ventes::ecrire($preuve, $lignes);
-                $ecrites += $nombre;
-                $this->traite($nombre);
+                $this->traite(Ventes::ecrire($preuve, $lignes));
             });
-        }
-
-        if ($ecrites > 0) {
-            CacheKeys::changerGenerationScores();
         }
     }
 }
