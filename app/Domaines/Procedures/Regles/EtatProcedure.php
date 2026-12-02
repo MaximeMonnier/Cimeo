@@ -33,7 +33,7 @@ final class EtatProcedure
         foreach ($annoncesDeLaFamille as $annonce) {
             $effet = NatureJugement::effet($annonce->nature_jugement, $annonce->complement_jugement);
 
-            if ($effet->sorte === Effet::SANS_EFFET) {
+            if (! $effet->fixeLEtat()) {
                 continue;
             }
 
