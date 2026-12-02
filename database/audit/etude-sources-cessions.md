@@ -179,7 +179,7 @@ entreprises en difficulté à proposer aux investisseurs.
 |---|---|---|---|---|---|---|---|
 | BODACC, maintien d'activité et date limite des offres | oui | oui, SIREN | ~260 et ~11 par an (BO1) | gratuit | Licence Ouverte | faible | compléter |
 | Actify (CNAJMJ) | oui | parfois ; 6 sur 30 rattachées (AC2) | ~1 900 fiches par an (supposé : AC1 date la dernière modification, pas la publication) | gratuit | accord écrit requis | moyen | compléter, après accord |
-| Transentreprise (actuelle) | oui | non (12 sur 2 051, SA1) | 6 950 offres (lu) | gratuit | **usage commercial interdit** | déjà branché | demander l'accord, sinon retirer |
+| Transentreprise (actuelle) | oui | non (12 sur 2 051, SA1) | 6 950 offres (lu) | gratuit | **usage commercial interdit**, usage personnel permis | déjà branché | garder tel quel (usage personnel) |
 | Greffe, JAL, presse, plans de cession, ventes de fonds (actuelles) | non | oui | voir le premier tableau | gratuit | — | déjà branché | garder comme preuves de vente |
 | CRA, Michel Simond | oui | non | 535 et 684 | gratuit | usage professionnel interdit | moyen | reporter |
 | Fusacq, Bpifrance, Mayday | oui | non, ou texte libre | élevée (annoncé) | accord commercial (supposé) | extraction interdite (Mayday) ; non lues (Fusacq, Bpifrance) | fort | reporter |
@@ -197,14 +197,17 @@ un écran d'offres de reprise ne peut venir que d'Actify, sous accord, et du BOD
 
 ## Décision
 
-Décidé le 2026-12-02 par l'utilisateur : les cinq propositions, telles quelles.
+Décidé le 2026-12-02 par l'utilisateur : les cinq propositions, la troisième revue par lui le
+même jour, après la livraison de l'étude (#582).
 1. **BODACC, liquidation avec maintien de l'activité et date limite des offres** : compléter. Un
    ticket ajoute ces deux signaux aux annonces de procédure déjà relevées.
 2. **Actify** : compléter, après accord écrit du CNAJMJ. Un ticket rédige la demande ; le
    branchement attend la réponse. L'ADR-014 (`DECISIONS.md`, coordonnées du mandataire) attend
    déjà un accord écrit du même CNAJMJ : une seule demande couvre les deux usages.
-3. **Transentreprise** : demander l'autorisation écrite à la CCI Auvergne-Rhône-Alpes ; sans
-   accord, retirer le relevé et ses annonces (ticket à part).
+3. **Transentreprise** : garder le relevé tel quel, sans demande d'autorisation pour l'instant.
+   Cimeo sert à l'utilisateur seul, sans montrer les annonces à des tiers : c'est l'« usage
+   strictement personnel et privé » que permettent les conditions du site. La question revient si
+   les annonces sont un jour montrées à des investisseurs ou à des clients.
 4. **Greffe, JAL, presse, plans de cession, ventes de fonds** : garder, comme preuves de vente.
 5. **CRA, Michel Simond, Fusacq, Bpifrance, Mayday et les autres** : reporter, jusqu'à un budget
    ou un partenariat.
