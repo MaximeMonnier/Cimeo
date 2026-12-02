@@ -10,7 +10,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Valorisation d'une entreprise
  *
  * @property int $id
- * @property int $company_id
+ * @property int|null $company_id
+ * @property string|null $siren
+ * @property string|null $base
+ * @property string|null $empreinte
  * @property int $valuation_min
  * @property int $valuation_median
  * @property int $valuation_max
@@ -21,15 +24,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $calculated_at
  * @property \Illuminate\Support\Carbon $created_at
  * @property \Illuminate\Support\Carbon $updated_at
- *
  * @property-read Company $company
  */
 class CompanyValuation extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        // L'ancien `valuation:calculate`, qui tourne jusqu'à #576, n'écrit plus de ligne sans SIREN.
+        static::saving(function (self $valorisation): void {
+            if ($valorisation->siren === null && $valorisation->company_id !== null) {
+                $valorisation->siren = Company::withTrashed()->whereKey($valorisation->company_id)->value('siren');
+            }
+        });
+    }
+
     protected $fillable = [
         'company_id',
+        'siren',
+        'base',
+        'empreinte',
         'valuation_min',
         'valuation_median',
         'valuation_max',
@@ -64,7 +79,7 @@ class CompanyValuation extends Model
      */
     public function getFormattedMedianAttribute(): string
     {
-        return number_format($this->valuation_median, 0, ',', ' ') . ' €';
+        return number_format($this->valuation_median, 0, ',', ' ').' €';
     }
 
     /**
@@ -74,9 +89,9 @@ class CompanyValuation extends Model
     {
         return sprintf(
             '%s - %s - %s',
-            number_format($this->valuation_min, 0, ',', ' ') . ' €',
-            number_format($this->valuation_median, 0, ',', ' ') . ' €',
-            number_format($this->valuation_max, 0, ',', ' ') . ' €'
+            number_format($this->valuation_min, 0, ',', ' ').' €',
+            number_format($this->valuation_median, 0, ',', ' ').' €',
+            number_format($this->valuation_max, 0, ',', ' ').' €'
         );
     }
 
@@ -85,7 +100,7 @@ class CompanyValuation extends Model
      */
     public function getConfidenceBadgeAttribute(): array
     {
-        return match($this->confidence) {
+        return match ($this->confidence) {
             'high' => ['label' => 'Élevée', 'color' => 'green'],
             'medium' => ['label' => 'Moyenne', 'color' => 'yellow'],
             'low' => ['label' => 'Faible', 'color' => 'red'],

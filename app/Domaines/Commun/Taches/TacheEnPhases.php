@@ -13,14 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 abstract class TacheEnPhases extends Tache
 {
-    private string $phase = '';
-
-    private bool $phaseFinie = false;
-
-    /**
-     * @return non-empty-list<string> noms des phases, dans l'ordre ; sans `:`
-     */
-    abstract protected function phases(): array;
+    use PositionEnPhases;
 
     /**
      * @return Builder<Model> les lignes de la phase
@@ -82,59 +75,5 @@ abstract class TacheEnPhases extends Tache
                 return;
             }
         }
-    }
-
-    /**
-     * La clé de la phase en cours seulement : la position d'une autre phase ne sert pas ici.
-     */
-    protected function position(): ?string
-    {
-        [$phase, $cle] = $this->lirePosition();
-
-        return $phase === $this->phase && $cle !== '' ? $cle : null;
-    }
-
-    /**
-     * Une clé : la position de la phase en cours. `null` : la phase est finie, la position passe au
-     * début de la suivante, ou s'efface après la dernière.
-     */
-    protected function avancer(?string $position): void
-    {
-        if ($position !== null) {
-            parent::avancer("{$this->phase}:{$position}");
-
-            return;
-        }
-
-        $this->phaseFinie = true;
-        $suivante = $this->phases()[array_search($this->phase, $this->phases(), true) + 1] ?? null;
-
-        parent::avancer($suivante === null ? null : "{$suivante}:");
-    }
-
-    /**
-     * @param  non-empty-list<string>  $phases
-     */
-    private function phaseDeDepart(array $phases): int
-    {
-        $rang = array_search($this->lirePosition()[0], $phases, true);
-
-        return $rang === false ? 0 : $rang;
-    }
-
-    /**
-     * @return array{string, string} la phase et la clé écrites ; vides sans position
-     */
-    private function lirePosition(): array
-    {
-        $ecrite = parent::position();
-
-        if ($ecrite === null || ! str_contains($ecrite, ':')) {
-            return ['', ''];
-        }
-
-        [$phase, $cle] = explode(':', $ecrite, 2);
-
-        return [$phase, $cle];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Domaines\Scores\Regles\SocieteDeDetention;
+
 /**
  * Société de détention (SCI, foncière, holding) : un patrimoine, pas une entreprise à céder.
  *
@@ -23,25 +25,13 @@ final class SocietePatrimoniale
      *    SCP d'avocats, sociétés civiles de moyens, exploitations agricoles SCEA et EARL.
      *    Le préfixe en aurait marqué 4 800.
      */
-    public const FORMES_DE_DETENTION = [
-        '6521', // Société civile de placement collectif immobilier (SCPI)
-        '6534', // Groupement foncier agricole
-        '6536', // Groupement forestier
-        '6539', // Société civile foncière
-        '6540', // Société civile immobilière                    ← 23 828 vendeurs, effectif moyen 0,01
-        '6541', // Société civile immobilière de construction vente
-        '6542', // Société civile d'attribution
-        '6599', // Autre société civile
-    ];
+    public const FORMES_DE_DETENTION = SocieteDeDetention::FORMES;
 
     /**
      * Préfixes NAF de pure détention financière — une holding prend la forme d'une SAS ou d'une
      * SARL, sa forme juridique ne la trahit donc pas.
      */
-    public const NAF_DE_DETENTION = [
-        '64.20', // Activités des sociétés holding
-        '66.30', // Gestion de fonds
-    ];
+    public const NAF_DE_DETENTION = SocieteDeDetention::NAF;
 
     /**
      * Expression SQL rendant 1 pour une société de détention sans substance.
@@ -50,11 +40,11 @@ final class SocietePatrimoniale
      * `NafService::buildFamilleSQL()` — l'expression reste ainsi valable quel que soit le format
      * de la colonne, sans `REPLACE()` (qui la rendrait non indexable).
      *
-     * @param string $ca expression du dernier CA connu — NULL si aucun exercice déposé
+     * @param  string  $ca  expression du dernier CA connu — NULL si aucun exercice déposé
      */
     public static function sqlFlag(string $formeJuridique, string $codeNaf, string $effectifs, string $ca): string
     {
-        $formes = "'" . implode("', '", self::FORMES_DE_DETENTION) . "'";
+        $formes = "'".implode("', '", self::FORMES_DE_DETENTION)."'";
 
         // Regroupées par longueur : `LEFT(col, n)` impose une longueur par test.
         $parLongueur = [];
@@ -68,10 +58,10 @@ final class SocietePatrimoniale
         $testsNaf = [];
 
         foreach ($parLongueur as $longueur => $formes_naf) {
-            $testsNaf[] = "LEFT({$codeNaf}, {$longueur}) IN (" . implode(', ', $formes_naf) . ')';
+            $testsNaf[] = "LEFT({$codeNaf}, {$longueur}) IN (".implode(', ', $formes_naf).')';
         }
 
-        $objet = "({$formeJuridique} IN ({$formes}) OR " . implode(' OR ', $testsNaf) . ')';
+        $objet = "({$formeJuridique} IN ({$formes}) OR ".implode(' OR ', $testsNaf).')';
 
         return "CASE WHEN {$objet}
                       AND COALESCE({$effectifs}, 0) = 0

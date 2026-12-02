@@ -4,6 +4,7 @@ namespace App\Domaines\Dirigeants\Taches;
 
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
+use App\Domaines\Commun\Regles\MotsDeDirection;
 use App\Domaines\Commun\Regles\PerimetreSuivi;
 use App\Domaines\Commun\Taches\ArretDeTache;
 use App\Domaines\Commun\Taches\Tache;
@@ -32,9 +33,6 @@ use Throwable;
 final class RafraichirDirigeantsModifies extends Tache
 {
     private const FUSEAU = 'Europe/Paris';
-
-    /** Mots qui disent, dans le texte d'une modification, que la direction a changé. */
-    private const MOTS_DE_DIRECTION = ['dirigeant', 'gérant', 'président', 'administration', 'représentant'];
 
     private const TAILLE_LOT_SIREN = 1000;
 
@@ -169,7 +167,7 @@ final class RafraichirDirigeantsModifies extends Tache
             // `bodacc_raw` est une colonne JSON collationnée en binaire : tout LIKE y est sensible à la
             // casse. Eloquent n'exprime pas LOWER() sur une colonne, d'où le SQL brut (CLAUDE.md, Pièges).
             ->where(function (Builder $modifications): void {
-                foreach (self::MOTS_DE_DIRECTION as $mot) {
+                foreach (MotsDeDirection::MOTS as $mot) {
                     $modifications->orWhereRaw('LOWER(bodacc_raw) LIKE ?', ["%{$mot}%"]);
                 }
             })

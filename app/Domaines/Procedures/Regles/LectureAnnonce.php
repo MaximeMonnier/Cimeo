@@ -205,14 +205,32 @@ final class LectureAnnonce
     }
 
     /**
+     * Le SIREN immatriculé de la première personne d'une liste de l'annonce (`listepersonnes`,
+     * `listeprecedentproprietaire`).
+     *
+     * @param  array<string, mixed>  $champs
+     */
+    public static function sirenDeLaPremierePersonne(array $champs, string $liste): ?string
+    {
+        return self::sirenAcheteur(self::premierePersonne($champs, $liste));
+    }
+
+    /**
+     * @return string|null neuf chiffres, espaces retirés ; null pour toute autre valeur
+     */
+    public static function sirenDeNeufChiffres(mixed $valeur): ?string
+    {
+        $siren = is_string($valeur) ? (string) preg_replace('/\s+/', '', $valeur) : '';
+
+        return preg_match('/^\d{9}$/', $siren) === 1 ? $siren : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $acheteur
      */
     private static function sirenAcheteur(array $acheteur): ?string
     {
-        $numero = $acheteur['numeroImmatriculation']['numeroIdentification'] ?? null;
-        $siren = is_string($numero) ? (string) preg_replace('/\s+/', '', $numero) : '';
-
-        return preg_match('/^\d{9}$/', $siren) === 1 ? $siren : null;
+        return self::sirenDeNeufChiffres($acheteur['numeroImmatriculation']['numeroIdentification'] ?? null);
     }
 
     /**
@@ -228,11 +246,11 @@ final class LectureAnnonce
 
     /**
      * @param  array<string, mixed>  $champs
-     * @return array<string, mixed> la première personne de `listepersonnes` ; vide : aucune
+     * @return array<string, mixed> la première personne de la liste ; vide : aucune
      */
-    private static function premierePersonne(array $champs): array
+    private static function premierePersonne(array $champs, string $liste = 'listepersonnes'): array
     {
-        $personne = self::objet($champs, 'listepersonnes')['personne'] ?? null;
+        $personne = self::objet($champs, $liste)['personne'] ?? null;
         $premiere = is_array($personne) ? ($personne[0] ?? $personne) : null;
 
         return is_array($premiere) ? $premiere : [];

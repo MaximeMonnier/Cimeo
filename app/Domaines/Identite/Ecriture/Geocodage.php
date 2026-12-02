@@ -6,6 +6,7 @@ use App\Domaines\Commun\AppelsExternes\Ban\Geocoder;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\ReponseExterne;
 use App\Domaines\Commun\Provenance\Provenance;
+use App\Domaines\Commun\Regles\Empreinte;
 use App\Models\Company;
 use Carbon\CarbonInterface;
 
@@ -23,7 +24,7 @@ final class Geocodage
 
     public static function empreinte(Company $entreprise): string
     {
-        return self::empreinteDe($entreprise->address, $entreprise->postal_code, $entreprise->code_commune);
+        return Empreinte::de([$entreprise->address, $entreprise->postal_code, $entreprise->code_commune]);
     }
 
     /**
@@ -45,14 +46,9 @@ final class Geocodage
             ? $colonnes[$colonne]
             : $entreprise->getAttribute($colonne);
 
-        if (self::empreinteDe($nouvelle('address'), $nouvelle('postal_code'), $nouvelle('code_commune')) !== $essayee) {
+        if (Empreinte::de([$nouvelle('address'), $nouvelle('postal_code'), $nouvelle('code_commune')]) !== $essayee) {
             $entreprise->geocodage_adresse = null;
         }
-    }
-
-    private static function empreinteDe(?string $adresse, ?string $codePostal, ?string $codeCommune): string
-    {
-        return md5($adresse.'|'.($codePostal ?? '').'|'.($codeCommune ?? ''));
     }
 
     /**

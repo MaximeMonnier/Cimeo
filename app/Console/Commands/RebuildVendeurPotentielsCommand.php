@@ -88,7 +88,8 @@ class RebuildVendeurPotentielsCommand extends Command
                 company_id, health_status, effectifs,
                 opportunity_score, opportunity_level,
                 vendeur_score, vendeur_level, vendeur_confidence, valuation_median,
-                has_active_listing, has_official_listing, is_patrimonial, rebuilt_at
+                has_active_listing, has_official_listing, is_patrimonial, rebuilt_at,
+                fragile, a_vendu_le, base_valorisation, empreinte
             )
             SELECT
                 agg.siren,
@@ -124,7 +125,8 @@ class RebuildVendeurPotentielsCommand extends Command
                 COALESCE(lst.any_active, 0),
                 COALESCE(lst.any_official, 0),
                 {$patrimonialSql},
-                NOW()
+                NOW(),
+                0, NULL, NULL, NULL
             FROM (
                 SELECT
                     m.siren,
