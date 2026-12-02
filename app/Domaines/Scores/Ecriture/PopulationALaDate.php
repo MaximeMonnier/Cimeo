@@ -21,7 +21,11 @@ final class PopulationALaDate
     /**
      * Les candidats, en deux lots de lignes lus par clé : les employeurs du stock SIRENE ou les entreprises à
      * chiffre d'affaires positif connu, puis les entreprises fermées depuis la date, que le stock n'a plus.
-     * La règle de population (`PopulationVendeur`) tranche ensuite, à la date.
+     * La règle de population (`PopulationVendeur`) tranche ensuite, à la date. Le chiffre d'affaires se cherche
+     * par `EXISTS` corrélé : un `IN` sur `financial_data` se relit en entier à chaque lot.
+     *
+     * Limite : une entreprise radiée avant aujourd'hui n'est plus au stock et n'est candidate que si `companies`
+     * la connaît ; la mesure voit surtout les entreprises qui vivent encore (ADR-016, « Mesure sur le passé »).
      *
      * @return list<Builder<Model>>
      */
@@ -31,7 +35,9 @@ final class PopulationALaDate
             SireneEntreprise::query()->select(['id', 'siren'])->where(
                 fn (Builder $stock): Builder => $stock
                     ->where('est_employeur', true)
-                    ->orWhereIn('siren', FinancialData::query()->select('siren')->where('revenue', '>', 0)),
+                    ->orWhereExists(
+                        FinancialData::query()->whereColumn('financial_data.siren', 'sirene_entreprises.siren')->where('revenue', '>', 0),
+                    ),
             ),
             Company::query()->select(['id', 'siren'])
                 ->whereDate('fermee_le', '>', $au)
