@@ -1,0 +1,73 @@
+<?php
+
+use App\Domaines\Procedures\Regles\Etat;
+use App\Domaines\Procedures\Regles\MiseEnVenteJudiciaire;
+use App\Models\BodaccAnnouncement;
+use Illuminate\Support\Facades\Date;
+
+function jugementDeVente(string $date, ?string $complement): BodaccAnnouncement
+{
+    return BodaccAnnouncement::factory()->collective()->make([
+        'company_id' => null,
+        'date' => $date,
+        'complement_jugement' => $complement,
+    ]);
+}
+
+function liquidationEnCoursDepuis(string $date): Etat
+{
+    return new Etat(Etat::EN_COURS, Etat::LIQUIDATION, Date::parse($date));
+}
+
+/**
+ * @param  list<BodaccAnnouncement>  $annonces
+ * @return array{?string, ?string} maintien, offres
+ */
+function datesDeVente(array $annonces, Etat $etat): array
+{
+    $lu = MiseEnVenteJudiciaire::lire($annonces, $etat);
+
+    return [$lu['maintien_jusqu_au']?->toDateString(), $lu['offres_avant_le']?->toDateString()];
+}
+
+test('le maintien de l\'activité et la date limite des offres se lisent en lettres comme en chiffres', function (string $complement, array $attendu): void {
+    expect(datesDeVente([jugementDeVente('2026-03-10', $complement)], liquidationEnCoursDepuis('2026-03-10')))->toBe($attendu);
+})->with([
+    'maintien en lettres' => ["Liquidateur : SELARL ESSAI, 1 Rue de l'Exemple 78000 Versailles.Autorise le maintien de l'activité jusqu'au 30 juin 2026 inclus", ['2026-06-30', null]],
+    'offres en chiffres' => ["Liquidateur : Maître EXEMPLE, 8 avenue de l'Essai 30000 Nîmes et fixant la Date Limite de Dépôt des Offres au 23/11/2026.", [null, '2026-11-23']],
+    'apostrophe typographique et premier du mois' => ['Prononçant la liquidation judiciaire maintenant l’activité jusqu’au 25 février 2025 et fixant la date limite de dépôt des offres au 1er décembre 2024 à 17h00.', ['2025-02-25', '2024-12-01']],
+    'date limite précédée d\'un intitulé' => ['Date limite de dépôt des offres de reprise auprès de : le 13 mai 2022 à 18.00.', [null, '2022-05-13']],
+    'date avant la mention' => ["Fixe au 15 juin 2022 la date limite pour le dépôt des offres en vue d'une cession, renvoie à l'audience du 4 juillet 2022.", [null, '2022-06-15']],
+]);
+
+test('une mention sans date lisible laisse la valeur vide', function (string $complement): void {
+    expect(datesDeVente([jugementDeVente('2026-03-10', $complement)], liquidationEnCoursDepuis('2026-03-10')))->toBe([null, null]);
+})->with([
+    'jour sans année' => ["Autorise la poursuite d'activité, le maintien de l'activité jusqu'au 12 décembre inclus. Date limite de dépôt des offres : 31/02/2023."],
+    'date hors du texte de la mention' => ["Autorise le maintien de l'activité, 22 janvier 2023"],
+    'maintien de la période d\'observation' => ["Décidant le maintien de la période d'observation jusqu'au 9 juillet 2026 et la poursuite d'activité."],
+]);
+
+test('la plus récente mention de la procédure en cours l\'emporte, même illisible, et une annonce antérieure ne compte pas', function (): void {
+    $annonces = [
+        jugementDeVente('2022-01-10', "Autorise le maintien de l'activité jusqu'au 31 mars 2022. Date limite de dépôt des offres : 01/03/2022."),
+        jugementDeVente('2026-03-10', "Autorise le maintien de l'activité jusqu'au 31 juillet 2026."),
+        jugementDeVente('2026-05-02', "Prolonge le maintien de l'activité jusqu'au 31 août 2026."),
+    ];
+
+    expect(datesDeVente($annonces, liquidationEnCoursDepuis('2026-03-10')))->toBe(['2026-08-31', null]);
+
+    $annonces[] = jugementDeVente('2026-06-20', "Prolonge le maintien de l'activité jusqu'au 15 septembre inclus.");
+
+    expect(datesDeVente($annonces, liquidationEnCoursDepuis('2026-03-10')))->toBe([null, null]);
+});
+
+test('hors procédure en cours, rien ne se lit', function (Etat $etat): void {
+    $annonce = jugementDeVente('2026-03-10', "Autorise le maintien de l'activité jusqu'au 30 juin 2026. Date limite de dépôt des offres : 01/06/2026.");
+
+    expect(datesDeVente([$annonce], $etat))->toBe([null, null]);
+})->with([
+    'sous plan' => fn (): Etat => new Etat(Etat::SOUS_PLAN, Etat::REDRESSEMENT, Date::parse('2026-03-10')),
+    'close' => fn (): Etat => new Etat(Etat::CLOSE, null, null),
+    'sans procédure' => fn (): Etat => Etat::vide(),
+]);
