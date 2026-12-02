@@ -161,7 +161,7 @@ test('une écriture interrompue reprend à sa phase, sans relire les précédent
     expect(ventesEcrites())->toBe([[SIREN_TRIBUNAL, 'tribunal', '2025-03-10'], [SIREN_FONDS, 'fonds', '2025-03-10']]);
 });
 
-test('une écriture qui change des ventes change la génération des scores', function (): void {
+test('seule une écriture qui change des ventes change la génération des scores', function (): void {
     $avant = CacheKeys::generationScores();
 
     ecrireLesVentes();
@@ -169,8 +169,26 @@ test('une écriture qui change des ventes change la génération des scores', fu
 
     article(SIREN_PRESSE, 'rachat', '2025-01-10');
     ecrireLesVentes();
-
     expect(CacheKeys::generationScores())->toBe($avant + 1);
+
+    ecrireLesVentes();
+    expect(CacheKeys::generationScores())->toBe($avant + 1);
+});
+
+test('une vente qui ne se prouve plus est retirée, les autres restent', function (): void {
+    $retiree = article(SIREN_PRESSE, 'rachat', '2025-01-10');
+    article('222222222', 'reprise', '2025-04-10');
+    $changee = article('333333333', 'cession', '2025-05-10');
+    ecrireLesVentes();
+
+    $retiree->forceFill(['is_relevant' => false])->save();
+    $changee->forceFill(['siren' => '444444444'])->save();
+    ecrireLesVentes();
+
+    expect(ventesEcrites())->toBe([
+        ['222222222', 'presse', '2025-04-10'],
+        ['444444444', 'presse', '2025-05-10'],
+    ]);
 });
 
 test('la tâche est hors de la chaîne de nuit', function (): void {

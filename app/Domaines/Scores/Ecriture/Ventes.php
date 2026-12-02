@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Scores\Ecriture;
 
+use App\Domaines\Procedures\Regles\LectureAnnonce;
 use App\Domaines\Scores\Regles\Vente as RegleDeVente;
 use App\Models\BodaccAnnouncement;
 use App\Models\BodaccScan;
@@ -15,29 +16,31 @@ use InvalidArgumentException;
 
 /**
  * Seul code qui écrit la table `ventes` (règle 1 de l'ADR-010, ADR-016) : une ligne par preuve publiée,
- * `reference` donnant la table et la clé de la preuve. Une écriture rejouée ne double aucune ligne ; une
- * vente judiciaire que sa résolution annule est retirée.
+ * `reference` donnant la table et la clé de la preuve. Chaque lot de sources est comparé aux ventes qu'il a
+ * déjà écrites : une vente nouvelle ou changée s'écrit, une vente qui ne se prouve plus (article devenu non
+ * pertinent, plan de cession résolu, SIREN changé) est retirée, une vente inchangée ne compte pas.
  */
 final class Ventes
 {
     /** Les phases de l'écriture, dans l'ordre. */
     public const PREUVES = [Vente::PRESSE, Vente::TRIBUNAL, Vente::FONDS];
 
+    /** Table de la source de chaque preuve, en tête de `reference`. */
+    private const SOURCES = [Vente::PRESSE => 'ma_news', Vente::TRIBUNAL => 'bodacc_announcements', Vente::FONDS => 'bodacc_scan'];
+
     /**
-     * @return Builder<Model> les lignes sources qui peuvent prouver une vente
+     * Toutes les sources qui peuvent prouver une vente, ou l'avoir prouvée : la règle tranche ensuite, et
+     * une source qui ne prouve plus rien retire sa vente.
+     *
+     * @return Builder<Model>
      */
     public static function requete(string $preuve): Builder
     {
         return match ($preuve) {
-            Vente::PRESSE => MaNews::query()
-                ->where('is_relevant', true)
-                ->whereIn('type_operation', RegleDeVente::OPERATIONS_DE_PRESSE)
-                ->whereNotNull('siren')
-                ->whereNotNull('date_publication'),
+            Vente::PRESSE => MaNews::query()->whereNotNull('date_publication'),
             Vente::TRIBUNAL => BodaccAnnouncement::query()
                 ->where('famille_avis', 'collective')
                 ->where('nature_jugement', 'like', 'Jugement arr_tant un plan de cession%')
-                ->whereNotNull('siren')
                 ->whereNotNull('date'),
             Vente::FONDS => BodaccScan::query()
                 ->where('type_annonce', 'cession_fonds')
@@ -48,24 +51,43 @@ final class Ventes
 
     /**
      * @param  Collection<int, Model>  $lignes  un lot de `requete($preuve)`
-     * @return int lignes de `ventes` écrites ou retirées
+     * @return int lignes de `ventes` écrites, changées ou retirées
      */
     public static function ecrire(string $preuve, Collection $lignes): int
     {
-        [$ventes, $retirees] = match ($preuve) {
-            Vente::PRESSE => [self::presse($lignes), []],
-            Vente::TRIBUNAL => self::tribunal($lignes),
-            Vente::FONDS => [self::fonds($lignes), []],
-            default => throw new InvalidArgumentException("Preuve de vente inconnue : {$preuve}"),
-        };
+        $voulues = [];
 
-        if ($ventes !== []) {
-            Vente::query()->upsert($ventes, ['siren', 'preuve', 'reference'], ['vendue_le']);
+        foreach (match ($preuve) {
+            Vente::PRESSE => self::presse($lignes),
+            Vente::TRIBUNAL => self::tribunal($lignes),
+            Vente::FONDS => self::fonds($lignes),
+            default => throw new InvalidArgumentException("Preuve de vente inconnue : {$preuve}"),
+        } as $vente) {
+            $voulues[$vente['siren'].'|'.$vente['reference']] = $vente;
         }
 
-        $retirees = $retirees === [] ? 0 : Vente::query()->where('preuve', $preuve)->whereIn('reference', $retirees)->delete();
+        $existantes = Vente::query()
+            ->where('preuve', $preuve)
+            ->whereIn('reference', $lignes->map(fn (Model $ligne): string => self::reference($preuve, $ligne))->all())
+            ->get(['id', 'siren', 'reference', 'vendue_le'])
+            ->keyBy(fn (Vente $vente): string => $vente->siren.'|'.$vente->reference);
 
-        return count($ventes) + $retirees;
+        $retirees = $existantes->diffKeys($voulues)->modelKeys();
+        $aEcrire = array_values(array_filter(
+            $voulues,
+            fn (array $vente, string $cle): bool => $existantes->get($cle)?->vendue_le->toDateString() !== $vente['vendue_le'],
+            ARRAY_FILTER_USE_BOTH,
+        ));
+
+        if ($retirees !== []) {
+            Vente::query()->whereKey($retirees)->delete();
+        }
+
+        if ($aEcrire !== []) {
+            Vente::query()->upsert($aEcrire, ['siren', 'preuve', 'reference'], ['vendue_le']);
+        }
+
+        return count($retirees) + count($aEcrire);
     }
 
     /**
@@ -79,7 +101,7 @@ final class Ventes
         foreach ($articles as $article) {
             /** @var MaNews $article */
             if (RegleDeVente::presse((bool) $article->is_relevant, $article->type_operation, $article->siren)) {
-                $ventes[] = self::ligne((string) RegleDeVente::siren($article->siren), Vente::PRESSE, $article->date_publication, 'ma_news:'.$article->id);
+                $ventes[] = self::ligne((string) LectureAnnonce::sirenDeNeufChiffres($article->siren), Vente::PRESSE, $article->date_publication, $article);
             }
         }
 
@@ -88,12 +110,12 @@ final class Ventes
 
     /**
      * @param  Collection<int, Model>  $jugements
-     * @return array{list<array{siren: string, preuve: string, vendue_le: string, reference: string}>, list<string>} les ventes, les références annulées
+     * @return list<array{siren: string, preuve: string, vendue_le: string, reference: string}> les plans arrêtés que leur résolution n'annule pas
      */
     private static function tribunal(Collection $jugements): array
     {
         $resolutions = BodaccAnnouncement::query()
-            ->whereIn('siren', $jugements->pluck('siren')->unique()->all())
+            ->whereIn('siren', $jugements->pluck('siren')->filter()->unique()->all())
             ->where('content', 'like', '%solution du plan de cession%')
             ->get(['siren', 'date', 'content'])
             ->filter(fn (BodaccAnnouncement $annonce): bool => RegleDeVente::resolutionDuPlan($annonce->content))
@@ -101,26 +123,19 @@ final class Ventes
             ->map(fn (Collection $annonces): array => $annonces->pluck('date')->all());
 
         $ventes = [];
-        $annulees = [];
 
         foreach ($jugements as $jugement) {
             /** @var BodaccAnnouncement $jugement */
-            $siren = RegleDeVente::siren($jugement->siren);
+            $siren = LectureAnnonce::sirenDeNeufChiffres($jugement->siren);
 
-            if ($siren === null || ! RegleDeVente::planDeCessionArrete($jugement->nature_jugement)) {
-                continue;
-            }
-
-            $reference = 'bodacc_announcements:'.$jugement->id;
-
-            if (RegleDeVente::planAnnule($jugement->date, $resolutions->get($jugement->siren, []))) {
-                $annulees[] = $reference;
-            } else {
-                $ventes[] = self::ligne($siren, Vente::TRIBUNAL, $jugement->date, $reference);
+            if ($siren !== null
+                && RegleDeVente::planDeCessionArrete($jugement->nature_jugement)
+                && ! RegleDeVente::planAnnule($jugement->date, $resolutions->get($jugement->siren, []))) {
+                $ventes[] = self::ligne($siren, Vente::TRIBUNAL, $jugement->date, $jugement);
             }
         }
 
-        return [$ventes, $annulees];
+        return $ventes;
     }
 
     /**
@@ -157,18 +172,23 @@ final class Ventes
             $cedant = $cedants[$annonce->id] ?? null;
 
             if ($cedant !== null && RegleDeVente::radiationSuit($annonce->date_publication, $radiations->get($cedant, []))) {
-                $ventes[] = self::ligne($cedant, Vente::FONDS, $annonce->date_publication, 'bodacc_scan:'.$annonce->id);
+                $ventes[] = self::ligne($cedant, Vente::FONDS, $annonce->date_publication, $annonce);
             }
         }
 
         return $ventes;
     }
 
+    private static function reference(string $preuve, Model $source): string
+    {
+        return self::SOURCES[$preuve].':'.$source->getKey();
+    }
+
     /**
      * @return array{siren: string, preuve: string, vendue_le: string, reference: string}
      */
-    private static function ligne(string $siren, string $preuve, CarbonInterface $le, string $reference): array
+    private static function ligne(string $siren, string $preuve, CarbonInterface $le, Model $source): array
     {
-        return ['siren' => $siren, 'preuve' => $preuve, 'vendue_le' => $le->toDateString(), 'reference' => $reference];
+        return ['siren' => $siren, 'preuve' => $preuve, 'vendue_le' => $le->toDateString(), 'reference' => self::reference($preuve, $source)];
     }
 }

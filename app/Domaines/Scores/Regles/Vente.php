@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Scores\Regles;
 
+use App\Domaines\Procedures\Regles\LectureAnnonce;
 use Carbon\CarbonInterface;
 
 /**
@@ -21,7 +22,7 @@ final class Vente
     {
         return $pertinent
             && in_array($operation, self::OPERATIONS_DE_PRESSE, true)
-            && self::siren($siren) !== null;
+            && LectureAnnonce::sirenDeNeufChiffres($siren) !== null;
     }
 
     public static function planDeCessionArrete(?string $natureJugement): bool
@@ -65,7 +66,8 @@ final class Vente
             }
         }
 
-        $cedant = self::siren(self::premierProprietaire($brut['fields']['listeprecedentproprietaire'] ?? null));
+        $champs = $brut['fields'] ?? null;
+        $cedant = is_array($champs) ? LectureAnnonce::sirenDeLaPremierePersonne($champs, 'listeprecedentproprietaire') : null;
 
         return $cedant === $acquereur ? null : $cedant;
     }
@@ -93,33 +95,5 @@ final class Vente
         }
 
         return false;
-    }
-
-    /**
-     * @return string|null le SIREN de 9 chiffres, sinon null
-     */
-    public static function siren(?string $valeur): ?string
-    {
-        $siren = str_replace(' ', '', (string) $valeur);
-
-        return preg_match('/^\d{9}$/', $siren) === 1 ? $siren : null;
-    }
-
-    /**
-     * La liste des précédents propriétaires est un JSON écrit dans une chaîne ; `personne` y est un
-     * objet seul ou une liste.
-     */
-    private static function premierProprietaire(mixed $liste): ?string
-    {
-        $liste = is_string($liste) ? json_decode($liste, true) : $liste;
-        $personne = is_array($liste) ? ($liste['personne'] ?? null) : null;
-
-        if (is_array($personne) && array_is_list($personne)) {
-            $personne = $personne[0] ?? null;
-        }
-
-        $numero = is_array($personne) ? ($personne['numeroImmatriculation']['numeroIdentification'] ?? null) : null;
-
-        return is_string($numero) ? $numero : null;
     }
 }

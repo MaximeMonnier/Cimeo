@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * Écrit dans `ventes` une ligne par preuve publiée qu'une entreprise a vendu : presse, jugement qui
  * arrête un plan de cession, vente de fonds suivie de la radiation du cédant (ADR-016). Trois phases,
  * chacune parcourue par clé ; la position est `<preuve>:<clé>`. Un passage fini repart du début au
- * suivant, pour compter une radiation parue après sa vente de fonds ; une écriture rejouée n'ajoute rien.
+ * suivant, pour compter une radiation parue après sa vente de fonds ou retirer une vente qui ne se prouve
+ * plus ; une écriture rejouée sur des sources inchangées n'écrit rien et laisse la génération des scores.
  * Hors de la chaîne de nuit jusqu'à la bascule du lot (#576).
  */
 final class EcrireVentes extends Tache
@@ -37,7 +38,6 @@ final class EcrireVentes extends Tache
 
         foreach (array_slice($this->phases(), $this->phaseDeDepart($this->phases())) as $preuve) {
             $this->phase = $preuve;
-            $this->phaseFinie = false;
 
             $this->parcourirParCle(Ventes::requete($preuve), self::TAILLE_LOT, function (Collection $lignes) use ($preuve, &$ecrites): void {
                 /** @var Collection<int, Model> $lignes */
