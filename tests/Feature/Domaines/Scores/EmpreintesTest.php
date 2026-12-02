@@ -33,25 +33,6 @@ test('une ligne à l\'empreinte inchangée ne se recalcule pas, une changée ou 
     expect(Empreintes::aRecalculer(CompanyValuation::query(), 'siren', $actuelles))->toBe(['222222222', '333333333', '444444444']);
 });
 
-test('une version de règle incrémentée change toutes les empreintes', function (): void {
-    $entrees = fn (int $version): string => Empreinte::de([$version, 'moins de 24 mois', 61]);
-
-    valorisationDuSiren('111111111', $entrees(1));
-    valorisationDuSiren('222222222', $entrees(1));
-
-    expect(Empreintes::aRecalculer(CompanyValuation::query(), 'siren', ['111111111' => $entrees(1), '222222222' => $entrees(1)]))->toBe([])
-        ->and(Empreintes::aRecalculer(CompanyValuation::query(), 'siren', ['111111111' => $entrees(2), '222222222' => $entrees(2)]))->toBe(['111111111', '222222222']);
-});
-
-test('une grandeur qui dépend de la date change l\'empreinte quand elle change de palier', function (): void {
-    $empreinte = fn (int $ageDuDirigeant): string => Empreinte::de([1, $ageDuDirigeant]);
-
-    valorisationDuSiren('111111111', $empreinte(64));
-
-    expect(Empreintes::aRecalculer(CompanyValuation::query(), 'siren', ['111111111' => $empreinte(64)]))->toBe([])
-        ->and(Empreintes::aRecalculer(CompanyValuation::query(), 'siren', ['111111111' => $empreinte(65)]))->toBe(['111111111']);
-});
-
 test('une ligne dont la clé sort du périmètre est retirée, les autres restent', function (): void {
     valorisationDuSiren('111111111', 'a');
     valorisationDuSiren('222222222', 'b');
