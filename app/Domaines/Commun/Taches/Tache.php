@@ -170,9 +170,10 @@ abstract class Tache extends Command
 
     /**
      * Les `$taille` clés de `$requete` qui suivent `$apres`, puis leurs lignes, dans l'ordre de la
-     * clé. Seules les clés se trient : trier des lignes entières (colonnes JSON comprises) dépasse
-     * la mémoire de tri de MySQL (« Out of sort memory », #589). Les lignes se chargent par leurs
-     * clés, sans tri en base, avec les colonnes et relations demandées par `$requete`, qui les
+     * clé. Seules les clés se trient, quel que soit le `select` de `$requete` : trier des lignes
+     * entières (colonnes JSON comprises) dépasse la mémoire de tri de MySQL (« Out of sort memory »,
+     * #589). Les lignes se chargent par leurs clés, sans tri en base, rangées dans l'ordre des clés
+     * lues, avec les colonnes et relations demandées par `$requete`, qui les
      * filtre de nouveau : une ligne sortie de la sélection entre les deux lectures n'est pas rendue.
      *
      * @template TModele of \Illuminate\Database\Eloquent\Model
@@ -186,6 +187,7 @@ abstract class Tache extends Command
 
         $cles = (clone $requete)
             ->toBase()
+            ->select($cle)
             ->reorder($cle)
             ->when($apres !== null, fn (QueryBuilder $suite): QueryBuilder => $suite->where($cle, '>', $apres))
             ->limit($taille)
@@ -196,11 +198,13 @@ abstract class Tache extends Command
             return [[], $requete->getModel()->newCollection()];
         }
 
+        $rang = array_flip($cles);
+
         $lignes = (clone $requete)
             ->reorder()
             ->whereKey($cles)
             ->get()
-            ->sortBy(fn (Model $ligne): int|string => $ligne->getKey())
+            ->sortBy(fn (Model $ligne): int => $rang[$ligne->getKey()])
             ->values();
 
         return [$cles, $lignes];

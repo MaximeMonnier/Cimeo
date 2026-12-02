@@ -114,7 +114,12 @@ test('un parcours terminé repart du début au passage suivant', function (): vo
 
 test('un parcours ne trie que les clés : des lignes entières dépassent la mémoire de tri de MySQL', function (string $commande): void {
     cinqEntreprisesSansEffectif();
-    $commande === 'essai:par-cle' ? tacheParCle() : tacheEnregistree(new TacheBorneeEssai);
+    match ($commande) {
+        'essai:par-cle' => tacheParCle(),
+        'essai:par-cle sur un select' => tacheParCle(fn () => Company::query()->select(['id', 'siren', 'name'])),
+        'essai:bornee' => tacheEnregistree(new TacheBorneeEssai),
+    };
+    $commande = explode(' ', $commande)[0];
     $triees = [];
     DB::listen(function (QueryExecuted $requete) use (&$triees): void {
         if (str_contains($requete->sql, 'order by')) {
@@ -126,7 +131,7 @@ test('un parcours ne trie que les clés : des lignes entières dépassent la mé
 
     expect($triees)->not->toBeEmpty()
         ->each->toStartWith('select `companies`.`id` from');
-})->with(['essai:par-cle', 'essai:bornee']);
+})->with(['essai:par-cle', 'essai:par-cle sur un select', 'essai:bornee']);
 
 test('un lot rend les colonnes et relations de la sélection, dans l\'ordre de la clé', function (): void {
     $cles = cinqEntreprisesSansEffectif();
