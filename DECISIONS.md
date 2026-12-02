@@ -764,6 +764,7 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `company_valuations.details` | scores | calcul | aucun | non |
 | `company_valuations.calculated_at` | scores | calcul | aucun | non |
 | `company_valuations.empreinte` | scores | calcul | aucun | non |
+| `company_valuations.base` | scores | calcul | aucun | non |
 | `vendeur_potentiels.siren` | scores | calcul | aucun | non |
 | `vendeur_potentiels.raison_sociale` | scores | calcul | aucun | non |
 | `vendeur_potentiels.code_naf` | scores | calcul | aucun | non |
@@ -795,6 +796,10 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `vendeur_potentiels.has_official_listing` | scores | calcul | aucun | non |
 | `vendeur_potentiels.is_patrimonial` | scores | calcul | aucun | non |
 | `vendeur_potentiels.rebuilt_at` | scores | calcul | aucun | non |
+| `vendeur_potentiels.fragile` | scores | calcul | aucun | non |
+| `vendeur_potentiels.a_vendu_le` | scores | calcul | aucun | non |
+| `vendeur_potentiels.base_valorisation` | scores | calcul | aucun | non |
+| `vendeur_potentiels.empreinte` | scores | calcul | aucun | non |
 
 **Alternatives écartées.**
 - Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
@@ -1093,7 +1098,7 @@ Date : 2026-12-01 · Statut : ⏳ décidée, construite par le lot 8 (`gh issue 
 - **Population vendeur** (`METIER.md`, § Vendeur) : en activité, au moins un salarié (tranche d'effectif salariée) ou un CA positif au dernier exercice, hors procédure, hors société de détention de toute taille, hors vente de moins de deux ans. Sources : `sirene_entreprises` (employeurs) et `companies`. Les sociétés de détention restent dans `vendeur_potentiels`, marquées `is_patrimonial = 1`, sans score vendeur. Cette règle remplace la règle d'entrée de l'ADR-006 (détention sans salarié ni CA) et renverse son alternative écartée « ne pas scorer les patrimoniales » : elles ne sont plus scorées ; le drapeau et la règle de détention de `App\Support\SocietePatrimoniale` restent.
 - **Marque « fragile ».** Le domaine `Scores` devient propriétaire de `companies.health_status`, que l'ADR-012 lui annonçait. Il la calcule depuis `procedure_etat` et `procedure_type` (lus ; les procédures les écrivent) et les comptes. Les valeurs écrites pour les écrans restent celles de l'ADR-012 ; `in_difficulty` vaut fragile (plan en cours, perte ou capitaux propres négatifs au dernier exercice connu), `unknown` vaut sans difficulté connue. Groupe de provenance `scores` : `companies.scores_source`, `companies.scores_maj_le`.
 - **Signaux lus à une date.** Âge du dirigeant principal, changements de dirigeant, retard de dépôt des comptes, tranche d'effectif et sa baisse, CA et perte, ancienneté, secteur, dissolution amiable, changements de capital et de siège : chaque signal se lit à une date donnée, sans aucune donnée datée après elle. La même lecture sert la mesure, le score et sa vérification.
-- **Mesure sur le passé.** `scores:mesurer-signaux` : horizon de 24 mois ; ventes des trois preuves, et résultat à part pour presse et tribunal ; lancée en prod par l'utilisateur.
+- **Mesure sur le passé.** `scores:mesurer-signaux` : horizon de 24 mois ; ventes des trois preuves, et résultat à part pour presse et tribunal ; lancée en prod par l'utilisateur. Limites, à lire avec ses résultats : les candidats sont le stock SIRENE d'aujourd'hui et les entreprises de `companies` fermées depuis la date ; une entreprise radiée depuis, absente des deux, n'est pas mesurée, alors qu'une vente de fonds n'est prouvée que par la radiation du cédant : la preuve « fonds » est sous-comptée, d'où le résultat à part pour presse et tribunal. Un exercice de `financial_data` est connu à la date dès sa clôture, faute de date de dépôt : le retard de dépôt y est sous-estimé. Une tranche ou une baisse d'effectif absente de l'historique est « inconnu », jamais « aucun salarié » ; la sortie en donne la part.
 - **Barème du score vendeur.** Proposé par la mesure, validé par l'utilisateur dans un ticket du lot avant d'être codé ; la section « Barème du score vendeur » de cette décision s'écrit alors. Il tranche le critère secteur et les paliers d'âge, et règle R55.
 - **Vérification sur le passé.** `scores:verifier-vendeur` : part des entreprises vendues dans les 24 mois parmi les mieux notées, comparée à la population.
 - **Score reprise.** Réécrit selon sa définition, sans vérification sur le passé ; mêmes cinq critères et mêmes bornes de niveau (`NiveauOpportunite`) ; effectif lu en tranche (ADR-015) ; « aucune raison identifiée » vaut « inconnu » ; l'empreinte contient le nombre de mois écoulés depuis le dernier événement, pour que la fraîcheur décroisse (D6) ; le score d'une entreprise qui n'est plus cible est retiré.
