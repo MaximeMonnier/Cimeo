@@ -22,8 +22,8 @@ final class MiseEnVenteJudiciaire
     /** Mois que les greffes écrivent parfois sans accent, que Carbon ne lit pas. */
     private const MOIS_SANS_ACCENT = ['fevrier' => 'février', 'aout' => 'août', 'decembre' => 'décembre'];
 
-    /** « maintien de l'activité », « maintien d'activité », « maintien de son activité », « maintenant l'activité ». */
-    private const ACTIVITE = "(?:maintien|maintenant)\s+(?:de\s+(?:l'|son\s+|leur\s+)|d'|l')activit";
+    /** « maintien de l'activité », « maintien d'activité », « maintien de son activité », « maintient l'activité », « maintenant l'activité ». */
+    private const ACTIVITE = "(?:maintien|maintient|maintenant)\s+(?:de\s+(?:l'|son\s+|leur\s+)|d'|l')activit";
 
     private const MENTION_MAINTIEN = '/'.self::ACTIVITE.'/u';
 
@@ -54,9 +54,9 @@ final class MiseEnVenteJudiciaire
         }
 
         $famille = EtatProcedure::annoncesDeLaFamille($annonces);
-        // Sans jugement qui fixe l'état, `Etat::$date` est la parution de la dernière annonce :
-        // toutes les annonces de la famille relèvent alors de la même procédure.
-        $sansJugementQuiFixe = $famille->every(fn (BodaccAnnouncement $annonce): bool => NatureJugement::effet($annonce->nature_jugement, $annonce->complement_jugement)->sorte === Effet::SANS_EFFET);
+        // Sans jugement qui fixe l'état, `Etat::$date` est celle de la dernière annonce (son jugement,
+        // sinon sa parution) : toutes les annonces de la famille relèvent alors de la même procédure.
+        $sansJugementQuiFixe = $famille->every(fn (BodaccAnnouncement $annonce): bool => ! NatureJugement::effet($annonce->nature_jugement, $annonce->complement_jugement)->fixeLEtat());
 
         $textes = $famille
             ->filter(fn (BodaccAnnouncement $annonce): bool => $sansJugementQuiFixe
@@ -99,21 +99,21 @@ final class MiseEnVenteJudiciaire
      */
     private static function date(array $parties): ?CarbonInterface
     {
-        $enLettres = ($parties[0] ?? '') !== '';
-        $jour = (int) ($enLettres ? $parties[0] : $parties[3]);
+        if (($parties[0] ?? '') === '') {
+            [$jour, $mois, $annee] = array_map(intval(...), [$parties[3], $parties[4], $parties[5]]);
+            $annee += $annee < 100 ? 2000 : 0;
+
+            return checkdate($mois, $jour, $annee) ? Date::createMidnightDate($annee, $mois, $jour) : null;
+        }
 
         try {
-            $date = $enLettres
-                ? Date::createFromLocaleFormat('!j F Y', 'fr', "{$parties[0]} ".(self::MOIS_SANS_ACCENT[$parties[1]] ?? $parties[1])." {$parties[2]}")
-                : Date::createFromFormat(strlen($parties[5]) === 2 ? '!j/n/y' : '!j/n/Y', "{$parties[3]}/{$parties[4]}/{$parties[5]}");
+            $date = Date::createFromLocaleFormat('!j F Y', 'fr', "{$parties[0]} ".(self::MOIS_SANS_ACCENT[$parties[1]] ?? $parties[1])." {$parties[2]}");
         } catch (InvalidFormatException) {
             return null;
         }
 
-        // Un jour ou un mois hors limites (« 31/02/2023 ») déborderait sur le mois suivant sans erreur.
-        $mois = $enLettres ? $date?->month : (int) $parties[4];
-
-        return $date !== null && $date->day === $jour && $date->month === $mois ? $date : null;
+        // Un jour hors du mois (« 31 avril ») déborde sur le mois suivant sans erreur.
+        return $date !== null && $date->day === (int) $parties[0] ? $date : null;
     }
 
     private static function normaliser(string $texte): string

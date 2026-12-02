@@ -35,6 +35,7 @@ test('le maintien de l\'activité et la date limite des offres se lisent en lett
     expect(datesDeVente([jugementDeVente('2026-03-10', $complement)], liquidationEnCoursDepuis('2026-03-10')))->toBe($attendu);
 })->with([
     'maintien en lettres' => ["Liquidateur : SELARL ESSAI, 1 Rue de l'Exemple 78000 Versailles.Autorise le maintien de l'activité jusqu'au 30 juin 2026 inclus", ['2026-06-30', null]],
+    'maintient l\'activité' => ["Dit que le jugement met fin à la période d'observation, maintient l'activité de Jean EXEMPLE jusqu'au 7 juin 2026.", ['2026-06-07', null]],
     'maintien de son activité' => ["Autorise le maintien de son activité jusqu'au 30 juin 2026 inclus", ['2026-06-30', null]],
     'maintien d\'activité et mois sans accent' => ["Prononce la liquidation judiciaire avec maintien d'activité jusqu'au 3 aout 2026. Date limite de dépôt des offres : 15 decembre 2026.", ['2026-08-03', '2026-12-15']],
     'offres en chiffres' => ["Liquidateur : Maître EXEMPLE, 8 avenue de l'Essai 30000 Nîmes et fixant la Date Limite de Dépôt des Offres au 23/11/2026.", [null, '2026-11-23']],
@@ -50,6 +51,7 @@ test('une mention sans date lisible laisse la valeur vide', function (string $co
     expect(datesDeVente([jugementDeVente('2026-03-10', $complement)], liquidationEnCoursDepuis('2026-03-10')))->toBe([null, null]);
 })->with([
     'jour sans année' => ["Autorise la poursuite d'activité, le maintien de l'activité jusqu'au 12 décembre inclus. Date limite de dépôt des offres : 31/02/2023."],
+    'jour hors du mois' => ["Autorise le maintien de l'activité jusqu'au 31 avril 2026."],
     'date hors du texte de la mention' => ["Autorise le maintien de l'activité, 22 janvier 2023"],
     'maintien de la période d\'observation' => ["Décidant le maintien de la période d'observation jusqu'au 9 juillet 2026 et la poursuite d'activité."],
 ]);
