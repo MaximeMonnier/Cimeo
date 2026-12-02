@@ -20,11 +20,11 @@ Seules les sources gratuites sont étudiées : les essais payants attendent un b
 | Source | Ce qu'elle montre | Identifie l'entreprise | Volume mesuré (dev) | Fraîcheur | Limite principale |
 |---|---|---|---|---|---|
 | Ventes de fonds, BODACC A (`bodacc_scan`) | ventes **faites** de fonds de commerce | oui, cédant dans le JSON, acquéreur en `siren` | 47 409 en 2024, 47 494 en 2025, 43 498 en 2026 au 2026-11-30 (SA3) | quotidienne | après la vente ; cible secondaire du produit (`METIER.md`, Entreprise qui a vendu) |
-| Annonces Greffe (`listings`) | ventes faites de fonds | oui, 233 SIREN sur 242, tous lus dans le texte (SA1) | 242 depuis le 2026-05-26, 47 dans les 90 jours | quotidienne | après la vente ; aucun secteur ni chiffre d'affaires |
+| Annonces Greffe (`listings`) | ventes faites de fonds | oui, 233 SIREN sur 242, tous lus dans le texte (SA1) | 242 depuis le 2026-05-26, 47 dans les 90 jours | quotidienne | après la vente ; secteur sur 1 annonce, aucun chiffre d'affaires (SA1) |
 | Annonces JAL (`listings`) | ventes faites de fonds | 263 SIREN sur 329, dont 198 lus dans le texte (SA1) ; les 65 autres résolus par le nom (déduit) | 329, 115 dans les 90 jours | quotidienne | après la vente ; aucun secteur ni chiffre d'affaires |
-| Transentreprise (`listings`) | entreprises **à vendre** (CCI et CMA) | **non** : 12 SIREN sur 2 051 annonces (SA1) | 2 051, 742 dans les 90 jours ; 6 950 offres sur le site (lu) | flux d'une semaine glissante | anonyme par construction ; **conditions d'utilisation contraires à l'usage actuel** (ci-dessous) |
+| Transentreprise (`listings`) | entreprises **à vendre** (CCI et CMA) | **non** : 12 SIREN sur 2 051 annonces (SA1) | 2 051, 742 dans les 90 jours ; 6 950 offres sur le site (lu) | flux des offres de la semaine (lu) | anonyme par construction ; **conditions d'utilisation contraires à l'usage actuel** (ci-dessous) |
 | Presse (`ma_news`) | rachats et cessions annoncés | 119 SIREN sur 539 articles pertinents (SA2) | 156 rachats, 119 acquisitions, 52 reprises, 53 cessions pertinents | quotidienne | après la vente, ou à l'annonce de l'opération ; peu de cas |
-| Jugements arrêtant un plan de cession (`bodacc_announcements`) | ventes judiciaires **faites** | oui | 4 092 annonces, 4 049 SIREN, 849 dans l'année (SA4, règle des ventes de l'ADR-016) | quotidienne | après la vente |
+| Jugements arrêtant un plan de cession (`bodacc_announcements`) | ventes judiciaires **faites** | oui | 4 092 annonces, 4 049 SIREN, 849 dans l'année (SA4, sélection de l'ADR-016 avant retrait des plans résolus) | quotidienne | après la vente |
 
 La dev n'a créé aucune annonce en septembre 2026, quelle que soit la source (SA5, aucun mois
 2026-09 ; scheduler arrêté, supposé) : les volumes des 90 jours sont des minima. Transentreprise ne
@@ -109,8 +109,8 @@ entreprises en difficulté à proposer aux investisseurs.
   Ouverte (lu, data.gouv). Historique depuis 2008.
 - **Couverture en base** : les procédures se gardent aussi pour un SIREN absent de `companies`
   depuis les lots 4 et 5 (réparations R1 et R2 faites, `database/audit/reparations.md`) : des
-  4 049 SIREN qui ont un jugement arrêtant un plan de cession, 1 987 annonces seulement sont
-  rattachées à une ligne de `companies` (SA4).
+  4 092 jugements arrêtant un plan de cession, 1 987 seulement sont rattachés à une ligne de
+  `companies` (SA4).
 - **Effort** : faible : un filtre de plus sur des annonces déjà relevées.
 
 ### CRA, Cédants et Repreneurs d'Affaires
