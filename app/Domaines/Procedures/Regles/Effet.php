@@ -31,6 +31,14 @@ final readonly class Effet
     ) {}
 
     /**
+     * Le jugement change l'état de la procédure (`EtatProcedure`, `MiseEnVenteJudiciaire`).
+     */
+    public function fixeLEtat(): bool
+    {
+        return $this->sorte !== self::SANS_EFFET;
+    }
+
+    /**
      * @return 'liquidation'|'judicial_recovery'|'safeguard'|'other' valeur de `bodacc_announcements.category`
      */
     public function categorie(): string
