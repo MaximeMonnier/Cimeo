@@ -1,0 +1,28 @@
+# lu_utc	2026-12-02 10:33:54	base	laravel
+SA1	greffe	242	242	233	233	1	0	239	242	47	2026-05-26 21:31:43	2026-12-02 06:01:50
+SA1	jal	329	329	263	198	0	0	196	10	115	2026-05-26 21:29:40	2026-12-02 06:00:24
+SA1	transentreprise	2051	1777	12	0	2051	177	155	652	742	2026-05-26 21:28:34	2026-12-02 06:00:05
+SA2	NULL	18	3
+SA2	acquisition	119	16
+SA2	cession	53	7
+SA2	fusion	7	1
+SA2	levee_fonds	68	18
+SA2	prise_participation	66	13
+SA2	rachat	156	46
+SA2	reprise	52	15
+SA3	2022	48631	2022-12-31
+SA3	2023	47569	2023-12-31
+SA3	2024	47409	2024-12-31
+SA3	2025	47494	2025-12-31
+SA3	2026	43498	2026-11-30
+SA4	4102	1963	2008-10-08	2026-11-30	854
+AC1	fiches	7160
+AC1	2021	1
+AC1	2022	646
+AC1	2023	1533
+AC1	2024	1497
+AC1	2025	1609
+AC1	2026	1874
+AC2	recentes	lues=30	en_echec=0	en_commercialisation=21	date_limite=30	chiffre_affaires=30	salaries=30	code_postal=30	un_siren=6	plusieurs_siren=0	aucun_siren=24	dans_companies=4	titre_nomme=5
+AC2	anciennes	lues=30	en_echec=0	en_commercialisation=3	date_limite=30	chiffre_affaires=30	salaries=30	code_postal=24	un_siren=1	plusieurs_siren=0	aucun_siren=29	dans_companies=1	titre_nomme=2
+BO1	2025-12-02	toutes=208587	ouverture_rj=21216	maintien_activite=260	depot_offres=11
