@@ -19,6 +19,9 @@ final class TacheParCleEssai extends Tache
     /** @var list<list<int>> clés de chaque lot reçu au dernier passage */
     public array $lots = [];
 
+    /** @var Collection<int, Company>|null dernier lot reçu, tel quel */
+    public ?Collection $dernierLot = null;
+
     /**
      * @param  Closure(): Builder<Company>  $selection
      */
@@ -33,6 +36,7 @@ final class TacheParCleEssai extends Tache
 
         $this->parcourirParCle(($this->selection)(), 2, function (Collection $lignes): void {
             $this->lots[] = $lignes->modelKeys();
+            $this->dernierLot = $lignes;
 
             if (count($this->lots) === $this->lotQuiLeve) {
                 throw new RuntimeException('coupure');
