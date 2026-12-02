@@ -50,11 +50,11 @@ final class SocietePatrimoniale
      * `NafService::buildFamilleSQL()` — l'expression reste ainsi valable quel que soit le format
      * de la colonne, sans `REPLACE()` (qui la rendrait non indexable).
      *
-     * @param string $ca expression du dernier CA connu — NULL si aucun exercice déposé
+     * @param  string  $ca  expression du dernier CA connu — NULL si aucun exercice déposé
      */
     public static function sqlFlag(string $formeJuridique, string $codeNaf, string $effectifs, string $ca): string
     {
-        $formes = "'" . implode("', '", self::FORMES_DE_DETENTION) . "'";
+        $formes = "'".implode("', '", self::FORMES_DE_DETENTION)."'";
 
         // Regroupées par longueur : `LEFT(col, n)` impose une longueur par test.
         $parLongueur = [];
@@ -68,10 +68,10 @@ final class SocietePatrimoniale
         $testsNaf = [];
 
         foreach ($parLongueur as $longueur => $formes_naf) {
-            $testsNaf[] = "LEFT({$codeNaf}, {$longueur}) IN (" . implode(', ', $formes_naf) . ')';
+            $testsNaf[] = "LEFT({$codeNaf}, {$longueur}) IN (".implode(', ', $formes_naf).')';
         }
 
-        $objet = "({$formeJuridique} IN ({$formes}) OR " . implode(' OR ', $testsNaf) . ')';
+        $objet = "({$formeJuridique} IN ({$formes}) OR ".implode(' OR ', $testsNaf).')';
 
         return "CASE WHEN {$objet}
                       AND COALESCE({$effectifs}, 0) = 0
