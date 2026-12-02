@@ -58,6 +58,30 @@ test('maintien et date limite des offres de la procédure en cours', function ()
         ->and($entreprise->procedure_offres_avant_le)->toBeNull();
 });
 
+test('les entreprises en procédure en cours déjà qualifiées reçoivent maintien et date limite des offres après la migration', function (): void {
+    $enCours = Company::factory()->create();
+    BodaccAnnouncement::factory()->collective()->pourEntreprise($enCours)->create([
+        'date' => '2026-03-10',
+        'nature_jugement' => "Jugement d'ouverture de liquidation judiciaire",
+        'complement_jugement' => "Autorise le maintien de l'activité jusqu'au 30 juin 2026.",
+    ]);
+    $close = Company::factory()->create();
+    BodaccAnnouncement::factory()->collective()->pourEntreprise($close)->create([
+        'date' => '2020-06-01',
+        'nature_jugement' => "Jugement de clôture pour insuffisance d'actif",
+    ]);
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0);
+    $enCours->forceFill(['procedure_maintien_jusqu_au' => null])->saveQuietly();
+    $closeCalculeeLe = $close->refresh()->procedure_maj_le;
+
+    Date::setTestNow('2026-11-09 09:00:00');
+    (require database_path('migrations/2026_12_02_000005_recalculer_procedures_en_cours.php'))->up();
+
+    expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
+        ->and($enCours->refresh()->procedure_maintien_jusqu_au?->toDateString())->toBe('2026-06-30')
+        ->and($close->refresh()->procedure_maj_le?->toDateTimeString())->toBe($closeCalculeeLe?->toDateTimeString());
+});
+
 test('une entreprise écrite par une reprise est recalculée, même si ses annonces sont plus anciennes', function (): void {
     $entreprise = Company::factory()->healthy()->create();
     ouvrirUneLiquidation($entreprise);
