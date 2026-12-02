@@ -32,9 +32,8 @@ final class AgeDuDirigeant
             return null;
         }
 
-        $age = $au->year - $naissance->year - ($au->format('md') < $naissance->format('md') ? 1 : 0);
-
-        return AgeDirigeant::plausible($age);
+        // Années révolues : la partie entière de l'écart.
+        return AgeDirigeant::plausible((int) $naissance->diffInYears($au));
     }
 
     /** Un mandat sans date de fin n'est en place que s'il l'est encore ; sans date de début, il l'était. */

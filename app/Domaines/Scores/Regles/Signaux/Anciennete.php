@@ -24,7 +24,8 @@ final class Anciennete
                 continue;
             }
 
-            return $au->year - $creation->year - ($au->format('md') < $creation->format('md') ? 1 : 0);
+            // Années révolues : la partie entière de l'écart.
+            return (int) $creation->diffInYears($au);
         }
 
         return null;
