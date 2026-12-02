@@ -9,6 +9,8 @@ use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Input\InputOption;
@@ -141,6 +143,7 @@ abstract class Tache extends Command
      * Une exception dans `$lot` laisse la position au dernier lot fini ; un parcours terminé
      * efface la position, pour que le passage suivant reparte du début. Un `orWhere` de `$requete`
      * se groupe dans une fermeture : sinon il échappe à la borne de clé et le parcours ne finit pas.
+     * Un lot se lit par `lot()`.
      *
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>  $requete
      * @param  Closure(Collection<int, \Illuminate\Database\Eloquent\Model>): void  $lot
@@ -149,16 +152,62 @@ abstract class Tache extends Command
     {
         $position = $this->position();
 
-        (clone $requete)
-            ->reorder()
-            ->when($position !== null, fn (Builder $suite): Builder => $suite->where($requete->getModel()->getKeyName(), '>', $position))
-            ->chunkById($taille, function (Collection $lignes) use ($lot): void {
-                $lot($lignes);
+        do {
+            [$cles, $lignes] = $this->lot($requete, $position, $taille);
 
-                $this->avancer((string) $lignes->last()->getKey());
-            });
+            if ($lignes->isNotEmpty()) {
+                $lot($lignes);
+            }
+
+            if ($cles !== []) {
+                $position = (string) end($cles);
+                $this->avancer($position);
+            }
+        } while (count($cles) === $taille);
 
         $this->avancer(null);
+    }
+
+    /**
+     * Les `$taille` clés de `$requete` qui suivent `$apres`, puis leurs lignes, dans l'ordre de la
+     * clé. Seules les clés se trient, quel que soit le `select` de `$requete` : trier des lignes
+     * entières (colonnes JSON comprises) dépasse la mémoire de tri de MySQL (« Out of sort memory »,
+     * #589). Les lignes se chargent par leurs clés, sans tri en base, rangées dans l'ordre des clés
+     * lues, avec les colonnes et relations demandées par `$requete`, qui les
+     * filtre de nouveau : une ligne sortie de la sélection entre les deux lectures n'est pas rendue.
+     *
+     * @template TModele of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModele>  $requete
+     * @return array{0: list<int|string>, 1: Collection<int, TModele>} les clés lues et leurs lignes
+     */
+    private function lot(Builder $requete, ?string $apres, int $taille): array
+    {
+        $cle = $requete->getModel()->getQualifiedKeyName();
+
+        $cles = (clone $requete)
+            ->toBase()
+            ->select($cle)
+            ->reorder($cle)
+            ->when($apres !== null, fn (QueryBuilder $suite): QueryBuilder => $suite->where($cle, '>', $apres))
+            ->limit($taille)
+            ->pluck($cle)
+            ->all();
+
+        if ($cles === []) {
+            return [[], $requete->getModel()->newCollection()];
+        }
+
+        $rang = array_flip($cles);
+
+        $lignes = (clone $requete)
+            ->reorder()
+            ->whereKey($cles)
+            ->get()
+            ->sortBy(fn (Model $ligne): int => $rang[$ligne->getKey()])
+            ->values();
+
+        return [$cles, $lignes];
     }
 
     /**
@@ -179,7 +228,7 @@ abstract class Tache extends Command
 
     /**
      * Essaie au plus `$limite` lignes de `$requete`, dans l'ordre de la clé, tri de `$requete`
-     * retiré, à partir de la position, en lisant par lots. `$traiter` rend vrai pour une ligne
+     * retiré, à partir de la position, en lisant par lots (`lot()`). `$traiter` rend vrai pour une ligne
      * traitée (comptée, position posée après elle), faux pour une ligne passée, qui ne compte pas
      * dans la limite. Une exception est un échec compté, qui compte dans la limite, et la ligne est
      * passée ; après trois pannes de suite (`estUnePanne()`, ou toute autre exception qu'un échec
@@ -200,17 +249,12 @@ abstract class Tache extends Command
      */
     protected function parcourirParCleBorne(Builder $requete, int $limite, Closure $traiter, ?Closure $contexte = null): void
     {
-        $cle = $requete->getModel()->getQualifiedKeyName();
         $curseur = $this->position();
         $essais = 0;
         $echecsDeSuite = 0;
 
         do {
-            $lignes = (clone $requete)
-                ->reorder($cle)
-                ->when($curseur !== null, fn (Builder $suite): Builder => $suite->where($cle, '>', $curseur))
-                ->limit(self::LOT_BORNE)
-                ->get();
+            [$cles, $lignes] = $this->lot($requete, $curseur, self::LOT_BORNE);
 
             foreach ($lignes as $ligne) {
                 try {
@@ -245,8 +289,8 @@ abstract class Tache extends Command
                 }
             }
 
-            $curseur = (string) $lignes->last()?->getKey();
-        } while ($lignes->count() === self::LOT_BORNE);
+            $curseur = $cles === [] ? $curseur : (string) end($cles);
+        } while (count($cles) === self::LOT_BORNE);
 
         $this->avancer(null);
     }

@@ -7,8 +7,10 @@ use App\Models\TacheAvancement;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\Taches\TacheBorneeEssai;
 use Tests\Support\Taches\TacheParCleEssai;
@@ -108,6 +110,38 @@ test('un parcours terminé repart du début au passage suivant', function (): vo
 
     expect($tache->lots)->toBe(array_chunk($cles, 2))
         ->and(effectifsDesEntreprises())->toBe([2, 2, 2, 2, 2]);
+});
+
+test('un parcours ne trie que les clés : des lignes entières dépassent la mémoire de tri de MySQL', function (string $commande): void {
+    cinqEntreprisesSansEffectif();
+    match ($commande) {
+        'essai:par-cle' => tacheParCle(),
+        'essai:par-cle sur un select' => tacheParCle(fn () => Company::query()->select(['id', 'siren', 'name'])),
+        'essai:bornee' => tacheEnregistree(new TacheBorneeEssai),
+    };
+    $commande = explode(' ', $commande)[0];
+    $triees = [];
+    DB::listen(function (QueryExecuted $requete) use (&$triees): void {
+        if (str_contains($requete->sql, 'order by')) {
+            $triees[] = $requete->sql;
+        }
+    });
+
+    Artisan::call($commande);
+
+    expect($triees)->not->toBeEmpty()
+        ->each->toStartWith('select `companies`.`id` from');
+})->with(['essai:par-cle', 'essai:par-cle sur un select', 'essai:bornee']);
+
+test('un lot rend les colonnes et relations de la sélection, dans l\'ordre de la clé', function (): void {
+    $cles = cinqEntreprisesSansEffectif();
+    $tache = tacheParCle(fn () => Company::query()->select(['id', 'siren'])->with('bodaccAnnouncements'));
+
+    Artisan::call('essai:par-cle');
+
+    expect($tache->lots)->toBe(array_chunk($cles, 2))
+        ->and(array_keys($tache->dernierLot->first()->getAttributes()))->toBe(['id', 'siren'])
+        ->and($tache->dernierLot->first()->relationLoaded('bodaccAnnouncements'))->toBeTrue();
 });
 
 test('sans position, les jours à couvrir partent du premier jour et s\'arrêtent au dernier inclus', function (): void {

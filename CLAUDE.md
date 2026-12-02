@@ -112,6 +112,8 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 - Tri paginé : toujours un départage, dans le sens du tri principal, sur `id` de préférence : InnoDB
   ajoute la clé primaire à tout index secondaire. Une garde « valeurs manquantes en fin » en tête
   d'`ORDER BY` rend l'index inutilisable : jamais sur un tri par défaut, et aucun index pour un tri qui la porte.
+- Lire par lots : `Tache::parcourirParCle()` ou un `select` étroit ; trier des lignes entières
+  épuise la mémoire de tri (#589).
 
 ### Front
 
@@ -167,7 +169,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 - Issues `lot:trouvailles` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
-- `.claude/kickster.md` : configuration du plugin `kickster` pour Cimeo (branches, vérifications,
-  labels) ; `.claude/revue-invariants.md` : règles de revue propres à Cimeo.
+- `.claude/kickster.md` : configuration du plugin `kickster` ; `.claude/revue-invariants.md` :
+  règles de revue propres à Cimeo.
 
 Ce fichier n'est ni un changelog ni une description de features.
