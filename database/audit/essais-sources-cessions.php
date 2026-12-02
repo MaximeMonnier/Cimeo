@@ -8,14 +8,16 @@
  * Sortie (comptes seulement, aucun nom ni SIREN), colonnes séparées par des tabulations :
  *   SA1 — une ligne par source de `listings` : lignes ; actives ; avec SIREN ; SIREN de confiance
  *       100 (lu dans le texte) ; avec secteur ; avec chiffre d'affaires ; avec prix ; avec motif ;
- *       créées dans les 90 jours ; première et dernière création.
+ *       créées dans les 90 jours ; première et dernière création ; plus grand `ca_max`.
  *   SA2 — une ligne par opération de `ma_news` jugée pertinente : articles ; avec SIREN.
  *   SA3 — une ligne par année de `bodacc_scan` à `type_annonce = 'cession_fonds'` : annonces ;
  *       dernière publication.
- *   SA4 — jugements arrêtant un plan de cession de `bodacc_announcements` : annonces ; entreprises ;
- *       première et dernière date ; dans les 365 jours.
+ *   SA4 — jugements arrêtant un plan de cession, règle des ventes de l'ADR-016
+ *       (`Ventes::requete(Vente::TRIBUNAL)`) : annonces ; SIREN distincts ; annonces rattachées à
+ *       une ligne de `companies` ; première et dernière date ; dans les 365 jours.
+ *   SA5 — une ligne par source de `listings` et par mois de création : annonces créées.
  *   AC1 — Actify (CNAJMJ), sitemaps des fiches d'entreprise : fiches ; une ligne par année de
- *       dernière modification.
+ *       dernière modification ; dernière modification.
  *   AC2 — Actify, les ECHANTILLON fiches de dernière modification la plus récente, puis les
  *       ECHANTILLON plus anciennes : fiches lues ; en échec ; « En commercialisation » ; avec date
  *       limite des offres ; avec chiffre d'affaires ; avec nombre de salariés ; avec code postal ;
@@ -38,11 +40,13 @@ declare(strict_types=1);
 use App\Domaines\Commun\AppelsExternes\Bodacc\BodaccConnecteur;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\AppelsExternes\Porte;
-use App\Models\BodaccAnnouncement;
+use App\Domaines\Identite\Regles\Departement;
+use App\Domaines\Scores\Ecriture\Ventes;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\MaNews;
 use App\Models\SireneEntreprise;
+use App\Models\Vente;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -189,6 +193,8 @@ final class EssaisSourcesCessions
             $this->ecrire(['AC1', (string) $annee, (string) $nombre]);
         }
 
+        $this->ecrire(['AC1', 'derniere_modification', (string) (end($fiches) ?: '-')]);
+
         $urls = array_keys($fiches);
         $this->echantillon('recentes', array_reverse(array_slice($urls, -self::ECHANTILLON)));
         $this->echantillon('anciennes', array_slice($urls, 0, self::ECHANTILLON));
@@ -258,14 +264,14 @@ final class EssaisSourcesCessions
     private function rapprocher(string $nom, string $codePostal): array
     {
         $cherche = $this->normaliser($nom);
-        $departements = match (true) {
-            str_starts_with($codePostal, '20') => ['2A', '2B'],
-            str_starts_with($codePostal, '97'), str_starts_with($codePostal, '98') => [substr($codePostal, 0, 3)],
-            default => [substr($codePostal, 0, 2)],
-        };
+        $departement = Departement::de(null, $codePostal);
+
+        if ($departement === null) {
+            return [];
+        }
 
         return SireneEntreprise::query()
-            ->whereIn('departement', $departements)
+            ->where('departement', $departement)
             ->where('code_postal', $codePostal)
             ->get(['siren', 'raison_sociale', 'sigle', 'enseigne'])
             ->filter(fn (SireneEntreprise $entreprise): bool => in_array($cherche, array_map(
@@ -295,7 +301,12 @@ final class EssaisSourcesCessions
     private function lire(string $url): ?string
     {
         usleep(self::PAUSE_MS * 1000);
-        $reponse = Http::withUserAgent(self::AGENT)->timeout(20)->get($url);
+
+        try {
+            $reponse = Http::withUserAgent(self::AGENT)->timeout(20)->get($url);
+        } catch (Throwable) {
+            return null;
+        }
 
         return $reponse->successful() ? $reponse->body() : null;
     }
@@ -304,11 +315,13 @@ final class EssaisSourcesCessions
     {
         $recent = Carbon::now('UTC')->subDays(90);
 
-        // `listings` n'a pas de modèle : le constructeur de requêtes la lit, sans fonction propre à MySQL.
+        // `listings` n'a pas de modèle : le constructeur de requêtes la lit. Les `selectRaw` de cette
+        // méthode comptent plusieurs conditions en une seule lecture, ce qu'Eloquent n'exprime pas ; SQL
+        // standard (CASE, COUNT, SUM), sans fonction propre à MySQL.
         $annonces = DB::table('listings')
             ->select('source')
             ->selectRaw('COUNT(*) AS lignes')
-            ->selectRaw('SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS actives')
+            ->selectRaw('SUM(CASE WHEN is_active = ? THEN 1 ELSE 0 END) AS actives', [true])
             ->selectRaw("SUM(CASE WHEN siren IS NOT NULL AND siren <> '' THEN 1 ELSE 0 END) AS avec_siren")
             ->selectRaw('SUM(CASE WHEN siren_confidence = 100 THEN 1 ELSE 0 END) AS siren_lu')
             ->selectRaw("SUM(CASE WHEN secteur_raw IS NOT NULL AND secteur_raw <> '' THEN 1 ELSE 0 END) AS avec_secteur")
@@ -316,7 +329,7 @@ final class EssaisSourcesCessions
             ->selectRaw('SUM(CASE WHEN prix_demande IS NOT NULL THEN 1 ELSE 0 END) AS avec_prix')
             ->selectRaw("SUM(CASE WHEN motif_cession IS NOT NULL AND motif_cession <> '' THEN 1 ELSE 0 END) AS avec_motif")
             ->selectRaw('SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recentes', [$recent])
-            ->selectRaw('MIN(created_at) AS premiere, MAX(created_at) AS derniere')
+            ->selectRaw('MIN(created_at) AS premiere, MAX(created_at) AS derniere, MAX(ca_max) AS ca_max')
             ->groupBy('source')
             ->orderBy('source')
             ->get();
@@ -324,7 +337,7 @@ final class EssaisSourcesCessions
         foreach ($annonces as $source) {
             $this->ecrire(['SA1', (string) $source->source, ...array_map('strval', [$source->lignes, $source->actives, $source->avec_siren,
                 $source->siren_lu, $source->avec_secteur, $source->avec_ca, $source->avec_prix, $source->avec_motif, $source->recentes,
-                $source->premiere, $source->derniere])]);
+                $source->premiere, $source->derniere, $source->ca_max ?? '-'])]);
         }
 
         $articles = MaNews::query()
@@ -352,13 +365,22 @@ final class EssaisSourcesCessions
             $this->ecrire(['SA3', (string) $annee->scan_year, (string) $annee->annonces, (string) $annee->derniere]);
         }
 
-        $plans = BodaccAnnouncement::query()
-            ->where('content', 'like', '%arrêtant un plan de cession%')
-            ->selectRaw('COUNT(*) AS annonces, COUNT(DISTINCT company_id) AS entreprises, MIN(date) AS premiere, MAX(date) AS derniere')
+        $plans = Ventes::requete(Vente::TRIBUNAL)
+            ->selectRaw('COUNT(*) AS annonces, COUNT(DISTINCT siren) AS sirens, COUNT(company_id) AS dans_companies, MIN(date) AS premiere, MAX(date) AS derniere')
             ->selectRaw('SUM(CASE WHEN date >= ? THEN 1 ELSE 0 END) AS dans_l_annee', [Carbon::now('UTC')->subDays(365)->toDateString()])
+            ->toBase()
             ->first();
 
-        $this->ecrire(['SA4', (string) $plans?->annonces, (string) $plans?->entreprises, (string) $plans?->premiere, (string) $plans?->derniere, (string) $plans?->dans_l_annee]);
+        $this->ecrire(['SA4', ...array_map('strval', [$plans?->annonces, $plans?->sirens, $plans?->dans_companies, $plans?->premiere, $plans?->derniere, $plans?->dans_l_annee])]);
+
+        // Mois de création compté en PHP : aucune fonction de date portable entre MySQL et PostgreSQL (#323).
+        DB::table('listings')
+            ->orderBy('id')
+            ->get(['source', 'created_at'])
+            ->groupBy(fn (object $annonce): string => $annonce->source.' '.substr((string) $annonce->created_at, 0, 7))
+            ->each(function ($groupe, string $cle): void {
+                $this->ecrire(['SA5', ...explode(' ', $cle), (string) $groupe->count()]);
+            });
     }
 
     /**
