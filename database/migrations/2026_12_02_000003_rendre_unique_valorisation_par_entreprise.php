@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Company;
 use App\Models\CompanyValuation;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -22,9 +23,9 @@ return new class extends Migration
             throw new RuntimeException("company_valuations : {$doublons} entreprise(s) à plusieurs valorisations, l'index unique ne peut pas se poser.");
         }
 
-        // `update` ne passe pas par les modèles : le SIREN se lit ici dans `companies`, supprimées comprises.
-        DB::table('company_valuations')->update([
-            'siren' => DB::table('companies')->select('siren')->whereColumn('companies.id', 'company_valuations.company_id'),
+        // Une seule requête, sans toucher `updated_at` (`toBase()`) : le SIREN de l'entreprise, supprimées comprises.
+        CompanyValuation::query()->toBase()->update([
+            'siren' => Company::withTrashed()->select('siren')->whereColumn('companies.id', 'company_valuations.company_id')->toBase(),
         ]);
 
         // L'index unique se pose avant que l'index simple parte : la clé étrangère garde un index.
