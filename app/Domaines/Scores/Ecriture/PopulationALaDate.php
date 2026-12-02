@@ -4,6 +4,7 @@ namespace App\Domaines\Scores\Ecriture;
 
 use App\Models\Company;
 use App\Models\FinancialData;
+use App\Models\HistoriqueTrancheEffectif;
 use App\Models\SireneEntreprise;
 use App\Models\Vente;
 use Carbon\CarbonImmutable;
@@ -19,10 +20,11 @@ final class PopulationALaDate
     public const HORIZON_EN_MOIS = 24;
 
     /**
-     * Les candidats, en deux lots de lignes lus par clé : les employeurs du stock SIRENE ou les entreprises à
-     * chiffre d'affaires positif connu, puis les entreprises fermées depuis la date, que le stock n'a plus.
-     * La règle de population (`PopulationVendeur`) tranche ensuite, à la date. Le chiffre d'affaires se cherche
-     * par `EXISTS` corrélé : un `IN` sur `financial_data` se relit en entier à chaque lot.
+     * Les candidats, en deux lots de lignes lus par clé : les unités du stock SIRENE employeuses aujourd'hui,
+     * dotées d'une tranche d'effectif à la date (employeuses alors, peut-être plus aujourd'hui) ou d'un chiffre
+     * d'affaires positif connu, puis les entreprises fermées depuis la date, que le stock n'a plus. La règle de
+     * population (`PopulationVendeur`) tranche ensuite, à la date. Tranche et chiffre d'affaires se cherchent
+     * par `EXISTS` corrélé : un `IN` se relirait en entier à chaque lot.
      *
      * Limite : une entreprise radiée avant aujourd'hui n'est plus au stock et n'est candidate que si `companies`
      * la connaît ; la mesure voit surtout les entreprises qui vivent encore (ADR-016, « Mesure sur le passé »).
@@ -35,6 +37,12 @@ final class PopulationALaDate
             SireneEntreprise::query()->select(['id', 'siren'])->where(
                 fn (Builder $stock): Builder => $stock
                     ->where('est_employeur', true)
+                    ->orWhereExists(
+                        HistoriqueTrancheEffectif::query()
+                            ->whereColumn('historique_tranches_effectif.siren', 'sirene_entreprises.siren')
+                            ->where('debut_le', '<=', $au->endOfDay())
+                            ->where(fn (Builder $ligne): Builder => $ligne->whereNull('fin_le')->orWhere('fin_le', '>', $au->endOfDay())),
+                    )
                     ->orWhereExists(
                         FinancialData::query()->whereColumn('financial_data.siren', 'sirene_entreprises.siren')->where('revenue', '>', 0),
                     ),

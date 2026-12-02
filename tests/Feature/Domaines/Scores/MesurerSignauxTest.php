@@ -103,6 +103,17 @@ test('une entreprise fermée depuis la date lue reste dans la population de ce j
         ->and(mesurerAu('2025-04-30'))->toContain("population\t\t4");
 });
 
+test('une unité qui employait à la date lue est mesurée, même sans salarié aujourd\'hui', function (): void {
+    SireneEntreprise::query()->forceCreate([
+        'siren' => '999999999', 'categorie_juridique' => '5710', 'code_naf' => '47.11Z', 'est_employeur' => false,
+        'tranche_effectif' => 'NN', 'imported_at' => '2026-11-01 00:00:00',
+    ]);
+    HistoriqueTrancheEffectif::query()->create(['siren' => '999999999', 'tranche_effectif' => '12', 'source' => 'sirene', 'debut_le' => '2023-01-01', 'fin_le' => '2025-06-01']);
+
+    expect(mesurerAu('2024-11-30'))->toContain("population\t\t1\t0")
+        ->and(mesurerAu('2025-12-01'))->not->toContain("population\t\t1");
+});
+
 test('la mesure n\'écrit rien en base', function (): void {
     jeuMesure();
     $ventes = Vente::query()->count();
