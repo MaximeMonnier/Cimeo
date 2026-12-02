@@ -27,6 +27,9 @@ final class MesurerSignaux extends Tache
 
     private const FUSEAU = 'Europe/Paris';
 
+    /** @var array<string, int> motif d'exclusion de la population → nombre de candidats écartés */
+    private array $exclus = [];
+
     protected $signature = 'scores:mesurer-signaux {--au= : jour lu, AAAA-MM-JJ ; par défaut le jour qui précède de 24 mois aujourd\'hui}';
 
     protected $description = 'Mesure, par signal, le taux de vente dans les 24 mois qui suivent un jour passé';
@@ -48,6 +51,7 @@ final class MesurerSignaux extends Tache
         $toutes = new MesureDesSignaux;
         $presseEtTribunal = new MesureDesSignaux;
         $lus = 0;
+        $this->exclus = [];
 
         foreach (PopulationALaDate::candidats($au) as $candidats) {
             $candidats->chunkById(self::TAILLE_LOT, function (Collection $lignes) use ($au, $toutes, $presseEtTribunal, &$lus): void {
@@ -59,7 +63,13 @@ final class MesurerSignaux extends Tache
 
         $this->line("Mesure au {$au->toDateString()}, ventes publiées jusqu'au {$fin->toDateString()}");
         $this->line("Candidats lus : {$lus} ; la population et les paliers « inconnu » de chaque signal suivent.");
-        $this->line('Limites (ADR-016, « Mesure sur le passé ») : entreprises radiées depuis absentes sauf si `companies` les connaît ; exercices de `financial_data` datés par leur clôture, non par leur dépôt.');
+        ksort($this->exclus);
+        $this->line('Exclus par motif : '.($this->exclus === [] ? 'aucun' : implode(', ', array_map(
+            fn (string $motif, int $nombre): string => "{$motif} {$nombre}",
+            array_keys($this->exclus),
+            $this->exclus,
+        ))));
+        $this->line('Limites (ADR-016, « Mesure sur le passé ») : entreprises radiées depuis absentes sauf si `companies` les connaît ; exercices de `financial_data` datés par leur clôture, non par leur dépôt ; sans tranche d\'effectif à la date, une entreprise n\'entre que par son chiffre d\'affaires (historique des tranches tenu depuis fin novembre 2026).');
         $this->afficher('toutes les preuves (presse, tribunal, fonds)', $toutes);
         $this->afficher('presse et tribunal seuls', $presseEtTribunal);
     }
@@ -69,16 +79,25 @@ final class MesurerSignaux extends Tache
      */
     private function mesurerLot(array $sirens, CarbonImmutable $au, MesureDesSignaux $toutes, MesureDesSignaux $presseEtTribunal): void
     {
-        $entreprises = LectureSignaux::lire($sirens, $au);
-        $population = array_filter($entreprises, fn ($entreprise): bool => PopulationVendeur::exclusion(
-            $entreprise->enActivite,
-            $entreprise->tranche,
-            $entreprise->chiffreAffaires,
-            $entreprise->enProcedure(),
-            $entreprise->societeDeDetention,
-            $entreprise->ventes,
-            $au,
-        ) === null);
+        $population = [];
+
+        foreach (LectureSignaux::lire($sirens, $au) as $siren => $entreprise) {
+            $motif = PopulationVendeur::exclusion(
+                $entreprise->enActivite,
+                $entreprise->tranche,
+                $entreprise->chiffreAffaires,
+                $entreprise->enProcedure(),
+                $entreprise->societeDeDetention,
+                $entreprise->ventes,
+                $au,
+            );
+
+            if ($motif === null) {
+                $population[$siren] = $entreprise;
+            } else {
+                $this->exclus[$motif] = ($this->exclus[$motif] ?? 0) + 1;
+            }
+        }
 
         $ventes = PopulationALaDate::ventesSuivantes(array_keys($population), $au);
 
@@ -110,15 +129,20 @@ final class MesurerSignaux extends Tache
         }
     }
 
+    /**
+     * Le jour lu, à minuit dans le fuseau de l'application, comme les dates lues en base (naissances,
+     * créations, mandats) : à minuit de Paris, un anniversaire tomberait la veille en UTC. Le fuseau de
+     * Paris ne sert qu'à savoir quel jour on est.
+     */
     private function jourLu(): ?CarbonImmutable
     {
         $saisi = $this->option('au');
 
         if ($saisi === null) {
-            return CarbonImmutable::now(self::FUSEAU)->subMonths(PopulationALaDate::HORIZON_EN_MOIS)->startOfDay();
+            return CarbonImmutable::parse(CarbonImmutable::now(self::FUSEAU)->subMonths(PopulationALaDate::HORIZON_EN_MOIS)->toDateString());
         }
 
-        $jour = is_string($saisi) ? CarbonImmutable::createFromFormat('!Y-m-d', $saisi, self::FUSEAU) : false;
+        $jour = is_string($saisi) ? CarbonImmutable::createFromFormat('!Y-m-d', $saisi) : false;
 
         if ($jour === false || $jour->toDateString() !== $saisi) {
             $this->echec('--au doit être un jour au format AAAA-MM-JJ');

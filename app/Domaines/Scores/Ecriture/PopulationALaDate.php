@@ -21,8 +21,8 @@ final class PopulationALaDate
 
     /**
      * Les candidats, en deux lots de lignes lus par clé : les unités du stock SIRENE employeuses aujourd'hui,
-     * dotées d'une tranche d'effectif à la date (employeuses alors, peut-être plus aujourd'hui) ou d'un chiffre
-     * d'affaires positif connu, puis les entreprises fermées depuis la date, que le stock n'a plus. La règle de
+     * dotées d'une tranche d'effectif à la date (peut-être employeuses alors, plus aujourd'hui ; l'historique
+     * n'est tenu que depuis fin novembre 2026) ou d'un chiffre d'affaires positif connu, puis les entreprises fermées depuis la date, que le stock n'a plus. La règle de
      * population (`PopulationVendeur`) tranche ensuite, à la date. Tranche et chiffre d'affaires se cherchent
      * par `EXISTS` corrélé : un `IN` se relirait en entier à chaque lot.
      *

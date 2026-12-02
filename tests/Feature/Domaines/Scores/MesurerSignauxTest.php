@@ -1,8 +1,11 @@
 <?php
 
+use App\Domaines\Dirigeants\Regles\Mandat;
+use App\Domaines\Scores\Regles\PopulationVendeur;
 use App\Domaines\Scores\Regles\Signaux\MesureDesSignaux;
 use App\Models\BodaccScan;
 use App\Models\Company;
+use App\Models\CompanyOfficer;
 use App\Models\HistoriqueTrancheEffectif;
 use App\Models\SireneEntreprise;
 use App\Models\Vente;
@@ -91,7 +94,19 @@ test('la population écarte la société de détention, la vente de moins de deu
     // 7 employeurs du stock et 1 entreprise fermée depuis, moins la SCI (666…) et la vente de juin 2024 (555…).
     expect($sortie)->toContain("population\t\t6\t3")
         // 777… vend en 2027 : hors des 24 mois, elle reste dans la population sans avoir vendu.
-        ->and($sortie)->toContain("effectif\t10 a 49\t6\t3");
+        ->and($sortie)->toContain("effectif\t10 a 49\t6\t3")
+        ->and($sortie)->toContain('Exclus par motif : '.PopulationVendeur::A_VENDU.' 1, '.PopulationVendeur::DETENTION.' 1');
+});
+
+test('le jour de son anniversaire, le dirigeant a son nouvel âge', function (): void {
+    entrepriseMesuree('111111111');
+    CompanyOfficer::factory()->create([
+        'company_id' => null, 'siren' => '111111111', 'type' => Mandat::PERSONNE_PHYSIQUE, 'role_code' => '73',
+        'birth_date' => '1964-11-30', 'appointment_date' => '2010-01-01', 'is_active' => true, 'dirigeants_source' => 'rne',
+    ]);
+
+    expect(mesurerAu('2024-11-30'))->toContain("age du dirigeant\t60 a 69 ans\t1")
+        ->and(mesurerAu('2024-11-29'))->toContain("age du dirigeant\t55 a 59 ans\t1");
 });
 
 test('une entreprise fermée depuis la date lue reste dans la population de ce jour', function (): void {
