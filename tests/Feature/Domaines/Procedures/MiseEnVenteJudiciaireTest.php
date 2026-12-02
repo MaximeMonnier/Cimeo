@@ -38,6 +38,9 @@ test('le maintien de l\'activité et la date limite des offres se lisent en lett
     'apostrophe typographique et premier du mois' => ['Prononçant la liquidation judiciaire maintenant l’activité jusqu’au 25 février 2025 et fixant la date limite de dépôt des offres au 1er décembre 2024 à 17h00.', ['2025-02-25', '2024-12-01']],
     'date limite précédée d\'un intitulé' => ['Date limite de dépôt des offres de reprise auprès de : le 13 mai 2022 à 18.00.', [null, '2022-05-13']],
     'date avant la mention' => ["Fixe au 15 juin 2022 la date limite pour le dépôt des offres en vue d'une cession, renvoie à l'audience du 4 juillet 2022.", [null, '2022-06-15']],
+    'délai maximal et jour de la semaine' => ["Autorise le maintien de l'activité jusqu'au 1e août 2026. Fixe le délai maximal de dépôt des offres de reprise au jeudi 23 avril 2026 à 17h en l'étude de la SELARL ESSAI.", ['2026-08-01', '2026-04-23']],
+    'année sur deux chiffres' => ["Fixé le délai maximal de dépôt des offres de reprises au jeudi 19/11/26 à 17h en l'étude de la SELARL EXEMPLE.", [null, '2026-11-19']],
+    'date de dépôt fixée avant' => ['FIXE au 29 septembre 2022, 18 heures, la date de dépôt des offres de reprise de l\'exploitation.', [null, '2022-09-29']],
 ]);
 
 test('une mention sans date lisible laisse la valeur vide', function (string $complement): void {

@@ -15,22 +15,27 @@ use Throwable;
  */
 final class MiseEnVenteJudiciaire
 {
-    private const DATE = '(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4})';
+    /** « jeudi 1er juin 2023 », « 1e août 2025 », « 25/05/2023 », « 19/11/26 ». */
+    private const DATE = '(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?'
+        .'(?:(\d{1,2})(?:er|e)?\s+([a-zéû]+)\s+(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b)';
 
     private const MENTION_MAINTIEN = "/(?:maintien|maintenant)\s+(?:de\s+)?l'activit/u";
 
-    private const MAINTIEN = "/(?:maintien|maintenant)\s+(?:de\s+)?l'activit[ée][^.;]{0,60}?jusqu'au\s+(?:".self::DATE.')/u';
+    private const MAINTIEN = "/(?:maintien|maintenant)\s+(?:de\s+)?l'activit[ée][^.;]{0,60}?jusqu'au\s+".self::DATE.'/u';
 
-    private const MENTION_OFFRES = '/date\s+limite\s+(?:pour\s+le\s+|de\s+)?dépôt\s+des\s+offres/u';
+    /** « date limite de dépôt des offres », « délai maximal de dépôt des offres », « date de dépôt des offres ». */
+    private const DEPOT_DES_OFFRES = '(?:date\s+limite|délai(?:\s+maxim(?:al|um))?|date)\s+(?:pour\s+le\s+|de\s+)?dépôt\s+des\s+offres';
+
+    private const MENTION_OFFRES = '/'.self::DEPOT_DES_OFFRES.'/u';
 
     /**
      * La date avant la mention : « fixe au 15 juin 2022 la date limite pour le dépôt des offres ».
      * Le verbe est exigé : sans lui, le « au » de « jusqu'au » d'un maintien qui précède serait pris.
      */
-    private const OFFRES_AVANT = '/\bfix(?:e|ant|ée?)\s+(?:ainsi\s+)?au\s+(?:'.self::DATE.")[^.;]{0,30}?\bla\s+date\s+limite\s+(?:pour\s+le\s+|de\s+)?dépôt\s+des\s+offres/u";
+    private const OFFRES_AVANT = '/\bfix(?:e|ant|ée?)\s+(?:ainsi\s+)?au\s+'.self::DATE.'[^.;]{0,30}?\b(?:la|le)\s+'.self::DEPOT_DES_OFFRES.'/u';
 
     /** La date après la mention : « date limite de dépôt des offres auprès du mandataire au 15 octobre 2022 ». */
-    private const OFFRES_APRES = '/date\s+limite\s+(?:pour\s+le\s+|de\s+)?dépôt\s+des\s+offres[^.;]{0,80}?(?:'.self::DATE.')/u';
+    private const OFFRES_APRES = '/'.self::DEPOT_DES_OFFRES.'[^.;]{0,80}?'.self::DATE.'/u';
 
     /**
      * @param  iterable<BodaccAnnouncement>  $annonces
@@ -88,7 +93,7 @@ final class MiseEnVenteJudiciaire
         try {
             $date = $enLettres
                 ? Date::createFromLocaleFormat('!j F Y', 'fr', "{$parties[0]} {$parties[1]} {$parties[2]}")
-                : Date::createFromFormat('!j/n/Y', "{$parties[3]}/{$parties[4]}/{$parties[5]}");
+                : Date::createFromFormat(strlen($parties[5]) === 2 ? '!j/n/y' : '!j/n/Y', "{$parties[3]}/{$parties[4]}/{$parties[5]}");
         } catch (Throwable) {
             return null;
         }
