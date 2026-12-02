@@ -186,9 +186,7 @@ un écran d'offres de reprise ne peut venir que d'Actify, sous accord, et du BOD
 
 ## Décision
 
-À valider.
-
-Propositions, à trancher une par une :
+Décidé le 2026-12-02 par l'utilisateur : les cinq propositions, telles quelles.
 1. **BODACC, liquidation avec maintien de l'activité et date limite des offres** : compléter. Un
    ticket ajoute ces deux signaux aux annonces de procédure déjà relevées.
 2. **Actify** : compléter, après accord écrit du CNAJMJ. Un ticket rédige la demande ; le
