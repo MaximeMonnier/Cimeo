@@ -12,8 +12,9 @@
  *   SA2 — une ligne par opération de `ma_news` jugée pertinente : articles ; avec SIREN.
  *   SA3 — une ligne par année de `bodacc_scan` à `type_annonce = 'cession_fonds'` : annonces ;
  *       dernière publication.
- *   SA4 — jugements arrêtant un plan de cession, règle des ventes de l'ADR-016
- *       (`Ventes::requete(Vente::TRIBUNAL)`) : annonces ; SIREN distincts ; annonces rattachées à
+ *   SA4 — jugements arrêtant un plan de cession, sélection de l'ADR-016
+ *       (`Ventes::requete(Vente::TRIBUNAL)`), avant le retrait des SIREN mal formés et des plans
+ *       résolus que fait `Ventes::ecrire()` : annonces ; SIREN distincts ; annonces rattachées à
  *       une ligne de `companies` ; première et dernière date ; dans les 365 jours.
  *   SA5 — une ligne par source de `listings` et par mois de création : annonces créées.
  *   AC1 — Actify (CNAJMJ), sitemaps des fiches d'entreprise : fiches ; une ligne par année de
@@ -49,6 +50,7 @@ use App\Models\SireneEntreprise;
 use App\Models\Vente;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -264,6 +266,10 @@ final class EssaisSourcesCessions
     private function rapprocher(string $nom, string $codePostal): array
     {
         $cherche = $this->normaliser($nom);
+
+        if ($cherche === '') {
+            return [];
+        }
         $departement = Departement::de(null, $codePostal);
 
         if ($departement === null) {
@@ -378,7 +384,7 @@ final class EssaisSourcesCessions
             ->orderBy('id')
             ->get(['source', 'created_at'])
             ->groupBy(fn (object $annonce): string => $annonce->source.' '.substr((string) $annonce->created_at, 0, 7))
-            ->each(function ($groupe, string $cle): void {
+            ->each(function (Collection $groupe, string $cle): void {
                 $this->ecrire(['SA5', ...explode(' ', $cle), (string) $groupe->count()]);
             });
     }
