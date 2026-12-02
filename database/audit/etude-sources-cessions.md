@@ -10,8 +10,10 @@ Trois niveaux de preuve, toujours dits :
 - **mesuré** : sortie de `database/audit/essais-sources-cessions.php`, versée dans
   `database/audit/essais-sources-cessions.txt` (base de dev, `lu_utc` 2026-12-02 10:53:11 ; pages
   publiques lues sans compte, une requête toutes les 2 s) ;
-- **lu** : page du site lue le 2026-12-02, adresse citée, sans compte ni formulaire ;
-- **annoncé** ou **supposé** : chiffre donné par un tiers ou déduit, non vérifié.
+- **lu** : page du site lue le 2026-12-02, sans compte ni formulaire, adresse citée quand elle a
+  été relevée ;
+- **déduit** : calculé à partir d'un chiffre mesuré ;
+- **annoncé** ou **supposé** : chiffre donné par un tiers, ou hypothèse, non vérifié.
 
 Seules les sources gratuites sont étudiées : les essais payants attendent un budget (#524).
 
@@ -20,11 +22,11 @@ Seules les sources gratuites sont étudiées : les essais payants attendent un b
 | Source | Ce qu'elle montre | Identifie l'entreprise | Volume mesuré (dev) | Fraîcheur | Limite principale |
 |---|---|---|---|---|---|
 | Ventes de fonds, BODACC A (`bodacc_scan`) | ventes **faites** de fonds de commerce | oui, cédant dans le JSON, acquéreur en `siren` | 47 409 en 2024, 47 494 en 2025, 43 498 en 2026 au 2026-11-30 (SA3) | quotidienne | après la vente ; cible secondaire du produit (`METIER.md`, Entreprise qui a vendu) |
-| Annonces Greffe (`listings`) | ventes faites de fonds | oui, 233 SIREN sur 242, tous lus dans le texte (SA1) | 242 depuis le 2026-05-26, 47 dans les 90 jours | quotidienne | après la vente ; secteur sur 1 annonce, aucun chiffre d'affaires (SA1) |
-| Annonces JAL (`listings`) | ventes faites de fonds | 263 SIREN sur 329, dont 198 lus dans le texte (SA1) ; les 65 autres résolus par le nom (déduit) | 329, 115 dans les 90 jours | quotidienne | après la vente ; aucun secteur ni chiffre d'affaires |
-| Transentreprise (`listings`) | entreprises **à vendre** (CCI et CMA) | **non** : 12 SIREN sur 2 051 annonces (SA1) | 2 051, 742 dans les 90 jours ; 6 950 offres sur le site (lu) | flux des offres de la semaine (lu) | anonyme par construction ; **conditions d'utilisation contraires à l'usage actuel** (ci-dessous) |
-| Presse (`ma_news`) | rachats et cessions annoncés | 119 SIREN sur 539 articles pertinents (SA2) | 156 rachats, 119 acquisitions, 52 reprises, 53 cessions pertinents | quotidienne | après la vente, ou à l'annonce de l'opération ; peu de cas |
-| Jugements arrêtant un plan de cession (`bodacc_announcements`) | ventes judiciaires **faites** | oui | 4 092 annonces, 4 049 SIREN, 849 dans l'année (SA4, sélection de l'ADR-016 avant retrait des plans résolus) | quotidienne | après la vente |
+| Annonces Greffe (`listings`) | ventes faites de fonds | oui, 233 annonces avec SIREN sur 242, tous lus dans le texte (SA1) | 242 depuis le 2026-05-26, 47 dans les 90 jours | quotidienne | après la vente ; secteur sur 1 annonce, aucun chiffre d'affaires (SA1) |
+| Annonces JAL (`listings`) | ventes faites de fonds | 263 annonces avec SIREN sur 329, dont 198 lus dans le texte (SA1) ; les 65 autres résolus par le nom (déduit) | 329, 115 dans les 90 jours | quotidienne | après la vente ; aucun secteur ni chiffre d'affaires |
+| Transentreprise (`listings`) | entreprises **à vendre** (CCI et CMA) | **non** : 12 annonces avec SIREN sur 2 051 (SA1) | 2 051, 742 dans les 90 jours ; 6 950 offres sur le site (lu) | flux des offres de la semaine (lu) | anonyme par construction ; **conditions d'utilisation contraires à l'usage actuel** (ci-dessous) |
+| Presse (`ma_news`) | rachats et cessions annoncés | 84 articles avec SIREN sur 380 rachats, acquisitions, reprises et cessions (déduit de SA2 ; 119 sur 539 avec les levées de fonds, prises de participation, fusions et articles sans type) | 156 rachats, 119 acquisitions, 52 reprises, 53 cessions pertinents | quotidienne | après la vente, ou à l'annonce de l'opération ; peu de cas |
+| Jugements arrêtant un plan de cession (`bodacc_announcements`) | ventes judiciaires **faites** | oui | 4 092 annonces, 4 049 SIREN distincts, 849 dans l'année (SA4, sélection de l'ADR-016 avant retrait des plans résolus) | quotidienne | après la vente |
 
 La dev n'a créé aucune annonce en septembre 2026, quelle que soit la source (SA5, aucun mois
 2026-09 ; scheduler arrêté, supposé) : les volumes des 90 jours sont des minima. Transentreprise ne
@@ -106,7 +108,8 @@ entreprises en difficulté à proposer aux investisseurs.
   recherche plein texte, donc approchée) : 208 587 annonces ; « ouverture d'une procédure de
   redressement judiciaire » 21 216 ; « maintien de l'activité » 260 ; « dépôt des offres » 11.
 - **Identification** : nom, SIREN et tribunal dans chaque annonce. Coût : gratuit. Licence
-  Ouverte (lu, data.gouv). Historique depuis 2008.
+  Ouverte (lu, data.gouv). Historique depuis 2008 (déduit : première annonce en base le
+  2008-10-08, SA4).
 - **Couverture en base** : les procédures se gardent aussi pour un SIREN absent de `companies`
   depuis les lots 4 et 5 (réparations R1 et R2 faites, `database/audit/reparations.md`) : des
   4 092 jugements arrêtant un plan de cession, 1 987 seulement sont rattachés à une ligne de
@@ -176,7 +179,7 @@ entreprises en difficulté à proposer aux investisseurs.
 |---|---|---|---|---|---|---|---|
 | BODACC, maintien d'activité et date limite des offres | oui | oui, SIREN | ~260 et ~11 par an (BO1) | gratuit | Licence Ouverte | faible | compléter |
 | Actify (CNAJMJ) | oui | parfois ; 6 sur 30 rattachées (AC2) | ~1 900 fiches par an (supposé : AC1 date la dernière modification, pas la publication) | gratuit | accord écrit requis | moyen | compléter, après accord |
-| Transentreprise (actuelle) | oui | non (12 sur 2 051) | 6 950 offres | gratuit | **usage commercial interdit** | déjà branché | demander l'accord, sinon retirer |
+| Transentreprise (actuelle) | oui | non (12 sur 2 051, SA1) | 6 950 offres (lu) | gratuit | **usage commercial interdit** | déjà branché | demander l'accord, sinon retirer |
 | Greffe, JAL, presse, plans de cession, ventes de fonds (actuelles) | non | oui | voir le premier tableau | gratuit | — | déjà branché | garder comme preuves de vente |
 | CRA, Michel Simond | oui | non | 535 et 684 | gratuit | usage professionnel interdit | moyen | reporter |
 | Fusacq, Bpifrance, Mayday | oui | non, ou texte libre | élevée (annoncé) | accord commercial (supposé) | extraction interdite (Mayday) ; non lues (Fusacq, Bpifrance) | fort | reporter |
