@@ -4,8 +4,8 @@ namespace App\Domaines\Procedures\Regles;
 
 use App\Models\BodaccAnnouncement;
 use Carbon\CarbonInterface;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Facades\Date;
-use Throwable;
 
 /**
  * Ce que le jugement dit de la vente préparée par le tribunal (ADR-012, § État de procédure) :
@@ -19,9 +19,15 @@ final class MiseEnVenteJudiciaire
     private const DATE = '(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?'
         .'(?:(\d{1,2})(?:er|e)?\s+([a-zéû]+)\s+(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b)';
 
-    private const MENTION_MAINTIEN = "/(?:maintien|maintenant)\s+(?:de\s+)?l'activit/u";
+    /** Mois que les greffes écrivent parfois sans accent, que Carbon ne lit pas. */
+    private const MOIS_SANS_ACCENT = ['fevrier' => 'février', 'aout' => 'août', 'decembre' => 'décembre'];
 
-    private const MAINTIEN = "/(?:maintien|maintenant)\s+(?:de\s+)?l'activit[ée][^.;]{0,60}?jusqu'au\s+".self::DATE.'/u';
+    /** « maintien de l'activité », « maintien d'activité », « maintien de son activité », « maintenant l'activité ». */
+    private const ACTIVITE = "(?:maintien|maintenant)\s+(?:de\s+(?:l'|son\s+|leur\s+)|d'|l')activit";
+
+    private const MENTION_MAINTIEN = '/'.self::ACTIVITE.'/u';
+
+    private const MAINTIEN = '/'.self::ACTIVITE."[ée][^.;]{0,60}?jusqu'au\s+".self::DATE.'/u';
 
     /** « date limite de dépôt des offres », « délai maximal de dépôt des offres », « date de dépôt des offres ». */
     private const DEPOT_DES_OFFRES = '(?:date\s+limite|délai(?:\s+maxim(?:al|um))?|date)\s+(?:pour\s+le\s+|de\s+)?dépôt\s+des\s+offres';
@@ -47,8 +53,14 @@ final class MiseEnVenteJudiciaire
             return ['maintien_jusqu_au' => null, 'offres_avant_le' => null];
         }
 
-        $textes = EtatProcedure::annoncesDeLaFamille($annonces)
-            ->filter(fn (BodaccAnnouncement $annonce): bool => $etat->date === null
+        $famille = EtatProcedure::annoncesDeLaFamille($annonces);
+        // Sans jugement qui fixe l'état, `Etat::$date` est la parution de la dernière annonce :
+        // toutes les annonces de la famille relèvent alors de la même procédure.
+        $sansJugementQuiFixe = $famille->every(fn (BodaccAnnouncement $annonce): bool => NatureJugement::effet($annonce->nature_jugement, $annonce->complement_jugement)->sorte === Effet::SANS_EFFET);
+
+        $textes = $famille
+            ->filter(fn (BodaccAnnouncement $annonce): bool => $sansJugementQuiFixe
+                || $etat->date === null
                 || EtatProcedure::dateDuJugement($annonce)?->gte($etat->date) === true)
             ->reverse()
             ->map(fn (BodaccAnnouncement $annonce): string => self::normaliser((string) $annonce->complement_jugement));
@@ -92,9 +104,9 @@ final class MiseEnVenteJudiciaire
 
         try {
             $date = $enLettres
-                ? Date::createFromLocaleFormat('!j F Y', 'fr', "{$parties[0]} {$parties[1]} {$parties[2]}")
+                ? Date::createFromLocaleFormat('!j F Y', 'fr', "{$parties[0]} ".(self::MOIS_SANS_ACCENT[$parties[1]] ?? $parties[1])." {$parties[2]}")
                 : Date::createFromFormat(strlen($parties[5]) === 2 ? '!j/n/y' : '!j/n/Y', "{$parties[3]}/{$parties[4]}/{$parties[5]}");
-        } catch (Throwable) {
+        } catch (InvalidFormatException) {
             return null;
         }
 
