@@ -14,9 +14,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $siren
  * @property string|null $base
  * @property string|null $empreinte
- * @property int $valuation_min
- * @property int $valuation_median
- * @property int $valuation_max
+ * @property int|null $valuation_min
+ * @property int|null $valuation_median
+ * @property int|null $valuation_max
  * @property string $confidence
  * @property array $methods_used
  * @property string|null $explanation
