@@ -920,6 +920,7 @@ class CessionsRepository
                 ->where('bodacc_scan.type_annonce', 'cession_fonds')
                 ->whereNotIn('bodacc_scan.sous_type', ['rectificatif', 'annulation'])
                 ->where('companies.is_target', true)
+                ->whereNotNull('company_valuations.valuation_median')
                 ->selectRaw(
                     $this->familleSqlJoin.' AS famille,
                     SUM(company_valuations.valuation_min)    AS valeur_min,

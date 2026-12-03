@@ -6,6 +6,7 @@ use App\Models\CompanyValuation;
 use App\Models\OpportunityScore;
 use App\Models\User;
 use App\Repository\CessionsRepository;
+use App\Repository\CompanyRepository;
 use App\Services\AdminStatusService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -55,4 +56,19 @@ test('la couverture de l\'admin ne compte que les cibles scorées estimables', f
 
     expect($barre['value'])->toBe(1)
         ->and($barre['total'])->toBe(2);
+});
+
+test('le tableau de bord ne compte que les cibles scorées estimables', function (): void {
+    $stats = app(CompanyRepository::class)->getDashboardStats();
+
+    expect($stats['total_valuations'])->toBe(1)
+        ->and($stats['total_scored'])->toBe(2);
+});
+
+test('un secteur sans valorisation estimable ne sort pas dans le classement de la Synthèse', function (): void {
+    $cible = uneCibleValorisee('652014051', null);
+    $cible->update(['naf_code' => '41.20A']);
+    BodaccScan::query()->where('siren', '652014051')->update(['code_naf' => '41.20A']);
+
+    expect(app(CessionsRepository::class)->getSyntheseStats(0)['valeur_par_secteur'])->toHaveCount(1);
 });
