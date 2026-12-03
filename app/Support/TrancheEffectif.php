@@ -61,6 +61,27 @@ final class TrancheEffectif
     ];
 
     /**
+     * Code de tranche à effectif déclaré → bornes en salariés, celles du libellé. La dernière tranche n'a pas de borne
+     * haute officielle : le double de la basse.
+     */
+    private const BORNES = [
+        '01' => [1, 2],
+        '02' => [3, 5],
+        '03' => [6, 9],
+        '11' => [10, 19],
+        '12' => [20, 49],
+        '21' => [50, 99],
+        '22' => [100, 199],
+        '31' => [200, 249],
+        '32' => [250, 499],
+        '41' => [500, 999],
+        '42' => [1000, 1999],
+        '51' => [2000, 4999],
+        '52' => [5000, 9999],
+        '53' => [10000, 20000],
+    ];
+
+    /**
      * Plafond de plausibilité d'un effectif STOCKÉ, dérivé de la tranche la plus haute.
      *
      * Au-dessus, la valeur n'est pas « très grande » mais corrompue : 24 reprises portaient
@@ -89,6 +110,16 @@ final class TrancheEffectif
     public static function label(?string $tranche): ?string
     {
         return self::LABELS[trim((string) $tranche)] ?? null;
+    }
+
+    /**
+     * Bornes en salariés d'une tranche à effectif déclaré ; null pour un code vide, `NN`, `00` ou hors liste.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    public static function bornes(?string $tranche): ?array
+    {
+        return self::BORNES[trim((string) $tranche)] ?? null;
     }
 
     /** Le code désigne-t-il un effectif salarié réellement déclaré ? */

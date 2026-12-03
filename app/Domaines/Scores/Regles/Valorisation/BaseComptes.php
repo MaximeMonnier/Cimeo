@@ -137,7 +137,7 @@ final class BaseComptes
      */
     private static function estimation(bool $recent, int $theorique, float $marge, string $confiance, string $methode, string $calcul, FinancialData $exercice, array $details): Estimation
     {
-        $mediane = min($theorique, Coefficients::PLAFOND);
+        $mediane = Coefficients::plafonner($theorique);
         $cloture = $exercice->fiscal_year_end->toDateString();
         $titre = $recent ? 'Comptes récents' : 'Comptes anciens, avec le coefficient d\'âge du bilan';
         $plafond = $theorique > Coefficients::PLAFOND ? ', plafonnée à '.Valorisation::euros(Coefficients::PLAFOND) : '';
@@ -146,7 +146,7 @@ final class BaseComptes
             $recent ? Valorisation::COMPTES_RECENTS : Valorisation::COMPTES_ANCIENS,
             (int) round($mediane * (1 - $marge)),
             $mediane,
-            (int) round($mediane * (1 + $marge)),
+            Coefficients::plafonner((int) round($mediane * (1 + $marge))),
             $confiance,
             [$methode],
             "{$titre} (exercice clos le {$cloture}) : {$calcul} ; fourchette de ±".(int) round($marge * 100)." %{$plafond}.",

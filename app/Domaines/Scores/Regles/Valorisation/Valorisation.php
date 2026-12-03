@@ -14,7 +14,7 @@ use Carbon\CarbonImmutable;
 final class Valorisation
 {
     /** Incrémentée à chaque changement de règle ou de coefficient : elle entre dans l'empreinte de la ligne écrite. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public const COMPTES_RECENTS = 'comptes_recents';
 

@@ -4,7 +4,7 @@ namespace App\Domaines\Scores\Comparaison;
 
 use App\Domaines\Commun\Comparaison\Comparable;
 use App\Domaines\Scores\Ecriture\Valorisations;
-use App\Domaines\Scores\Ecriture\Vendeurs;
+use App\Domaines\Scores\Regles\JourDuCalcul;
 use App\Models\CompanyValuation;
 
 /**
@@ -59,7 +59,7 @@ final class ComparaisonValorisations implements Comparable
      */
     public function nouveau(int|string $cle, mixed $prepare): array
     {
-        $au = Vendeurs::aujourdhui();
+        $au = JourDuCalcul::aujourdhui();
 
         Valorisations::calculer([(string) $cle], $au);
         Valorisations::retirerLesSorties(CompanyValuation::query()->where('siren', (string) $cle)->get(['id', 'siren']), $au);

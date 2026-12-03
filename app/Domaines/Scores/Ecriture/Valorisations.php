@@ -3,6 +3,8 @@
 namespace App\Domaines\Scores\Ecriture;
 
 use App\Domaines\Commun\Regles\Empreinte;
+use App\Domaines\Scores\Regles\MarqueFragile;
+use App\Domaines\Scores\Regles\Signaux\DernierExercice;
 use App\Domaines\Scores\Regles\Valorisation\EntrepriseValorisee;
 use App\Domaines\Scores\Regles\Valorisation\Valorisation;
 use App\Models\Company;
@@ -11,7 +13,6 @@ use App\Models\FinancialData;
 use App\Models\SireneEntreprise;
 use App\Services\NafService;
 use App\Support\CacheKeys;
-use App\Support\TrancheEffectif;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Date;
@@ -125,19 +126,22 @@ final class Valorisations
         foreach ($sirens as $siren) {
             $societe = $entreprises->get($siren);
             $unite = $stock->get($siren);
+            $exercicesDuSiren = $exercices->get($siren, collect());
+            // Une entreprise de `companies` se lit là seule, comme au score reprise ; le stock ne sert qu'à un vendeur
+            // sans ligne `companies`, dont la santé est celle que lui donne `Vendeurs` (#604).
             $estimation = Valorisation::estimer(
                 new EntrepriseValorisee(
-                    codeNaf: self::texte($societe?->naf_code) ?? self::texte($unite?->code_naf),
-                    sante: $societe?->health_status,
-                    tranche: TrancheEffectif::hasDeclaredStaff($societe?->tranche_effectif) ? $societe?->tranche_effectif : $unite?->tranche_effectif,
+                    codeNaf: Colonnes::texte($societe === null ? $unite?->code_naf : $societe->naf_code),
+                    sante: $societe === null ? MarqueFragile::sante(null, null, DernierExercice::avant($exercicesDuSiren, $au)) : $societe->health_status,
+                    tranche: $societe === null ? $unite?->tranche_effectif : $societe->tranche_effectif,
                     raisons: (int) $societe?->difficulty_reasons_count,
-                    exercices: $exercices->get($siren, collect()),
+                    exercices: $exercicesDuSiren,
                 ),
                 $au,
                 $naf,
             );
-            $methodes = Vendeurs::detailEnJson($estimation->methodes);
-            $details = Vendeurs::detailEnJson($estimation->details);
+            $methodes = Colonnes::enJson($estimation->methodes);
+            $details = Colonnes::enJson($estimation->details);
 
             $lignes[$siren] = [
                 'siren' => $siren,
@@ -158,12 +162,5 @@ final class Valorisations
         }
 
         return $lignes;
-    }
-
-    private static function texte(?string $valeur): ?string
-    {
-        $valeur = trim((string) $valeur);
-
-        return $valeur === '' ? null : $valeur;
     }
 }

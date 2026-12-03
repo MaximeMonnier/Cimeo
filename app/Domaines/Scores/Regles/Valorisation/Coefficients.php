@@ -9,8 +9,11 @@ namespace App\Domaines\Scores\Regles\Valorisation;
  */
 final class Coefficients
 {
-    /** Plafond d'une valorisation, en euros : au-dessus, la donnée est tenue pour fausse. */
+    /** Plafond de chaque borne d'une valorisation, en euros : au-dessus, la donnée est tenue pour fausse. */
     public const PLAFOND = 500_000_000;
+
+    /** Sans difficulté connue (`MarqueFragile::INCONNUE`, ou santé vide) : l'entreprise est tenue pour saine (#604). */
+    private const SAINE = 1.0;
 
     /** Un chiffre d'affaires hors de ces bornes n'est pas une base (trop petit pour être un chiffre, ou aberrant). */
     public const CA_MIN = 10_000;
@@ -20,8 +23,6 @@ final class Coefficients
     /** Capitaux propres au-delà desquels la donnée est tenue pour aberrante. */
     public const CAPITAUX_MAX = 1_000_000_000;
 
-    private const DEFAUT_INCONNU = 0.50;
-
     /** Part de la valeur théorique d'une entreprise qui garde son activité, selon sa santé (base chiffre d'affaires). */
     public static function santeChiffreAffaires(?string $sante): float
     {
@@ -30,8 +31,7 @@ final class Coefficients
             'judicial_recovery' => 0.40,
             'collective_procedure' => 0.60,
             'in_difficulty' => 0.75,
-            'healthy' => 1.0,
-            default => self::DEFAUT_INCONNU,
+            default => self::SAINE,
         };
     }
 
@@ -43,8 +43,7 @@ final class Coefficients
             'judicial_recovery' => 0.50,
             'collective_procedure' => 0.65,
             'in_difficulty' => 0.75,
-            'healthy' => 1.0,
-            default => self::DEFAUT_INCONNU,
+            default => self::SAINE,
         };
     }
 
@@ -56,12 +55,17 @@ final class Coefficients
             'judicial_recovery' => 0.65,
             'collective_procedure' => 0.75,
             'in_difficulty' => 0.85,
-            'healthy' => 1.0,
-            default => 0.60,
+            default => self::SAINE,
         };
     }
 
-    /** 5 % de moins par raison de difficulté identifiée, 25 % au plus. */
+    /** Une valeur ramenée sous le plafond. */
+    public static function plafonner(int $valeur): int
+    {
+        return min($valeur, self::PLAFOND);
+    }
+
+    /** 5 % de moins par raison de difficulté identifiée, 25 % au plus ; aucune raison identifiée ne décote pas (ADR-016). */
     public static function difficultes(int $raisons): float
     {
         return 1.0 - min($raisons * 0.05, 0.25);

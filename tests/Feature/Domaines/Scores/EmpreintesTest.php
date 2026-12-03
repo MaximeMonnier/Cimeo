@@ -33,7 +33,7 @@ test('une ligne à l\'empreinte inchangée ne se recalcule pas, une changée ou 
     expect(Empreintes::aRecalculer(CompanyValuation::query(), 'siren', $actuelles))->toBe(['222222222', '333333333', '444444444']);
 });
 
-test('une ligne dont la clé sort du périmètre est retirée, les autres restent', function (): void {
+test('une ligne dont la clé sort du périmètre est retirée, les autres restent ; la génération est laissée à l\'appelant', function (): void {
     valorisationDuSiren('111111111', 'a');
     valorisationDuSiren('222222222', 'b');
     valorisationDuSiren('333333333', 'c');
@@ -43,13 +43,12 @@ test('une ligne dont la clé sort du périmètre est retirée, les autres resten
 
     expect($retirees)->toBe(2)
         ->and(CompanyValuation::query()->pluck('siren')->all())->toBe(['222222222'])
-        ->and(CacheKeys::generationScores())->toBe($avant + 1);
+        ->and(CacheKeys::generationScores())->toBe($avant);
 });
 
-test('rien n\'est retiré, ni la génération changée, quand tout le lot reste dans le périmètre', function (): void {
+test('rien n\'est retiré quand tout le lot reste dans le périmètre', function (): void {
     valorisationDuSiren('111111111', 'a');
-    $avant = CacheKeys::generationScores();
 
     expect(Empreintes::retirer(CompanyValuation::query()->get(), 'siren', ['111111111']))->toBe(0)
-        ->and(CacheKeys::generationScores())->toBe($avant);
+        ->and(CompanyValuation::query()->count())->toBe(1);
 });

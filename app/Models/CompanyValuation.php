@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $calculated_at
  * @property \Illuminate\Support\Carbon $created_at
  * @property \Illuminate\Support\Carbon $updated_at
- * @property-read Company $company
+ * @property-read Company|null $company  vide pour un vendeur sans ligne `companies` (ADR-016)
  */
 class CompanyValuation extends Model
 {

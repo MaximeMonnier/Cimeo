@@ -7,8 +7,9 @@ namespace App\Domaines\Scores\Regles\Reprise;
  * Aucune raison identifiée vaut « inconnu », 5 points : une annonce qui ne cite pas de raison ne dit pas que l'entreprise
  * n'en a pas. Une raison grave retire 2 points, sans descendre sous 2.
  *
- * Raisons de `difficulty_reasons.reason` (ENUM) : `insolvency` est la seule jugée grave ; élargir la gravité à
- * `liquidity_crisis` ou `debt_burden` est une décision produit.
+ * Raisons de `difficulty_reasons.reason` (ENUM) : `insolvency` et `fraud` sont graves (décision du 2026-12-03, #604) ;
+ * les autres valeurs de l'ENUM, dont `liquidity_crisis`, `debt_burden` et `operational_failure`, ne le sont pas, et
+ * élargir la gravité est une décision produit.
  */
 final class Difficultes
 {
@@ -18,7 +19,7 @@ final class Difficultes
 
     public const INCONNU = 5;
 
-    public const RAISONS_GRAVES = ['insolvency'];
+    public const RAISONS_GRAVES = ['insolvency', 'fraud'];
 
     private const PLANCHER = 2;
 

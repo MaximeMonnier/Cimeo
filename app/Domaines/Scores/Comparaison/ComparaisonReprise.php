@@ -4,7 +4,7 @@ namespace App\Domaines\Scores\Comparaison;
 
 use App\Domaines\Commun\Comparaison\Comparable;
 use App\Domaines\Scores\Ecriture\ScoresReprise;
-use App\Domaines\Scores\Ecriture\Vendeurs;
+use App\Domaines\Scores\Regles\JourDuCalcul;
 use App\Domaines\Scores\Regles\Reprise\Difficultes;
 use App\Domaines\Scores\Regles\Reprise\Fraicheur;
 use App\Domaines\Scores\Regles\Reprise\Sante;
@@ -72,7 +72,7 @@ final class ComparaisonReprise implements Comparable
      */
     public function nouveau(int|string $cle, mixed $prepare): array
     {
-        ScoresReprise::calculer([(int) $cle], Vendeurs::aujourdhui());
+        ScoresReprise::calculer([(int) $cle], JourDuCalcul::aujourdhui());
         ScoresReprise::retirerLesSorties(OpportunityScore::query()->where('company_id', $cle)->get(['id', 'company_id']));
 
         return $this->valeurs(OpportunityScore::query()->where('company_id', $cle)->first());

@@ -4,6 +4,7 @@ namespace App\Domaines\Scores\Comparaison;
 
 use App\Domaines\Commun\Comparaison\Comparable;
 use App\Domaines\Scores\Ecriture\Vendeurs;
+use App\Domaines\Scores\Regles\JourDuCalcul;
 use App\Models\VendeurPotentiel;
 
 /**
@@ -62,7 +63,7 @@ final class ComparaisonVendeurs implements Comparable
      */
     public function nouveau(int|string $cle, mixed $prepare): array
     {
-        Vendeurs::calculer([(string) $cle], Vendeurs::aujourdhui());
+        Vendeurs::calculer([(string) $cle], JourDuCalcul::aujourdhui());
 
         return $this->valeurs(VendeurPotentiel::query()->where('siren', $cle)->first());
     }

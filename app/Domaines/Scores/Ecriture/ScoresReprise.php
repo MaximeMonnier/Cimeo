@@ -62,7 +62,7 @@ final class ScoresReprise
                 aDesComptes: isset($sirensAvecComptes[$entreprise->siren]),
             );
             $note = ScoreReprise::noter($lu, $au, $naf);
-            $detail = Vendeurs::detailEnJson($note->criteres);
+            $detail = Colonnes::enJson($note->criteres);
 
             $lignes[$entreprise->id] = [
                 'company_id' => $entreprise->id,
@@ -126,7 +126,8 @@ final class ScoresReprise
 
     /**
      * Réécrit `level` depuis `score` pour un lot de lignes, quand les bornes de `NiveauOpportunite` ont bougé : le niveau est
-     * dérivé du score mais stocké. Seul `level` est écrit : ni `calculated_at`, ni l'empreinte, ni la recommandation.
+     * dérivé du score mais stocké. Seuls `level` et `updated_at` (posé par Eloquent) sont écrits : ni `calculated_at`, ni
+     * l'empreinte, ni la recommandation.
      *
      * @param  list<int>  $ids  clés de `opportunity_scores`
      * @return int lignes dont le niveau a changé
