@@ -90,7 +90,7 @@ final class Valorisations
      */
     public static function retirerLesSorties(Collection $lignes, CarbonImmutable $au): int
     {
-        $sirens = $lignes->pluck('siren')->filter()->map(fn (string $siren): string => $siren)->all();
+        $sirens = $lignes->pluck('siren')->filter()->values()->all();
         $cibles = Company::query()->whereIn('siren', $sirens)->where('is_target', true)->pluck('siren')->all();
         [$population] = PopulationALaDate::membres(array_values(array_diff($sirens, $cibles)), $au);
 

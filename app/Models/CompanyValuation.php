@@ -75,27 +75,6 @@ class CompanyValuation extends Model
     }
 
     /**
-     * Formate la valorisation médiane
-     */
-    public function getFormattedMedianAttribute(): string
-    {
-        return number_format($this->valuation_median, 0, ',', ' ').' €';
-    }
-
-    /**
-     * Formate la fourchette de valorisation
-     */
-    public function getFormattedRangeAttribute(): string
-    {
-        return sprintf(
-            '%s - %s - %s',
-            number_format($this->valuation_min, 0, ',', ' ').' €',
-            number_format($this->valuation_median, 0, ',', ' ').' €',
-            number_format($this->valuation_max, 0, ',', ' ').' €'
-        );
-    }
-
-    /**
      * Badge de confiance avec couleur
      */
     public function getConfidenceBadgeAttribute(): array
