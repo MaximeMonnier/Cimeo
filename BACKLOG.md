@@ -51,7 +51,7 @@ mode fixés au plan de chaque phase.
 | D4 | Effectifs | ☑ lots 5 et 7, sauf lecteurs de `effectifs = 0` (lot 8) | |
 | D5 | Identité et géographie | ☐ | |
 | D6 | Fraîcheur des scores et des crons | ☐ | |
-| D7 | Critère secteur recalculé sur le parc | ☐ | |
+| D7 | Critère secteur recalculé sur le parc | ☑ #572 : secteur et âge retirés du barème, code au lot 8 | |
 | D8 | Contact judiciaire extrait du BODACC | ☐ | |
 | B1 | Refonte de la base selon l'audit D1 | ☐ | |
 | B2 | Choix du moteur de base (ADR-009) | ☑ | |
@@ -161,7 +161,8 @@ les deux lecteurs de `effectifs = 0` ci-dessous relèvent du lot 8 (#346).
 `SecteurCessionCriterion` est dérivé des cessions de fonds (biais commerce et restauration). Le
 recalculer sur une mesure qui ne dépend pas du SIREN de l'acquéreur, ou le retirer du score.
 
-- À confirmer avec l'utilisateur : le critère âge note par paliers fixes, posés sans mesure sur des cessions réelles (constat du 29/09/2026) ; le revoir avec le secteur, ou le garder — `grep -n "'score' =>" app/Services/Scoring/Criteria/Vendeur/AgeDirigeantCriterion.php`
+Tranché le 2026-12-03 (#572) : secteur et âge du dirigeant sortent du barème — `DECISIONS.md`,
+ADR-016, « Barème du score vendeur ».
 
 ### D8 — Contact judiciaire
 

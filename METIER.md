@@ -368,10 +368,16 @@ dirigeant. Elle remplit toutes ces conditions :
 Une entreprise fragile (section Entreprise en difficulté) reste un vendeur, marquée « fragile » :
 son dirigeant reste le contact, et la fragilité peut le pousser à vendre.
 
-Aucun signal n'est exigé pour entrer : l'âge du dirigeant, les changements publiés au BODACC, une
-mise en vente et les autres signaux classent les vendeurs, au lot 8 (#346), sans décider qui en est.
+Aucun signal n'est exigé pour entrer : les signaux classent les vendeurs, sans décider qui en est.
 
 Validée par l'utilisateur le 2026-11-04.
+
+Signaux qui classent, ceux qui ont annoncé une vente d'entreprise entière dans les deux ans sur le
+passé : changement de capital, changements de dirigeant, chiffre d'affaires de 2 M€ ou plus, perte
+au dernier exercice, changement de siège, ancienneté de 20 ans ou plus ; une annonce de mise en
+vente au greffe ou dans un journal d'annonces légales place en tête, une autre annonce aide moins. Ne classent pas : le secteur, l'âge du dirigeant, le retard de dépôt
+des comptes, la dissolution amiable, l'effectif. Points et niveaux : `DECISIONS.md`, ADR-016,
+« Barème du score vendeur ». Validés par l'utilisateur le 2026-12-03.
 
 ### Donnée et source
 
