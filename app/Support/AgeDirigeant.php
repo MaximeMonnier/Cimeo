@@ -37,6 +37,7 @@ final class AgeDirigeant
      * Mêmes bornes que `AgeDirigeantCriterion`, qui écarte ces valeurs du scoring.
      */
     public const MIN_PLAUSIBLE = 18;
+
     public const MAX_PLAUSIBLE = 110;
 
     /** Un âge exploitable, ou null. */
@@ -91,7 +92,7 @@ final class AgeDirigeant
             : null;
 
         $bornAfter = $ageMax !== null
-            ? date('Y-m-d', strtotime('-' . ($ageMax + 1) . ' years'))
+            ? date('Y-m-d', strtotime('-'.($ageMax + 1).' years'))
             : null;
 
         return [$bornBefore, $bornAfter];
