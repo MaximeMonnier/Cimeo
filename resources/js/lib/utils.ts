@@ -216,3 +216,31 @@ export function formatEuro(value: number | null | undefined): string | null {
     }
     return `${Math.round(value).toLocaleString('fr-FR')} €`;
 }
+
+/** Libellé d'une valorisation dont la fourchette est vide : l'entreprise n'a aucune base pour l'estimer (ADR-016). */
+export const NON_ESTIMABLE = 'Non estimable';
+
+/** Une fourchette de prix telle que la lisent les écrans : bornes vides ensemble, ou toutes trois renseignées. */
+type Fourchette = {
+    valuation_median: number | null;
+    valuation_min?: number | null;
+    valuation_max?: number | null;
+};
+
+/**
+ * Vrai quand la valorisation porte une fourchette : `scores:valoriser` écrit les trois bornes vides pour une entreprise
+ * non estimable, jamais zéro. Une fourchette vide se lit `NON_ESTIMABLE`, jamais « 0 € ».
+ */
+export function estEstimee<T extends Fourchette>(
+    valuation: T,
+): valuation is T & {
+    valuation_median: number;
+    valuation_min: NonNullable<T['valuation_min']>;
+    valuation_max: NonNullable<T['valuation_max']>;
+} {
+    return (
+        valuation.valuation_median !== null &&
+        valuation.valuation_min !== null &&
+        valuation.valuation_max !== null
+    );
+}

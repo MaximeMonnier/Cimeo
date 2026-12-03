@@ -848,7 +848,8 @@ class CessionsRepository
                 $proceduresPrevYear = (int) ($proceduresRow->prev_year ?? 0);
             }
 
-            // 3+4. Intersection + Valorisations
+            // 3+4. Intersection + Valorisations ; `COUNT(cv.valuation_median)` ne compte pas une valorisation
+            // « non estimable » (fourchette vide, ADR-016), que `SUM` ignore aussi.
             if ($allYears) {
                 $combined = DB::selectOne("
                     SELECT
@@ -856,7 +857,7 @@ class CessionsRepository
                         SUM(cv.valuation_min)    AS valeur_min,
                         SUM(cv.valuation_median) AS valeur_median,
                         SUM(cv.valuation_max)    AS valeur_max,
-                        COUNT(cv.id)             AS nb_valorisees
+                        COUNT(cv.valuation_median) AS nb_valorisees
                     FROM companies c
                     INNER JOIN (
                         SELECT DISTINCT siren FROM bodacc_scan
@@ -874,7 +875,7 @@ class CessionsRepository
                         SUM(cv.valuation_min)    AS valeur_min,
                         SUM(cv.valuation_median) AS valeur_median,
                         SUM(cv.valuation_max)    AS valeur_max,
-                        COUNT(cv.id)          AS nb_valorisees
+                        COUNT(cv.valuation_median) AS nb_valorisees
                     FROM companies c
                     INNER JOIN (
                         SELECT DISTINCT siren FROM bodacc_scan
@@ -919,12 +920,13 @@ class CessionsRepository
                 ->where('bodacc_scan.type_annonce', 'cession_fonds')
                 ->whereNotIn('bodacc_scan.sous_type', ['rectificatif', 'annulation'])
                 ->where('companies.is_target', true)
+                ->whereNotNull('company_valuations.valuation_median')
                 ->selectRaw(
                     $this->familleSqlJoin.' AS famille,
                     SUM(company_valuations.valuation_min)    AS valeur_min,
                     SUM(company_valuations.valuation_median) AS valeur_median,
                     SUM(company_valuations.valuation_max)    AS valeur_max,
-                    COUNT(*)                                 AS nb_entreprises'
+                    COUNT(company_valuations.valuation_median) AS nb_entreprises'
                 )
                 ->groupBy('famille')
                 ->orderByDesc('valeur_median')

@@ -93,9 +93,9 @@ interface ValuationDetail {
 
 interface CompanyValuation {
     id: number;
-    valuation_min: number;
-    valuation_median: number;
-    valuation_max: number;
+    valuation_min: number | null;
+    valuation_median: number | null;
+    valuation_max: number | null;
     confidence: string;
     methods_used: string[];
     explanation: string | null;

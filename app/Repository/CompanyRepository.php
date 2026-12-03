@@ -44,17 +44,18 @@ class CompanyRepository
     public function getDashboardStats(): array
     {
         return Cache::remember(CacheKeys::DASHBOARD_STATS, CacheKeys::DASHBOARD_TTL, function () {
-            // Agrégation companies + relations en une seule passe
+            // Agrégation companies + relations en une seule passe. `total_valuations` : cibles scorées dont la
+            // valorisation est estimable (ADR-016), comme le taux affiché qui le divise par `total_scored`.
             $row = DB::selectOne("
                 SELECT
                     SUM(c.deleted_at IS NULL AND c.source = 'bodacc')                AS total_companies,
                     SUM(c.deleted_at IS NULL AND c.is_target = 1)                    AS total_targets,
                     SUM(c.deleted_at IS NULL AND c.health_status = 'liquidation')    AS liquidations,
                     SUM(c.deleted_at IS NULL AND os.company_id IS NOT NULL)          AS total_scored,
-                    SUM(c.deleted_at IS NULL AND cv.company_id IS NOT NULL)          AS total_valuations
+                    SUM(c.deleted_at IS NULL AND os.company_id IS NOT NULL AND cv.company_id IS NOT NULL) AS total_valuations
                 FROM companies c
                 LEFT JOIN (SELECT DISTINCT company_id FROM opportunity_scores) os ON os.company_id = c.id
-                LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations)  cv ON cv.company_id = c.id
+                LEFT JOIN (SELECT company_id FROM company_valuations WHERE valuation_median IS NOT NULL) cv ON cv.company_id = c.id
             ");
 
             // Stats de score — table légère, passe séparée

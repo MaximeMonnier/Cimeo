@@ -25,36 +25,36 @@ class ImportDecpContractsCommand extends Command
     // Mapping des noms de colonnes DECP (format varie selon l'année et la source)
     private const COL_ALIASES = [
         // Titulaire — toutes variantes connues
-        'titulaires.id'          => 'titulaire_id',
-        'titulaire.id'           => 'titulaire_id',
-        'titulaireId'            => 'titulaire_id',
-        'titulaire_id'           => 'titulaire_id',  // format consolidé underscore (format actuel)
-        'titulaireid'            => 'titulaire_id',
+        'titulaires.id' => 'titulaire_id',
+        'titulaire.id' => 'titulaire_id',
+        'titulaireId' => 'titulaire_id',
+        'titulaire_id' => 'titulaire_id',  // format consolidé underscore (format actuel)
+        'titulaireid' => 'titulaire_id',
         // Acheteur
-        'acheteur.id'            => 'acheteur_id',
-        'acheteurId'             => 'acheteur_id',
-        'acheteur_id'            => 'acheteur_id',   // format consolidé underscore (format actuel)
-        'acheteurid'             => 'acheteur_id',
+        'acheteur.id' => 'acheteur_id',
+        'acheteurId' => 'acheteur_id',
+        'acheteur_id' => 'acheteur_id',   // format consolidé underscore (format actuel)
+        'acheteurid' => 'acheteur_id',
         // Montant / durée
-        'montant'                => 'montant',
-        'dureeMois'              => 'duree_mois',
-        'dureemois'              => 'duree_mois',
-        'duree_mois'             => 'duree_mois',
-        'dureemoisestimee'       => 'duree_mois',
+        'montant' => 'montant',
+        'dureeMois' => 'duree_mois',
+        'dureemois' => 'duree_mois',
+        'duree_mois' => 'duree_mois',
+        'dureemoisestimee' => 'duree_mois',
         'dureeenmoisdumarcheouaccord' => 'duree_mois',
         // Date
-        'dateNotification'       => 'date_notification',
-        'datenotification'       => 'date_notification',
-        'date_notification'      => 'date_notification',
+        'dateNotification' => 'date_notification',
+        'datenotification' => 'date_notification',
+        'date_notification' => 'date_notification',
         // Objet
-        'objet'                  => 'objet',
+        'objet' => 'objet',
         // UID
-        'uid'                    => 'uid',
-        'id'                     => 'uid',
+        'uid' => 'uid',
+        'id' => 'uid',
         // Modification
-        'modification'           => 'modification',
-        'modificationId'         => 'modification',
-        'modification_id'        => 'modification',
+        'modification' => 'modification',
+        'modificationId' => 'modification',
+        'modification_id' => 'modification',
         'modificationidentifiant' => 'modification',
     ];
 
@@ -64,9 +64,9 @@ class ImportDecpContractsCommand extends Command
         ini_set('memory_limit', '512M');
 
         $filePath = $this->option('file');
-        $limit    = $this->option('limit') ? (int) $this->option('limit') : null;
-        $dryRun   = (bool) $this->option('dry-run');
-        $force    = (bool) $this->option('force');
+        $limit = $this->option('limit') ? (int) $this->option('limit') : null;
+        $dryRun = (bool) $this->option('dry-run');
+        $force = (bool) $this->option('force');
 
         // Téléchargement si pas de fichier local
         if (! $filePath) {
@@ -82,6 +82,7 @@ class ImportDecpContractsCommand extends Command
 
         if (! file_exists($filePath)) {
             $this->error("Fichier introuvable : {$filePath}");
+
             return self::FAILURE;
         }
 
@@ -92,14 +93,15 @@ class ImportDecpContractsCommand extends Command
             ->pluck('siren')
             ->flip()  // ['siren' => index] pour isset() rapide
             ->all();
-        $this->info(number_format(count($knownSirens)) . ' SIRENs chargés.');
+        $this->info(number_format(count($knownSirens)).' SIRENs chargés.');
 
         // Parsing CSV en streaming
-        $this->info("Import CSV" . ($dryRun ? ' [DRY-RUN]' : '') . " ...");
+        $this->info('Import CSV'.($dryRun ? ' [DRY-RUN]' : '').' ...');
 
         $fh = fopen($filePath, 'r');
         if (! $fh) {
             $this->error("Impossible d'ouvrir : {$filePath}");
+
             return self::FAILURE;
         }
 
@@ -108,25 +110,27 @@ class ImportDecpContractsCommand extends Command
         rewind($fh);
         $sep = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : ',';
 
-        $headers  = null;
-        $colMap   = [];
-        $batch    = [];
-        $stats    = ['read' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0, 'uid_invalide' => 0];
-        $bar      = null;
+        $headers = null;
+        $colMap = [];
+        $batch = [];
+        $stats = ['read' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0, 'uid_invalide' => 0];
+        $bar = null;
 
         while (($row = fgetcsv($fh, 0, $sep)) !== false) {
             // Première ligne = entêtes
             if ($headers === null) {
                 $headers = array_map('trim', $row);
-                $colMap  = $this->buildColMap($headers);
+                $colMap = $this->buildColMap($headers);
                 if (empty($colMap)) {
                     $this->error('Colonnes DECP non reconnues. En-têtes détectés :');
                     $this->line(implode(', ', $headers));
-                    $this->line('Colonnes mappées : ' . implode(', ', array_keys($colMap)));
+                    $this->line('Colonnes mappées : '.implode(', ', array_keys($colMap)));
                     fclose($fh);
+
                     return self::FAILURE;
                 }
-                $this->info('Colonnes mappées : ' . implode(', ', array_keys($colMap)));
+                $this->info('Colonnes mappées : '.implode(', ', array_keys($colMap)));
+
                 continue;
             }
 
@@ -138,6 +142,7 @@ class ImportDecpContractsCommand extends Command
             // Lignes malformées (colonnes manquantes ou en trop) — skip silencieux
             if (count($row) !== count($headers)) {
                 $stats['errors']++;
+
                 continue;
             }
             $data = array_combine($headers, $row);
@@ -159,30 +164,31 @@ class ImportDecpContractsCommand extends Command
             // l'upsert levait donc, et les 17 % restants n'étaient jamais lus.
             if ($uid !== null && mb_strlen($uid) > self::UID_MAX_LENGTH) {
                 $stats['uid_invalide']++;
+
                 continue;
             }
 
-            $montant          = $this->parseAmount($data[$colMap['montant'] ?? ''] ?? '');
-            $dureeMois        = $this->parseInt($data[$colMap['duree_mois'] ?? ''] ?? '');
-            $dateNotif        = $this->parseDate($data[$colMap['date_notification'] ?? ''] ?? '');
-            $acheteurSiret    = $this->extractSiret($data[$colMap['acheteur_id'] ?? ''] ?? '');
-            $modif            = max(0, (int) ($data[$colMap['modification'] ?? ''] ?? 0));
-            $objet            = mb_substr(trim($data[$colMap['objet'] ?? ''] ?? ''), 0, 500);
+            $montant = $this->parseAmount($data[$colMap['montant'] ?? ''] ?? '');
+            $dureeMois = $this->parseInt($data[$colMap['duree_mois'] ?? ''] ?? '');
+            $dateNotif = $this->parseDate($data[$colMap['date_notification'] ?? ''] ?? '');
+            $acheteurSiret = $this->extractSiret($data[$colMap['acheteur_id'] ?? ''] ?? '');
+            $modif = max(0, (int) ($data[$colMap['modification'] ?? ''] ?? 0));
+            $objet = mb_substr(trim($data[$colMap['objet'] ?? ''] ?? ''), 0, 500);
 
             $dateFin = $this->computeDateFin($dateNotif, $dureeMois);
 
             $batch[] = [
-                'siren'             => $siren,
-                'uid'               => $uid,
-                'montant'           => $montant,
-                'duree_mois'        => $dureeMois,
+                'siren' => $siren,
+                'uid' => $uid,
+                'montant' => $montant,
+                'duree_mois' => $dureeMois,
                 'date_notification' => $dateNotif,
-                'date_fin_estimee'  => $dateFin,
-                'objet'             => $objet ?: null,
-                'acheteur_siret'    => $acheteurSiret,
-                'modification_id'   => $modif,
-                'created_at'        => now(),
-                'updated_at'        => now(),
+                'date_fin_estimee' => $dateFin,
+                'objet' => $objet ?: null,
+                'acheteur_siret' => $acheteurSiret,
+                'modification_id' => $modif,
+                'created_at' => now(),
+                'updated_at' => now(),
             ];
 
             if (count($batch) >= 500) {
@@ -219,15 +225,15 @@ class ImportDecpContractsCommand extends Command
             [
                 ['Lignes lues',               number_format($stats['read'])],
                 ['Matchées (SIREN connu)',     number_format($stats['matched'])],
-                ['Insérées / mises à jour',    '<fg=green>' . number_format($stats['inserted']) . '</>'],
+                ['Insérées / mises à jour',    '<fg=green>'.number_format($stats['inserted']).'</>'],
                 ['Ignorées (conflits uniques)', number_format($stats['skipped'])],
-                ['Écartées (uid corrompu)',    $stats['uid_invalide'] > 0 ? '<fg=yellow>' . $stats['uid_invalide'] . '</>' : '0'],
-                ['Erreurs',                    $stats['errors'] > 0 ? '<fg=red>' . $stats['errors'] . '</>' : '0'],
+                ['Écartées (uid corrompu)',    $stats['uid_invalide'] > 0 ? '<fg=yellow>'.$stats['uid_invalide'].'</>' : '0'],
+                ['Erreurs',                    $stats['errors'] > 0 ? '<fg=red>'.$stats['errors'].'</>' : '0'],
             ]
         );
 
         if (! $dryRun && $stats['inserted'] > 0) {
-            $this->info('Import terminé. Lance maintenant : php artisan valuation:calculate --no-interaction');
+            $this->info('Import terminé. Rien à relancer : la valorisation ne lit pas les marchés publics (ADR-016).');
         }
 
         return self::SUCCESS;
@@ -237,26 +243,27 @@ class ImportDecpContractsCommand extends Command
     {
         $dest = storage_path('app/decp_tmp.csv');
         $this->info('Téléchargement DECP CSV depuis data.gouv.fr (~2 Go) ...');
-        $this->info('URL : ' . self::CSV_URL);
+        $this->info('URL : '.self::CSV_URL);
 
         $fh = fopen($dest, 'w');
         if (! $fh) {
             $this->error("Impossible de créer : {$dest}");
+
             return null;
         }
 
         $ch = curl_init(self::CSV_URL);
         curl_setopt_array($ch, [
-            CURLOPT_FILE           => $fh,
+            CURLOPT_FILE => $fh,
             CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_TIMEOUT        => 3600,
+            CURLOPT_TIMEOUT => 3600,
             CURLOPT_CONNECTTIMEOUT => 30,
-            CURLOPT_USERAGENT      => 'Cimeo-MA-Platform/1.0 (contact@cimeo.fr)',
-            CURLOPT_NOPROGRESS     => false,
+            CURLOPT_USERAGENT => 'Cimeo-MA-Platform/1.0 (contact@cimeo.fr)',
+            CURLOPT_NOPROGRESS => false,
             CURLOPT_PROGRESSFUNCTION => function ($ch, $dlTotal, $dlNow) {
                 if ($dlTotal > 0) {
                     $pct = round($dlNow / $dlTotal * 100);
-                    $mb  = round($dlNow / 1024 / 1024);
+                    $mb = round($dlNow / 1024 / 1024);
                     // Affichage toutes les 50 Mo
                     if ($dlNow % (50 * 1024 * 1024) < 65536) {
                         $this->line("  {$mb} Mo téléchargés ({$pct}%)...");
@@ -275,16 +282,18 @@ class ImportDecpContractsCommand extends Command
 
         if (! $ok || $httpCode !== 200) {
             $this->error("Téléchargement échoué (HTTP {$httpCode})."
-                . ($curlError !== '' ? " curl : {$curlError}" : ''));
+                .($curlError !== '' ? " curl : {$curlError}" : ''));
             Log::error('DECP: téléchargement échoué', [
                 'url' => self::CSV_URL, 'http_code' => $httpCode, 'curl_error' => $curlError,
             ]);
             @unlink($dest);
+
             return null;
         }
 
         $sizeMo = round(filesize($dest) / 1024 / 1024);
         $this->info("Téléchargement terminé ({$sizeMo} Mo).");
+
         return $dest;
     }
 
@@ -326,24 +335,28 @@ class ImportDecpContractsCommand extends Command
         if (strlen($clean) === 9) {
             return $clean;
         }
+
         return null;
     }
 
     private function extractSiret(string $value): ?string
     {
         $clean = preg_replace('/\D/', '', $value);
+
         return strlen($clean) >= 9 ? substr($clean, 0, 14) : null;
     }
 
     private function parseAmount(string $value): ?float
     {
         $clean = str_replace([' ', ',', '€'], ['', '.', ''], trim($value));
+
         return is_numeric($clean) && $clean > 0 ? (float) $clean : null;
     }
 
     private function parseInt(string $value): ?int
     {
         $clean = (int) trim($value);
+
         return $clean > 0 ? $clean : null;
     }
 
@@ -360,6 +373,7 @@ class ImportDecpContractsCommand extends Command
         if (preg_match('/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/', $value, $m)) {
             return "{$m[3]}-{$m[2]}-{$m[1]}";
         }
+
         return null;
     }
 
@@ -385,6 +399,7 @@ class ImportDecpContractsCommand extends Command
 
         if ($force) {
             DB::table('public_contracts')->upsert($batch, ['uid'], $updateCols);
+
             return count($batch);
         } else {
             // insertOrIgnore : skip les doublons uid sans toucher aux existants

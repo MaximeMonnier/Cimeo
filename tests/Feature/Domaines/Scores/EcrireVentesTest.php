@@ -1,7 +1,6 @@
 <?php
 
 use App\Domaines\Scores\Ecriture\Ventes;
-use App\Domaines\Scores\Taches\EcrireVentes;
 use App\Models\BodaccAnnouncement;
 use App\Models\BodaccScan;
 use App\Models\MaNews;
@@ -199,8 +198,4 @@ test('une vente qui ne se prouve plus est retirée, les autres restent', functio
         ['222222222', 'presse', '2025-04-10'],
         ['444444444', 'presse', '2025-05-10'],
     ]);
-});
-
-test('la tâche est hors de la chaîne de nuit', function (): void {
-    expect(resolve(EcrireVentes::class)->chaine())->toBeNull();
 });

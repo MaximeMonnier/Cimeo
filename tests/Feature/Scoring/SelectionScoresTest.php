@@ -4,16 +4,14 @@ namespace Tests\Feature\Scoring;
 
 use App\Models\Company;
 use App\Models\OpportunityScore;
-use Illuminate\Console\Scheduling\Event;
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Fige les lignes que recalculent `scoring:calculate` et `vendeur:calculate-scores`, et le
- * planning du premier, avant que D6 (#196) ne garde les scores à jour : un score d'opportunité
+ * Fige les lignes que recalculent `scoring:calculate` et `vendeur:calculate-scores`, plus planifiés
+ * depuis la bascule (#576), avant que D6 (#196) ne garde les scores à jour : un score d'opportunité
  * posé n'est jamais refait, alors que son critère de fraîcheur dépend de `now()`.
  */
 class SelectionScoresTest extends TestCase
@@ -55,21 +53,6 @@ class SelectionScoresTest extends TestCase
         // Défaut corrigé par D6 (#196) : le score vieux d'un an est recalculé.
         $this->assertSame(1, (int) $score->score);
         $this->assertSame($ancien->updated_at->toDateTimeString(), $score->updated_at->toDateTimeString());
-    }
-
-    public function test_le_planning_n_a_aujourd_hui_aucune_passe_force_de_scoring_calculate(): void
-    {
-        // Le planning de `bootstrap/app.php` ne s'enregistre qu'au démarrage d'Artisan.
-        $this->artisan('schedule:list')->assertSuccessful();
-
-        $commandes = collect(app(Schedule::class)->events())
-            ->map(fn (Event $event) => (string) $event->command)
-            ->filter(fn (string $commande) => str_contains($commande, 'scoring:calculate'));
-
-        $this->assertNotEmpty($commandes, 'scoring:calculate n\'est plus planifié.');
-
-        // Défaut corrigé par D6 (#196) : une passe `--force` recalcule les scores existants.
-        $this->assertEmpty($commandes->filter(fn (string $commande) => str_contains($commande, '--force')));
     }
 
     public function test_vendeur_calculate_scores_n_exclut_pas_aujourd_hui_une_cession_de_l_annee_courante(): void

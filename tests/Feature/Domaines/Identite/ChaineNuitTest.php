@@ -25,8 +25,8 @@ use Tests\Support\InseePayload;
 use Tests\Support\StocksInpiEssai;
 
 /*
- * Chaîne de nuit (ADR-012, ADR-013, ADR-015) : lire le BODACC, puis rattacher et qualifier, puis les
- * tâches de l'identité, des dirigeants, des comptes et des effectifs, chacune après la qualification.
+ * Chaîne de nuit (ADR-012, ADR-013, ADR-015, ADR-016) : lire le BODACC, puis rattacher et qualifier, puis les
+ * tâches de l'identité, des dirigeants, des comptes et des effectifs, chacune après la qualification, puis les scores.
  */
 
 uses(RefreshDatabase::class);
@@ -55,6 +55,15 @@ const TACHES_DIRIGEANTS_COMPTES = [
     'dirigeants:rattacher' => ['procedures:qualifier-entreprises', 'identite:creer-entreprises-en-attente'],
     'dirigeants:reprendre-anciens' => ['procedures:qualifier-entreprises', 'dirigeants:rattacher'],
     'effectifs:ecrire-tranches' => ['procedures:qualifier-entreprises', 'identite:charger-stock-sirene'],
+];
+
+/** Les tâches des scores, et celles qu'elles attendent (ADR-016). */
+const TACHES_DES_SCORES = [
+    'scores:calculer-reprise' => ['scores:valoriser'],
+    'scores:calculer-vendeurs' => ['scores:calculer-reprise', 'dirigeants:rattacher'],
+    'scores:ecrire-ventes' => ['procedures:qualifier-entreprises'],
+    'scores:marquer-difficultes' => ['procedures:qualifier-entreprises', 'comptes:rattacher'],
+    'scores:valoriser' => ['scores:ecrire-ventes', 'scores:marquer-difficultes', 'comptes:rattacher', 'effectifs:ecrire-tranches'],
 ];
 
 /** Les appels au RNE, hors de la chaîne, chacun sur son créneau (ADR-015). */
@@ -141,21 +150,7 @@ test('la chaîne est planifiée chaque jour à 01:15, heure de Paris, sans cheva
         ->and($evenements[0]->expiresAt)->toBe(720);
 });
 
-test('les calculs de minuit partent avant la chaîne, qu\'ils bloqueraient (#480)', function (string $commande): void {
-    $midi = '2026-11-08 12:00:00';
-    $planning = planning();
-    $calcul = planifiees($planning, $commande);
-
-    expect($calcul)->toHaveCount(1)
-        ->and($calcul[0]->nextRunDate($midi))->toBeLessThan(planifiees($planning, 'taches:enchainer nuit')[0]->nextRunDate($midi));
-})->with([
-    'scoring:calculate',
-    'vendeur:calculate-scores',
-    'vendeur:rebuild-potentiels',
-    'valuation:calculate --only-targets --force --no-interaction',
-]);
-
-test('la chaîne lance les tâches des dirigeants, des comptes et des effectifs après la qualification', function (): void {
+test('la chaîne lance les tâches des dirigeants, des comptes, des effectifs et des scores après la qualification', function (): void {
     servicesDeLaNuit();
 
     expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(0);
@@ -163,10 +158,10 @@ test('la chaîne lance les tâches des dirigeants, des comptes et des effectifs 
     $statuts = statutsDeLaNuit();
     $rang = array_flip(array_keys($statuts));
 
-    expect($statuts)->toEqual(array_fill_keys([...TACHES_DES_PROCEDURES, ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES)], 'success'))
+    expect($statuts)->toEqual(array_fill_keys([...TACHES_DES_PROCEDURES, ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'success'))
         ->and(array_slice(array_keys($statuts), 0, 3))->toBe(TACHES_DES_PROCEDURES);
 
-    foreach (TACHES_DIRIGEANTS_COMPTES as $tache => $avant) {
+    foreach (TACHES_DIRIGEANTS_COMPTES + TACHES_DES_SCORES as $tache => $avant) {
         expect(Artisan::all()[$tache]->apres())->toBe($avant, $tache);
 
         foreach ($avant as $dependance) {
@@ -229,7 +224,7 @@ test('une lecture en échec empêche tout le reste', function (): void {
 
     expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1)
         ->and(statutsDeLaNuit())->toEqual(['procedures:lire-annonces-bodacc' => 'failed']
-            + array_fill_keys([...array_slice(TACHES_DES_PROCEDURES, 1), ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES)], 'ignored'));
+            + array_fill_keys([...array_slice(TACHES_DES_PROCEDURES, 1), ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'ignored'));
 });
 
 test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni la qualification, ni les autres tâches de l\'identité', function (): void {
@@ -258,5 +253,12 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
             'dirigeants:rattacher' => 'ignored',
             'dirigeants:completer-registre' => 'ignored',
             'dirigeants:reprendre-anciens' => 'ignored',
+            // La marque « fragile » attend le rattachement des comptes, et les autres scores l'attendent : seules les
+            // ventes, qui ne lisent que la qualification, passent.
+            'scores:ecrire-ventes' => 'success',
+            'scores:marquer-difficultes' => 'ignored',
+            'scores:valoriser' => 'ignored',
+            'scores:calculer-reprise' => 'ignored',
+            'scores:calculer-vendeurs' => 'ignored',
         ] + array_fill_keys(['comptes:charger-ratios', 'comptes:charger-stock-inpi', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:reprendre-exercices-en-double', 'dirigeants:charger-stock-rne', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
 });

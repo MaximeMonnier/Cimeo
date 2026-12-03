@@ -30,8 +30,9 @@ class RecomputeOpportunityLevelsCommand extends Command
     /**
      * Tables portant un niveau figé → [colonne de score, colonne de niveau].
      *
-     * ⚠️ `vendeur_potentiels` est reconstruite chaque nuit par `vendeur:rebuild-potentiels` — la
-     *    traiter ici évite seulement d'attendre 00h45.
+     * ⚠️ Depuis la bascule (#576), inutile pour `vendeur_potentiels`, où la chaîne de nuit recopie le niveau
+     *    par l'empreinte de `scores:calculer-vendeurs` ; reste la voie de `CLAUDE.md` pour `opportunity_scores`
+     *    jusqu'à son retrait (#577).
      */
     private const CIBLES = [
         'opportunity_scores' => ['score', 'level'],
@@ -43,11 +44,12 @@ class RecomputeOpportunityLevelsCommand extends Command
         set_time_limit(0);
 
         $dryRun = (bool) $this->option('dry-run');
-        $total  = 0;
+        $total = 0;
 
         foreach (self::CIBLES as $table => [$colonneScore, $colonneNiveau]) {
             if (! DB::getSchemaBuilder()->hasTable($table)) {
                 $this->warn("{$table} absente — ignorée.");
+
                 continue;
             }
 
@@ -61,15 +63,15 @@ class RecomputeOpportunityLevelsCommand extends Command
             return self::SUCCESS;
         }
 
-        // ⚠️ Seul `vendeurTop(10)` porte `opportunity_level` ; `VENDEUR_STATS` est purgée avec lui
+        // ⚠️ Seul `vendeurTop(10)` porte `opportunity_level` ; `vendeurStats()` est purgée avec lui
         //    parce que le rebuild qui écrit cette table les traite en paire (TTL 26 h).
         Cache::deleteMultiple(array_merge(
             CacheKeys::ALL_SCORE_DEPENDENT,
-            [CacheKeys::VENDEUR_STATS, CacheKeys::vendeurTop(10)]
+            [CacheKeys::vendeurStats(), CacheKeys::vendeurTop(10)]
         ));
 
         $this->newLine();
-        $this->info(number_format($total, 0, ',', ' ') . ' ligne(s) reclassée(s). Caches purgés.');
+        $this->info(number_format($total, 0, ',', ' ').' ligne(s) reclassée(s). Caches purgés.');
 
         return self::SUCCESS;
     }

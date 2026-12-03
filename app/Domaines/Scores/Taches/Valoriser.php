@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * pas réécrite ; la valorisation d'une entreprise qui n'est plus cible ni vendeur est retirée.
  *
  * Quatre phases, chacune parcourue par clé, position `<phase>:<clé>` : les cibles, les vendeurs du stock SIRENE, les
- * vendeurs fermés plus tard, puis les valorisations sorties. Hors de la chaîne de nuit jusqu'à la bascule du lot (#576).
+ * vendeurs fermés plus tard, puis les valorisations sorties.
  */
 final class Valoriser extends Tache
 {
@@ -41,6 +41,22 @@ final class Valoriser extends Tache
     protected $signature = 'scores:valoriser';
 
     protected $description = 'Valorise chaque cible et chaque vendeur en fourchette, avec sa base, et retire la valorisation de ceux qui n\'en sont plus';
+
+    public function chaine(): ?string
+    {
+        return 'nuit';
+    }
+
+    /**
+     * Après les ventes et la marque « fragile », qui décident de la population et de la santé, les comptes et les
+     * tranches d'effectif, ses bases.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['scores:ecrire-ventes', 'scores:marquer-difficultes', 'comptes:rattacher', 'effectifs:ecrire-tranches'];
+    }
 
     protected function phases(): array
     {

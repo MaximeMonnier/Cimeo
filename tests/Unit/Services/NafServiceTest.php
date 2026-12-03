@@ -18,7 +18,7 @@ class NafServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new NafService();
+        $this->service = new NafService;
     }
 
     // =========================================================================
@@ -107,7 +107,7 @@ class NafServiceTest extends TestCase
     public function test_hotellerie_et_restauration_sont_separees(): void
     {
         $this->assertSame('Restauration traditionnelle', $this->service->familleLabelForCode('56.10A'));
-        $this->assertSame('Hôtellerie',                  $this->service->familleLabelForCode('55.10Z'));
+        $this->assertSame('Hôtellerie', $this->service->familleLabelForCode('55.10Z'));
     }
 
     /**
@@ -123,8 +123,8 @@ class NafServiceTest extends TestCase
     public function test_la_division_56_est_eclatee_en_trois_metiers(): void
     {
         $this->assertSame('restauration_traditionnelle', $this->service->familleSlug('56.10A'));
-        $this->assertSame('restauration_rapide',         $this->service->familleSlug('56.10C'));
-        $this->assertSame('debits_boissons',             $this->service->familleSlug('56.30Z'));
+        $this->assertSame('restauration_rapide', $this->service->familleSlug('56.10C'));
+        $this->assertSame('debits_boissons', $this->service->familleSlug('56.30Z'));
 
         // Ce que le split ne prend PAS reste au résiduel de la division.
         $this->assertSame('restauration', $this->service->familleSlug('56.21Z'), 'Traiteurs');
@@ -136,7 +136,7 @@ class NafServiceTest extends TestCase
      * Un filtre sur un slug DISPARU doit survivre à un éclatement d'éclatement.
      *
      * ⚠️ Une LIGNE stockée est ambiguë après un split et se recalcule depuis le code NAF
-     *    (`naf:recompute-familles`) ; un FILTRE sur un slug que plus aucune ligne ne porte, lui,
+     *    (rechargement du stock SIRENE) ; un FILTRE sur un slug que plus aucune ligne ne porte, lui,
      *    se traduit — il rendrait 0 sans rien signaler.
      *
      * @test
@@ -345,8 +345,8 @@ class NafServiceTest extends TestCase
      */
     public function test_aucun_prefixe_n_est_revendique_par_deux_familles(): void
     {
-        $vus         = [];
-        $collisions  = [];
+        $vus = [];
+        $collisions = [];
 
         foreach (config('naf.familles', []) as $slug => $definition) {
             foreach (array_merge(...array_values($definition['prefixes'] ?: [[]])) as $prefix) {
@@ -379,11 +379,11 @@ class NafServiceTest extends TestCase
 
         // Le pire cas : le préfixe le plus général ('47') placé en tout premier.
         $familles = config('naf.familles', []);
-        $inverse  = ['commerce_non_alimentaire' => $familles['commerce_non_alimentaire']]
+        $inverse = ['commerce_non_alimentaire' => $familles['commerce_non_alimentaire']]
             + array_reverse($familles, preserve_keys: true);
 
         config(['naf.familles' => $inverse]);
-        $autre = new NafService();   // instance neuve : l'index est mémoïsé par instance
+        $autre = new NafService;   // instance neuve : l'index est mémoïsé par instance
 
         foreach ($codes as $code) {
             $this->assertSame(
@@ -408,12 +408,12 @@ class NafServiceTest extends TestCase
     public function test_les_sous_classes_l_emportent_sur_leur_division(): void
     {
         // Famille : la sous-classe gagne
-        $this->assertSame('logiciel_it',     $this->service->familleSlug('58.29A'));
-        $this->assertSame('logiciel_it',     $this->service->familleSlug('58.21Z'));
+        $this->assertSame('logiciel_it', $this->service->familleSlug('58.29A'));
+        $this->assertSame('logiciel_it', $this->service->familleSlug('58.21Z'));
         $this->assertSame('sante_pharmacie', $this->service->familleSlug('47.73Z'));
 
         // …et le reste de la division ne bouge pas
-        $this->assertSame('medias_communication',     $this->service->familleSlug('58.11Z'));
+        $this->assertSame('medias_communication', $this->service->familleSlug('58.11Z'));
         $this->assertSame('commerce_non_alimentaire', $this->service->familleSlug('47.51Z'));
 
         // Score : même règle, sinon une pharmacie hériterait du 18 du commerce de détail
@@ -509,11 +509,11 @@ class NafServiceTest extends TestCase
     /** @test */
     public function test_build_famille_sql_contient_toutes_les_familles_config(): void
     {
-        $sql      = $this->service->buildFamilleSQL('code_naf');
+        $sql = $this->service->buildFamilleSQL('code_naf');
         $familles = config('naf.familles', []);
 
         foreach ($familles as $famille => $prefixes) {
-            if (!empty($prefixes)) {
+            if (! empty($prefixes)) {
                 $this->assertStringContainsString("'{$famille}'", $sql,
                     "La famille '{$famille}' est absente du SQL généré.");
             }

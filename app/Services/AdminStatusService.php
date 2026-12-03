@@ -119,6 +119,8 @@ class AdminStatusService
 
     /**
      * Un UNION remplace autant de COUNT séparés, un par compteur.
+     * `cibles_valorisees` : les cibles scorées dont la valorisation est estimable, sur le total des cibles scorées ;
+     * ni les vendeurs valorisés ni les valorisations « non estimables » (ADR-016) n'y entrent.
      */
     private function fetchTableCounts(): array
     {
@@ -126,6 +128,7 @@ class AdminStatusService
             SELECT 'bodacc_scan'       AS tbl, COUNT(*) AS cnt FROM bodacc_scan
             UNION ALL SELECT 'opportunity_scores', COUNT(*) FROM opportunity_scores
             UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
+            UNION ALL SELECT 'cibles_valorisees',   COUNT(*) FROM company_valuations cv INNER JOIN opportunity_scores os ON os.company_id = cv.company_id WHERE cv.valuation_median IS NOT NULL
             UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
             UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
             UNION ALL SELECT 'listings',            COUNT(*) FROM listings
@@ -184,7 +187,7 @@ class AdminStatusService
             ['label' => 'Adresse renseignée',                  'value' => (int) $c->with_address,                          'total' => $total,             'color' => 'blue'],
             ['label' => 'Dirigeant connu',                     'value' => (int) $c->with_officer,                          'total' => $isTarget,          'color' => 'indigo'],
             ['label' => 'Score M&A calculé',                   'value' => $scored,                                         'total' => $isTarget,          'color' => 'green'],
-            ['label' => 'Valorisation calculée',               'value' => $tableCounts['company_valuations'] ?? 0,         'total' => max(1, $scored),    'color' => 'emerald'],
+            ['label' => 'Valorisation calculée',               'value' => $tableCounts['cibles_valorisees'] ?? 0,          'total' => max(1, $scored),    'color' => 'emerald'],
             ['label' => 'Enrichi INPI',                        'value' => (int) $c->with_inpi,                             'total' => $total,             'color' => 'purple'],
             ['label' => 'Raisons de difficulté',               'value' => (int) $c->with_reasons,                           'total' => $isTarget,          'color' => 'cyan'],
             ['label' => 'Timeline procédure',                  'value' => (int) $c->with_timeline,                         'total' => $isTarget,          'color' => 'blue'],
@@ -277,13 +280,13 @@ class AdminStatusService
             [
                 'key' => 'decp',
                 'name' => 'DECP — Marchés Publics',
-                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV consolidé ~2 Go téléchargé et importé via decp:import → public_contracts (siren, montant, durée, date_fin_estimee, objet). Bonus "revenus contractualisés" dans ValuationCalculator (+5% à +30% selon montant actif).',
+                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV consolidé ~2 Go téléchargé et importé via decp:import → public_contracts (siren, montant, durée, date_fin_estimee, objet). La valorisation ne les lit pas (R67, ADR-016).',
                 'env_keys' => [],
                 'free' => true,
                 'rate_limit' => 'Sans objet — téléchargement CSV direct, aucun quota API',
                 'base_url' => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
                 'base_label' => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
-                'note' => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Après import : relancer valuation:calculate --no-interaction. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
+                'note' => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Rien à relancer après l\'import. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
             ],
         ];
 
@@ -329,11 +332,14 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Scoring Vendeur',            'schedule' => 'Quotidien à 00h30',        'command' => 'vendeur:calculate-scores',                                                   'description' => 'Probabilité de cession (table vendeur_scores) — 8 critères : AgeDirigeant, IntensiteSignaux, TypeSignaux, Anciennete, SecteurCession, RetardDepot, ListingDetected (+20 pts si SIREN dans listings), DissolutionAmiable (+12 pts si dissolution BODACC). Score normalisé sur 100 (total max 147 pts).'],
-            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score Reprise 0-100'],
-            ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',          'command' => 'valuation:calculate --only-targets',                                         'description' => 'Fourchette de prix'],
             ['name' => 'Presse M&A',                'schedule' => 'Quotidien à 06h30',        'command' => 'ma:watch-rss',                                                               'description' => '5 sources : La Tribune + Google News M&A + Google News OPA/Bourse + Google News PME + Maddyness → table ma_news. Extraction entités Claude Haiku 4.5 (batch 10, max_tokens 1300) — is_relevant, type_operation, montant, acheteur, cible, ville + Phase B : secteur/is_pme/pays_acheteur. ~49% pertinents, résolution SIREN auto. ~2€/mois.'],
-            ['name' => 'Chaîne de nuit', 'schedule' => 'Quotidien à 01h15', 'command' => 'taches:enchainer nuit', 'description' => 'Lit le BODACC, rattache et requalifie, puis met à jour l\'identité des entreprises, les dirigeants, les comptes et les tranches d\'effectif, et charge les stocks de l\'INPI quand un nouveau paraît (ADR-012, ADR-013, ADR-015)'],
+            ['name' => 'Chaîne de nuit', 'schedule' => 'Quotidien à 01h15', 'command' => 'taches:enchainer nuit', 'description' => 'Lit le BODACC, rattache et requalifie, puis met à jour l\'identité des entreprises, les dirigeants, les comptes et les tranches d\'effectif, charge les stocks de l\'INPI quand un nouveau paraît, puis calcule les scores (ADR-012, ADR-013, ADR-015, ADR-016)'],
+            ['name' => 'Scores — ventes', 'schedule' => 'Chaîne de nuit (01h15)', 'command' => 'scores:ecrire-ventes', 'description' => 'Écrit les preuves de vente : presse, jugements de plan de cession, ventes de fonds suivies de la radiation du cédant (table ventes)'],
+            ['name' => 'Scores — marque fragile', 'schedule' => 'Chaîne de nuit (01h15)', 'command' => 'scores:marquer-difficultes', 'description' => 'Écrit companies.health_status d\'après la procédure et le dernier exercice'],
+            ['name' => 'Scores — valorisation', 'schedule' => 'Chaîne de nuit (01h15)', 'command' => 'scores:valoriser', 'description' => 'Fourchette de prix de chaque cible et de chaque vendeur (table company_valuations)'],
+            ['name' => 'Scores — reprise', 'schedule' => 'Chaîne de nuit (01h15)', 'command' => 'scores:calculer-reprise', 'description' => 'Score reprise 0-100 de chaque cible (table opportunity_scores)'],
+            ['name' => 'Scores — vendeurs', 'schedule' => 'Chaîne de nuit (01h15)', 'command' => 'scores:calculer-vendeurs', 'description' => 'Population vendeur et score vendeur (tables vendeur_potentiels et vendeur_scores)'],
+            ['name' => 'Réchauffage Vendeur', 'schedule' => 'Quotidien à 08h', 'command' => 'vendeur:warm', 'description' => 'Recalcule les pages du module Vendeur après la chaîne de nuit'],
             ['name' => 'RNE — dirigeants modifiés', 'schedule' => 'Toutes les heures à :05, de 02h à 07h59', 'command' => 'dirigeants:rafraichir-modifies', 'description' => 'Relit au RNE les entreprises suivies dont une modification du BODACC cite la direction (150 par passage, hors de la chaîne)'],
             ['name' => 'RNE — dirigeants des cibles', 'schedule' => 'Toutes les heures à :05, de 08h à 15h59', 'command' => 'dirigeants:rafraichir-cibles', 'description' => 'Lit au RNE les dirigeants des cibles sans mandat du RNE (150 par passage, hors de la chaîne)'],
             ['name' => 'RNE — bilans PDF des cibles', 'schedule' => 'Toutes les heures à :05, de 16h à 23h59', 'command' => 'comptes:telecharger-bilans-pdf', 'description' => 'Télécharge au RNE la liste et les PDF des bilans des cibles (80 par passage, hors de la chaîne), lus ensuite par la chaîne'],
