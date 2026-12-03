@@ -16,22 +16,22 @@ class OpportunityScoreFactory extends Factory
             $score >= 75 => 'excellent',
             $score >= 60 => 'good',
             $score >= 40 => 'medium',
-            default      => 'low',
+            default => 'low',
         };
 
         return [
-            'score'    => $score,
-            'level'    => $level,
+            'score' => $score,
+            'level' => $level,
             'confidence' => $this->faker->randomElement(['high', 'medium', 'low']),
             'criteria_details' => [
-                'secteur'     => ['score' => $this->faker->numberBetween(5, 30), 'max' => 30],
-                'sante'       => ['score' => $this->faker->numberBetween(5, 25), 'max' => 25],
-                'taille'      => ['score' => $this->faker->numberBetween(0, 20), 'max' => 20],
-                'fraicheur'   => ['score' => $this->faker->numberBetween(2, 15), 'max' => 15],
+                'secteur' => ['score' => $this->faker->numberBetween(5, 30), 'max' => 30],
+                'sante' => ['score' => $this->faker->numberBetween(5, 25), 'max' => 25],
+                'taille' => ['score' => $this->faker->numberBetween(0, 20), 'max' => 20],
+                'fraicheur' => ['score' => $this->faker->numberBetween(2, 15), 'max' => 15],
                 'difficultes' => ['score' => $this->faker->numberBetween(0, 10), 'max' => 10],
             ],
             'recommendation' => $this->faker->sentence(),
-            'calculated_at'  => $this->faker->dateTimeBetween('-30 days', 'now'),
+            'calculated_at' => $this->faker->dateTimeBetween('-30 days', 'now'),
         ];
     }
 
