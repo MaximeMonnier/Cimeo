@@ -251,7 +251,7 @@ obligatoire (rejouée sans coupure, la commande élargirait des recherches voulu
 
 **Conséquences.** Un signet antérieur et non migré rétrécit en silence : compromis assumé, une passe
 qu'on peut relire coûte moins qu'un filtre faux à chaque lecture. La règle ne vaut que pour les
-filtres : une ligne stockée se recalcule depuis son code NAF (`naf:recompute-familles`).
+filtres : une ligne stockée se recalcule depuis son code NAF (`naf:recompute-familles` à l'origine ; depuis #576, rechargement du stock SIRENE et chaîne de nuit).
 
 ---
 

@@ -136,7 +136,7 @@ class NafServiceTest extends TestCase
      * Un filtre sur un slug DISPARU doit survivre à un éclatement d'éclatement.
      *
      * ⚠️ Une LIGNE stockée est ambiguë après un split et se recalcule depuis le code NAF
-     *    (`naf:recompute-familles`) ; un FILTRE sur un slug que plus aucune ligne ne porte, lui,
+     *    (rechargement du stock SIRENE) ; un FILTRE sur un slug que plus aucune ligne ne porte, lui,
      *    se traduit — il rendrait 0 sans rien signaler.
      *
      * @test

@@ -176,6 +176,10 @@ fi
 
 ## Déploiement avec changement de classement NAF
 
+> ⚠️ **Depuis la bascule des scores (#576), ne pas lancer les commandes des étapes 3 et 4** (`vendeur:rebuild-potentiels`,
+> `scoring:calculate`, `vendeur:calculate-scores`) : elles écrivent hors du domaine des scores, dont la chaîne de nuit
+> réécrit la famille et les scores de `vendeur_potentiels`. Cette section est reprise par #577.
+
 > À suivre **en plus** de `./deploy.sh` quand la livraison touche `resources/naf/familles.json`,
 > `config/naf.php` ou `NafService`. La famille est **calculée une fois puis STOCKÉE** : changer la
 > règle dans le code ne met pas à jour ce qui est déjà écrit, et les filtres portant les nouvelles
@@ -220,7 +224,7 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
 
 ### 2. Reclasser les familles stockées
 
-`naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second). Cette étape remplace le lancement de `naf:recompute-familles`, qui ne reclasse plus que `vendeur_potentiels` : l'étape 3 s'en charge.
+`naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second). `naf:recompute-familles` n'existe plus (#576) : la chaîne de nuit recopie dans `vendeur_potentiels` la famille de l'identité.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 
