@@ -20,8 +20,8 @@ use App\Models\OpportunityScore;
  *
  * Les écarts attendus sont ceux de la réécriture : une taille lue en tranche (tranche inconnue à 10 points, non plus « aucun
  * employé » à 5), une fraîcheur lue en mois entiers au jour de la comparaison (l'ancien score est figé à son calcul), des
- * difficultés sans raison à 5 points au lieu de 10, la présence de comptes cherchée par SIREN (elle ne change que la
- * recommandation), et le score d'une entreprise qui n'est plus cible, retiré.
+ * difficultés sans raison à 5 points au lieu de 10, la confiance qui lit la tranche d'effectif au lieu de `effectifs > 0`,
+ * la présence de comptes cherchée par SIREN (elle ne change que la recommandation), et le score d'une entreprise qui n'est plus cible, retiré.
  */
 final class ComparaisonReprise implements Comparable
 {

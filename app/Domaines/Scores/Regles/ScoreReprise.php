@@ -18,8 +18,9 @@ use Carbon\CarbonImmutable;
  * taille 20, fraîcheur 15, difficultés 10, additionnés sur 100. Les niveaux sont ceux de `NiveauOpportunite`. Règle
  * pure : l'entreprise lui est donnée, déjà lue, avec le jour du calcul.
  *
- * Points et paliers sont ceux de l'ancien barème (`App\Services\Scoring`) ; trois lectures changent : la taille se lit
- * en tranche d'effectif, la fraîcheur en mois entiers, et « aucune raison identifiée » vaut « inconnu ».
+ * Points et paliers sont ceux de l'ancien barème (`App\Services\Scoring`) ; quatre lectures changent : la taille se lit
+ * en tranche d'effectif (la confiance aussi, qui ne lit plus `effectifs > 0`), la fraîcheur en mois entiers, « aucune
+ * raison identifiée » vaut « inconnu », et la présence de comptes se cherche par SIREN.
  */
 final class ScoreReprise
 {
