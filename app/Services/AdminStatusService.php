@@ -119,6 +119,8 @@ class AdminStatusService
 
     /**
      * Un UNION remplace autant de COUNT séparés, un par compteur.
+     * `cibles_valorisees` : les cibles scorées dont la valorisation est estimable, sur le total des cibles scorées ;
+     * ni les vendeurs valorisés ni les valorisations « non estimables » (ADR-016) n'y entrent.
      */
     private function fetchTableCounts(): array
     {
@@ -126,6 +128,7 @@ class AdminStatusService
             SELECT 'bodacc_scan'       AS tbl, COUNT(*) AS cnt FROM bodacc_scan
             UNION ALL SELECT 'opportunity_scores', COUNT(*) FROM opportunity_scores
             UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
+            UNION ALL SELECT 'cibles_valorisees',   COUNT(*) FROM company_valuations cv INNER JOIN opportunity_scores os ON os.company_id = cv.company_id WHERE cv.valuation_median IS NOT NULL
             UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
             UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
             UNION ALL SELECT 'listings',            COUNT(*) FROM listings
@@ -184,7 +187,7 @@ class AdminStatusService
             ['label' => 'Adresse renseignée',                  'value' => (int) $c->with_address,                          'total' => $total,             'color' => 'blue'],
             ['label' => 'Dirigeant connu',                     'value' => (int) $c->with_officer,                          'total' => $isTarget,          'color' => 'indigo'],
             ['label' => 'Score M&A calculé',                   'value' => $scored,                                         'total' => $isTarget,          'color' => 'green'],
-            ['label' => 'Valorisation calculée',               'value' => $tableCounts['company_valuations'] ?? 0,         'total' => max(1, $scored),    'color' => 'emerald'],
+            ['label' => 'Valorisation calculée',               'value' => $tableCounts['cibles_valorisees'] ?? 0,          'total' => max(1, $scored),    'color' => 'emerald'],
             ['label' => 'Enrichi INPI',                        'value' => (int) $c->with_inpi,                             'total' => $total,             'color' => 'purple'],
             ['label' => 'Raisons de difficulté',               'value' => (int) $c->with_reasons,                           'total' => $isTarget,          'color' => 'cyan'],
             ['label' => 'Timeline procédure',                  'value' => (int) $c->with_timeline,                         'total' => $isTarget,          'color' => 'blue'],

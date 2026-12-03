@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ModuleCessions;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
+use App\Models\CompanyValuation;
 use App\Repository\CessionsRepository;
 use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
@@ -183,7 +184,8 @@ class StatsController extends Controller
                 FROM opportunity_scores
             ");
 
-            $valorisees = DB::table('company_valuations')->count();
+            // Une valorisation « non estimable » (fourchette vide, ADR-016) n'est pas comptée.
+            $valorisees = CompanyValuation::query()->whereNotNull('valuation_median')->count();
 
             // 3a. BodaccScan counts
             if (! $allYears) {
