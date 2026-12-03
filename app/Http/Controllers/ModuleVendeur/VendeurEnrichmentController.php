@@ -13,7 +13,8 @@ class VendeurEnrichmentController extends Controller
 
     /**
      * Recalcule le score vendeur d'un SIREN par la porte des scores : la même note que la nuit, à la date d'aujourd'hui
-     * (ADR-016, R53).
+     * (ADR-016, R53). Une note changée change la génération des scores : les pages du module Vendeur se recalculent à
+     * leur première lecture, jusqu'au `vendeur:warm` suivant.
      *
      * POST /api/module-vendeur/vendeurs/{siren}/recalculate-score
      */

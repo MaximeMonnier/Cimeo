@@ -30,8 +30,8 @@ class RecomputeOpportunityLevelsCommand extends Command
     /**
      * Tables portant un niveau figé → [colonne de score, colonne de niveau].
      *
-     * ⚠️ `vendeur_potentiels` est reconstruite chaque nuit par `vendeur:rebuild-potentiels` — la
-     *    traiter ici évite seulement d'attendre 00h45.
+     * ⚠️ Depuis la bascule (#576), la chaîne de nuit recopie le niveau dans `vendeur_potentiels` par
+     *    l'empreinte de `scores:calculer-vendeurs` ; cette commande, plus à lancer, sort en #577.
      */
     private const CIBLES = [
         'opportunity_scores' => ['score', 'level'],
