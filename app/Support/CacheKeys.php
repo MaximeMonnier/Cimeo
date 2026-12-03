@@ -126,6 +126,13 @@ final class CacheKeys
         Cache::forever(self::GENERATION_SCORES, self::generationScores() + 1);
     }
 
+    /** Les écrans lisent des agrégats de scores et de valorisations mis en cache : une écriture des scores reprise ou des valorisations les périme. */
+    public static function perimerLesScores(): void
+    {
+        self::changerGenerationScores();
+        Cache::deleteMultiple(self::ALL_SCORE_DEPENDENT);
+    }
+
     // ⚠️ Bump collectif du 19/08/2026 (ADR-008) : les clés ci-dessous portent le slug de famille
     //    BRUT, l'expansion ayant lieu à l'intérieur de la méthode cachée. `restauration` et
     //    `commerce_distribution` ne s'étendent plus — même clé, valeur différente, TTL jusqu'à 26 h.
