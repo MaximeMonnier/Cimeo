@@ -15,6 +15,7 @@ return [
         'comptes' => \App\Domaines\Comptes\Comparaison\ComparaisonComptes::class,
         'effectifs' => \App\Domaines\Effectifs\Comparaison\ComparaisonEffectifs::class,
         'vendeurs' => \App\Domaines\Scores\Comparaison\ComparaisonVendeurs::class,
+        'reprise' => \App\Domaines\Scores\Comparaison\ComparaisonReprise::class,
     ],
 
 ];
