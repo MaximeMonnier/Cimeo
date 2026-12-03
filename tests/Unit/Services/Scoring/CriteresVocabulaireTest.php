@@ -35,7 +35,7 @@ class CriteresVocabulaireTest extends TestCase
     public function test_les_valeurs_metier_citees_par_les_criteres_existent_reellement(): void
     {
         $vocabulaires = $this->vocabulaires();
-        $fautifs      = [];
+        $fautifs = [];
 
         foreach ($this->fichiersScoring() as $fichier) {
             $code = $this->sansCommentaires(file_get_contents($fichier));
@@ -76,8 +76,8 @@ class CriteresVocabulaireTest extends TestCase
 
         $this->assertSame([], $fautifs, sprintf(
             "%d valeur(s) métier inexistante(s) dans un critère de scoring :\n  %s\n\n"
-            . "Ces branches sont MORTES — la comparaison ne matchera jamais et le score tombe au\n"
-            . "plancher sans qu'aucune erreur ne soit levée.",
+            ."Ces branches sont MORTES — la comparaison ne matchera jamais et le score tombe au\n"
+            ."plancher sans qu'aucune erreur ne soit levée.",
             count($fautifs),
             implode("\n  ", $fautifs)
         ));
@@ -95,7 +95,7 @@ class CriteresVocabulaireTest extends TestCase
             $etiquettes = $this->etiquettesDuCaseSignaux(file_get_contents(base_path($chemin)));
 
             $this->assertNotSame([], $etiquettes, "Aucun CASE de types de signaux trouvé dans {$chemin} — "
-                . 'la requête productrice a bougé, ce test ne garde plus rien.');
+                .'la requête productrice a bougé, ce test ne garde plus rien.');
 
             $produits[$chemin] = $etiquettes;
         }
@@ -103,8 +103,8 @@ class CriteresVocabulaireTest extends TestCase
         $reference = reset($produits);
 
         foreach ($produits as $chemin => $etiquettes) {
-            $this->assertSame($reference, $etiquettes, "Les producteurs de `types_signaux` ont divergé : "
-                . "{$chemin} n'émet pas les mêmes étiquettes que " . array_key_first($produits) . '.');
+            $this->assertSame($reference, $etiquettes, 'Les producteurs de `types_signaux` ont divergé : '
+                ."{$chemin} n'émet pas les mêmes étiquettes que ".array_key_first($produits).'.');
         }
 
         $code = file_get_contents(base_path('app/Services/Scoring/Criteria/Vendeur/TypeSignauxCriterion.php'));
@@ -114,7 +114,7 @@ class CriteresVocabulaireTest extends TestCase
 
         $this->assertSame([], array_values(array_diff($m[1], $reference)), sprintf(
             "TypeSignauxCriterion lit des types que le SQL ne produit pas.\n"
-            . "Produits : %s\nLus : %s",
+            ."Produits : %s\nLus : %s",
             implode(', ', $reference),
             implode(', ', $m[1])
         ));
@@ -128,7 +128,7 @@ class CriteresVocabulaireTest extends TestCase
     public function test_les_niveaux_et_confiances_vendeur_couvrent_exactement_leurs_enums(): void
     {
         $paires = [
-            'level'      => ['resolveLevel', SchemaEnum::values('vendeur_scores', 'level')],
+            'level' => ['resolveLevel', SchemaEnum::values('vendeur_scores', 'level')],
             'confidence' => ['resolveConfidence', SchemaEnum::values('vendeur_scores', 'confidence')],
         ];
 
@@ -141,7 +141,7 @@ class CriteresVocabulaireTest extends TestCase
 
             $this->assertSame($enum, $produits, sprintf(
                 "VendeurScorer::%s() et l'enum vendeur_scores.%s ont divergé.\n"
-                . "Enum : %s\nProduits : %s",
+                ."Enum : %s\nProduits : %s",
                 $methode, $colonne, implode(', ', $enum), implode(', ', $produits)
             ));
         }
@@ -158,15 +158,15 @@ class CriteresVocabulaireTest extends TestCase
     public function test_le_bareme_secteur_couvre_exactement_les_familles_naf(): void
     {
         $classees = SecteurCessionCriterion::famillesClassees();
-        $connues  = array_keys(config('naf.familles', []));
+        $connues = array_keys(config('naf.familles', []));
 
         sort($classees);
         sort($connues);
 
         $this->assertSame($connues, $classees, sprintf(
             "Le barème de SecteurCessionCriterion a divergé de config('naf.familles').\n"
-            . "Non classées (tomberaient au plancher en silence) : %s\n"
-            . "Classées mais inexistantes (branches mortes)      : %s",
+            ."Non classées (tomberaient au plancher en silence) : %s\n"
+            .'Classées mais inexistantes (branches mortes)      : %s',
             implode(', ', array_diff($connues, $classees)) ?: '—',
             implode(', ', array_diff($classees, $connues)) ?: '—'
         ));
@@ -181,7 +181,7 @@ class CriteresVocabulaireTest extends TestCase
         $noms = [];
 
         foreach (glob(base_path('app/Services/Scoring/Criteria/Vendeur/*.php')) as $fichier) {
-            $classe = 'App\\Services\\Scoring\\Criteria\\Vendeur\\' . basename($fichier, '.php');
+            $classe = 'App\\Services\\Scoring\\Criteria\\Vendeur\\'.basename($fichier, '.php');
 
             if (! class_exists($classe) || ! is_subclass_of($classe, VendeurCriterionInterface::class)) {
                 continue;
@@ -199,7 +199,7 @@ class CriteresVocabulaireTest extends TestCase
 
         $this->assertSame($noms, $libelles, sprintf(
             "Critères et libellés de VendeurScorer ont divergé.\n"
-            . "Critères : %s\nLibellés : %s",
+            ."Critères : %s\nLibellés : %s",
             implode(', ', $noms), implode(', ', $libelles)
         ));
     }
@@ -214,13 +214,13 @@ class CriteresVocabulaireTest extends TestCase
         $familles = array_keys(config('naf.familles', []));
 
         $this->assertNotSame([], $familles, 'config(naf.familles) est vide — la source du vocabulaire '
-            . 'des familles a bougé, ce contrôle ne garde plus rien.');
+            .'des familles a bougé, ce contrôle ne garde plus rien.');
 
         return [
-            'famille'           => $familles,
-            'health_status'     => SchemaEnum::values('companies', 'health_status'),
+            'famille' => $familles,
+            'health_status' => SchemaEnum::values('companies', 'health_status'),
             'difficulty_reason' => SchemaEnum::values('difficulty_reasons', 'reason'),
-            'listing_source'    => $this->sourcesDeListings(),
+            'listing_source' => $this->sourcesDeListings(),
         ];
     }
 
@@ -310,7 +310,7 @@ class CriteresVocabulaireTest extends TestCase
     private function corpsDeMethode(string $classe, string $methode): string
     {
         $reflexion = new \ReflectionMethod($classe, $methode);
-        $lignes    = file($reflexion->getFileName());
+        $lignes = file($reflexion->getFileName());
 
         return implode('', array_slice(
             $lignes,
@@ -322,7 +322,7 @@ class CriteresVocabulaireTest extends TestCase
     /** @return list<string> */
     private function fichiersScoring(): array
     {
-        $fichiers  = [];
+        $fichiers = [];
         $iterateur = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator(base_path('app/Services/Scoring'), \FilesystemIterator::SKIP_DOTS)
         );
@@ -355,6 +355,6 @@ class CriteresVocabulaireTest extends TestCase
 
     private function relatif(string $chemin): string
     {
-        return str_replace(base_path() . '/', '', $chemin);
+        return str_replace(base_path().'/', '', $chemin);
     }
 }
