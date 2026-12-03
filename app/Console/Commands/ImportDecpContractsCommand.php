@@ -233,7 +233,7 @@ class ImportDecpContractsCommand extends Command
         );
 
         if (! $dryRun && $stats['inserted'] > 0) {
-            $this->info('Import terminé. Lance maintenant : php artisan valuation:calculate --no-interaction');
+            $this->info('Import terminé. Rien à relancer : la valorisation ne lit pas les marchés publics (ADR-016).');
         }
 
         return self::SUCCESS;

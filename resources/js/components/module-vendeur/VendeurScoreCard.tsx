@@ -90,8 +90,8 @@ export function VendeurScoreCard({ vendeurScore }: VendeurScoreCardProps) {
                 <CardContent>
                     <p className="text-sm text-muted-foreground">
                         Le score de probabilité de cession n'a pas encore été
-                        calculé. Il sera disponible après le prochain passage du
-                        cron quotidien (00h30).
+                        calculé. Il sera disponible après la prochaine nuit, ou
+                        par le bouton « Recalcul score ».
                     </p>
                 </CardContent>
             </Card>

@@ -324,11 +324,8 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                     </div>
                 ) : (
                     <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                        Aucune valorisation disponible pour l'intersection —
-                        lancez{' '}
-                        <code className="rounded bg-muted px-1 font-mono">
-                            php artisan valuation:calculate
-                        </code>
+                        Aucune valorisation disponible pour l'intersection :
+                        elle est calculée par la chaîne de nuit.
                     </div>
                 )}
 
