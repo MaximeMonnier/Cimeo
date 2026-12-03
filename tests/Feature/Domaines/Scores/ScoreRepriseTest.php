@@ -171,7 +171,7 @@ test('la note additionne les critères sur 100 et en tire le niveau de NiveauOpp
         ->and($note->niveau)->toBe('excellent');
 });
 
-test('le pire cas d\'une cible est noté 38 et classé faible', function (): void {
+test('une cible sans NAF, au plus bas sur les autres critères, est notée 38 et classée faible', function (): void {
     // Secteur 15 (sans NAF) + taille 5 + santé 12 + fraîcheur 4 + difficultés 2 = 38 sur 100.
     $note = laNoteDeLaReprise([
         'codeNaf' => null, 'sante' => 'liquidation', 'tranche' => '00',
