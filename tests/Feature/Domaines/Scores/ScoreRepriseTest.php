@@ -55,7 +55,7 @@ test('la taille se lit en tranche : inconnue à 10, aucun employé à 5', functi
     'tranche vide' => ['', 10, 'Effectifs inconnus'],
     'tranche hors liste' => ['99', 10, 'Effectifs inconnus'],
     'tranche 00' => ['00', 5, '0 salarié - Aucun employé'],
-    'unité non employeuse' => ['NN', 5, 'Non employeur - Aucun employé'],
+    'unité non employeuse ou non déclarée' => ['NN', 10, 'Effectifs inconnus'],
     '1 ou 2 salariés' => ['01', 12, '1 ou 2 salariés - TPE (1-5 employés)'],
     '3 à 5 salariés' => ['02', 12, '3 à 5 salariés - TPE (1-5 employés)'],
     '6 à 9 salariés' => ['03', 16, '6 à 9 salariés - Petite équipe (6-9)'],

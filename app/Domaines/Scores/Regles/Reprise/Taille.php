@@ -6,8 +6,9 @@ use App\Support\TrancheEffectif;
 
 /**
  * Taille de l'entreprise : 20 points au plus, lue en tranche d'effectif (ADR-015). Une tranche vide ou inconnue
- * est « Effectifs inconnus », 10 points : elle ne vaut pas « aucun employé ». Les codes `NN` (unité non employeuse) et
- * `00` (aucun salarié au 31 décembre) valent « Aucun employé », 5 points ; une tranche salariée vaut le palier de
+ * est « Effectifs inconnus », 10 points : elle ne vaut pas « aucun employé ». Le code `NN` aussi : l'INSEE l'écrit à la
+ * place des valeurs vides (ADR-015), il ne dit pas que l'unité n'a aucun salarié. Seul `00` (aucun salarié au 31 décembre)
+ * vaut « Aucun employé », 5 points ; une tranche salariée vaut le palier de
  * l'ancien barème où tombent ses salariés, lu par le code et non par `TrancheEffectif::approxHeadcount()` : celui-ci
  * range « 200 à 249 salariés » à 300, au-dessus du palier « 101-250 ».
  */
@@ -20,6 +21,8 @@ final class Taille
     public const INCONNUE = 10;
 
     public const AUCUN_EMPLOYE = 5;
+
+    private const NON_EMPLOYEUR = 'NN';
 
     private const TPE = [12, 'TPE (1-5 employés)'];
 
@@ -55,7 +58,7 @@ final class Taille
         $code = trim((string) $tranche);
         $libelle = TrancheEffectif::label($code);
 
-        if ($libelle === null) {
+        if ($libelle === null || $code === self::NON_EMPLOYEUR) {
             return ['score' => self::INCONNUE, 'max' => self::MAX, 'details' => 'Effectifs inconnus'];
         }
 
