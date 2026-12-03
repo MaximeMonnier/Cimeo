@@ -9,13 +9,15 @@ use Carbon\CarbonImmutable;
  */
 final class ChangementDeCapital
 {
+    public const MOTS = ['capital'];
+
     /**
      * @param  iterable<Modification>  $modifications
      */
     public static function a(iterable $modifications, CarbonImmutable $au): bool
     {
         foreach (Modification::recentes($modifications, $au) as $modification) {
-            if ($modification->cite(['capital'])) {
+            if ($modification->cite(self::MOTS)) {
                 return true;
             }
         }

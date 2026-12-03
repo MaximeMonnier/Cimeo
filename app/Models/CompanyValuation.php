@@ -14,9 +14,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $siren
  * @property string|null $base
  * @property string|null $empreinte
- * @property int $valuation_min
- * @property int $valuation_median
- * @property int $valuation_max
+ * @property int|null $valuation_min
+ * @property int|null $valuation_median
+ * @property int|null $valuation_max
  * @property string $confidence
  * @property array $methods_used
  * @property string|null $explanation
@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $calculated_at
  * @property \Illuminate\Support\Carbon $created_at
  * @property \Illuminate\Support\Carbon $updated_at
- * @property-read Company $company
+ * @property-read Company|null $company  vide pour un vendeur sans ligne `companies` (ADR-016)
  */
 class CompanyValuation extends Model
 {
@@ -72,27 +72,6 @@ class CompanyValuation extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
-    }
-
-    /**
-     * Formate la valorisation médiane
-     */
-    public function getFormattedMedianAttribute(): string
-    {
-        return number_format($this->valuation_median, 0, ',', ' ').' €';
-    }
-
-    /**
-     * Formate la fourchette de valorisation
-     */
-    public function getFormattedRangeAttribute(): string
-    {
-        return sprintf(
-            '%s - %s - %s',
-            number_format($this->valuation_min, 0, ',', ' ').' €',
-            number_format($this->valuation_median, 0, ',', ' ').' €',
-            number_format($this->valuation_max, 0, ',', ' ').' €'
-        );
     }
 
     /**

@@ -2,7 +2,6 @@
 
 namespace App\Domaines\Scores\Ecriture;
 
-use App\Support\CacheKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -24,7 +23,7 @@ final class Empreintes
      */
     public static function aRecalculer(Builder $lignes, string $colonneCle, array $actuelles): array
     {
-        $stockees = $lignes->clone()->whereIn($colonneCle, array_keys($actuelles))->pluck('empreinte', $colonneCle);
+        $stockees = $lignes->clone()->whereIn($colonneCle, array_map('strval', array_keys($actuelles)))->pluck('empreinte', $colonneCle);
 
         return array_values(array_filter(
             array_map('strval', array_keys($actuelles)),
@@ -47,9 +46,6 @@ final class Empreintes
             return 0;
         }
 
-        $retirees = $sorties->first()::query()->whereKey($sorties->modelKeys())->delete();
-        CacheKeys::changerGenerationScores();
-
-        return $retirees;
+        return $sorties->first()::query()->whereKey($sorties->modelKeys())->delete();
     }
 }

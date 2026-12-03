@@ -3,6 +3,9 @@
 namespace App\Domaines\Scores\Regles;
 
 use App\Domaines\Procedures\Regles\Etat;
+use App\Domaines\Scores\Regles\Signaux\Modification;
+use App\Models\CompanyOfficer;
+use App\Models\FinancialData;
 use Carbon\CarbonInterface;
 
 /**
@@ -13,6 +16,7 @@ final readonly class EntrepriseALaDate
 {
     /**
      * @param  list<CarbonInterface>  $ventes  dates des ventes publiées au plus tard à cette date
+     * @param  list<Modification>  $modifications  celles publiées dans les 24 mois qui précèdent cette date
      */
     public function __construct(
         public string $siren,
@@ -33,6 +37,9 @@ final readonly class EntrepriseALaDate
         public bool $changementDeCapital,
         public bool $changementDeSiege,
         public array $ventes,
+        public array $modifications = [],
+        public ?CompanyOfficer $dirigeantPrincipal = null,
+        public ?FinancialData $dernierExercice = null,
     ) {}
 
     public function enProcedure(): bool

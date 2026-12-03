@@ -2,6 +2,8 @@
 
 namespace App\Domaines\Scores\Regles\Signaux;
 
+use App\Domaines\Scores\Regles\TauxDeVente;
+
 /**
  * Le compte, par signal et par palier, des entreprises porteuses et de celles qui ont vendu dans
  * l'horizon (ADR-016). Règle pure : la tâche lui donne les paliers de chaque entreprise de la population.
@@ -34,7 +36,7 @@ final class MesureDesSignaux
     public function lignes(): array
     {
         $population = $this->comptes[self::POPULATION] ?? ['porteurs' => 0, 'vendues' => 0];
-        $tauxDePopulation = self::taux($population);
+        $tauxDePopulation = TauxDeVente::taux($population);
         $parSignal = [];
 
         foreach ($this->comptes as $cle => $compte) {
@@ -59,13 +61,13 @@ final class MesureDesSignaux
      */
     private static function ligne(string $signal, string $palier, array $compte, ?float $tauxDePopulation): array
     {
-        $taux = self::taux($compte);
+        $taux = TauxDeVente::taux($compte);
 
         return $compte + [
             'signal' => $signal,
             'palier' => $palier,
             'taux' => $taux,
-            'rapport' => $taux === null || $tauxDePopulation === null || $tauxDePopulation === 0.0 ? null : $taux / $tauxDePopulation,
+            'rapport' => TauxDeVente::rapport($taux, $tauxDePopulation),
         ];
     }
 
@@ -74,13 +76,5 @@ final class MesureDesSignaux
         $this->comptes[$cle] ??= ['porteurs' => 0, 'vendues' => 0];
         $this->comptes[$cle]['porteurs']++;
         $this->comptes[$cle]['vendues'] += $vendue ? 1 : 0;
-    }
-
-    /**
-     * @param  array{porteurs: int, vendues: int}  $compte
-     */
-    private static function taux(array $compte): ?float
-    {
-        return $compte['porteurs'] === 0 ? null : $compte['vendues'] / $compte['porteurs'];
     }
 }

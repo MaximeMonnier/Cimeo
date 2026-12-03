@@ -73,6 +73,7 @@ final class LectureSignaux
             $mandatsDuSiren = $mandats->get($siren, collect());
             $modificationsDuSiren = $modifications->get($siren, collect());
             $etat = EtatProcedure::calculer($annonces->get($siren, collect()));
+            $principal = AgeDuDirigeant::principal($mandatsDuSiren, $au);
             $creationDuStock = self::date($unite?->date_creation);
             $creation = Anciennete::enAnnees([$entreprise?->creation_date, $creationDuStock], $au);
             $codeNaf = $entreprise?->naf_code ?? $unite?->code_naf;
@@ -99,6 +100,9 @@ final class LectureSignaux
                 changementDeCapital: ChangementDeCapital::a($modificationsDuSiren, $au),
                 changementDeSiege: ChangementDeSiege::a($modificationsDuSiren, $au),
                 ventes: $ventes->get($siren, collect())->pluck('vendue_le')->all(),
+                modifications: $modificationsDuSiren->values()->all(),
+                dirigeantPrincipal: $principal,
+                dernierExercice: $dernier,
             );
         }
 

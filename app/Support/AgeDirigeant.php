@@ -12,11 +12,12 @@ namespace App\Support;
  *    détail — c'est l'âge auquel on ACHÈTE un fonds. S'en servir comme référence « âge de vente »
  *    inverserait le signal.
  *
- * Les seuils ci-dessous décrivent le CÉDANT, et viennent du seul modèle du projet qui le décrit :
- * `AgeDirigeantCriterion`, critère le plus lourd du score vendeur (30 points sur 100).
+ * Les seuils ci-dessous décrivent le CÉDANT, et viennent de l'ancien critère du score vendeur
+ * (`AgeDirigeantCriterion`). Le poids de l'âge est celui de l'ADR-016 : aucun point dans le barème
+ * (`App\Domaines\Scores\Regles\ScoreVendeur`), l'âge n'étant pas mesurable sur le passé ; il reste lu et montré.
  *
  * Deux usages :
- *   - le scoring (`AgeDirigeantCriterion`) consomme les seuils ;
+ *   - la mesure des signaux (`Paliers`) range l'âge selon ces seuils, et l'ancien critère les consomme encore ;
  *   - la carte d'accueil s'en sert pour son filtre par tranche et pour colorer l'âge affiché
  *     (miroir front : `resources/js/lib/utils.ts` → `getAgeZone`).
  */
@@ -37,6 +38,7 @@ final class AgeDirigeant
      * Mêmes bornes que `AgeDirigeantCriterion`, qui écarte ces valeurs du scoring.
      */
     public const MIN_PLAUSIBLE = 18;
+
     public const MAX_PLAUSIBLE = 110;
 
     /** Un âge exploitable, ou null. */
@@ -91,7 +93,7 @@ final class AgeDirigeant
             : null;
 
         $bornAfter = $ageMax !== null
-            ? date('Y-m-d', strtotime('-' . ($ageMax + 1) . ' years'))
+            ? date('Y-m-d', strtotime('-'.($ageMax + 1).' years'))
             : null;
 
         return [$bornBefore, $bornAfter];
