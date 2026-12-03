@@ -375,7 +375,7 @@ Validée par l'utilisateur le 2026-11-04.
 Signaux qui classent, ceux qui ont annoncé une vente d'entreprise entière dans les deux ans sur le
 passé : changement de capital, changements de dirigeant, chiffre d'affaires de 2 M€ ou plus, perte
 au dernier exercice, changement de siège, ancienneté de 20 ans ou plus ; une annonce de mise en
-vente publiée place en tête. Ne classent pas : le secteur, l'âge du dirigeant, le retard de dépôt
+vente au greffe ou dans un journal d'annonces légales place en tête, une autre annonce aide moins. Ne classent pas : le secteur, l'âge du dirigeant, le retard de dépôt
 des comptes, la dissolution amiable, l'effectif. Points et niveaux : `DECISIONS.md`, ADR-016,
 « Barème du score vendeur ». Validés par l'utilisateur le 2026-12-03.
 
