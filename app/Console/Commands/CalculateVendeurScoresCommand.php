@@ -31,7 +31,7 @@ class CalculateVendeurScoresCommand extends Command
         $this->newLine();
 
         // Fenêtre 24 mois (même logique que VendeurRepository)
-        $cutoff    = now()->subMonths(24)->format('Y-m-d');
+        $cutoff = now()->subMonths(24)->format('Y-m-d');
         $scanYears = $this->resolveScanYears();
 
         $cessionSub = DB::table('bodacc_scan')
@@ -120,6 +120,7 @@ class CalculateVendeurScoresCommand extends Command
 
         if ($total === 0) {
             $this->warn('Aucun vendeur potentiel à traiter.');
+
             return self::SUCCESS;
         }
 
@@ -127,7 +128,7 @@ class CalculateVendeurScoresCommand extends Command
         $this->newLine();
 
         $stats = ['processed' => 0, 'tres_probable' => 0, 'probable' => 0, 'possible' => 0, 'faible' => 0, 'errors' => 0];
-        $bar   = $this->output->createProgressBar($total);
+        $bar = $this->output->createProgressBar($total);
         $bar->setFormat('very_verbose');
 
         $processed = 0;
@@ -138,20 +139,20 @@ class CalculateVendeurScoresCommand extends Command
                 }
 
                 try {
-                    $data         = (array) $row;
+                    $data = (array) $row;
                     $vendeurScore = $scorer->score($data);
 
                     DB::table('vendeur_scores')->updateOrInsert(
                         ['siren' => $data['siren']],
                         [
-                            'score'          => $vendeurScore->score,
-                            'level'          => $vendeurScore->level,
-                            'confidence'     => $vendeurScore->confidence,
-                            'details'        => json_encode($vendeurScore->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
+                            'score' => $vendeurScore->score,
+                            'level' => $vendeurScore->level,
+                            'confidence' => $vendeurScore->confidence,
+                            'details' => json_encode($vendeurScore->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
                             'recommendation' => $vendeurScore->recommendation,
-                            'calculated_at'  => now(),
-                            'updated_at'     => now(),
-                            'created_at'     => now(),
+                            'calculated_at' => now(),
+                            'updated_at' => now(),
+                            'created_at' => now(),
                         ]
                     );
 
@@ -183,10 +184,10 @@ class CalculateVendeurScoresCommand extends Command
                 ['SIRENs traités', $stats['processed']],
                 ['Erreurs', $stats['errors']],
                 ['', ''],
-                ['Tres probable (>=70)', $stats['tres_probable'] . ' (' . $this->pct($stats['tres_probable'], $stats['processed']) . ')'],
-                ['Probable (50-69)', $stats['probable'] . ' (' . $this->pct($stats['probable'], $stats['processed']) . ')'],
-                ['Possible (30-49)', $stats['possible'] . ' (' . $this->pct($stats['possible'], $stats['processed']) . ')'],
-                ['Faible (<30)', $stats['faible'] . ' (' . $this->pct($stats['faible'], $stats['processed']) . ')'],
+                ['Tres probable (>=70)', $stats['tres_probable'].' ('.$this->pct($stats['tres_probable'], $stats['processed']).')'],
+                ['Probable (50-69)', $stats['probable'].' ('.$this->pct($stats['probable'], $stats['processed']).')'],
+                ['Possible (30-49)', $stats['possible'].' ('.$this->pct($stats['possible'], $stats['processed']).')'],
+                ['Faible (<30)', $stats['faible'].' ('.$this->pct($stats['faible'], $stats['processed']).')'],
             ]
         );
 
@@ -209,6 +210,6 @@ class CalculateVendeurScoresCommand extends Command
             return '0%';
         }
 
-        return round(($value / $total) * 100, 1) . '%';
+        return round(($value / $total) * 100, 1).'%';
     }
 }

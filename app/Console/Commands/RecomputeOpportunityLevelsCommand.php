@@ -43,11 +43,12 @@ class RecomputeOpportunityLevelsCommand extends Command
         set_time_limit(0);
 
         $dryRun = (bool) $this->option('dry-run');
-        $total  = 0;
+        $total = 0;
 
         foreach (self::CIBLES as $table => [$colonneScore, $colonneNiveau]) {
             if (! DB::getSchemaBuilder()->hasTable($table)) {
                 $this->warn("{$table} absente — ignorée.");
+
                 continue;
             }
 
@@ -69,7 +70,7 @@ class RecomputeOpportunityLevelsCommand extends Command
         ));
 
         $this->newLine();
-        $this->info(number_format($total, 0, ',', ' ') . ' ligne(s) reclassée(s). Caches purgés.');
+        $this->info(number_format($total, 0, ',', ' ').' ligne(s) reclassée(s). Caches purgés.');
 
         return self::SUCCESS;
     }
