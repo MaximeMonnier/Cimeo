@@ -42,7 +42,7 @@ class AnneesEcritesEnDurTest extends TestCase
         $this->annonce(['siren' => '400000001', 'type_annonce' => 'cession_fonds', 'date_publication' => '2025-06-01']);
         $this->annonce(['siren' => '400000002', 'type_annonce' => 'cession_fonds', 'date_publication' => now()->toDateString()]);
 
-        // `getStats` lit d'abord le cache (`CacheKeys::VENDEUR_STATS`).
+        // `getStats` lit d'abord le cache (`CacheKeys::vendeurStats()`).
         Cache::flush();
 
         // Défaut corrigé par D6 (#196) : l'acquéreur de l'année en cours est compté.

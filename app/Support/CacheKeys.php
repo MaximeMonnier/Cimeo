@@ -126,7 +126,7 @@ final class CacheKeys
         Cache::forever(self::GENERATION_SCORES, self::generationScores() + 1);
     }
 
-    /** Les écrans lisent des agrégats de scores et de valorisations mis en cache : une écriture des scores reprise ou des valorisations les périme. */
+    /** Les écrans lisent des agrégats de scores, de valorisations et de la marque « fragile » mis en cache : une écriture de l'un d'eux les périme. */
     public static function perimerLesScores(): void
     {
         self::changerGenerationScores();
@@ -141,33 +141,42 @@ final class CacheKeys
     //    (son md5 change seul), la seconde ignore délibérément la famille.
 
     // ── Module Vendeur ───────────────────────────────────────────────────────────────────
-    // Les 7 premières sont purgées par `vendeur:rebuild-potentiels` (00h45) et, pour deux
-    // d'entre elles, par `vendeur:calculate-scores` (00h30) — d'où le désalignement historique.
+    // Les 7 premières lisent les scores : elles portent la génération des scores, qu'une écriture
+    // du domaine `Scores` change, et `vendeur:warm` les recrée après la chaîne de nuit (ADR-016).
 
-    const VENDEUR_STATS = 'vendeur.stats.v7';
+    public static function vendeurStats(): string
+    {
+        return 'vendeur.stats.v7.g'.self::generationScores();
+    }
 
-    const VENDEUR_FAMILLES = 'vendeur.familles.v5';
+    public static function vendeurFamilles(): string
+    {
+        return 'vendeur.familles.v5.g'.self::generationScores();
+    }
 
-    const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v5';
+    public static function vendeurDepartements(): string
+    {
+        return 'vendeur.departements.v5.g'.self::generationScores();
+    }
 
     public static function vendeurTop(int $limit): string
     {
-        return "vendeur.top_{$limit}.v5";
+        return "vendeur.top_{$limit}.v5.g".self::generationScores();
     }
 
     public static function vendeurAnalyse(string $famille): string
     {
-        return 'vendeur.analyse.v9.'.md5($famille);
+        return 'vendeur.analyse.v9.g'.self::generationScores().'.'.md5($famille);
     }
 
     public static function vendeurCarteGeo(string $famille): string
     {
-        return 'vendeur.carte_geo.v7.'.md5($famille);
+        return 'vendeur.carte_geo.v7.g'.self::generationScores().'.'.md5($famille);
     }
 
     public static function vendeurSignauxMensuel(int $months, string $famille): string
     {
-        return 'vendeur.signaux_mensuel.v6.'.$months.'.'.md5($famille);
+        return 'vendeur.signaux_mensuel.v6.g'.self::generationScores().'.'.$months.'.'.md5($famille);
     }
 
     /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */

@@ -132,7 +132,7 @@ class RecomputeNafFamillesCommand extends Command
         foreach ([
             CacheKeys::CARTE_OPPORTUNITES,
             CacheKeys::CARTE_VENDEURS,
-            CacheKeys::VENDEUR_FAMILLES,
+            CacheKeys::vendeurFamilles(),
         ] as $cle) {
             Cache::forget($cle);
         }

@@ -259,10 +259,10 @@ class RebuildVendeurPotentielsCommand extends Command
         $this->info('Réchauffage des caches Dashboard / Vendeurs / Analyse…');
 
         foreach ([
-            CacheKeys::VENDEUR_STATS,        // Dashboard
+            CacheKeys::vendeurStats(),        // Dashboard
             CacheKeys::vendeurTop(10),       // Dashboard
-            CacheKeys::VENDEUR_FAMILLES,
-            CacheKeys::VENDEUR_DEPARTEMENTS,
+            CacheKeys::vendeurFamilles(),
+            CacheKeys::vendeurDepartements(),
             CacheKeys::vendeurAnalyse(''),
             CacheKeys::vendeurCarteGeo(''),
             CacheKeys::vendeurSignauxMensuel(6, ''),

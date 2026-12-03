@@ -40,105 +40,22 @@ return Application::configure(basePath: dirname(__DIR__))
         //    (un gel y coûte exactement un passage), jamais sur les tâches plus fréquentes.
 
         // ========================
-        // SCORING M&A — 00:00
-        // ========================
-        $schedule->command('scoring:calculate')
-            ->dailyAt('00:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 scoring:calculate FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ scoring:calculate COMPLETED at '.now()));
-
-        // ========================
-        // SCORING VENDEUR — 00:30 (incrémental) + dimanche 22:00 (complet)
-        //
-        // ⚠️ Sans `--force`, la commande pose `whereNull('vs.siren')` : elle ne traite QUE les SIREN
-        //    dépourvus de score. Un SIREN déjà scoré n'est donc JAMAIS repris — mesuré le 18/08/2026,
-        //    217 237 des 217 238 lignes avaient `created_at` = `calculated_at`. Le score était un
-        //    instantané pris à la découverte du SIREN, et aucun changement de barème, de seuil, de
-        //    classement NAF, ni aucune donnée arrivée depuis n'y parvenait — `ListingDetectedCriterion`
-        //    (+20 pts) ne pouvait pas se déclencher une seule fois.
-        //
-        // La passe complète coûte **1 h 07 en prod** (226 155 SIREN, ~56/s le 19/08/2026) : elle ne
-        // tient donc pas dans les 15 minutes qui séparent 00:30 du rebuild de 00:45. D'où un créneau
-        // propre le dimanche soir — le rebuild de la nuit suivante fige des scores frais sans rien
-        // réordonner. ⚠️ Le « ~15 min / 250 SIREN/s » qui figurait ici était une mesure LOCALE.
-        // ========================
-        $schedule->command('vendeur:calculate-scores')
-            ->dailyAt('00:30')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 vendeur:calculate-scores FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ vendeur:calculate-scores COMPLETED at '.now()));
-
-        // Recalcul COMPLET hebdomadaire — c'est lui qui fait suivre le score à sa donnée.
-        $schedule->command('vendeur:calculate-scores --force')
-            ->weeklyOn(0, '22:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(180) // 3 h de verrou pour ~1 h 07 mesurées en prod
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 vendeur:calculate-scores --force FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ vendeur:calculate-scores --force COMPLETED at '.now()));
-
-        // ========================
-        // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45
-        // Chaînée APRÈS vendeur:calculate-scores (00:30) pour figer les scores frais.
-        // Reconstruit `vendeur_potentiels` (pages Vendeurs + Analyse) hors requête HTTP :
-        // page Vendeurs ~60 s cold → <150 ms ; page Analyse ~158 s cold → <200 ms.
-        // ========================
-        $schedule->command('vendeur:rebuild-potentiels')
-            ->dailyAt('00:45')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(60)
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 vendeur:rebuild-potentiels FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ vendeur:rebuild-potentiels COMPLETED at '.now()));
-
-        // ========================
-        // VALORISATION — 01:00
-        // `--force` obligatoire : sans lui la commande applique `doesntHave('valuation')` et ne
-        // valorise que les cibles NEUVES. Une entreprise déjà valorisée n'était jamais reprise,
-        // donc ni un marché public importé, ni un bilan déposé, ni un changement de barème ne
-        // l'atteignait — mesuré le 20/08/2026 : 652 cibles portaient une valorisation privée du
-        // bonus marchés publics, dont 303 au palier ×1,30. Même défaut que la passe vendeur
-        // ci-dessus, mais ici le recalcul complet coûte **1 min 40** pour les
-        // 42 944 cibles : il tient dans le créneau quotidien, pas besoin d'un second cron
-        // hebdomadaire. ⚠️ Ne pas dimensionner cette passe au `--dry-run` (6,5 s / 10 000) —
-        // il saute les écritures, qui sont l'essentiel du coût.
-        // ========================
-        $schedule->command('valuation:calculate --only-targets --force --no-interaction')
-            ->dailyAt('01:00')
-            ->timezone('Europe/Paris')
-            // Verrou borné à 10 min (6× la durée mesurée). Le défaut de `withoutOverlapping()`
-            // est de 24 h : une passe tuée en cours laisse alors le cron en no-op SILENCIEUX
-            // jusqu'à l'expiration — constaté le 20/08/2026 sur `bodacc:reenrich-cession-naf`,
-            // bloqué 14 jours par un verrou orphelin, statut « success » chaque nuit.
-            ->withoutOverlapping(10)
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 valuation:calculate FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ valuation:calculate COMPLETED at '.now()));
-
-        // ========================
         // CHAÎNE DE NUIT — 01:15
         // ========================
-        // Chaîne de nuit des procédures, de l'identité, des dirigeants, des comptes et des effectifs
-        // (ADR-012, ADR-013, ADR-015) : lit le BODACC de la veille, rattache les annonces, requalifie
-        // les entreprises, puis met à jour l'identité des entreprises (fichier SIRENE mensuel,
+        // Chaîne de nuit des procédures, de l'identité, des dirigeants, des comptes, des effectifs et des
+        // scores (ADR-012, ADR-013, ADR-015, ADR-016) : lit le BODACC de la veille, rattache les annonces,
+        // requalifie les entreprises, puis met à jour l'identité des entreprises (fichier SIRENE mensuel,
         // entreprises en attente, registre, géocodage, purge), les dirigeants (Annuaire, rattachement,
         // registre, reprise de l'ancien code), les comptes (ratios, dépôts du BODACC, bilans PDF, rattachement) et les tranches
         // d'effectif, et charge les stocks de l'INPI quand un nouveau paraît (dirigeants, bilans ; 2 h de
         // lecture au plus par stock et par nuit, plus le téléchargement : environ 40 min pour les 15 Go du
-        // RNE) ; chaque tâche a sa ligne dans `cron_runs`. Verrou de 12 h pour les passages de rattrapage,
-        // le chargement mensuel du fichier SIRENE (plusieurs heures) et une nuit qui cumule les stocks.
-        // ⚠️ Après les calculs de 00:00 à 01:00 : l'`INSERT … SELECT` de `vendeur:rebuild-potentiels`
-        //    verrouille les lignes de `bodacc_scan` qu'il lit. Partie à 21:00, la chaîne l'a croisé
-        //    le 22/11/2026 et une écriture de `identite:completer-registre` a échoué sur l'attente
-        //    de verrou (#480). Mesuré en prod cette nuit-là : reconstruction finie à 00:47, valorisation
-        //    à 01:02. Une chaîne longue croise les appels au RNE (à :05 de chaque heure dès 02:00) :
-        //    `bodacc_scan` ne s'y écrit que par `UPDATE … WHERE siren`, hors transaction, aux verrous brefs.
-        //    Prix accepté (ADR-013) : scores et valorisation lisent la qualification de la veille.
+        // RNE). Enfin les scores, sur la qualification et les comptes du jour : ventes, marque « fragile »,
+        // valorisation, score reprise, population et score vendeur ; chaque écriture périme les pages qui
+        // les lisent, que `vendeur:warm` réchauffe à 08:00. Chaque tâche a sa ligne dans `cron_runs`.
+        // Verrou de 12 h pour les passages de rattrapage, le chargement mensuel du fichier SIRENE
+        // (plusieurs heures) et une nuit qui cumule les stocks. Une chaîne longue croise les appels au RNE
+        // (à :05 de chaque heure dès 02:00) : `bodacc_scan` ne s'y écrit que par `UPDATE … WHERE siren`,
+        // hors transaction, aux verrous brefs.
         $schedule->command('taches:enchainer nuit')
             ->dailyAt('01:15')
             ->timezone('Europe/Paris')
@@ -146,6 +63,19 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn () => \Log::error('🔴 taches:enchainer nuit FAILED at '.now()))
             ->onSuccess(fn () => \Log::info('✅ taches:enchainer nuit COMPLETED at '.now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE Module Vendeur — 08:00
+        // Après la chaîne de nuit (01:15), dont les scores périment les pages du module (ADR-016) :
+        // les recalcule hors requête HTTP. TTL caches = 26 h > l'intervalle (24 h).
+        // ========================
+        $schedule->command('vendeur:warm')
+            ->dailyAt('08:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->onFailure(fn () => \Log::error('🔴 vendeur:warm FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ vendeur:warm COMPLETED at '.now()));
 
         // ========================
         // APPELS AU RNE — chaque heure à :05, hors de la chaîne (ADR-015)
@@ -185,7 +115,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
-        // Après la valuation (01:00). Synthèse cold ~26 s (computeStats
+        // Après la chaîne de nuit (01:15). Synthèse cold ~26 s (computeStats
         // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
         // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
         // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais.
@@ -215,7 +145,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // RÉCHAUFFAGE CACHE Dashboard (/) — toutes les 30 min
         // Le calcul (~1 s : agrégation companies 230k + scores) ne doit jamais s'exécuter
         // dans une requête HTTP. Cadence 30 min = contrat de fraîcheur existant (ancien
-        // TTL 30 min) ; reflète les crons d'enrichissement (scoring 00:00, valuation 01:00,
+        // TTL 30 min) ; reflète les crons d'enrichissement (scores de la chaîne de nuit 01:15,
         // scan 11:00) dans les 30 min. TTL agrégats = 90 min ≥ 3× l'intervalle → le cold
         // path ne réapparaît jamais, même si un cycle de warm est manqué.
         // ========================

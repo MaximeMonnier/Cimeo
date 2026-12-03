@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Seul code du domaine qui écrit `company_valuations` (règle 1 de l'ADR-010, ADR-016 ; l'ancien calcul l'écrit encore
- * jusqu'à la bascule, #576) : une ligne par SIREN, pour chaque cible et chaque vendeur de la population, valorisés par
+ * Seul code du domaine qui écrit `company_valuations` (règle 1 de l'ADR-010, ADR-016 ; l'ancien calcul, plus planifié depuis
+ * la bascule (#576), sort en #577) : une ligne par SIREN, pour chaque cible et chaque vendeur de la population, valorisés par
  * `Valorisation`. Les comptes se cherchent par SIREN (ADR-015).
  *
  * Une ligne ne se réécrit que si l'empreinte de ce qu'on y écrirait a changé : elle porte la version de la règle, et la

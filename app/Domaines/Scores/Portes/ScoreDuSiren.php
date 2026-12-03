@@ -9,9 +9,8 @@ use App\Domaines\Scores\Regles\JourDuCalcul;
 use App\Models\VendeurScore;
 
 /**
- * Porte de l'ancien code vers le score vendeur d'un SIREN : le bouton « Recalculer » de la fiche y sera branché à la
- * bascule (#576) et lira la même note que la tâche de nuit, par la même écriture (`Vendeurs::calculer()`), à la date
- * d'aujourd'hui (R53).
+ * Porte de l'ancien code vers le score vendeur d'un SIREN : le bouton « Recalculer » de la fiche y lit la même note que
+ * la tâche de nuit, par la même écriture (`Vendeurs::calculer()`), à la date d'aujourd'hui (R53).
  */
 final class ScoreDuSiren
 {

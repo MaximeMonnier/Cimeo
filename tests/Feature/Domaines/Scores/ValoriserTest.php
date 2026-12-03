@@ -1,6 +1,5 @@
 <?php
 
-use App\Domaines\Scores\Taches\Valoriser;
 use App\Models\Company;
 use App\Models\CompanyValuation;
 use App\Models\FinancialData;
@@ -362,8 +361,4 @@ test('une tâche interrompue reprend à sa phase, sans relire les précédentes'
     lancerLaValorisation();
     expect(laValorisationDe($entreprise->siren))->not->toBeNull()
         ->and(TacheAvancement::query()->where('tache', 'scores:valoriser')->value('position'))->toBeNull();
-});
-
-test('la tâche est hors de la chaîne de nuit', function (): void {
-    expect(resolve(Valoriser::class)->chaine())->toBeNull();
 });

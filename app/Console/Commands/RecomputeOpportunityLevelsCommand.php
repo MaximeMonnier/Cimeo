@@ -62,11 +62,11 @@ class RecomputeOpportunityLevelsCommand extends Command
             return self::SUCCESS;
         }
 
-        // ⚠️ Seul `vendeurTop(10)` porte `opportunity_level` ; `VENDEUR_STATS` est purgée avec lui
+        // ⚠️ Seul `vendeurTop(10)` porte `opportunity_level` ; `vendeurStats()` est purgée avec lui
         //    parce que le rebuild qui écrit cette table les traite en paire (TTL 26 h).
         Cache::deleteMultiple(array_merge(
             CacheKeys::ALL_SCORE_DEPENDENT,
-            [CacheKeys::VENDEUR_STATS, CacheKeys::vendeurTop(10)]
+            [CacheKeys::vendeurStats(), CacheKeys::vendeurTop(10)]
         ));
 
         $this->newLine();

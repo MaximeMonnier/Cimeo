@@ -5,7 +5,6 @@ use App\Domaines\Scores\Ecriture\Colonnes;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
 use App\Domaines\Scores\Ecriture\Vendeurs;
 use App\Domaines\Scores\Regles\JourDuCalcul;
-use App\Domaines\Scores\Taches\CalculerVendeurs;
 use App\Models\BodaccScan;
 use App\Models\Company;
 use App\Models\CompanyOfficer;
@@ -400,8 +399,4 @@ test('une tâche interrompue reprend à sa phase, sans relire les précédentes'
     lancerLeCalculDesVendeurs();
     expect(VendeurPotentiel::query()->count())->toBe(1)
         ->and(TacheAvancement::query()->where('tache', 'scores:calculer-vendeurs')->value('position'))->toBeNull();
-});
-
-test('la tâche est hors de la chaîne de nuit', function (): void {
-    expect(resolve(CalculerVendeurs::class)->chaine())->toBeNull();
 });

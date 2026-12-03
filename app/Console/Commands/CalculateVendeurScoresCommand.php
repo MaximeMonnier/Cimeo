@@ -172,7 +172,7 @@ class CalculateVendeurScoresCommand extends Command
         $this->newLine(2);
 
         // Invalider les caches dashboard + analyse pour refléter les nouveaux scores.
-        Cache::forget(CacheKeys::VENDEUR_STATS);
+        Cache::forget(CacheKeys::vendeurStats());
         Cache::forget(CacheKeys::vendeurAnalyse(''));
 
         $this->info('Calcul termine !');

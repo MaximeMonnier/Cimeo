@@ -24,7 +24,7 @@ class VendeurRepository
      */
     public function getStats(): array
     {
-        return Cache::remember(CacheKeys::VENDEUR_STATS, CacheKeys::VENDEUR_REBUILD_TTL, function () {
+        return Cache::remember(CacheKeys::vendeurStats(), CacheKeys::VENDEUR_REBUILD_TTL, function () {
             // COUNT(*) = population `modification` 24 mois hors cédants ; SUM(signal_*) = nb de
             // SIRENs ayant au moins une modification du type (mêmes patterns LIKE que le rebuild).
             $row = DB::selectOne('
@@ -861,7 +861,7 @@ class VendeurRepository
     {
         // ⚠️ Normalisé comme `SireneRepository::getDistinctFamilles()` — pendant la migration
         //    libellé → slug la table porte les deux formes, le dropdown les afficherait toutes.
-        return Cache::remember(CacheKeys::VENDEUR_FAMILLES, CacheKeys::TTL_MEDIUM, function () {
+        return Cache::remember(CacheKeys::vendeurFamilles(), CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
                 ->where('is_patrimonial', 0)
                 ->whereNotNull('famille')
@@ -882,7 +882,7 @@ class VendeurRepository
      */
     public function getDistinctDepartements(): array
     {
-        return Cache::remember(CacheKeys::VENDEUR_DEPARTEMENTS, CacheKeys::TTL_MEDIUM, function () {
+        return Cache::remember(CacheKeys::vendeurDepartements(), CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
                 ->where('is_patrimonial', 0)
                 ->whereNotNull('code_postal')
