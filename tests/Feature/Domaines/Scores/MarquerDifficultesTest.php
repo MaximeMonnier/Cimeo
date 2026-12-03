@@ -5,6 +5,7 @@ use App\Models\Company;
 use App\Models\FinancialData;
 use App\Models\HistoriqueTrancheEffectif;
 use App\Models\SireneEntreprise;
+use App\Models\TacheAvancement;
 use App\Models\VendeurPotentiel;
 use App\Support\CacheKeys;
 use Carbon\CarbonImmutable;
@@ -131,4 +132,20 @@ test('la marque d\'un vendeur suit celle de son entreprise', function (): void {
     expect($societe->refresh()->health_status)->toBe('in_difficulty')
         ->and($vendeur->health_status)->toBe($societe->health_status)
         ->and($vendeur->fragile)->toBe(1);
+});
+
+test('une tâche interrompue reprend après la dernière entreprise marquée, sans perte ni double écriture', function (): void {
+    $marquee = uneEntrepriseAMarquer('552100554', ['procedure_etat' => Etat::EN_COURS, 'procedure_type' => Etat::LIQUIDATION, 'is_target' => true, 'scores_maj_le' => '2026-12-02 01:30:00']);
+    $suivante = uneEntrepriseAMarquer('732829320', ['procedure_etat' => Etat::EN_COURS, 'procedure_type' => Etat::LIQUIDATION, 'is_target' => true]);
+    TacheAvancement::query()->create(['tache' => 'scores:marquer-difficultes', 'position' => (string) $marquee->id]);
+
+    marquerLesDifficultes();
+
+    expect($marquee->refresh()->health_status)->toBe('unknown')
+        ->and($suivante->refresh()->health_status)->toBe('liquidation')
+        ->and(TacheAvancement::query()->where('tache', 'scores:marquer-difficultes')->value('position'))->toBeNull();
+
+    marquerLesDifficultes();
+
+    expect($marquee->refresh()->health_status)->toBe('liquidation');
 });
