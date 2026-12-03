@@ -54,8 +54,8 @@ final readonly class SignauxPublies
     {
         return match (true) {
             MotsDeDirection::dans($modification->texte) => self::DIRECTION,
-            $modification->cite(['capital']) => self::CAPITAL,
-            $modification->cite(['siège', 'siege']) => self::SIEGE,
+            $modification->cite(ChangementDeCapital::MOTS) => self::CAPITAL,
+            $modification->cite(ChangementDeSiege::MOTS) => self::SIEGE,
             $modification->cite(['activit']) => self::ACTIVITE,
             default => self::AUTRE,
         };

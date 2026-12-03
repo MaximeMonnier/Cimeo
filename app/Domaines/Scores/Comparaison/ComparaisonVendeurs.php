@@ -17,7 +17,7 @@ use App\Models\VendeurPotentiel;
  */
 final class ComparaisonVendeurs implements Comparable
 {
-    /** Absent du nouveau calcul, un vendeur de l'ancien : hors de la population. */
+    /** `1` : une ligne existe dans `vendeur_potentiels`, société de détention marquée comprise. */
     public const DANS_LA_POPULATION = 'dans_la_population';
 
     private const COLONNES = [
@@ -29,7 +29,8 @@ final class ComparaisonVendeurs implements Comparable
     ];
 
     /**
-     * Les SIREN des vendeurs que l'ancien calcul a écrits, tirés au hasard.
+     * Les SIREN des vendeurs que l'ancien calcul a écrits, tirés au hasard : les entrants du nouveau calcul, absents de
+     * l'ancien, ne sont pas comparés ; ils se lisent dans la sortie de `scores:calculer-vendeurs`.
      *
      * @return list<string>
      */

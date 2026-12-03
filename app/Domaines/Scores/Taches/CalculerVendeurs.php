@@ -38,6 +38,8 @@ final class CalculerVendeurs extends Tache
 
     private int $retirees = 0;
 
+    private int $scoresRetires = 0;
+
     protected $signature = 'scores:calculer-vendeurs';
 
     protected $description = 'Calcule la population vendeur et la note de chaque vendeur, et retire ceux qui n\'en sont plus';
@@ -53,6 +55,7 @@ final class CalculerVendeurs extends Tache
         $candidats = PopulationALaDate::candidats($au);
         $this->ecrites = 0;
         $this->retirees = 0;
+        $this->scoresRetires = 0;
 
         foreach (array_slice($this->phases(), $this->phaseDeDepart($this->phases())) as $phase) {
             $this->phase = $phase;
@@ -72,12 +75,12 @@ final class CalculerVendeurs extends Tache
                 }),
                 self::SCORES_SANS_VENDEUR => $this->parcourirParCle(VendeurScore::query()->select(['id', 'siren']), self::TAILLE_LOT, function (Collection $lignes): void {
                     /** @var Collection<int, VendeurScore> $lignes */
-                    $this->retirees += Vendeurs::retirerLesScoresSansVendeur($lignes);
+                    $this->scoresRetires += Vendeurs::retirerLesScoresSansVendeur($lignes);
                     $this->traite($lignes->count());
                 }),
             };
         }
 
-        $this->line("lignes écrites : {$this->ecrites}, retirées : {$this->retirees}");
+        $this->line("lignes écrites : {$this->ecrites}, retirées : {$this->retirees} (vendeur_potentiels) ; scores sans vendeur retirés : {$this->scoresRetires}");
     }
 }

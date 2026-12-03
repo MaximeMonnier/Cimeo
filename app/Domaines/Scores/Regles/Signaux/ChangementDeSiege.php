@@ -9,13 +9,15 @@ use Carbon\CarbonImmutable;
  */
 final class ChangementDeSiege
 {
+    public const MOTS = ['siège', 'siege'];
+
     /**
      * @param  iterable<Modification>  $modifications
      */
     public static function a(iterable $modifications, CarbonImmutable $au): bool
     {
         foreach (Modification::recentes($modifications, $au) as $modification) {
-            if ($modification->cite(['siège', 'siege'])) {
+            if ($modification->cite(self::MOTS)) {
                 return true;
             }
         }

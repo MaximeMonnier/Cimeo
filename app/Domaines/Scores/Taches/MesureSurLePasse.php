@@ -4,6 +4,7 @@ namespace App\Domaines\Scores\Taches;
 
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
+use App\Domaines\Scores\Ecriture\Vendeurs;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -35,7 +36,7 @@ abstract class MesureSurLePasse extends Tache
         $saisi = $this->option('au');
 
         if ($saisi === null) {
-            return CarbonImmutable::parse(CarbonImmutable::now(self::FUSEAU)->subMonths(PopulationALaDate::HORIZON_EN_MOIS)->toDateString());
+            return Vendeurs::aujourdhui()->subMonths(PopulationALaDate::HORIZON_EN_MOIS);
         }
 
         $jour = is_string($saisi) ? CarbonImmutable::createFromFormat('!Y-m-d', $saisi) : false;
