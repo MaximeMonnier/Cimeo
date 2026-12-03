@@ -1,0 +1,248 @@
+# Mesure des signaux qui annonçaient une vente dans les 24 mois (#571, ADR-016), en production.
+# Lu le 2026-12-02 entre 21:10 et 22:05 UTC, hors de la chaîne de nuit, après le déploiement de #589
+# (tag deploy-20261202-204956). Commandes lancées par ssh, en `docker exec -u www-data`.
+#
+# Conditions (database/audit/METHODE.md) :
+# - `scores:ecrire-ventes` relancée d'abord : rien de neuf à écrire, les ventes étaient à jour.
+# - `scores:mesurer-signaux` sans `--au` : date de départ 2024-12-02 (24 mois avant le jour de la
+#   mesure), ventes publiées jusqu'au 2026-12-02. Lecture seule, rien écrit en base.
+# - Seconde passe 12 mois plus tôt (`--au=2023-12-02`) non lancée : elle demande des annonces BODACC
+#   depuis le 2021-12-02, et `bodacc_scan` ne remonte qu'au 2022-01-02 (S1 ci-dessous).
+# - Requêtes de contrôle : database/audit/mesures-signaux.sql, lancées entre les deux commandes
+#   (les ventes ne changent pas entre-temps).
+# - Requête complémentaire, lecture seule : mandats datés par source (section 4), pour expliquer S1.
+
+== 1. scores:ecrire-ventes — 2026-12-02 21:10:29 → 21:12:02 UTC, code 0
+traités : 0, échecs : 0
+
+== 2. mesures-signaux.sql — 2026-12-02 vers 21:12 UTC
+mesure	historique	premiere	derniere	lignes
+S1	bodacc_scan modification	2022-01-02 00:00:00	2026-11-30 00:00:00	2690478
+S1	bodacc_scan cession_fonds	2022-01-02 00:00:00	2026-11-30 00:00:00	234601
+S1	bodacc_scan radiation	2022-01-02 00:00:00	2026-11-30 00:00:00	1751602
+S1	bodacc_announcements collective	2008-01-06 00:00:00	2026-11-30 00:00:00	784022
+S1	ma_news pertinentes	1996-07-22 00:00:00	2026-12-01 00:00:00	659
+S1	company_officers nomination	NULL	NULL	0
+S1	company_officers fin de mandat	2026-12-01 00:00:00	2026-12-02 00:00:00	10
+S1	company_officers naissance	NULL	NULL	3155560
+S1	financial_data clôture	1919-09-30 00:00:00	2029-12-31 00:00:00	4344691
+S1	depots_comptes parution	2022-01-02 00:00:00	2023-12-24 00:00:00	3374913
+S1	historique_tranches_effectif	2026-11-01 00:00:00	2026-11-01 00:00:00	2571013
+S1	ventes	2008-10-08 00:00:00	2026-11-30 00:00:00	66427
+mesure	preuve	annee	ventes	sirens
+S2	fonds	2022	17588	16313
+S2	fonds	2023	15461	14162
+S2	fonds	2024	13744	12634
+S2	fonds	2025	11199	10312
+S2	fonds	2026	4332	4058
+S2	presse	2012	1	1
+S2	presse	2013	1	1
+S2	presse	2020	1	1
+S2	presse	2021	1	1
+S2	presse	2022	3	2
+S2	presse	2023	1	1
+S2	presse	2024	1	1
+S2	presse	2025	2	2
+S2	presse	2026	16	11
+S2	tribunal	2008	1	1
+S2	tribunal	2009	2	2
+S2	tribunal	2010	1	1
+S2	tribunal	2012	1	1
+S2	tribunal	2014	6	6
+S2	tribunal	2015	3	3
+S2	tribunal	2016	4	4
+S2	tribunal	2017	3	3
+S2	tribunal	2018	3	3
+S2	tribunal	2019	11	11
+S2	tribunal	2020	5	5
+S2	tribunal	2021	12	12
+S2	tribunal	2022	596	589
+S2	tribunal	2023	813	810
+S2	tribunal	2024	961	955
+S2	tribunal	2025	921	909
+S2	tribunal	2026	733	729
+mesure	preuves	sirens
+S3	1	60632
+S3	2	51
+
+== 3. scores:mesurer-signaux — 2026-12-02 21:12:45 → 22:01:16 UTC, code 0
+Mesure au 2024-12-02, ventes publiées jusqu'au 2026-12-02
+Candidats lus : 2545837 ; la population et les paliers « inconnu » de chaque signal suivent.
+Exclus par motif : a_vendu 757, detention 83483, en_procedure 74486, hors_activite 133968, trop_petite 1826200
+Limites (ADR-016, « Mesure sur le passé ») : entreprises radiées depuis absentes sauf si `companies` les connaît ; exercices de `financial_data` datés par leur clôture, non par leur dépôt ; sans tranche d'effectif à la date, une entreprise n'entre que par son chiffre d'affaires (historique des tranches tenu depuis fin novembre 2026).
+
+== toutes les preuves (presse, tribunal, fonds)
+signal	palier	porteurs	vendues	taux %	rapport a la population
+population		426943	1835	0.43	1.00
+age du dirigeant	70 ans ou plus	20292	57	0.28	0.65
+age du dirigeant	inconnu	63134	733	1.16	2.70
+age du dirigeant	55 a 59 ans	59980	210	0.35	0.81
+age du dirigeant	moins de 55 ans	224096	574	0.26	0.60
+age du dirigeant	60 a 69 ans	59441	261	0.44	1.02
+changements de dirigeant sur 24 mois	0	345709	1255	0.36	0.84
+changements de dirigeant sur 24 mois	1	60943	374	0.61	1.43
+changements de dirigeant sur 24 mois	2 ou plus	20291	206	1.02	2.36
+retard de depot des comptes	a jour	230628	1115	0.48	1.12
+retard de depot des comptes	12 a 23 mois	56124	199	0.35	0.82
+retard de depot des comptes	1 a 11 mois	99206	388	0.39	0.91
+retard de depot des comptes	24 mois ou plus	40985	133	0.32	0.76
+effectif	inconnu	426943	1835	0.43	1.00
+baisse d'effectif sur 24 mois	inconnu	426943	1835	0.43	1.00
+chiffre d'affaires	moins de 500 k	237155	764	0.32	0.75
+chiffre d'affaires	2 M a 10 M	59166	384	0.65	1.51
+chiffre d'affaires	10 M ou plus	37622	242	0.64	1.50
+chiffre d'affaires	500 k a 2 M	93000	445	0.48	1.11
+resultat	perte	101246	714	0.71	1.64
+resultat	benefice	325687	1120	0.34	0.80
+resultat	inconnu	10	1	10.00	23.27
+anciennete	20 ans ou plus	135606	701	0.52	1.20
+anciennete	inconnu	1930	5	0.26	0.60
+anciennete	10 a 19 ans	134518	565	0.42	0.98
+anciennete	moins de 5 ans	54603	180	0.33	0.77
+anciennete	5 a 9 ans	100286	384	0.38	0.89
+secteur	conseil_services_b2b	53800	234	0.43	1.01
+secteur	industrie_fabrication	35838	229	0.64	1.49
+secteur	restauration_rapide	13011	75	0.58	1.34
+secteur	btp_construction	65003	86	0.13	0.31
+secteur	transport_logistique	17347	29	0.17	0.39
+secteur	sante_pharmacie	11370	42	0.37	0.86
+secteur	commerce_non_alimentaire	28734	102	0.35	0.83
+secteur	hotellerie	9517	55	0.58	1.34
+secteur	services_entreprises	17982	58	0.32	0.75
+secteur	commerce_distribution	28989	114	0.39	0.91
+secteur	debits_boissons	4044	48	1.19	2.76
+secteur	autres_non_classe	691	4	0.58	1.35
+secteur	immobilier	16287	109	0.67	1.56
+secteur	automobile	16411	66	0.40	0.94
+secteur	commerce_alimentaire	16832	64	0.38	0.88
+secteur	artisanat_services	25012	91	0.36	0.85
+secteur	medias_communication	6555	44	0.67	1.56
+secteur	energie_environnement	3758	11	0.29	0.68
+secteur	restauration_traditionnelle	18653	161	0.86	2.01
+secteur	enseignement_formation	6247	47	0.75	1.75
+secteur	logiciel_it	11966	70	0.58	1.36
+secteur	agriculture_sylviculture	4628	3	0.06	0.15
+secteur	arts_sport_loisirs	5946	20	0.34	0.78
+secteur	finance_assurance	6855	63	0.92	2.14
+secteur	restauration	1467	10	0.68	1.59
+dissolution amiable	non	425527	1832	0.43	1.00
+dissolution amiable	oui	1416	3	0.21	0.49
+changement de capital	non	409437	1689	0.41	0.96
+changement de capital	oui	17506	146	0.83	1.94
+changement de siege	non	406196	1719	0.42	0.98
+changement de siege	oui	20747	116	0.56	1.30
+
+== presse et tribunal seuls
+signal	palier	porteurs	vendues	taux %	rapport a la population
+population		426943	480	0.11	1.00
+age du dirigeant	70 ans ou plus	20292	18	0.09	0.79
+age du dirigeant	inconnu	63134	167	0.26	2.35
+age du dirigeant	55 a 59 ans	59980	62	0.10	0.92
+age du dirigeant	moins de 55 ans	224096	149	0.07	0.59
+age du dirigeant	60 a 69 ans	59441	84	0.14	1.26
+changements de dirigeant sur 24 mois	0	345709	290	0.08	0.75
+changements de dirigeant sur 24 mois	1	60943	120	0.20	1.75
+changements de dirigeant sur 24 mois	2 ou plus	20291	70	0.34	3.07
+retard de depot des comptes	a jour	230628	318	0.14	1.23
+retard de depot des comptes	12 a 23 mois	56124	41	0.07	0.65
+retard de depot des comptes	1 a 11 mois	99206	83	0.08	0.74
+retard de depot des comptes	24 mois ou plus	40985	38	0.09	0.82
+effectif	inconnu	426943	480	0.11	1.00
+baisse d'effectif sur 24 mois	inconnu	426943	480	0.11	1.00
+chiffre d'affaires	moins de 500 k	237155	58	0.02	0.22
+chiffre d'affaires	2 M a 10 M	59166	182	0.31	2.74
+chiffre d'affaires	10 M ou plus	37622	115	0.31	2.72
+chiffre d'affaires	500 k a 2 M	93000	125	0.13	1.20
+resultat	perte	101246	262	0.26	2.30
+resultat	benefice	325687	218	0.07	0.60
+resultat	inconnu	10	0	0.00	0.00
+anciennete	20 ans ou plus	135606	243	0.18	1.59
+anciennete	inconnu	1930	3	0.16	1.38
+anciennete	10 a 19 ans	134518	125	0.09	0.83
+anciennete	moins de 5 ans	54603	30	0.05	0.49
+anciennete	5 a 9 ans	100286	79	0.08	0.70
+secteur	conseil_services_b2b	53800	63	0.12	1.04
+secteur	industrie_fabrication	35838	118	0.33	2.93
+secteur	restauration_rapide	13011	3	0.02	0.21
+secteur	btp_construction	65003	48	0.07	0.66
+secteur	transport_logistique	17347	12	0.07	0.62
+secteur	sante_pharmacie	11370	15	0.13	1.17
+secteur	commerce_non_alimentaire	28734	19	0.07	0.59
+secteur	hotellerie	9517	4	0.04	0.37
+secteur	services_entreprises	17982	20	0.11	0.99
+secteur	commerce_distribution	28989	47	0.16	1.44
+secteur	debits_boissons	4044	4	0.10	0.88
+secteur	autres_non_classe	691	0	0.00	0.00
+secteur	immobilier	16287	6	0.04	0.33
+secteur	automobile	16411	13	0.08	0.70
+secteur	commerce_alimentaire	16832	8	0.05	0.42
+secteur	artisanat_services	25012	12	0.05	0.43
+secteur	medias_communication	6555	14	0.21	1.90
+secteur	energie_environnement	3758	4	0.11	0.95
+secteur	restauration_traditionnelle	18653	25	0.13	1.19
+secteur	enseignement_formation	6247	19	0.30	2.71
+secteur	logiciel_it	11966	16	0.13	1.19
+secteur	agriculture_sylviculture	4628	0	0.00	0.00
+secteur	arts_sport_loisirs	5946	7	0.12	1.05
+secteur	finance_assurance	6855	2	0.03	0.26
+secteur	restauration	1467	1	0.07	0.61
+dissolution amiable	non	425527	480	0.11	1.00
+dissolution amiable	oui	1416	0	0.00	0.00
+changement de capital	non	409437	413	0.10	0.90
+changement de capital	oui	17506	67	0.38	3.40
+changement de siege	non	406196	440	0.11	0.96
+changement de siege	oui	20747	40	0.19	1.71
+traités : 426943, échecs : 0
+
+== 4. Mandats datés par source — 2026-12-02 vers 22:05 UTC, lecture seule
+SELECT dirigeants_source, COUNT(*) AS mandats, COUNT(appointment_date) AS nomination_datee, COUNT(removal_date) AS fin_datee FROM company_officers GROUP BY dirigeants_source;
+dirigeants_source	mandats	nomination_datee	fin_datee
+NULL	639999	640	632781
+rne	3866607	0	10
+
+== 5. Lecture
+
+Comment lire. Sur 426 943 entreprises de la population vendeur au 2 décembre 2024, 1 835 ont
+vendu dans les deux ans (0,43 %) en comptant les trois preuves ; 480 (0,11 %) en ne gardant que la
+presse et le tribunal. Le « rapport à la population » dit combien de fois plus (au-dessus de 1) ou
+moins (en dessous) les porteurs d'un signal ont vendu que la moyenne. Les ventes de fonds pèsent
+près de trois ventes sur quatre : elles tirent le premier tableau vers le commerce et la restauration ; le
+second, plus petit, dit mieux les ventes d'entreprises entières.
+
+Signaux qui annonçaient une vente, dans les deux tableaux :
+- Changements de dirigeant : un changement en deux ans, 1,4 à 1,8 fois la moyenne ; deux ou plus,
+  2,4 à 3,1 fois. Le signal le plus net et le plus régulier.
+- Changement de capital : 1,9 à 3,4 fois. Changement de siège : 1,3 à 1,7 fois.
+- Résultat en perte au dernier exercice : 1,6 à 2,3 fois ; en bénéfice, 0,6 à 0,8.
+- Chiffre d'affaires de 2 M€ ou plus : 1,5 fois toutes preuves, 2,7 fois presse et tribunal ;
+  sous 500 k€, nettement moins (0,2 à 0,75).
+- Entreprise de 20 ans ou plus : 1,2 à 1,6 fois ; moins de 5 ans : 0,5 à 0,8.
+
+Signaux qui ne l'annonçaient pas, ou à l'envers :
+- Retard de dépôt des comptes : les entreprises à jour vendent un peu plus (1,1 à 1,2) ; un retard,
+  quel qu'il soit, un peu moins (0,65 à 0,9).
+- Dissolution amiable : rare (1 416 porteurs) et en dessous (0,5, et aucune vente presse ou tribunal).
+
+Secteurs : forts écarts, qui changent selon la preuve. Toutes preuves : débits de boissons (2,8),
+restauration traditionnelle (2,0), finance et assurance (2,1) en tête ; BTP (0,3), transport (0,4)
+et agriculture (0,15) en bas. Presse et tribunal : industrie (2,9), enseignement et formation (2,7),
+médias (1,9) en tête ; restauration rapide, immobilier, finance et hôtellerie en bas (0,2 à 0,4).
+
+Non mesurables sur le passé (pas comptés) :
+- Âge du dirigeant : aucun mandat RNE n'a de date de nomination (S1, section 4) ; un mandat sans
+  date de début et encore actif compte comme en place au 2024-12-02 (AgeDuDirigeant). L'âge lu est
+  donc celui du dirigeant d'aujourd'hui, souvent arrivé avec la vente chez les vendues : ses paliers
+  (70 ans ou plus 0,65 à 0,8 ; « inconnu » 2,3 à 2,7) ne disent rien de la situation d'avant.
+- Effectif et baisse d'effectif : l'historique des tranches ne commence que le 2026-11-01 ; toute
+  la population est au palier « inconnu ».
+- Seconde passe au 2023-12-02, qui aurait jugé la stabilité : le BODACC ne remonte qu'au
+  2022-01-02, pas assez pour la fenêtre de 24 mois avant cette date.
+
+Réserves :
+- Les changements de dirigeant ne viennent ici que des annonces BODACC de modification : aucun
+  mandat RNE de prod n'a de date de nomination (section 4 ; trouvaille #592).
+- Le retard de dépôt se lit sur les dates de clôture et sur les dépôts parus en 2022 et 2023
+  seulement (S1) : un exercice clos mais déposé tard n'y paraît pas comme tel.
+- Petits nombres : en presse et tribunal, un palier de moins d'une vingtaine de ventes (par exemple
+  plusieurs secteurs, « résultat inconnu ») ne se lit pas.
+- 1 826 200 candidats sont écartés comme trop petits : la mesure ne dit rien d'eux.
