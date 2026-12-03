@@ -30,8 +30,9 @@ class RecomputeOpportunityLevelsCommand extends Command
     /**
      * Tables portant un niveau figé → [colonne de score, colonne de niveau].
      *
-     * ⚠️ Depuis la bascule (#576), la chaîne de nuit recopie le niveau dans `vendeur_potentiels` par
-     *    l'empreinte de `scores:calculer-vendeurs` ; cette commande, plus à lancer, sort en #577.
+     * ⚠️ Depuis la bascule (#576), inutile pour `vendeur_potentiels`, où la chaîne de nuit recopie le niveau
+     *    par l'empreinte de `scores:calculer-vendeurs` ; reste la voie de `CLAUDE.md` pour `opportunity_scores`
+     *    jusqu'à son retrait (#577).
      */
     private const CIBLES = [
         'opportunity_scores' => ['score', 'level'],

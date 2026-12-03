@@ -352,7 +352,7 @@ Tri des fichiers à SQL écrit à la main
   Ces repositories servent aussi des commandes et des services
   (`git grep -n -E '(Analytics|Cessions|Company|MaNews|Sirene|Vendeur)Repository' -- app ':!app/Repository' ':!app/Http/Controllers'`),
   que la refonte réécrit ou que I4 éteint avec leurs écrans (commandes `Warm*`).
-- Gardé : `PurgeEnrichmentLogsCommand` (`DATE_SUB`), `RecomputeNafFamillesCommand`,
+- Gardé : `PurgeEnrichmentLogsCommand` (`DATE_SUB`), `RecomputeNafFamillesCommand` (retirée en #576),
   `AdminStatusService`, `NafService` (`REGEXP` dans `toCanonical`), et 8 migrations
   (`2025_12_07_192058`, `2026_03_03_100005`, `2026_03_04_100001`, `2026_03_25_000000`,
   `2026_06_01_000002`, `2026_08_17_000001`, `2026_08_17_000002`, `2026_08_20_000001`). S'y ajoutent,
