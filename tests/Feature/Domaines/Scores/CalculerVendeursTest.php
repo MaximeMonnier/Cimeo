@@ -1,6 +1,7 @@
 <?php
 
 use App\Domaines\Dirigeants\Regles\Mandat;
+use App\Domaines\Scores\Ecriture\PopulationALaDate;
 use App\Domaines\Scores\Ecriture\Vendeurs;
 use App\Domaines\Scores\Taches\CalculerVendeurs;
 use App\Models\BodaccScan;
@@ -202,6 +203,22 @@ test('un SIREN numérique est lié en texte : un entier ferait ignorer l\'index 
         ->and($liaisons)->toBe([]);
 });
 
+test('les ventes qui suivent un jour se cherchent par un SIREN en texte', function (): void {
+    Vente::query()->create(['siren' => '552100554', 'preuve' => Vente::PRESSE, 'vendue_le' => '2027-01-10', 'reference' => 'article-1']);
+    $liaisons = [];
+    DB::listen(function ($requete) use (&$liaisons): void {
+        if (in_array(552100554, $requete->bindings, true)) {
+            $liaisons[] = $requete->sql;
+        }
+    });
+
+    // Les clés d'un tableau PHP rendent un SIREN numérique en entier.
+    $ventes = PopulationALaDate::ventesSuivantes(array_keys(['552100554' => true]), CarbonImmutable::parse('2026-12-03'));
+
+    expect($ventes)->toBe(['552100554' => [Vente::PRESSE]])
+        ->and($liaisons)->toBe([]);
+});
+
 test('SIREN sorti de la population retiré des deux tables', function (): void {
     unVendeur('552100554');
     unVendeur('732829320');
@@ -229,9 +246,10 @@ test('un score sans vendeur, reliquat de l\'ancien calcul, est retiré', functio
         'siren' => '999999999', 'score' => 80, 'level' => 'tres_probable', 'confidence' => 'high', 'details' => [], 'recommendation' => 'ancien', 'calculated_at' => '2026-01-01 00:00:00',
     ]);
 
-    lancerLeCalculDesVendeurs();
+    $sortie = lancerLeCalculDesVendeurs();
 
-    expect(VendeurScore::query()->pluck('siren')->all())->toBe(['552100554']);
+    expect(VendeurScore::query()->pluck('siren')->all())->toBe(['552100554'])
+        ->and($sortie)->toContain('scores sans vendeur retirés : 1');
 });
 
 test('société de détention gardée marquée sans score', function (): void {
