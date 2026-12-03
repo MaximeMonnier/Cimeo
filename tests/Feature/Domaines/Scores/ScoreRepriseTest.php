@@ -63,6 +63,7 @@ test('la taille se lit en tranche : inconnue à 10, aucun employé à 5', functi
     '20 à 49 salariés' => ['12', 19, '20 à 49 salariés - PME (21-50)'],
     '50 à 99 salariés' => ['21', 15, '50 à 99 salariés - Moyenne entreprise (51-100)'],
     '100 à 199 salariés' => ['22', 12, '100 à 199 salariés - Grande PME (101-250)'],
+    '200 à 249 salariés' => ['31', 12, '200 à 249 salariés - Grande PME (101-250)'],
     '250 à 499 salariés' => ['32', 8, '250 à 499 salariés - Trop grande (250+)'],
     '10 000 salariés et plus' => ['53', 8, '10 000 salariés et plus - Trop grande (250+)'],
 ]);
