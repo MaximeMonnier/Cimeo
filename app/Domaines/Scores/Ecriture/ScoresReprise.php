@@ -11,6 +11,7 @@ use App\Models\FinancialData;
 use App\Models\OpportunityScore;
 use App\Services\NafService;
 use App\Support\CacheKeys;
+use App\Support\NiveauOpportunite;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -100,8 +101,7 @@ final class ScoresReprise
             OpportunityScore::query()->upsert($ecrites, ['company_id'], array_keys(array_diff_key($ecrites[0], ['company_id' => 0])));
         });
 
-        CacheKeys::changerGenerationScores();
-        Cache::deleteMultiple(CacheKeys::ALL_SCORE_DEPENDENT);
+        self::perimerLesCaches();
 
         return count($ecrites);
     }
@@ -116,6 +116,45 @@ final class ScoresReprise
     {
         $cibles = Company::query()->whereIn('id', $lignes->pluck('company_id')->all())->where('is_target', true)->pluck('id')->all();
 
-        return Empreintes::retirer($lignes, 'company_id', array_map('strval', $cibles));
+        $retirees = Empreintes::retirer($lignes, 'company_id', array_map('strval', $cibles));
+
+        if ($retirees > 0) {
+            self::perimerLesCaches();
+        }
+
+        return $retirees;
+    }
+
+    /**
+     * Réécrit `level` depuis `score` pour un lot de lignes, quand les bornes de `NiveauOpportunite` ont bougé : le niveau est
+     * dérivé du score mais stocké. Seul `level` est écrit : ni `calculated_at`, ni l'empreinte, ni la recommandation.
+     *
+     * @param  list<int>  $ids  clés de `opportunity_scores`
+     * @return int lignes dont le niveau a changé
+     */
+    public static function reclasserLesNiveaux(array $ids): int
+    {
+        // Eloquent n'exprime pas un `CASE` sur une colonne : la même règle que `NiveauOpportunite::fromScore()`, générée
+        // depuis les mêmes bornes (test de parité). Le niveau comme le score ne sont jamais nuls.
+        $niveau = NiveauOpportunite::sqlCase('score');
+        $reclasses = OpportunityScore::query()
+            ->whereKey($ids)
+            ->whereRaw("level <> ({$niveau})")
+            ->update(['level' => DB::raw($niveau)]);
+
+        if ($reclasses > 0) {
+            self::perimerLesCaches();
+        }
+
+        return $reclasses;
+    }
+
+    /**
+     * Les écrans lisent des agrégats de scores mis en cache : une écriture les périme.
+     */
+    private static function perimerLesCaches(): void
+    {
+        CacheKeys::changerGenerationScores();
+        Cache::deleteMultiple(CacheKeys::ALL_SCORE_DEPENDENT);
     }
 }

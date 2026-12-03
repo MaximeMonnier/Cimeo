@@ -218,21 +218,12 @@ test('le score d\'une entreprise qui n\'est plus cible est retiré', function ()
 
     $sortie->update(['is_target' => false]);
     $supprimee->delete();
+    Cache::put(CacheKeys::DASHBOARD_STATS, 'périmé');
     $texte = lancerLeCalculDeLaReprise();
 
     expect(OpportunityScore::query()->pluck('company_id')->all())->toBe([$reste->id])
-        ->and($texte)->toContain('retirés : 2');
-});
-
-test('le score d\'une entreprise sans ligne dans companies est retiré', function (): void {
-    OpportunityScore::query()->toBase()->insert([
-        'company_id' => uneCibleAScorer(['is_target' => false])->id, 'score' => 80, 'level' => 'excellent', 'confidence' => 'high',
-        'criteria_details' => '{}', 'recommendation' => 'ancien', 'calculated_at' => '2026-12-01 00:00:00',
-    ]);
-
-    lancerLeCalculDeLaReprise();
-
-    expect(OpportunityScore::query()->count())->toBe(0);
+        ->and($texte)->toContain('retirés : 2')
+        ->and(Cache::has(CacheKeys::DASHBOARD_STATS))->toBeFalse();
 });
 
 test('une entreprise qui n\'est pas cible n\'a pas de score', function (): void {
