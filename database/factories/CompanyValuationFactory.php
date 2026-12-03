@@ -11,21 +11,21 @@ class CompanyValuationFactory extends Factory
 
     public function definition(): array
     {
-        $min    = $this->faker->numberBetween(20_000, 500_000);
+        $min = $this->faker->numberBetween(20_000, 500_000);
         $median = (int) ($min * $this->faker->randomFloat(2, 1.3, 1.8));
-        $max    = (int) ($median * $this->faker->randomFloat(2, 1.2, 1.7));
+        $max = (int) ($median * $this->faker->randomFloat(2, 1.2, 1.7));
 
         return [
-            'valuation_min'    => $min,
+            'valuation_min' => $min,
             'valuation_median' => $median,
-            'valuation_max'    => $max,
-            'confidence'       => $this->faker->randomElement(['high', 'medium', 'low']),
-            'methods_used'     => $this->faker->randomElements(
+            'valuation_max' => $max,
+            'confidence' => $this->faker->randomElement(['high', 'medium', 'low']),
+            'methods_used' => $this->faker->randomElements(
                 ['multiples_effectifs', 'multiples_ca', 'patrimoniale'],
                 $this->faker->numberBetween(1, 3)
             ),
-            'explanation'    => 'Valorisation calculée sur ' . $this->faker->numberBetween(1, 3) . ' méthode(s).',
-            'calculated_at'  => $this->faker->dateTimeBetween('-30 days', 'now'),
+            'explanation' => 'Valorisation calculée sur '.$this->faker->numberBetween(1, 3).' méthode(s).',
+            'calculated_at' => $this->faker->dateTimeBetween('-30 days', 'now'),
         ];
     }
 }
