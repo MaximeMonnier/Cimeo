@@ -3,15 +3,11 @@
 namespace App\Domaines\Scores\Taches;
 
 use App\Domaines\Commun\Taches\Tache;
-use App\Domaines\Scores\Ecriture\LectureSignaux;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
-use App\Domaines\Scores\Regles\PopulationVendeur;
 use App\Domaines\Scores\Regles\Signaux\MesureDesSignaux;
 use App\Domaines\Scores\Regles\Signaux\Paliers;
 use App\Models\Vente;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * Mesure, sur le passé, quels signaux annonçaient une vente (ADR-016) : prend la population vendeur au
@@ -53,13 +49,10 @@ final class MesurerSignaux extends Tache
         $lus = 0;
         $this->exclus = [];
 
-        foreach (PopulationALaDate::candidats($au) as $candidats) {
-            $candidats->chunkById(self::TAILLE_LOT, function (Collection $lignes) use ($au, $toutes, $presseEtTribunal, &$lus): void {
-                /** @var Collection<int, Model> $lignes */
-                $lus += $lignes->count();
-                $this->mesurerLot($lignes->pluck('siren')->all(), $au, $toutes, $presseEtTribunal);
-            });
-        }
+        PopulationALaDate::parcourir($au, self::TAILLE_LOT, function (array $sirens) use ($au, $toutes, $presseEtTribunal, &$lus): void {
+            $lus += count($sirens);
+            $this->mesurerLot($sirens, $au, $toutes, $presseEtTribunal);
+        });
 
         $this->line("Mesure au {$au->toDateString()}, ventes publiées jusqu'au {$fin->toDateString()}");
         $this->line("Candidats lus : {$lus} ; la population et les paliers « inconnu » de chaque signal suivent.");
@@ -79,24 +72,10 @@ final class MesurerSignaux extends Tache
      */
     private function mesurerLot(array $sirens, CarbonImmutable $au, MesureDesSignaux $toutes, MesureDesSignaux $presseEtTribunal): void
     {
-        $population = [];
+        [$population, $exclus] = PopulationALaDate::membres($sirens, $au);
 
-        foreach (LectureSignaux::lire($sirens, $au) as $siren => $entreprise) {
-            $motif = PopulationVendeur::exclusion(
-                $entreprise->enActivite,
-                $entreprise->tranche,
-                $entreprise->chiffreAffaires,
-                $entreprise->enProcedure(),
-                $entreprise->societeDeDetention,
-                $entreprise->ventes,
-                $au,
-            );
-
-            if ($motif === null) {
-                $population[$siren] = $entreprise;
-            } else {
-                $this->exclus[$motif] = ($this->exclus[$motif] ?? 0) + 1;
-            }
+        foreach ($exclus as $motif => $nombre) {
+            $this->exclus[$motif] = ($this->exclus[$motif] ?? 0) + $nombre;
         }
 
         $ventes = PopulationALaDate::ventesSuivantes(array_keys($population), $au);

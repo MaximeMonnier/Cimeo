@@ -2,13 +2,17 @@
 
 namespace App\Domaines\Scores\Ecriture;
 
+use App\Domaines\Scores\Regles\EntrepriseALaDate;
+use App\Domaines\Scores\Regles\PopulationVendeur;
 use App\Models\Company;
 use App\Models\FinancialData;
 use App\Models\HistoriqueTrancheEffectif;
 use App\Models\SireneEntreprise;
 use App\Models\Vente;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -29,12 +33,12 @@ final class PopulationALaDate
      * Limite : une entreprise radiée avant aujourd'hui n'est plus au stock et n'est candidate que si `companies`
      * la connaît ; la mesure voit surtout les entreprises qui vivent encore (ADR-016, « Mesure sur le passé »).
      *
-     * @return list<Builder<Model>>
+     * @return array{stock: Builder<Model>, fermees: Builder<Model>}
      */
     public static function candidats(CarbonImmutable $au): array
     {
         return [
-            SireneEntreprise::query()->select(['id', 'siren'])->where(
+            'stock' => SireneEntreprise::query()->select(['id', 'siren'])->where(
                 fn (Builder $stock): Builder => $stock
                     ->where('est_employeur', true)
                     ->orWhereExists(
@@ -47,10 +51,50 @@ final class PopulationALaDate
                         FinancialData::query()->whereColumn('financial_data.siren', 'sirene_entreprises.siren')->where('revenue', '>', 0),
                     ),
             ),
-            Company::query()->select(['id', 'siren'])
+            'fermees' => Company::query()->select(['id', 'siren'])
                 ->whereDate('fermee_le', '>', $au)
                 ->whereNotIn('siren', SireneEntreprise::query()->select('siren')),
         ];
+    }
+
+    /**
+     * Parcourt les candidats à une date par lots de clés, sans position gardée : pour une lecture qui n'écrit rien.
+     *
+     * @param  Closure(list<string>): void  $lot  les SIREN d'un lot
+     */
+    public static function parcourir(CarbonImmutable $au, int $taille, Closure $lot): void
+    {
+        foreach (self::candidats($au) as $candidats) {
+            $candidats->chunkById($taille, function (Collection $lignes) use ($lot): void {
+                /** @var Collection<int, Model> $lignes */
+                $lot($lignes->pluck('siren')->all());
+            });
+        }
+    }
+
+    /**
+     * La population vendeur parmi des candidats : ceux que `PopulationVendeur` retient à la date, lus à cette date, et
+     * le nombre d'exclus par motif.
+     *
+     * @param  list<string>  $sirens
+     * @return array{0: array<string, EntrepriseALaDate>, 1: array<string, int>}
+     */
+    public static function membres(array $sirens, CarbonImmutable $au): array
+    {
+        $population = [];
+        $exclus = [];
+
+        foreach (LectureSignaux::lire($sirens, $au) as $siren => $entreprise) {
+            $motif = PopulationVendeur::exclusionDe($entreprise, $au);
+
+            if ($motif === null) {
+                $population[$siren] = $entreprise;
+            } else {
+                $exclus[$motif] = ($exclus[$motif] ?? 0) + 1;
+            }
+        }
+
+        return [$population, $exclus];
     }
 
     /**

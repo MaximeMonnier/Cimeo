@@ -13,10 +13,12 @@ use Carbon\CarbonImmutable;
 final class AgeDuDirigeant
 {
     /**
+     * Le dirigeant principal en place à la date `$au` : un mandat sans date de fin n'est en place que s'il
+     * l'est encore, un mandat commencé après `$au` ne l'est pas.
+     *
      * @param  iterable<CompanyOfficer>  $mandats  tous les mandats du SIREN, terminés compris
-     * @return int|null null : aucun dirigeant principal, naissance inconnue ou âge hors des bornes
      */
-    public static function a(iterable $mandats, CarbonImmutable $au): ?int
+    public static function principal(iterable $mandats, CarbonImmutable $au): ?CompanyOfficer
     {
         $enPlace = [];
 
@@ -26,7 +28,16 @@ final class AgeDuDirigeant
             $enPlace[] = $copie;
         }
 
-        $naissance = DirigeantPrincipal::parmi($enPlace)?->birth_date;
+        return DirigeantPrincipal::parmi($enPlace);
+    }
+
+    /**
+     * @param  iterable<CompanyOfficer>  $mandats  tous les mandats du SIREN, terminés compris
+     * @return int|null null : aucun dirigeant principal, naissance inconnue ou âge hors des bornes
+     */
+    public static function a(iterable $mandats, CarbonImmutable $au): ?int
+    {
+        $naissance = self::principal($mandats, $au)?->birth_date;
 
         if ($naissance === null) {
             return null;
