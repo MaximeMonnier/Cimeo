@@ -66,7 +66,7 @@ final class Vendeurs
         foreach (LectureSignaux::lire($sirens, $au) as $siren => $entreprise) {
             // La détention reste : sa ligne est marquée, sans note.
             if (PopulationVendeur::exclusionDe($entreprise, $au, detentionExclue: false) === null) {
-                $retenues[(string) $siren] = $entreprise;
+                $retenues[$siren] = $entreprise;
             }
         }
 

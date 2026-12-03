@@ -8,14 +8,15 @@ use App\Domaines\Scores\Ecriture\Vendeurs;
 use App\Models\VendeurScore;
 
 /**
- * Porte de l'ancien code vers le score vendeur d'un SIREN : le bouton « Recalculer » de la fiche passe ici et lit la
- * même note que la tâche de nuit, par la même écriture (`Vendeurs::calculer()`), à la date d'aujourd'hui (R53).
+ * Porte de l'ancien code vers le score vendeur d'un SIREN : le bouton « Recalculer » de la fiche y sera branché à la
+ * bascule (#576) et lira la même note que la tâche de nuit, par la même écriture (`Vendeurs::calculer()`), à la date
+ * d'aujourd'hui (R53).
  */
 final class ScoreDuSiren
 {
     /**
      * @return VendeurScore|null null : SIREN mal formé, ou entreprise hors de la population vendeur (société de
-     *                           détention comprise) : sa ligne est alors retirée, comme la nuit
+     *                           détention comprise) : sa ligne est alors retirée, comme le fera la nuit
      */
     public function calculer(string $siren): ?VendeurScore
     {

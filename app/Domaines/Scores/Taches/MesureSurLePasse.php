@@ -19,17 +19,13 @@ abstract class MesureSurLePasse extends Tache
 {
     private const TAILLE_LOT = 1000;
 
-    private const FUSEAU = 'Europe/Paris';
-
     /** @var array<string, int> motif d'exclusion de la population → nombre de candidats écartés */
     private array $exclus = [];
 
     private int $lus = 0;
 
     /**
-     * Le jour lu, à minuit dans le fuseau de l'application, comme les dates lues en base (naissances,
-     * créations, mandats) : à minuit de Paris, un anniversaire tomberait la veille en UTC. Le fuseau de
-     * Paris ne sert qu'à savoir quel jour on est.
+     * Le jour lu (`--au`), à défaut celui d'aujourd'hui moins l'horizon, au jour de `Vendeurs::aujourdhui()`.
      */
     protected function jourLu(): ?CarbonImmutable
     {
@@ -57,7 +53,7 @@ abstract class MesureSurLePasse extends Tache
     {
         $fin = $au->addMonths(PopulationALaDate::HORIZON_EN_MOIS);
 
-        if ($fin->isAfter(CarbonImmutable::now(self::FUSEAU))) {
+        if ($fin->isAfter(Vendeurs::aujourdhui())) {
             $this->warn("L'horizon court jusqu'au {$fin->toDateString()}, après aujourd'hui : les ventes à venir ne sont pas comptées.");
         }
 
