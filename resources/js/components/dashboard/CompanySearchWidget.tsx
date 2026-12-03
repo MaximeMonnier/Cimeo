@@ -1,4 +1,3 @@
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getLevelBadgeClass } from '@/lib/utils';
@@ -13,7 +12,7 @@ import {
     Search,
     X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 // Types
 
@@ -29,7 +28,11 @@ interface LookupCompany {
     effectifs?: number | null;
     source: string;
     in_db: boolean;
-    opportunity_score?: { score: number; level: string; confidence: string } | null;
+    opportunity_score?: {
+        score: number;
+        level: string;
+        confidence: string;
+    } | null;
     valuation?: { valuation_median: number; confidence: string } | null;
 }
 
@@ -42,12 +45,12 @@ interface LookupResponse {
 
 // Validation client-side
 
-const SIREN_RE  = /^\d{9}$/;
-const SIRET_RE  = /^\d{14}$/;
+const SIREN_RE = /^\d{9}$/;
+const SIRET_RE = /^\d{14}$/;
 // Nom : lettres (avec accents), chiffres, espaces, tirets, apostrophes, points, &
-const NAME_RE   = /^[a-zA-ZÀ-ÿ0-9\s\-'.&]{2,60}$/;
+const NAME_RE = /^[a-zA-ZÀ-ÿ0-9\s\-'.&]{2,60}$/;
 // Ce qui est autorisé caractère par caractère (pour filtrage live)
-const ALLOWED   = /^[a-zA-ZÀ-ÿ0-9\s\-'.&\d]*$/;
+const ALLOWED = /^[a-zA-ZÀ-ÿ0-9\s\-'.&\d]*$/;
 
 function detectMode(q: string): 'siren' | 'siret' | 'name' | 'invalid' {
     const clean = q.trim();
@@ -63,36 +66,57 @@ function validateInput(q: string): string | null {
     if (clean.length < 2) return 'Minimum 2 caractères.';
     if (clean.length > 60) return 'Maximum 60 caractères.';
     const mode = detectMode(clean);
-    if (mode === 'invalid') return 'Format invalide. SIREN (9 chiffres) ou nom d\'entreprise uniquement.';
+    if (mode === 'invalid')
+        return "Format invalide. SIREN (9 chiffres) ou nom d'entreprise uniquement.";
     return null;
 }
 
 // Helpers UI
 
 const healthLabels: Record<string, { label: string; color: string }> = {
-    liquidation:          { label: 'Liquidation',    color: 'text-red-600 bg-red-50 border-red-200' },
-    judicial_recovery:    { label: 'Redressement',   color: 'text-orange-600 bg-orange-50 border-orange-200' },
-    collective_procedure: { label: 'Proc. collective', color: 'text-yellow-600 bg-yellow-50 border-yellow-200' },
-    in_difficulty:        { label: 'En difficulté',  color: 'text-amber-600 bg-amber-50 border-amber-200' },
-    healthy:              { label: 'Saine',           color: 'text-green-600 bg-green-50 border-green-200' },
-    unknown:              { label: 'Inconnu',         color: 'text-gray-500 bg-gray-50 border-gray-200' },
+    liquidation: {
+        label: 'Liquidation',
+        color: 'text-red-600 bg-red-50 border-red-200',
+    },
+    judicial_recovery: {
+        label: 'Redressement',
+        color: 'text-orange-600 bg-orange-50 border-orange-200',
+    },
+    collective_procedure: {
+        label: 'Proc. collective',
+        color: 'text-yellow-600 bg-yellow-50 border-yellow-200',
+    },
+    in_difficulty: {
+        label: 'En difficulté',
+        color: 'text-amber-600 bg-amber-50 border-amber-200',
+    },
+    healthy: {
+        label: 'Saine',
+        color: 'text-green-600 bg-green-50 border-green-200',
+    },
+    unknown: {
+        label: 'Inconnu',
+        color: 'text-gray-500 bg-gray-50 border-gray-200',
+    },
 };
 
 function formatValuation(v: number): string {
     if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M€`;
-    if (v >= 1_000)     return `${(v / 1_000).toFixed(0)}k€`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(0)}k€`;
     return `${v}€`;
 }
 
 // Composant
 
 export default function CompanySearchWidget() {
-    const [input, setInput]         = useState('');
+    const [input, setInput] = useState('');
     const [inputError, setInputError] = useState<string | null>(null);
-    const [loading, setLoading]     = useState(false);
-    const [result, setResult]       = useState<LookupResponse | null>(null);
-    const [apiError, setApiError]   = useState<string | null>(null);
-    const [addingStates, setAddingStates] = useState<Record<string, 'idle' | 'loading' | 'done'>>({});
+    const [loading, setLoading] = useState(false);
+    const [result, setResult] = useState<LookupResponse | null>(null);
+    const [apiError, setApiError] = useState<string | null>(null);
+    const [addingStates, setAddingStates] = useState<
+        Record<string, 'idle' | 'loading' | 'done'>
+    >({});
     const inputRef = useRef<HTMLInputElement>(null);
     const abortRef = useRef<AbortController | null>(null);
 
@@ -141,7 +165,10 @@ export default function CompanySearchWidget() {
 
             if (res.status === 429) {
                 const json = await res.json();
-                setApiError(json.message ?? 'Trop de recherches. Réessayez dans un instant.');
+                setApiError(
+                    json.message ??
+                        'Trop de recherches. Réessayez dans un instant.',
+                );
                 return;
             }
 
@@ -149,7 +176,11 @@ export default function CompanySearchWidget() {
                 // Extraire les erreurs de validation Laravel
                 const json = await res.json();
                 const firstError = Object.values(json.errors ?? {})[0];
-                setApiError(Array.isArray(firstError) ? firstError[0] : (json.message ?? 'Erreur de recherche.'));
+                setApiError(
+                    Array.isArray(firstError)
+                        ? firstError[0]
+                        : (json.message ?? 'Erreur de recherche.'),
+                );
                 return;
             }
 
@@ -159,12 +190,25 @@ export default function CompanySearchWidget() {
             // Sauvegarder dans l'historique localStorage
             if (data.results.length > 0 || data.source !== 'not_found') {
                 try {
-                    const type = (mode === 'siren' || mode === 'siret') ? 'siren' : 'name';
-                    const existing = JSON.parse(localStorage.getItem('ma_recent_searches') ?? '[]');
-                    const filtered = existing.filter((s: { query: string }) => s.query !== q);
-                    const updated = [{ query: q, timestamp: Date.now(), type }, ...filtered].slice(0, 20);
-                    localStorage.setItem('ma_recent_searches', JSON.stringify(updated));
-                } catch { /* localStorage indisponible */ }
+                    const type =
+                        mode === 'siren' || mode === 'siret' ? 'siren' : 'name';
+                    const existing = JSON.parse(
+                        localStorage.getItem('ma_recent_searches') ?? '[]',
+                    );
+                    const filtered = existing.filter(
+                        (s: { query: string }) => s.query !== q,
+                    );
+                    const updated = [
+                        { query: q, timestamp: Date.now(), type },
+                        ...filtered,
+                    ].slice(0, 20);
+                    localStorage.setItem(
+                        'ma_recent_searches',
+                        JSON.stringify(updated),
+                    );
+                } catch {
+                    /* localStorage indisponible */
+                }
             }
         } catch (err) {
             if ((err as Error).name !== 'AbortError') {
@@ -177,41 +221,53 @@ export default function CompanySearchWidget() {
 
     // Ajout au suivi
     const handleAdd = async (siren: string) => {
-        setAddingStates(s => ({ ...s, [siren]: 'loading' }));
+        setAddingStates((s) => ({ ...s, [siren]: 'loading' }));
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+            const csrfToken =
+                document
+                    .querySelector('meta[name="csrf-token"]')
+                    ?.getAttribute('content') ?? '';
             const res = await fetch('/api/lookup/add', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
                 body: JSON.stringify({ siren }),
             });
 
             if (res.status === 429) {
                 const json = await res.json();
                 setApiError(json.message ?? 'Trop de requêtes.');
-                setAddingStates(s => ({ ...s, [siren]: 'idle' }));
+                setAddingStates((s) => ({ ...s, [siren]: 'idle' }));
                 return;
             }
 
             if (!res.ok) {
                 const json = await res.json().catch(() => ({}));
-                setApiError(json.message ?? 'Erreur lors de l\'ajout.');
-                setAddingStates(s => ({ ...s, [siren]: 'idle' }));
+                setApiError(json.message ?? "Erreur lors de l'ajout.");
+                setAddingStates((s) => ({ ...s, [siren]: 'idle' }));
                 return;
             }
 
             const data = await res.json();
-            setAddingStates(s => ({ ...s, [siren]: 'done' }));
+            setAddingStates((s) => ({ ...s, [siren]: 'done' }));
             // in_db=true seulement si le serveur confirme que l'enregistrement existe
             if (data.in_db) {
-                setResult(prev => prev ? {
-                    ...prev,
-                    results: prev.results.map(c => c.siren === siren ? { ...c, in_db: true } : c),
-                } : prev);
+                setResult((prev) =>
+                    prev
+                        ? {
+                              ...prev,
+                              results: prev.results.map((c) =>
+                                  c.siren === siren ? { ...c, in_db: true } : c,
+                              ),
+                          }
+                        : prev,
+                );
             }
         } catch {
-            setAddingStates(s => ({ ...s, [siren]: 'idle' }));
-            setApiError('Erreur lors de l\'ajout. Réessayez.');
+            setAddingStates((s) => ({ ...s, [siren]: 'idle' }));
+            setApiError("Erreur lors de l'ajout. Réessayez.");
         }
     };
 
@@ -235,7 +291,8 @@ export default function CompanySearchWidget() {
                     Rechercher une entreprise
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">
-                    Entrez un SIREN (9 chiffres), un SIRET (14 chiffres) ou un nom d'entreprise
+                    Entrez un SIREN (9 chiffres), un SIRET (14 chiffres) ou un
+                    nom d'entreprise
                 </p>
             </CardHeader>
 
@@ -247,21 +304,29 @@ export default function CompanySearchWidget() {
                             ref={inputRef}
                             type="text"
                             value={input}
-                            onChange={e => handleInput(e.target.value)}
+                            onChange={(e) => handleInput(e.target.value)}
                             placeholder="Ex : 123456789 ou SAS Dupont…"
                             autoComplete="off"
                             spellCheck={false}
-                            className={`w-full rounded-md border px-3 py-2 pr-8 text-sm ring-offset-background transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                inputError ? 'border-destructive' : 'border-input bg-background'
+                            className={`w-full rounded-md border px-3 py-2 pr-8 text-sm ring-offset-background transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+                                inputError
+                                    ? 'border-destructive'
+                                    : 'border-input bg-background'
                             }`}
                         />
                         {/* Indicateur de mode */}
                         {input.trim().length >= 2 && !inputError && (
-                            <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                                {(mode === 'siren' || mode === 'siret') ? (
-                                    <Hash className="h-3.5 w-3.5 text-blue-500" aria-label="SIREN/SIRET" />
+                            <div className="absolute top-1/2 right-2 -translate-y-1/2">
+                                {mode === 'siren' || mode === 'siret' ? (
+                                    <Hash
+                                        className="h-3.5 w-3.5 text-blue-500"
+                                        aria-label="SIREN/SIRET"
+                                    />
                                 ) : mode === 'name' ? (
-                                    <Building2 className="h-3.5 w-3.5 text-violet-500" aria-label="Recherche par nom" />
+                                    <Building2
+                                        className="h-3.5 w-3.5 text-violet-500"
+                                        aria-label="Recherche par nom"
+                                    />
                                 ) : null}
                             </div>
                         )}
@@ -270,15 +335,25 @@ export default function CompanySearchWidget() {
                             <button
                                 type="button"
                                 onClick={clear}
-                                className="absolute right-8 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                                className="absolute top-1/2 right-8 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
                             >
                                 <X className="h-3.5 w-3.5" />
                             </button>
                         )}
                     </div>
-                    <Button type="submit" size="sm" disabled={loading || !input.trim()}>
-                        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                        <span className="ml-1.5 hidden sm:inline">Rechercher</span>
+                    <Button
+                        type="submit"
+                        size="sm"
+                        disabled={loading || !input.trim()}
+                    >
+                        {loading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                            <Search className="h-4 w-4" />
+                        )}
+                        <span className="ml-1.5 hidden sm:inline">
+                            Rechercher
+                        </span>
                     </Button>
                 </form>
 
@@ -307,7 +382,8 @@ export default function CompanySearchWidget() {
                         </p>
                         {result.type === 'siren' && (
                             <p className="text-xs text-muted-foreground">
-                                Ce SIREN n'existe pas dans notre base ni dans l'annuaire public.
+                                Ce SIREN n'existe pas dans notre base ni dans
+                                l'annuaire public.
                             </p>
                         )}
                     </div>
@@ -319,14 +395,18 @@ export default function CompanySearchWidget() {
                         {result.source === 'annuaire' && (
                             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                 <AlertCircle className="h-3.5 w-3.5" />
-                                Entreprise trouvée via l'annuaire public — pas encore dans votre base.
+                                Entreprise trouvée via l'annuaire public — pas
+                                encore dans votre base.
                             </p>
                         )}
-                        {result.type === 'name' && result.results.length > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                                {result.results.length} résultat{result.results.length > 1 ? 's' : ''} dans votre base
-                            </p>
-                        )}
+                        {result.type === 'name' &&
+                            result.results.length > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    {result.results.length} résultat
+                                    {result.results.length > 1 ? 's' : ''} dans
+                                    votre base
+                                </p>
+                            )}
 
                         {result.results.map((company) => (
                             <CompanyResultCard
@@ -366,15 +446,19 @@ function CompanyResultCard({
                         {company.in_db ? (
                             <a
                                 href={`/entreprise/${company.siren}`}
-                                className="cursor-pointer truncate font-semibold leading-tight hover:text-primary hover:underline"
+                                className="cursor-pointer truncate leading-tight font-semibold hover:text-primary hover:underline"
                             >
                                 {company.name}
                             </a>
                         ) : (
-                            <span className="truncate font-semibold leading-tight">{company.name}</span>
+                            <span className="truncate leading-tight font-semibold">
+                                {company.name}
+                            </span>
                         )}
                         {/* Badge statut santé */}
-                        <span className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${health.color}`}>
+                        <span
+                            className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${health.color}`}
+                        >
                             {health.label}
                         </span>
                     </div>
@@ -391,12 +475,17 @@ function CompanyResultCard({
                     {/* Score M&A */}
                     {company.opportunity_score && (
                         <div className="mt-1.5 flex items-center gap-2">
-                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score.level)}`}>
+                            <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score.level)}`}
+                            >
                                 Score {company.opportunity_score.score}/100
                             </span>
                             {company.valuation && (
                                 <span className="text-xs text-muted-foreground">
-                                    ~{formatValuation(company.valuation.valuation_median)}
+                                    ~
+                                    {formatValuation(
+                                        company.valuation.valuation_median,
+                                    )}
                                 </span>
                             )}
                         </div>
@@ -419,7 +508,10 @@ function CompanyResultCard({
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Ajouté au suivi
                             </span>
-                            <a href="/mes-donnees" className="cursor-pointer text-[10px] text-muted-foreground hover:text-primary hover:underline">
+                            <a
+                                href="/mes-donnees"
+                                className="cursor-pointer text-[10px] text-muted-foreground hover:text-primary hover:underline"
+                            >
                                 Voir dans Mes Données →
                             </a>
                         </div>
@@ -431,10 +523,11 @@ function CompanyResultCard({
                             disabled={addState === 'loading'}
                             className="h-7 gap-1 px-2 text-xs"
                         >
-                            {addState === 'loading'
-                                ? <Loader2 className="h-3 w-3 animate-spin" />
-                                : <Plus className="h-3 w-3" />
-                            }
+                            {addState === 'loading' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                                <Plus className="h-3 w-3" />
+                            )}
                             Ajouter au suivi
                         </Button>
                     )}
