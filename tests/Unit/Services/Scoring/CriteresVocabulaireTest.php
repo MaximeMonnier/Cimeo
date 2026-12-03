@@ -20,11 +20,10 @@ use Tests\TestCase;
  */
 class CriteresVocabulaireTest extends TestCase
 {
-    /** Producteurs de `types_signaux` : trois copies du même CASE SQL, qui doivent rester d'accord. */
+    /** Producteurs de `types_signaux` : deux copies du même CASE SQL, qui doivent rester d'accord. */
     private const PRODUCTEURS_SIGNAUX = [
         'app/Console/Commands/CalculateVendeurScoresCommand.php',
         'app/Console/Commands/RebuildVendeurPotentielsCommand.php',
-        'app/Http/Controllers/ModuleVendeur/VendeurEnrichmentController.php',
     ];
 
     /**

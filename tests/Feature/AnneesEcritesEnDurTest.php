@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Fige trois endroits où des années sont écrites en dur (jusqu'à 2025), avant que D6 (#196) ne les
+ * Fige deux endroits où des années sont écrites en dur (jusqu'à 2025), avant que D6 (#196) ne les
  * remplace par les années scannées : l'année en cours y est ignorée (compteur d'acquéreurs du
- * Dashboard Vendeur, réconciliation de la page Comparaison, recalcul d'un score vendeur).
+ * Dashboard Vendeur, réconciliation de la page Comparaison). Le recalcul d'un score vendeur passe
+ * par la porte des scores (`BoutonRecalculerTest`).
  */
 class AnneesEcritesEnDurTest extends TestCase
 {
@@ -64,26 +65,5 @@ class AnneesEcritesEnDurTest extends TestCase
 
         // Défaut corrigé par D6 (#196) : l'année en cours rend ses trois cessions, pas celle de 2025.
         $this->assertSame($annee2025->json(), $anneeCourante->json());
-    }
-
-    public function test_recalculate_score_n_exclut_pas_aujourd_hui_une_cession_de_l_annee_courante(): void
-    {
-        $this->annonce(['siren' => '400000007']);
-        $this->annonce(['siren' => '400000007', 'type_annonce' => 'cession_fonds', 'date_publication' => now()->toDateString()]);
-
-        $this->annonce(['siren' => '400000008']);
-        $this->annonce(['siren' => '400000008', 'type_annonce' => 'cession_fonds', 'date_publication' => '2025-06-01']);
-
-        $this->actingAs(User::factory()->create());
-
-        // Défaut corrigé par D6 (#196) : cédée cette année, l'entreprise n'est plus notée ; seul
-        // le premier cas changera.
-        $this->postJson('/api/module-vendeur/vendeurs/400000007/recalculate-score')
-            ->assertOk()
-            ->assertJsonPath('success', true);
-        $this->assertTrue(DB::table('vendeur_scores')->where('siren', '400000007')->exists());
-
-        $this->postJson('/api/module-vendeur/vendeurs/400000008/recalculate-score')->assertNotFound();
-        $this->assertFalse(DB::table('vendeur_scores')->where('siren', '400000008')->exists());
     }
 }
