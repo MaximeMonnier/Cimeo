@@ -14,7 +14,6 @@ use App\Support\CacheKeys;
 use App\Support\NiveauOpportunite;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
@@ -101,7 +100,7 @@ final class ScoresReprise
             OpportunityScore::query()->upsert($ecrites, ['company_id'], array_keys(array_diff_key($ecrites[0], ['company_id' => 0])));
         });
 
-        self::perimerLesCaches();
+        CacheKeys::perimerLesScores();
 
         return count($ecrites);
     }
@@ -119,7 +118,7 @@ final class ScoresReprise
         $retirees = Empreintes::retirer($lignes, 'company_id', array_map('strval', $cibles));
 
         if ($retirees > 0) {
-            self::perimerLesCaches();
+            CacheKeys::perimerLesScores();
         }
 
         return $retirees;
@@ -143,18 +142,9 @@ final class ScoresReprise
             ->update(['level' => DB::raw($niveau)]);
 
         if ($reclasses > 0) {
-            self::perimerLesCaches();
+            CacheKeys::perimerLesScores();
         }
 
         return $reclasses;
-    }
-
-    /**
-     * Les écrans lisent des agrégats de scores mis en cache : une écriture les périme.
-     */
-    private static function perimerLesCaches(): void
-    {
-        CacheKeys::changerGenerationScores();
-        Cache::deleteMultiple(CacheKeys::ALL_SCORE_DEPENDENT);
     }
 }
