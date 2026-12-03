@@ -39,19 +39,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class Vendeurs
 {
-    private const FUSEAU = 'Europe/Paris';
-
     /** Largeur de `vendeur_potentiels.raison_sociale` : un débordement ferait échouer tout l'upsert en mode strict (#296). */
     private const LARGEUR_RAISON_SOCIALE = 255;
-
-    /**
-     * Le jour du calcul, à minuit dans le fuseau de l'application, comme les dates lues en base : le fuseau de
-     * Paris ne sert qu'à savoir quel jour on est.
-     */
-    public static function aujourdhui(): CarbonImmutable
-    {
-        return CarbonImmutable::parse(CarbonImmutable::now(self::FUSEAU)->toDateString());
-    }
 
     /**
      * Calcule, écrit et retire les vendeurs d'un lot de SIREN, lus à la date `$au`.
@@ -87,9 +76,9 @@ final class Vendeurs
             'siren',
             array_map('strval', array_keys($retenues)),
         );
-        VendeurScore::query()->whereIn('siren', array_diff($sirens, self::sirensNotes($lignes)))->delete();
+        $scoresRetires = VendeurScore::query()->whereIn('siren', array_diff($sirens, self::sirensNotes($lignes)))->delete();
 
-        if ($aEcrire !== []) {
+        if ($aEcrire !== [] || $retirees > 0 || $scoresRetires > 0) {
             CacheKeys::changerGenerationScores();
         }
 
@@ -111,9 +100,14 @@ final class Vendeurs
             array_push($restent, ...(clone $candidats)->whereIn('siren', $sirens)->pluck('siren')->all());
         }
 
-        VendeurScore::query()->whereIn('siren', array_diff($sirens, $restent))->delete();
+        $scoresRetires = VendeurScore::query()->whereIn('siren', array_diff($sirens, $restent))->delete();
+        $retirees = Empreintes::retirer($lignes, 'siren', $restent);
 
-        return Empreintes::retirer($lignes, 'siren', $restent);
+        if ($retirees > 0 || $scoresRetires > 0) {
+            CacheKeys::changerGenerationScores();
+        }
+
+        return $retirees;
     }
 
     /**
@@ -130,19 +124,13 @@ final class Vendeurs
             ->whereNotNull('vendeur_score')
             ->pluck('siren')
             ->all();
+        $retirees = Empreintes::retirer($lignes, 'siren', $notes);
 
-        return Empreintes::retirer($lignes, 'siren', $notes);
-    }
+        if ($retirees > 0) {
+            CacheKeys::changerGenerationScores();
+        }
 
-    /**
-     * Le détail d'un score tel qu'il s'écrit dans la colonne JSON : un caractère coupé ne fait pas échouer l'écriture
-     * de tout le lot, il est remplacé (R53).
-     *
-     * @param  array<string, mixed>  $details
-     */
-    public static function detailEnJson(array $details): string
-    {
-        return json_encode($details, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+        return $retirees;
     }
 
     /**
@@ -172,17 +160,17 @@ final class Vendeurs
             $sante = MarqueFragile::sante($entreprise->procedureEtat, $entreprise->procedureType, $entreprise->dernierExercice);
             $reprise = $societe === null ? null : $reprises->get($societe->id);
             $valorisation = $valorisations->get($siren);
-            $codePostal = self::texte($societe?->postal_code) ?? self::texte($unite?->code_postal);
+            $codePostal = Colonnes::texte($societe?->postal_code) ?? Colonnes::texte($unite?->code_postal);
             $vente = $entreprise->ventes === [] ? null : max(array_map(fn (CarbonInterface $date): string => $date->toDateString(), $entreprise->ventes));
 
             $potentiel = [
                 'siren' => $siren,
-                'raison_sociale' => self::borner(self::texte($societe?->name) ?? self::texte($unite?->raison_sociale)),
-                'code_naf' => $naf->toCanonical(self::texte($societe?->naf_code) ?? self::texte($unite?->code_naf)),
+                'raison_sociale' => self::borner(Colonnes::texte($societe?->name) ?? Colonnes::texte($unite?->raison_sociale)),
+                'code_naf' => $naf->toCanonical(Colonnes::texte($societe?->naf_code) ?? Colonnes::texte($unite?->code_naf)),
                 'famille' => $entreprise->famille,
                 'code_postal' => $codePostal === null ? null : mb_substr($codePostal, 0, 2),
-                'ville' => self::texte($societe?->city) ?? self::texte($unite?->ville),
-                'departement_carte' => self::texte($societe?->departement) ?? self::texte($unite?->departement),
+                'ville' => Colonnes::texte($societe?->city) ?? Colonnes::texte($unite?->ville),
+                'departement_carte' => Colonnes::texte($societe?->departement) ?? Colonnes::texte($unite?->departement),
                 'date_naissance_dirigeant' => $dirigeant?->birth_date?->format('Y-m'),
                 'age_dirigeant' => $entreprise->age,
                 'nom_dirigeant' => $dirigeant?->name,
@@ -211,7 +199,7 @@ final class Vendeurs
                 'base_valorisation' => $valorisation?->base,
             ];
 
-            $detail = $note === null ? null : self::detailEnJson($note->details);
+            $detail = $note === null ? null : Colonnes::enJson($note->details);
             $potentiel['empreinte'] = Empreinte::de([PopulationVendeur::VERSION, ScoreVendeur::VERSION, ...array_values($potentiel), $detail, $note?->recommandation]);
 
             $lignes[$siren] = ['potentiel' => $potentiel, 'score' => $note === null ? null : self::ligneDeScore($siren, $note, $detail ?? '', $potentiel['empreinte'])];
@@ -266,13 +254,6 @@ final class Vendeurs
     private static function sirensNotes(array $lignes): array
     {
         return array_map('strval', array_keys(array_filter($lignes, fn (array $ligne): bool => $ligne['score'] !== null)));
-    }
-
-    private static function texte(?string $valeur): ?string
-    {
-        $valeur = trim((string) $valeur);
-
-        return $valeur === '' ? null : $valeur;
     }
 
     private static function borner(?string $valeur): ?string

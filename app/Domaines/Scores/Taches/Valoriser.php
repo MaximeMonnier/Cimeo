@@ -6,7 +6,7 @@ use App\Domaines\Commun\Taches\PositionEnPhases;
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
 use App\Domaines\Scores\Ecriture\Valorisations;
-use App\Domaines\Scores\Ecriture\Vendeurs;
+use App\Domaines\Scores\Regles\JourDuCalcul;
 use App\Models\Company;
 use App\Models\CompanyValuation;
 use Illuminate\Database\Eloquent\Collection;
@@ -49,7 +49,7 @@ final class Valoriser extends Tache
 
     protected function executer(): void
     {
-        $au = Vendeurs::aujourdhui();
+        $au = JourDuCalcul::aujourdhui();
         $candidats = PopulationALaDate::candidats($au);
         $this->ecrites = 0;
         $this->retirees = 0;

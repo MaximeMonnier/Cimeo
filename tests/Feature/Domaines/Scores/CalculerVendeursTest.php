@@ -1,8 +1,10 @@
 <?php
 
 use App\Domaines\Dirigeants\Regles\Mandat;
+use App\Domaines\Scores\Ecriture\Colonnes;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
 use App\Domaines\Scores\Ecriture\Vendeurs;
+use App\Domaines\Scores\Regles\JourDuCalcul;
 use App\Domaines\Scores\Taches\CalculerVendeurs;
 use App\Models\BodaccScan;
 use App\Models\Company;
@@ -197,7 +199,7 @@ test('un SIREN numérique est lié en texte : un entier ferait ignorer l\'index 
         }
     });
 
-    Vendeurs::calculer(['552100554'], Vendeurs::aujourdhui());
+    Vendeurs::calculer(['552100554'], JourDuCalcul::aujourdhui());
 
     expect(VendeurPotentiel::query()->count())->toBe(1)
         ->and($liaisons)->toBe([]);
@@ -219,7 +221,7 @@ test('les ventes qui suivent un jour se cherchent par un SIREN en texte', functi
         ->and($liaisons)->toBe([]);
 });
 
-test('SIREN sorti de la population retiré des deux tables', function (): void {
+test('SIREN sorti de la population retiré des deux tables, la génération des scores changée', function (): void {
     unVendeur('552100554');
     unVendeur('732829320');
     unVendeur('853096303');
@@ -232,12 +234,14 @@ test('SIREN sorti de la population retiré des deux tables', function (): void {
     SireneEntreprise::query()->where('siren', '853096303')->delete();
     SireneEntreprise::query()->where('siren', '442896270')->delete();
     HistoriqueTrancheEffectif::query()->where('siren', '442896270')->delete();
+    $generation = CacheKeys::generationScores();
 
     $sortie = lancerLeCalculDesVendeurs();
 
     expect(VendeurPotentiel::query()->pluck('siren')->all())->toBe(['552100554'])
         ->and(VendeurScore::query()->pluck('siren')->all())->toBe(['552100554'])
-        ->and($sortie)->toContain('retirées : 3');
+        ->and($sortie)->toContain('retirées : 3')
+        ->and(CacheKeys::generationScores())->toBeGreaterThan($generation);
 });
 
 test('un score sans vendeur, reliquat de l\'ancien calcul, est retiré', function (): void {
@@ -281,7 +285,7 @@ test('une société qui devient société de détention perd sa note', function 
 });
 
 test('détail encodé malgré un caractère coupé (R53)', function (): void {
-    $json = Vendeurs::detailEnJson(['secteur' => ['score' => 0, 'max' => 0, 'label' => 'Secteur', 'details' => "caf\xC3"]]);
+    $json = Colonnes::enJson(['secteur' => ['score' => 0, 'max' => 0, 'label' => 'Secteur', 'details' => "caf\xC3"]]);
 
     expect(json_decode($json, true)['secteur']['details'])->toBe("caf\u{FFFD}");
 });

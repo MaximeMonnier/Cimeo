@@ -43,7 +43,7 @@ final class VerificationDuScoreVendeur
     public function lignes(): array
     {
         $population = $this->somme($this->parNote);
-        $tauxDePopulation = self::taux($population);
+        $tauxDePopulation = TauxDeVente::taux($population);
         $lignes = [self::ligne(self::POPULATION, null, $population, $population, $tauxDePopulation)];
 
         foreach (self::PARTS_LES_MIEUX_NOTEES as $part) {
@@ -106,7 +106,7 @@ final class VerificationDuScoreVendeur
      */
     private static function ligne(string $groupe, ?int $noteMinimale, array $compte, array $population, ?float $tauxDePopulation): array
     {
-        $taux = self::taux($compte);
+        $taux = TauxDeVente::taux($compte);
 
         return [
             'groupe' => $groupe,
@@ -115,15 +115,7 @@ final class VerificationDuScoreVendeur
             'part' => $population['porteurs'] === 0 ? null : $compte['porteurs'] / $population['porteurs'],
             'vendues' => $compte['vendues'],
             'taux' => $taux,
-            'rapport' => $taux === null || $tauxDePopulation === null || $tauxDePopulation === 0.0 ? null : $taux / $tauxDePopulation,
+            'rapport' => TauxDeVente::rapport($taux, $tauxDePopulation),
         ];
-    }
-
-    /**
-     * @param  array{porteurs: int, vendues: int}  $compte
-     */
-    private static function taux(array $compte): ?float
-    {
-        return $compte['porteurs'] === 0 ? null : $compte['vendues'] / $compte['porteurs'];
     }
 }

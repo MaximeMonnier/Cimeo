@@ -6,7 +6,7 @@ use App\Domaines\Scores\Ecriture\PopulationALaDate;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
 use App\Domaines\Scores\Regles\Signaux\MesureDesSignaux;
 use App\Domaines\Scores\Regles\Signaux\Paliers;
-use App\Models\Vente;
+use App\Domaines\Scores\Regles\TauxDeVente;
 use Carbon\CarbonImmutable;
 
 /**
@@ -55,7 +55,7 @@ final class MesurerSignaux extends MesureSurLePasse
             $paliers = Paliers::de($entreprise);
 
             $toutes->ajouter($paliers, $preuves !== []);
-            $presseEtTribunal->ajouter($paliers, array_intersect($preuves, [Vente::PRESSE, Vente::TRIBUNAL]) !== []);
+            $presseEtTribunal->ajouter($paliers, TauxDeVente::presseOuTribunal($preuves));
             $this->traite();
         }
     }

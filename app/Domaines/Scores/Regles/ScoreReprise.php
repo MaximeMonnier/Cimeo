@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
 final class ScoreReprise
 {
     /** Incrémentée à chaque changement de points, de borne ou de critère : la nuit suivante recalcule toutes les lignes. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public const NOTE_MAX = 100;
 

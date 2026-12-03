@@ -2,7 +2,6 @@
 
 namespace App\Domaines\Scores\Ecriture;
 
-use App\Support\CacheKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -47,9 +46,6 @@ final class Empreintes
             return 0;
         }
 
-        $retirees = $sorties->first()::query()->whereKey($sorties->modelKeys())->delete();
-        CacheKeys::changerGenerationScores();
-
-        return $retirees;
+        return $sorties->first()::query()->whereKey($sorties->modelKeys())->delete();
     }
 }

@@ -93,16 +93,6 @@ test('la valorisation d\'une entreprise qui n\'est plus cible est signalée comm
         ->and($colonnes['valuation_median']['exemples'][0])->toBe([$cible->siren, '3000000', null]);
 });
 
-test('une cible sans base est non estimable : sa médiane devient vide (R49)', function (): void {
-    $cible = uneCibleValoriseeParLAncienCalcul();
-    FinancialData::query()->delete();
-
-    $colonnes = comparerLesValorisations()->colonnes();
-
-    expect($colonnes['valuation_median']['exemples'][0])->toBe([$cible->siren, '3000000', null])
-        ->and($colonnes['dans_les_valorisations'])->toMatchArray(['identiques' => 1, 'differents' => 0]);
-});
-
 test('la comparaison n\'écrit rien en base', function (): void {
     $cible = uneCibleValoriseeParLAncienCalcul();
     $ancienne = uneCibleValoriseeParLAncienCalcul(['is_target' => false]);

@@ -27,9 +27,4 @@ final readonly class Estimation
     {
         return new self(Valorisation::AUCUNE, null, null, null, 'low', [], 'Non estimable : ni comptes ni effectif connus.', []);
     }
-
-    public function estimable(): bool
-    {
-        return $this->base !== Valorisation::AUCUNE;
-    }
 }

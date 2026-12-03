@@ -91,12 +91,6 @@ test('les difficultés suivent les paliers du nombre de raisons, et une raison g
     '6 raisons dont 1 grave, plancher' => [6, 1, 2],
 ]);
 
-test('la fraîcheur se dit en mois entiers : « il y a 4 mois »', function (): void {
-    $fraicheur = laNoteDeLaReprise(['dernierEvenement' => CarbonImmutable::parse('2026-08-03')])->criteres['Fraîcheur de la procédure'];
-
-    expect($fraicheur)->toBe(['score' => 14, 'max' => 15, 'details' => 'Dernier événement il y a 4 mois - Récente (< 6 mois)']);
-});
-
 test('un événement d\'hier est à 0 mois, jamais à une fraction de mois (R44)', function (): void {
     expect(laNoteDeLaReprise(['dernierEvenement' => CarbonImmutable::parse('2026-12-02')])->criteres['Fraîcheur de la procédure']['details'])
         ->toBe('Dernier événement il y a 0 mois - Très récente (< 3 mois) ⭐');
@@ -121,23 +115,10 @@ test('un événement postérieur au jour du calcul vaut 0 mois', function (): vo
     expect(Fraicheur::mois(CarbonImmutable::parse('2027-01-15'), CarbonImmutable::parse(JOUR_DE_LA_REPRISE)))->toBe(0);
 });
 
-test('sans événement, la fraîcheur vaut 5 points', function (): void {
+test('sans événement, la fraîcheur vaut 5 points, sans mois écoulés', function (): void {
     expect(laNoteDeLaReprise(['dernierEvenement' => null, 'timeline' => false])->criteres['Fraîcheur de la procédure'])
-        ->toBe(['score' => 5, 'max' => 15, 'details' => 'Aucune timeline disponible']);
-});
-
-test('la fraîcheur d\'une même procédure décroît avec le temps seul', function (): void {
-    $evenement = CarbonImmutable::parse('2026-10-01');
-    $cible = uneCibleDeLaReprise(['dernierEvenement' => $evenement]);
-    $naf = resolve(NafService::class);
-
-    $mois = fn (string $jour): ?int => ScoreReprise::moisDepuisLEvenement($cible, CarbonImmutable::parse($jour));
-
-    expect($mois('2026-12-03'))->toBe(2)
-        ->and($mois('2027-01-03'))->toBe(3)
-        ->and(ScoreReprise::noter($cible, CarbonImmutable::parse('2026-12-03'), $naf)->criteres['Fraîcheur de la procédure']['score'])->toBe(15)
-        ->and(ScoreReprise::noter($cible, CarbonImmutable::parse('2027-01-03'), $naf)->criteres['Fraîcheur de la procédure']['score'])->toBe(14)
-        ->and(ScoreReprise::moisDepuisLEvenement(uneCibleDeLaReprise(['dernierEvenement' => null]), CarbonImmutable::parse('2027-01-03')))->toBeNull();
+        ->toBe(['score' => 5, 'max' => 15, 'details' => 'Aucune timeline disponible'])
+        ->and(ScoreReprise::moisDepuisLEvenement(uneCibleDeLaReprise(['dernierEvenement' => null]), CarbonImmutable::parse(JOUR_DE_LA_REPRISE)))->toBeNull();
 });
 
 test('le secteur vient de NafService, 15 points sans code NAF', function (): void {

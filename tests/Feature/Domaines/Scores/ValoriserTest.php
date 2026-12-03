@@ -176,10 +176,10 @@ test('un vendeur sans ligne companies est valorisé par son SIREN, company_id vi
     $sortie = lancerLaValorisation();
     $valorisation = laValorisationDe('552100554');
 
-    // Tranche 12 (20 à 49 salariés), secteur 47 à 50 000 € par employé, santé inconnue : 0,50.
+    // Tranche 12 (20 à 49 salariés), secteur 47 à 50 000 € par employé, sans difficulté connue : saine, 1,0.
     expect($valorisation->company_id)->toBeNull()
         ->and($valorisation->base)->toBe('effectif')
-        ->and([$valorisation->valuation_min, $valorisation->valuation_median, $valorisation->valuation_max])->toBe([500_000, 875_000, 1_225_000])
+        ->and([$valorisation->valuation_min, $valorisation->valuation_median, $valorisation->valuation_max])->toBe([1_000_000, 1_750_000, 2_450_000])
         ->and($valorisation->confidence)->toBe('low')
         ->and($sortie)->toContain('valorisations écrites : 1');
 });
@@ -193,8 +193,34 @@ test('les comptes d\'un vendeur sans ligne companies se lisent par SIREN', funct
 
     lancerLaValorisation();
 
-    // Secteur 47 : multiple 0,3, santé inconnue 0,50, rentabilité 1,10.
-    expect(laValorisationDe('552100554'))->toMatchArray(['base' => 'comptes_recents', 'valuation_median' => 165_000]);
+    // Secteur 47 : multiple 0,3, sans difficulté connue 1,0, rentabilité 1,10.
+    expect(laValorisationDe('552100554'))->toMatchArray(['base' => 'comptes_recents', 'valuation_median' => 330_000]);
+});
+
+test('un vendeur sans ligne companies en perte au dernier exercice est valorisé fragile, comme dans sa ligne vendeur', function (): void {
+    unVendeurDuStock('552100554');
+    FinancialData::factory()->create([
+        'company_id' => null, 'siren' => '552100554', 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31',
+        'revenue' => 1_000_000, 'profit' => -50_000, 'equity' => null,
+    ]);
+
+    lancerLaValorisation();
+
+    // Secteur 47 : multiple 0,3, fragile (in_difficulty) 0,75, déficit 0,85.
+    expect(laValorisationDe('552100554'))->toMatchArray(['base' => 'comptes_recents', 'valuation_median' => 191_250])
+        ->and(laValorisationDe('552100554')->details['coefficient_sante'])->toBe(0.75);
+});
+
+test('une cible se lit dans companies seule, comme au score reprise : le stock ne complète ni sa tranche ni son secteur', function (): void {
+    $entreprise = uneCibleAValoriser(['tranche_effectif' => 'NN', 'naf_code' => null]);
+    SireneEntreprise::query()->forceCreate([
+        'siren' => $entreprise->siren, 'raison_sociale' => 'Cible', 'categorie_juridique' => '5710', 'code_naf' => '47.11Z', 'est_employeur' => true,
+        'tranche_effectif' => '12', 'imported_at' => '2026-11-01 00:00:00',
+    ]);
+
+    lancerLaValorisation();
+
+    expect(laValorisationDe($entreprise->siren)->base)->toBe('aucune');
 });
 
 test('une entreprise qui n\'est ni cible ni du stock employeur n\'a pas de valorisation', function (): void {

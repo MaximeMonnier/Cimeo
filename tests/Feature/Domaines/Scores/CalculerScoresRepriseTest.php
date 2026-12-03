@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Scores\Regles\Reprise\Difficultes;
 use App\Domaines\Scores\Taches\CalculerScoresReprise;
 use App\Models\Company;
 use App\Models\DifficultyReason;
@@ -83,6 +84,16 @@ test('une cible écrit son score : note, niveau, confiance, détail par critère
         ->and($score->calculated_at->toDateTimeString())->toBe('2026-12-03 10:00:00')
         ->and($sortie)->toContain('scores écrits : 1, retirés : 0');
 });
+
+test('la fraude est une raison grave, comme l\'insolvabilité, et une valeur que la base accepte', function (string $raison): void {
+    $entreprise = uneCibleAScorer();
+    DifficultyReason::query()->create(['company_id' => $entreprise->id, 'reason' => $raison, 'confidence' => 0.9, 'source_type' => 'bodacc']);
+
+    lancerLeCalculDeLaReprise();
+
+    expect(DifficultyReason::query()->where('company_id', $entreprise->id)->value('reason'))->toBe($raison)
+        ->and(leScoreReprise($entreprise)->criteria_details['Gravité des difficultés'])->toEqual(['score' => 7, 'max' => 10, 'details' => '1 raison(s) - 1 raison identifiée dont 1 grave(s)']);
+})->with(Difficultes::RAISONS_GRAVES);
 
 test('la dernière date de la timeline compte, à défaut la date de procédure', function (): void {
     $avecTimeline = uneCibleAScorer(['procedure_date' => '2020-01-01']);

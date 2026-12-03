@@ -4,8 +4,8 @@ namespace App\Domaines\Scores\Taches;
 
 use App\Domaines\Commun\Taches\Tache;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
-use App\Domaines\Scores\Ecriture\Vendeurs;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
+use App\Domaines\Scores\Regles\JourDuCalcul;
 use Carbon\CarbonImmutable;
 use Closure;
 
@@ -25,14 +25,14 @@ abstract class MesureSurLePasse extends Tache
     private int $lus = 0;
 
     /**
-     * Le jour lu (`--au`), à défaut celui d'aujourd'hui moins l'horizon, au jour de `Vendeurs::aujourdhui()`.
+     * Le jour lu (`--au`), à défaut celui d'aujourd'hui moins l'horizon, au jour de `JourDuCalcul::aujourdhui()`.
      */
     protected function jourLu(): ?CarbonImmutable
     {
         $saisi = $this->option('au');
 
         if ($saisi === null) {
-            return Vendeurs::aujourdhui()->subMonths(PopulationALaDate::HORIZON_EN_MOIS);
+            return JourDuCalcul::aujourdhui()->subMonths(PopulationALaDate::HORIZON_EN_MOIS);
         }
 
         $jour = is_string($saisi) ? CarbonImmutable::createFromFormat('!Y-m-d', $saisi) : false;
@@ -53,7 +53,7 @@ abstract class MesureSurLePasse extends Tache
     {
         $fin = $au->addMonths(PopulationALaDate::HORIZON_EN_MOIS);
 
-        if ($fin->isAfter(Vendeurs::aujourdhui())) {
+        if ($fin->isAfter(JourDuCalcul::aujourdhui())) {
             $this->warn("L'horizon court jusqu'au {$fin->toDateString()}, après aujourd'hui : les ventes à venir ne sont pas comptées.");
         }
 

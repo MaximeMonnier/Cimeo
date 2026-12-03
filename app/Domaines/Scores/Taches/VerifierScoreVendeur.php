@@ -5,8 +5,8 @@ namespace App\Domaines\Scores\Taches;
 use App\Domaines\Scores\Ecriture\PopulationALaDate;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
 use App\Domaines\Scores\Regles\ScoreVendeur;
+use App\Domaines\Scores\Regles\TauxDeVente;
 use App\Domaines\Scores\Regles\VerificationDuScoreVendeur;
-use App\Models\Vente;
 use Carbon\CarbonImmutable;
 
 /**
@@ -55,7 +55,7 @@ final class VerifierScoreVendeur extends MesureSurLePasse
             $note = ScoreVendeur::noter($entreprise);
 
             $toutes->ajouter($note->score, $note->niveau, $preuves !== []);
-            $presseEtTribunal->ajouter($note->score, $note->niveau, array_intersect($preuves, [Vente::PRESSE, Vente::TRIBUNAL]) !== []);
+            $presseEtTribunal->ajouter($note->score, $note->niveau, TauxDeVente::presseOuTribunal($preuves));
             $this->traite();
         }
     }
