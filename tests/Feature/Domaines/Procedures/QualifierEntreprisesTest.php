@@ -87,11 +87,10 @@ test('une entreprise écrite par une reprise est recalculée, même si ses annon
     ouvrirUneLiquidation($entreprise);
 
     Date::setTestNow('2026-11-08 10:00:00');
-    Provenance::ecrire($entreprise, 'procedure', ['health_status' => 'unknown'], 'reprise_lot4', Date::now());
+    Provenance::ecrire($entreprise, 'procedure', ['is_target' => false], 'reprise_lot4', Date::now());
 
     expect(Artisan::call(TACHE_QUALIFIER))->toBe(0)
         ->and($entreprise->refresh()->is_target)->toBeTrue()
-        ->and($entreprise->health_status)->toBe('liquidation')
         ->and($entreprise->procedure_source)->toBe('bodacc');
 });
 

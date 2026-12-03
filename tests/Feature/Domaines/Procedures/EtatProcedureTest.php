@@ -45,7 +45,7 @@ function bilanQualification(): Bilan
 }
 
 /**
- * @return array{bool, string, ?string, ?string, ?string} cible, santé, état, type, date
+ * @return array{bool, ?string, ?string, ?string} cible, état, type, date
  */
 function etatEcrit(Company $entreprise): array
 {
@@ -53,7 +53,6 @@ function etatEcrit(Company $entreprise): array
 
     return [
         $ligne->is_target,
-        $ligne->health_status,
         $ligne->procedure_etat,
         $ligne->procedure_type,
         $ligne->procedure_date?->toDateString(),
@@ -70,7 +69,7 @@ test('une cible sans aucune annonce n\'est plus cible', function (): void {
     ]);
 
     expect(qualifierLesEntreprises())->toBe(0)
-        ->and(etatEcrit($entreprise))->toBe([false, 'unknown', null, null, null]);
+        ->and(etatEcrit($entreprise))->toBe([false, null, null, null]);
 });
 
 test('une ouverture de sauvegarde fait une cible, datée du jugement', function (): void {
@@ -79,7 +78,7 @@ test('une ouverture de sauvegarde fait une cible, datée du jugement', function 
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'collective_procedure', 'en_cours', 'sauvegarde', '2025-03-02']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'sauvegarde', '2025-03-02']);
 });
 
 test('une ouverture de redressement sans date de jugement est datée de sa parution', function (): void {
@@ -88,7 +87,7 @@ test('une ouverture de redressement sans date de jugement est datée de sa parut
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'judicial_recovery', 'en_cours', 'redressement', '2025-03-20']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'redressement', '2025-03-20']);
 });
 
 test('une ouverture de liquidation fait une cible en liquidation', function (): void {
@@ -97,7 +96,7 @@ test('une ouverture de liquidation fait une cible en liquidation', function (): 
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'liquidation', 'en_cours', 'liquidation', '2025-03-20']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'liquidation', '2025-03-20']);
 });
 
 test('une conversion en liquidation l\'emporte, l\'ordre étant celui des dates', function (): void {
@@ -107,7 +106,7 @@ test('une conversion en liquidation l\'emporte, l\'ordre étant celui des dates'
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'liquidation', 'en_cours', 'liquidation', '2025-06-01']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'liquidation', '2025-06-01']);
 });
 
 test('un plan arrêté retire la cible et garde le type', function (): void {
@@ -117,7 +116,7 @@ test('un plan arrêté retire la cible et garde le type', function (): void {
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'in_difficulty', 'sous_plan', 'redressement', '2025-09-01']);
+    expect(etatEcrit($entreprise))->toBe([false, 'sous_plan', 'redressement', '2025-09-01']);
 });
 
 test('un plan de sortie de crise est un plan', function (): void {
@@ -127,7 +126,7 @@ test('un plan de sortie de crise est un plan', function (): void {
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'in_difficulty', 'sous_plan', 'sauvegarde', '2025-09-01']);
+    expect(etatEcrit($entreprise))->toBe([false, 'sous_plan', 'sauvegarde', '2025-09-01']);
 });
 
 test('la résolution du plan et la liquidation refont une cible, à parution égale et sans date de jugement l\'ordre étant celui des lignes', function (): void {
@@ -138,7 +137,7 @@ test('la résolution du plan et la liquidation refont une cible, à parution ég
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'liquidation', 'en_cours', 'liquidation', '2025-09-01']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'liquidation', '2025-09-01']);
 });
 
 test('une clôture pour insuffisance d\'actif ferme la procédure (R91)', function (): void {
@@ -148,7 +147,7 @@ test('une clôture pour insuffisance d\'actif ferme la procédure (R91)', functi
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'unknown', 'close', null, null]);
+    expect(etatEcrit($entreprise))->toBe([false, 'close', null, null]);
 });
 
 test('une clôture pour extinction du passif ferme la procédure', function (): void {
@@ -158,7 +157,7 @@ test('une clôture pour extinction du passif ferme la procédure', function (): 
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'unknown', 'close', null, null]);
+    expect(etatEcrit($entreprise))->toBe([false, 'close', null, null]);
 });
 
 test('la rétractation d\'un prononcé rend le type d\'avant la conversion', function (): void {
@@ -169,7 +168,7 @@ test('la rétractation d\'un prononcé rend le type d\'avant la conversion', fun
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'judicial_recovery', 'en_cours', 'redressement', '2025-07-01']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'redressement', '2025-07-01']);
 });
 
 test('une nature générique se lit au début du complément', function (): void {
@@ -180,7 +179,7 @@ test('une nature générique se lit au début du complément', function (): void
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'judicial_recovery', 'en_cours', 'redressement', '2025-03-20']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'redressement', '2025-03-20']);
 });
 
 test('une seule annonce sans effet donne une cible de type inconnu', function (): void {
@@ -189,7 +188,7 @@ test('une seule annonce sans effet donne une cible de type inconnu', function ()
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([true, 'collective_procedure', 'en_cours', 'inconnu', '2025-03-20']);
+    expect(etatEcrit($entreprise))->toBe([true, 'en_cours', 'inconnu', '2025-03-20']);
 });
 
 test('une annonce d\'une autre famille est ignorée, même si elle parle de liquidation (R19)', function (): void {
@@ -201,7 +200,7 @@ test('une annonce d\'une autre famille est ignorée, même si elle parle de liqu
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'unknown', null, null, null]);
+    expect(etatEcrit($entreprise))->toBe([false, null, null, null]);
 });
 
 test('une entreprise saine sans annonce de la famille devient inconnue, jamais saine (R92)', function (): void {
@@ -209,7 +208,7 @@ test('une entreprise saine sans annonce de la famille devient inconnue, jamais s
 
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'unknown', null, null, null]);
+    expect(etatEcrit($entreprise))->toBe([false, null, null, null]);
 });
 
 test('la source et la date du calcul sont posées', function (): void {
@@ -236,7 +235,7 @@ test('une annonce nouvelle fait recalculer son entreprise, et pas les autres', f
 
     expect(qualifierLesEntreprises())->toBe(0)
         ->and(bilanQualification()->traites)->toBe(1)
-        ->and(etatEcrit($changee))->toBe([true, 'liquidation', 'en_cours', 'liquidation', '2025-06-01'])
+        ->and(etatEcrit($changee))->toBe([true, 'en_cours', 'liquidation', '2025-06-01'])
         ->and($changee->procedure_maj_le->toDateString())->toBe('2026-11-09')
         ->and($inchangee->refresh()->procedure_maj_le->toDateString())->toBe('2026-11-08');
 });
@@ -247,13 +246,13 @@ test('une annonce rattachée après coup fait recalculer son entreprise', functi
     annonceDeProcedure($entreprise, '2025-03-20', OUVERTURE_LIQUIDATION, ['company_id' => null]);
     qualifierLesEntreprises();
 
-    expect(etatEcrit($entreprise))->toBe([false, 'unknown', null, null, null]);
+    expect(etatEcrit($entreprise))->toBe([false, null, null, null]);
 
     Date::setTestNow('2026-11-09 10:00:00');
     Artisan::call('procedures:rattacher-annonces');
 
     expect(qualifierLesEntreprises())->toBe(0)
-        ->and(etatEcrit($entreprise))->toBe([true, 'liquidation', 'en_cours', 'liquidation', '2025-03-20']);
+        ->and(etatEcrit($entreprise))->toBe([true, 'en_cours', 'liquidation', '2025-03-20']);
 });
 
 test('plus d\'un lot est parcouru sans entreprise sautée (R8, R20)', function (): void {

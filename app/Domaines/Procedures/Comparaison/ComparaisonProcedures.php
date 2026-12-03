@@ -163,7 +163,6 @@ final class ComparaisonProcedures implements Comparable
 
         return [
             'is_target' => $entreprise->is_target ? '1' : '0',
-            'health_status' => $entreprise->health_status,
             'procedure_date' => $entreprise->procedure_date?->format('Y-m-d'),
             'bodacc_announcements' => (string) $entreprise->bodacc_announcements_count,
             'procedure_timeline' => (string) $entreprise->procedure_timeline_count,
