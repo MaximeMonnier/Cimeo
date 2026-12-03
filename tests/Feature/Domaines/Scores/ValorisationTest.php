@@ -7,6 +7,7 @@ use App\Domaines\Scores\Regles\Valorisation\Estimation;
 use App\Domaines\Scores\Regles\Valorisation\Valorisation;
 use App\Models\FinancialData;
 use App\Services\NafService;
+use App\Support\TrancheEffectif;
 use Carbon\CarbonImmutable;
 
 /*
@@ -242,6 +243,13 @@ test('les bornes des tranches se suivent, sans trou ni recouvrement', function (
             expect($bornes[$rang + 1][0])->toBe($haut + 1);
         }
     }
+});
+
+test('chaque tranche à effectif déclaré de TrancheEffectif a ses bornes', function (): void {
+    $codes = array_keys((new ReflectionClassConstant(TrancheEffectif::class, 'HEADCOUNTS'))->getValue());
+    $declares = array_values(array_filter($codes, fn (string $code): bool => TrancheEffectif::hasDeclaredStaff($code)));
+
+    expect($declares)->toEqualCanonicalizing(array_keys(BaseEffectif::BORNES));
 });
 
 test('une tranche inconnue, NN, 00 ou hors liste n\'est pas un effectif connu : sans comptes, non estimable', function (?string $tranche): void {
