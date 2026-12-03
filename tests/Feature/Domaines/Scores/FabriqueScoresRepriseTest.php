@@ -34,3 +34,10 @@ test('un niveau donné à la création n\'est pas écrasé par la fabrique', fun
     expect(OpportunityScore::factory()->make(['score' => 80, 'level' => 'low'])->level)->toBe('low')
         ->and(OpportunityScore::factory()->good()->make(['level' => 'medium'])->level)->toBe('medium');
 });
+
+test('la fabrique écrit les critères sous les noms que le calcul écrit', function (): void {
+    $detail = OpportunityScore::factory()->make()->criteria_details;
+
+    expect(array_keys($detail))->toBe(['Attractivité du secteur', 'Statut de santé', 'Taille de l\'entreprise', 'Fraîcheur de la procédure', 'Gravité des difficultés'])
+        ->and(array_keys($detail['Statut de santé']))->toBe(['score', 'max', 'details']);
+});
