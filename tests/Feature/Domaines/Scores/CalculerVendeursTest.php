@@ -21,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 
 /*
  * `scores:calculer-vendeurs` écrit la population vendeur et la note de chaque vendeur (ADR-016) : une ligne par
@@ -166,6 +167,39 @@ test('lots par clé sans ligne sautée (R41)', function (): void {
         ->and(VendeurScore::query()->count())->toBe(2001)
         ->and($sortie)->toContain('lignes écrites : 2001, retirées : 0')
         ->and(lancerLeCalculDesVendeurs())->toContain('lignes écrites : 0, retirées : 0');
+});
+
+test('lots par clé sans ligne sautée, aussi quand le parcours retire ses lignes (R41)', function (): void {
+    // 2001 lignes dont le SIREN n'est plus candidat : un parcours par décalage sur cette sélection qui rétrécit en sauterait.
+    $lignes = [];
+
+    for ($i = 1; $i <= 2001; $i++) {
+        $lignes[] = ['siren' => (string) (200_000_000 + $i), 'vendeur_score' => 10];
+    }
+
+    foreach (array_chunk($lignes, 500) as $lot) {
+        VendeurPotentiel::query()->insert($lot);
+    }
+
+    $sortie = lancerLeCalculDesVendeurs();
+
+    expect(VendeurPotentiel::query()->count())->toBe(0)
+        ->and($sortie)->toContain('retirées : 2001');
+});
+
+test('un SIREN numérique est lié en texte : un entier ferait ignorer l\'index de sa colonne', function (): void {
+    unVendeur('552100554');
+    $liaisons = [];
+    DB::listen(function ($requete) use (&$liaisons): void {
+        if (in_array(552100554, $requete->bindings, true)) {
+            $liaisons[] = $requete->sql;
+        }
+    });
+
+    Vendeurs::calculer(['552100554'], Vendeurs::aujourdhui());
+
+    expect(VendeurPotentiel::query()->count())->toBe(1)
+        ->and($liaisons)->toBe([]);
 });
 
 test('SIREN sorti de la population retiré des deux tables', function (): void {

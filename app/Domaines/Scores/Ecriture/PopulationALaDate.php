@@ -104,7 +104,7 @@ final class PopulationALaDate
     public static function ventesSuivantes(array $sirens, CarbonImmutable $au): array
     {
         return Vente::query()
-            ->whereIn('siren', $sirens)
+            ->whereIn('siren', array_map('strval', $sirens))
             ->whereDate('vendue_le', '>', $au)
             ->whereDate('vendue_le', '<=', $au->addMonths(self::HORIZON_EN_MOIS))
             ->get(['siren', 'preuve'])

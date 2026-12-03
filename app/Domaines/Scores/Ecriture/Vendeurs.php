@@ -20,13 +20,15 @@ use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Seul code qui écrit `vendeur_potentiels` et `vendeur_scores` (règle 1 de l'ADR-010, ADR-016) : une ligne par
+ * Seul code du domaine qui écrit `vendeur_potentiels` et `vendeur_scores` (règle 1 de l'ADR-010, ADR-016 ; l'ancien
+ * calcul les écrit encore jusqu'à la bascule, #576) : une ligne par
  * SIREN de la population vendeur, deux tables écrites ensemble. Une société de détention qui entrerait sinon
  * dans la population reste dans `vendeur_potentiels`, marquée `is_patrimonial`, sans note ni ligne de score.
  *
@@ -149,7 +151,8 @@ final class Vendeurs
      */
     private static function lignes(array $retenues, CarbonImmutable $au): array
     {
-        $sirens = array_keys($retenues);
+        // Les clés d'un tableau PHP sont des entiers pour un SIREN numérique : liés en entiers, ils feraient ignorer l'index de la colonne.
+        $sirens = array_map('strval', array_keys($retenues));
         $entreprises = Company::query()->whereIn('siren', $sirens)->get(['id', 'siren', 'name', 'naf_code', 'postal_code', 'city', 'departement'])->keyBy('siren');
         $stock = SireneEntreprise::query()->whereIn('siren', $sirens)->get(['siren', 'raison_sociale', 'code_naf', 'code_postal', 'ville', 'departement'])->keyBy('siren');
         $reprises = OpportunityScore::query()->whereIn('company_id', $entreprises->pluck('id')->all())->get(['company_id', 'score', 'level'])->keyBy('company_id');
@@ -170,7 +173,7 @@ final class Vendeurs
             $reprise = $societe === null ? null : $reprises->get($societe->id);
             $valorisation = $valorisations->get($siren);
             $codePostal = self::texte($societe?->postal_code) ?? self::texte($unite?->code_postal);
-            $vente = $entreprise->ventes === [] ? null : max(array_map(fn ($date): string => $date->toDateString(), $entreprise->ventes));
+            $vente = $entreprise->ventes === [] ? null : max(array_map(fn (CarbonInterface $date): string => $date->toDateString(), $entreprise->ventes));
 
             $potentiel = [
                 'siren' => $siren,
