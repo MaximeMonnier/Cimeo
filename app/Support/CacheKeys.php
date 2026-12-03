@@ -126,7 +126,7 @@ final class CacheKeys
         Cache::forever(self::GENERATION_SCORES, self::generationScores() + 1);
     }
 
-    /** Les écrans lisent des agrégats de scores et de valorisations mis en cache : une écriture du domaine `Scores` les périme. */
+    /** Les écrans lisent des agrégats de scores et de valorisations mis en cache : une écriture des scores reprise ou des valorisations les périme. */
     public static function perimerLesScores(): void
     {
         self::changerGenerationScores();
