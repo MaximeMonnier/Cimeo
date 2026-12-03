@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { estEstimee, NON_ESTIMABLE } from '@/lib/utils';
 import {
     Activity,
     AlertCircle,
@@ -40,9 +41,9 @@ interface ValuationDetail {
 }
 
 interface Valuation {
-    valuation_min: number;
-    valuation_median: number;
-    valuation_max: number;
+    valuation_min: number | null;
+    valuation_median: number | null;
+    valuation_max: number | null;
     confidence: string;
     methods_used: string[];
     explanation: string | null;
@@ -303,7 +304,7 @@ function MethodBreakdown({ detail }: { detail: ValuationDetail }) {
 }
 
 export default function ValuationCard({ valuation }: ValuationCardProps) {
-    if (!valuation || valuation.valuation_median === 0) {
+    if (!valuation || !estEstimee(valuation)) {
         return (
             <Card>
                 <CardHeader>
@@ -316,8 +317,8 @@ export default function ValuationCard({ valuation }: ValuationCardProps) {
                     <div className="flex items-center gap-2 text-muted-foreground">
                         <AlertCircle className="h-4 w-4" />
                         <p className="text-sm">
-                            Données insuffisantes pour calculer une
-                            valorisation. Aucune méthode applicable.
+                            {NON_ESTIMABLE} : données insuffisantes pour
+                            calculer une valorisation.
                         </p>
                     </div>
                 </CardContent>

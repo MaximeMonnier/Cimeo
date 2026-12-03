@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { getLevelBadgeClass } from '@/lib/utils';
+import { estEstimee, getLevelBadgeClass, NON_ESTIMABLE } from '@/lib/utils';
 import {
     AlertCircle,
     ArrowRight,
@@ -33,7 +33,7 @@ interface LookupCompany {
         level: string;
         confidence: string;
     } | null;
-    valuation?: { valuation_median: number; confidence: string } | null;
+    valuation?: { valuation_median: number | null; confidence: string } | null;
 }
 
 interface LookupResponse {
@@ -482,10 +482,9 @@ function CompanyResultCard({
                             </span>
                             {company.valuation && (
                                 <span className="text-xs text-muted-foreground">
-                                    ~
-                                    {formatValuation(
-                                        company.valuation.valuation_median,
-                                    )}
+                                    {estEstimee(company.valuation)
+                                        ? `~${formatValuation(company.valuation.valuation_median)}`
+                                        : NON_ESTIMABLE}
                                 </span>
                             )}
                         </div>

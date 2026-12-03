@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { getLevelBadgeClass } from '@/lib/utils';
+import { estEstimee, getLevelBadgeClass, NON_ESTIMABLE } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import {
     ArrowRight,
@@ -27,7 +27,7 @@ interface OpportunityScore {
 }
 
 interface Valuation {
-    valuation_median: number;
+    valuation_median: number | null;
     confidence: string;
 }
 
@@ -205,10 +205,9 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                                 ) : null}
                                 {company.valuation && (
                                     <span className="text-xs text-muted-foreground">
-                                        ~
-                                        {formatEuros(
-                                            company.valuation.valuation_median,
-                                        )}
+                                        {estEstimee(company.valuation)
+                                            ? `~${formatEuros(company.valuation.valuation_median)}`
+                                            : NON_ESTIMABLE}
                                     </span>
                                 )}
                             </div>

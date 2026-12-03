@@ -1,7 +1,7 @@
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { getLevelBadgeClass } from '@/lib/utils';
+import { estEstimee, getLevelBadgeClass, NON_ESTIMABLE } from '@/lib/utils';
 import type { Company } from '@/types';
 import { nafLabel } from '@/utils/nafUtils';
 import { Link } from '@inertiajs/react';
@@ -375,7 +375,10 @@ export function CompanyTable({
                                         {/* Valorisation — opp seulement */}
                                         {viewMode === 'opportunities' && (
                                             <td className="p-3">
-                                                {company.valuation ? (
+                                                {company.valuation &&
+                                                estEstimee(
+                                                    company.valuation,
+                                                ) ? (
                                                     <div>
                                                         <div className="text-sm font-semibold">
                                                             {formatCurrency(
@@ -408,7 +411,9 @@ export function CompanyTable({
                                                     </div>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground">
-                                                        Non valorisée
+                                                        {company.valuation
+                                                            ? NON_ESTIMABLE
+                                                            : 'Non valorisée'}
                                                     </span>
                                                 )}
                                             </td>
