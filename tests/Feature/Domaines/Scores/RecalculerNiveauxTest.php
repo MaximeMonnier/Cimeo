@@ -7,6 +7,7 @@ use App\Models\VendeurPotentiel;
 use App\Support\CacheKeys;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 
 /*
  * `scores:recalculer-niveaux` réécrit le niveau stocké depuis le score, quand les bornes de `NiveauOpportunite` ont
@@ -51,10 +52,12 @@ test('seuls les niveaux faux sont réécrits, et la date du calcul n\'est pas to
     $faux = unScoreDeNiveau(80, 'good');
     $juste->forceFill(['updated_at' => '2026-12-01 08:00:00'])->saveQuietly();
     $generation = CacheKeys::generationScores();
+    Cache::put(CacheKeys::DASHBOARD_STATS, 'périmé');
 
     $sortie = lancerLeRecalculDesNiveaux();
 
     expect($sortie)->toContain('niveaux réécrits : 1')
+        ->and(Cache::has(CacheKeys::DASHBOARD_STATS))->toBeFalse()
         ->and($faux->fresh()->level)->toBe('excellent')
         ->and($faux->fresh()->calculated_at->toDateTimeString())->toBe('2026-12-01 08:00:00')
         ->and($faux->fresh()->score)->toBe(80)

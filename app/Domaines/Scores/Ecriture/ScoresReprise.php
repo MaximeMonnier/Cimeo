@@ -13,6 +13,7 @@ use App\Services\NafService;
 use App\Support\CacheKeys;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  * Une ligne ne se réécrit que si l'empreinte de ce qu'on y écrirait a changé : elle porte la version du barème et les
  * mois écoulés depuis le dernier événement de la procédure, donc le temps seul suffit à la faire changer (D6). La date
  * du calcul n'entre pas dans l'empreinte : elle ne dit que quand on a écrit. Le score d'une entreprise qui n'est plus
- * cible est retiré.
+ * cible est retiré. Les comptes se cherchent par SIREN (ADR-015), non par `company_id` comme l'ancien calcul.
  */
 final class ScoresReprise
 {
@@ -100,6 +101,7 @@ final class ScoresReprise
         });
 
         CacheKeys::changerGenerationScores();
+        Cache::deleteMultiple(CacheKeys::ALL_SCORE_DEPENDENT);
 
         return count($ecrites);
     }

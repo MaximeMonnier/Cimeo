@@ -7,13 +7,15 @@ use App\Models\OpportunityScore;
 use App\Support\CacheKeys;
 use App\Support\NiveauOpportunite;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Réécrit `opportunity_scores.level` depuis `score`, quand les bornes de `NiveauOpportunite` ont bougé : le niveau est
  * dérivé du score mais stocké, et tous les écrans lisent la colonne. Les scores restent justes : seul le niveau est
- * réécrit, `calculated_at` n'est pas touché (ce n'est pas `scores:calculer-reprise`, qui ne recalculerait rien tant que
- * l'empreinte ne change pas). Ne touche plus `vendeur_potentiels`, que `scores:calculer-vendeurs` recopie à son tour.
+ * réécrit, tout de suite et sans recalculer les lignes ; `calculated_at`, l'empreinte et la recommandation ne sont pas
+ * touchés, et la recommandation, dont la première phrase dit le niveau, suit au prochain `scores:calculer-reprise` qui
+ * voit son empreinte changer. Ne touche plus `vendeur_potentiels`, que `scores:calculer-vendeurs` recopie à son tour.
  * Hors de la chaîne de nuit : une commande qu'on lance après avoir déplacé une borne.
  */
 final class RecalculerNiveaux extends Tache
@@ -43,6 +45,7 @@ final class RecalculerNiveaux extends Tache
 
         if ($this->reclasses > 0) {
             CacheKeys::changerGenerationScores();
+            Cache::deleteMultiple(CacheKeys::ALL_SCORE_DEPENDENT);
         }
 
         $this->line("niveaux réécrits : {$this->reclasses}");

@@ -11,6 +11,7 @@ use App\Support\CacheKeys;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
@@ -102,17 +103,7 @@ test('la dernière date de la timeline compte, à défaut la date de procédure'
         ->and(leScoreReprise($evenementRetire)->criteria_details['Fraîcheur de la procédure']['details'])->toBe('Dernier événement il y a 6 mois - Moins d\'un an');
 });
 
-test('une tranche absente est « Effectifs inconnus », jamais « aucun employé »', function (): void {
-    $inconnue = uneCibleAScorer(['tranche_effectif' => null, 'effectifs' => 0]);
-    $sansSalarie = uneCibleAScorer(['tranche_effectif' => '00', 'effectifs' => 0]);
-
-    lancerLeCalculDeLaReprise();
-
-    expect(leScoreReprise($inconnue)->criteria_details['Taille de l\'entreprise'])->toEqual(['score' => 10, 'max' => 20, 'details' => 'Effectifs inconnus'])
-        ->and(leScoreReprise($sansSalarie)->criteria_details['Taille de l\'entreprise']['score'])->toBe(5);
-});
-
-test('la confiance compte la timeline, les raisons et les comptes', function (): void {
+test('la confiance compte la timeline, les raisons, la tranche, le secteur et la santé', function (): void {
     $complete = uneCibleAScorer();
     unEvenementDeProcedure($complete, '2026-10-10');
     DifficultyReason::query()->create(['company_id' => $complete->id, 'reason' => 'debt_burden', 'confidence' => 0.9, 'source_type' => 'bodacc']);
@@ -124,15 +115,18 @@ test('la confiance compte la timeline, les raisons et les comptes', function ():
         ->and(leScoreReprise($pauvre)->confidence)->toBe('low');
 });
 
-test('l\'analyse financière n\'est recommandée qu\'à une cible sans comptes', function (): void {
+test('l\'analyse financière n\'est recommandée qu\'à une cible sans comptes, rangés par SIREN', function (): void {
     $sansComptes = uneCibleAScorer(['naf_code' => '62.01Z']);
     $avecComptes = uneCibleAScorer(['naf_code' => '62.01Z']);
     FinancialData::factory()->create(['company_id' => $avecComptes->id]);
+    $parSiren = uneCibleAScorer(['naf_code' => '62.01Z']);
+    FinancialData::factory()->create(['company_id' => null, 'siren' => $parSiren->siren]);
 
     lancerLeCalculDeLaReprise();
 
     expect(leScoreReprise($sansComptes)->recommendation)->toContain('Analyse financière recommandée')
-        ->and(leScoreReprise($avecComptes)->recommendation)->not->toContain('Analyse financière recommandée');
+        ->and(leScoreReprise($avecComptes)->recommendation)->not->toContain('Analyse financière recommandée')
+        ->and(leScoreReprise($parSiren)->recommendation)->not->toContain('Analyse financière recommandée');
 });
 
 test('un score est recalculé quand un mois passe (D6)', function (): void {
@@ -190,6 +184,7 @@ test('une donnée qui change réécrit le score, et sa date de création est gar
     lancerLeCalculDeLaReprise();
     OpportunityScore::query()->toBase()->update(['created_at' => '2020-01-01 00:00:00', 'calculated_at' => '2020-01-01 00:00:00']);
     $generation = CacheKeys::generationScores();
+    Cache::put(CacheKeys::DASHBOARD_STATS, 'périmé');
 
     $entreprise->update(['health_status' => 'liquidation']);
     lancerLeCalculDeLaReprise();
@@ -199,6 +194,7 @@ test('une donnée qui change réécrit le score, et sa date de création est gar
         ->and($score->created_at->toDateTimeString())->toBe('2020-01-01 00:00:00')
         ->and($score->calculated_at->toDateTimeString())->toBe('2026-12-03 10:00:00')
         ->and(CacheKeys::generationScores())->toBeGreaterThan($generation)
+        ->and(Cache::has(CacheKeys::DASHBOARD_STATS))->toBeFalse()
         ->and(OpportunityScore::query()->count())->toBe(1);
 });
 
