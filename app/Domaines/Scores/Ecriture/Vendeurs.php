@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Seul code du domaine qui écrit `vendeur_potentiels` et `vendeur_scores` (règle 1 de l'ADR-010, ADR-016 ; l'ancien
- * calcul les écrit encore jusqu'à la bascule, #576) : une ligne par
+ * calcul, plus planifié depuis la bascule (#576), sort en #577, et `bodacc:sync-vendeurs`, lancée à la main seulement, avec lui) : une ligne par
  * SIREN de la population vendeur, deux tables écrites ensemble. Une société de détention qui entrerait sinon
  * dans la population reste dans `vendeur_potentiels`, marquée `is_patrimonial`, sans note ni ligne de score.
  *

@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Model;
  * chacune parcourue par clé ; la position est `<preuve>:<clé>`. Un passage fini repart du début au
  * suivant, pour compter une radiation parue après sa vente de fonds ou retirer une vente qui ne se prouve
  * plus ; une écriture rejouée sur des sources inchangées n'écrit rien et laisse la génération des scores.
- * Hors de la chaîne de nuit jusqu'à la bascule du lot (#576).
  */
 final class EcrireVentes extends Tache
 {
@@ -25,6 +24,21 @@ final class EcrireVentes extends Tache
     protected $signature = 'scores:ecrire-ventes';
 
     protected $description = 'Écrit les preuves de vente des entreprises : presse, jugements de plan de cession, ventes de fonds';
+
+    public function chaine(): ?string
+    {
+        return 'nuit';
+    }
+
+    /**
+     * Après la qualification, qui écrit les jugements de plan de cession qu'elle lit.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['procedures:qualifier-entreprises'];
+    }
 
     protected function phases(): array
     {

@@ -1,7 +1,6 @@
 <?php
 
 use App\Domaines\Scores\Regles\Reprise\Difficultes;
-use App\Domaines\Scores\Taches\CalculerScoresReprise;
 use App\Models\Company;
 use App\Models\DifficultyReason;
 use App\Models\FinancialData;
@@ -323,8 +322,4 @@ test('une tâche interrompue reprend à sa phase, sans relire les précédentes'
     lancerLeCalculDeLaReprise();
     expect(leScoreReprise($entreprise))->not->toBeNull()
         ->and(TacheAvancement::query()->where('tache', 'scores:calculer-reprise')->value('position'))->toBeNull();
-});
-
-test('la tâche est hors de la chaîne de nuit', function (): void {
-    expect(resolve(CalculerScoresReprise::class)->chaine())->toBeNull();
 });

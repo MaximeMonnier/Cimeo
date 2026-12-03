@@ -70,9 +70,9 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 - Un calcul périodique qui ne sélectionne que les lignes sans résultat (`doesntHave`, `whereNull`)
   ne recalcule jamais une ligne existante : planifier aussi une passe `--force`, ou dater le résultat
   à l'écran.
-- `vendeur_potentiels` n'a pas de modèle : `RebuildVendeurPotentielsCommand` la recrée chaque nuit
-  (`CREATE … LIKE`, `INSERT … SELECT` à liste de colonnes explicite, `RENAME`). Toute écriture
-  ailleurs est perdue ; une colonne ajoutée par migration entre aussi dans cet `INSERT`, au même rang.
+- `vendeur_potentiels` et `vendeur_scores` s'écrivent par `app/Domaines/Scores/Ecriture/Vendeurs.php`, dans la
+  chaîne de nuit (ADR-016). Les anciennes commandes qui les écrivent encore, plus planifiées, ne se lancent
+  pas (retirées en #577).
 - Saloon (`app/Http/Integrations`) ne lève rien sur un 4xx/5xx : tester `$response->successful()`
   avant toute écriture.
 - Tests : `Http::fake()` n'intercepte pas Saloon (`config/saloon.php`) ; simuler avec `MockClient`.
@@ -95,7 +95,7 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
   jamais la colonne, sinon l'index ne sert plus.
 - La famille NAF est un slug, défini dans `resources/naf/familles.json` (lu par PHP et TS). Affichage :
   `familleLabel()`. Un filtre venu de l'URL ou d'un signet passe par `NafService::resolveFamilles()`
-  (ADR-008). La colonne `famille` est stockée : après un changement de préfixes, `naf:recompute-familles`.
+  (ADR-008). La colonne `famille` est stockée : après un changement de préfixes, recharger le stock SIRENE (`DEPLOY.md`).
 - Le niveau d'opportunité est stocké : déplacer une borne de `App\Support\NiveauOpportunite` impose
   `scoring:recompute-levels` et la même borne dans `LEVEL_THRESHOLDS` (`resources/js/lib/utils.ts`).
   Une plage affichée se lit par `getLevelRange()` (`NiveauOpportunite::plage()` côté PHP), jamais

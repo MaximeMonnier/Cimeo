@@ -18,8 +18,8 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Seul code du domaine qui écrit `opportunity_scores` (règle 1 de l'ADR-010, ADR-016 ; l'ancien calcul l'écrit encore
- * jusqu'à la bascule, #576) : une ligne par cible (`companies.is_target`), notée par `ScoreReprise`.
+ * Seul code du domaine qui écrit `opportunity_scores` (règle 1 de l'ADR-010, ADR-016 ; l'ancien calcul, plus planifié depuis
+ * la bascule (#576), sort en #577) : une ligne par cible (`companies.is_target`), notée par `ScoreReprise`.
  *
  * Une ligne ne se réécrit que si l'empreinte de ce qu'on y écrirait a changé : elle porte la version du barème et les
  * mois écoulés depuis le dernier événement de la procédure, donc le temps seul suffit à la faire changer (D6). La date

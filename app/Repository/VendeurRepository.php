@@ -20,11 +20,11 @@ class VendeurRepository
     /**
      * Stats rapides du Dashboard Vendeur.
      * Lit la table précalculée `vendeur_potentiels` (~320 ms) au lieu d'agréger
-     * `bodacc_scan` sur 24 mois (~16,7 s). Cache réchauffé par `vendeur:rebuild-potentiels`.
+     * `bodacc_scan` sur 24 mois (~16,7 s). Cache réchauffé par `vendeur:warm`.
      */
     public function getStats(): array
     {
-        return Cache::remember(CacheKeys::VENDEUR_STATS, CacheKeys::VENDEUR_REBUILD_TTL, function () {
+        return Cache::remember(CacheKeys::vendeurStats(), CacheKeys::VENDEUR_REBUILD_TTL, function () {
             // COUNT(*) = population `modification` 24 mois hors cédants ; SUM(signal_*) = nb de
             // SIRENs ayant au moins une modification du type (mêmes patterns LIKE que le rebuild).
             $row = DB::selectOne('
@@ -94,7 +94,7 @@ class VendeurRepository
      * Top N vendeurs potentiels par nb de signaux (Dashboard).
      * `ORDER BY nb_signaux DESC LIMIT N` sur `vendeur_potentiels` via l'index
      * couvrant `(nb_signaux, siren)` (~19 ms) au lieu d'agréger `bodacc_scan` (~18,3 s).
-     * Cache réchauffé par `vendeur:rebuild-potentiels`.
+     * Cache réchauffé par `vendeur:warm`.
      */
     public function getTopVendeurs(int $limit = 10): Collection
     {
@@ -861,7 +861,7 @@ class VendeurRepository
     {
         // ⚠️ Normalisé comme `SireneRepository::getDistinctFamilles()` — pendant la migration
         //    libellé → slug la table porte les deux formes, le dropdown les afficherait toutes.
-        return Cache::remember(CacheKeys::VENDEUR_FAMILLES, CacheKeys::TTL_MEDIUM, function () {
+        return Cache::remember(CacheKeys::vendeurFamilles(), CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
                 ->where('is_patrimonial', 0)
                 ->whereNotNull('famille')
@@ -882,7 +882,7 @@ class VendeurRepository
      */
     public function getDistinctDepartements(): array
     {
-        return Cache::remember(CacheKeys::VENDEUR_DEPARTEMENTS, CacheKeys::TTL_MEDIUM, function () {
+        return Cache::remember(CacheKeys::vendeurDepartements(), CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
                 ->where('is_patrimonial', 0)
                 ->whereNotNull('code_postal')
@@ -914,8 +914,8 @@ class VendeurRepository
     {
         $cacheKey = CacheKeys::vendeurAnalyse($famille);
 
-        // TTL 26 h ≥ 2× l'intervalle du rebuild quotidien → le cold path (~2,7 s) ne réapparaît
-        // jamais entre deux réchauffages (cron 00:45). Warm ~2 ms.
+        // TTL 26 h > l'intervalle (24 h) de `vendeur:warm` (08:00) → le cold path (~2,7 s) ne
+        // réapparaît pas entre deux réchauffages. Warm ~2 ms.
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             // 1. Distribution des 4 niveaux + confiance.
             // ⚠️ `vendeur_scores` ne porte NI le drapeau patrimonial NI la famille — d'où la
@@ -1049,7 +1049,7 @@ class VendeurRepository
      *
      * Cold path mesuré (cache purgé, 3 runs) : ~360 ms vue par défaut, ~455 ms filtrée avant
      * correctif, ~50 ms après. Les vues par défaut restent réchauffées par
-     * `vendeur:rebuild-potentiels` ; les vues filtrées ne le sont pas — inutile désormais.
+     * `vendeur:warm` ; les vues filtrées ne le sont pas — inutile désormais.
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
@@ -1379,8 +1379,8 @@ class VendeurRepository
      * de la carte d'accueil.
      *
      * ⚠️ La couche Vendeurs a un décalage structurel : elle est servie par `vendeur_potentiels`,
-     * reconstruite chaque nuit à 00h45. Sans cette date affichée, « 7 derniers jours » semble
-     * cassé alors qu'il attend simplement le prochain rebuild.
+     * écrite par la chaîne de nuit (01:15). Sans cette date affichée, « 7 derniers jours » semble
+     * cassé alors qu'il attend simplement la nuit suivante.
      *
      * @return array{vendeurs: ?string, annonces: ?string}
      */

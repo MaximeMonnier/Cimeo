@@ -1,7 +1,16 @@
-import DepartementMapCessions, { type CarteData } from '@/components/module-cessions/DepartementMapCessions';
+import DepartementMapCessions, {
+    type CarteData,
+} from '@/components/module-cessions/DepartementMapCessions';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { familleAxisTick, familleLabel } from '@/utils/nafUtils';
+import { router } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowDown,
@@ -13,16 +22,14 @@ import {
     Layers,
     TrendingUp,
 } from 'lucide-react';
-import { familleAxisTick, familleLabel } from '@/utils/nafUtils';
-import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     Bar,
     BarChart,
     CartesianGrid,
     Cell,
-    ResponsiveContainer,
     Tooltip as RechartsTooltip,
+    ResponsiveContainer,
     XAxis,
     YAxis,
 } from 'recharts';
@@ -76,8 +83,16 @@ interface SyntheseStats {
 const AVAILABLE_YEARS = [2025, 2024];
 
 const SECTEUR_COLORS = [
-    '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
-    '#06b6d4', '#f97316', '#84cc16', '#ec4899', '#6b7280',
+    '#3b82f6',
+    '#10b981',
+    '#f59e0b',
+    '#ef4444',
+    '#8b5cf6',
+    '#06b6d4',
+    '#f97316',
+    '#84cc16',
+    '#ec4899',
+    '#6b7280',
 ];
 
 /** Formate un montant en M€ ou K€ */
@@ -129,8 +144,13 @@ function EvolutionBadge({ value }: { value: number | null }) {
                     : 'bg-red-100 text-red-700'
             }`}
         >
-            {isPositive ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
-            {Math.abs(value)}% vs {AVAILABLE_YEARS[AVAILABLE_YEARS.length - 1] - 1}
+            {isPositive ? (
+                <ArrowUp className="h-3 w-3" />
+            ) : (
+                <ArrowDown className="h-3 w-3" />
+            )}
+            {Math.abs(value)}% vs{' '}
+            {AVAILABLE_YEARS[AVAILABLE_YEARS.length - 1] - 1}
         </span>
     );
 }
@@ -163,7 +183,10 @@ function TopSecteursChart({ data }: { data: TopSecteur[] }) {
                         layout="vertical"
                         margin={{ top: 5, right: 40, left: 160, bottom: 5 }}
                     >
-                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                        <CartesianGrid
+                            strokeDasharray="3 3"
+                            horizontal={false}
+                        />
                         <XAxis
                             type="number"
                             style={{ fontSize: '11px' }}
@@ -192,7 +215,14 @@ function TopSecteursChart({ data }: { data: TopSecteur[] }) {
                         />
                         <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                             {data.map((_, idx) => (
-                                <Cell key={idx} fill={SECTEUR_COLORS[idx % SECTEUR_COLORS.length]} />
+                                <Cell
+                                    key={idx}
+                                    fill={
+                                        SECTEUR_COLORS[
+                                            idx % SECTEUR_COLORS.length
+                                        ]
+                                    }
+                                />
                             ))}
                         </Bar>
                     </BarChart>
@@ -205,7 +235,11 @@ function TopSecteursChart({ data }: { data: TopSecteur[] }) {
 // Composant — Section valeur estimée du marché
 
 const VALEUR_SECTEUR_COLORS = [
-    '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
+    '#3b82f6',
+    '#10b981',
+    '#f59e0b',
+    '#ef4444',
+    '#8b5cf6',
 ];
 
 function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
@@ -221,14 +255,15 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
     return (
         <Card className="border-orange-200">
             <CardHeader className="pb-4">
-                <div className="flex items-start justify-between flex-wrap gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <CardTitle className="flex items-center gap-2">
                             <BarChart2 className="h-5 w-5 text-orange-500" />
                             Valeur estimée du marché
                         </CardTitle>
-                        <p className="text-sm text-muted-foreground mt-1">
-                            Somme des valorisations médianes des entreprises en intersection cessions × procédures
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Somme des valorisations médianes des entreprises en
+                            intersection cessions × procédures
                         </p>
                     </div>
                     <TooltipProvider>
@@ -236,12 +271,20 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                             <TooltipTrigger asChild>
                                 <span className="inline-flex cursor-help items-center gap-1.5 rounded-full border border-orange-300 bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">
                                     <AlertCircle className="h-3.5 w-3.5" />
-                                    Estimation — {stats.taux_couverture ?? 0}% couverture
+                                    Estimation — {stats.taux_couverture ?? 0}%
+                                    couverture
                                 </span>
                             </TooltipTrigger>
-                            <TooltipContent side="bottom" className="max-w-xs text-xs">
-                                Cette estimation est basée sur les entreprises ayant une valorisation calculée ({stats.nb_valorisees} sur {stats.intersection_count} détectées).
-                                Le marché réel est supérieur — les cessions amiables non publiées au BODACC ne sont pas incluses.
+                            <TooltipContent
+                                side="bottom"
+                                className="max-w-xs text-xs"
+                            >
+                                Cette estimation est basée sur les entreprises
+                                ayant une valorisation calculée (
+                                {stats.nb_valorisees} sur{' '}
+                                {stats.intersection_count} détectées). Le marché
+                                réel est supérieur — les cessions amiables non
+                                publiées au BODACC ne sont pas incluses.
                             </TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
@@ -252,20 +295,28 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                 {hasData ? (
                     <div className="grid gap-4 sm:grid-cols-3">
                         <div className="rounded-lg border bg-muted/30 p-4 text-center">
-                            <p className="text-xs font-medium text-muted-foreground mb-1">Estimation basse</p>
+                            <p className="mb-1 text-xs font-medium text-muted-foreground">
+                                Estimation basse
+                            </p>
                             <p className="text-2xl font-bold text-orange-500 tabular-nums">
                                 {formatValeur(stats.valeur_marche_min)}
                             </p>
                         </div>
                         <div className="rounded-lg border-2 border-orange-400 bg-orange-50 p-4 text-center">
-                            <p className="text-xs font-medium text-orange-700 mb-1">Estimation médiane</p>
+                            <p className="mb-1 text-xs font-medium text-orange-700">
+                                Estimation médiane
+                            </p>
                             <p className="text-3xl font-bold text-orange-600 tabular-nums">
                                 {formatValeur(stats.valeur_marche_median)}
                             </p>
-                            <p className="text-xs text-orange-600 mt-1">référence</p>
+                            <p className="mt-1 text-xs text-orange-600">
+                                référence
+                            </p>
                         </div>
                         <div className="rounded-lg border bg-muted/30 p-4 text-center">
-                            <p className="text-xs font-medium text-muted-foreground mb-1">Estimation haute</p>
+                            <p className="mb-1 text-xs font-medium text-muted-foreground">
+                                Estimation haute
+                            </p>
                             <p className="text-2xl font-bold text-orange-500 tabular-nums">
                                 {formatValeur(stats.valeur_marche_max)}
                             </p>
@@ -273,70 +324,126 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                     </div>
                 ) : (
                     <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                        Aucune valorisation disponible pour l'intersection — lancez{' '}
-                        <code className="rounded bg-muted px-1 font-mono">php artisan valuation:calculate</code>
+                        Aucune valorisation disponible pour l'intersection :
+                        elle est calculée par la chaîne de nuit.
                     </div>
                 )}
 
                 {/* Volume réel BODACC */}
                 {stats.volume_reel > 0 && (
-                    <div className="rounded-lg border bg-green-50/50 dark:bg-green-950/20 p-4">
-                        <p className="text-xs font-semibold text-green-800 dark:text-green-300 mb-3 uppercase tracking-wide">
+                    <div className="rounded-lg border bg-green-50/50 p-4 dark:bg-green-950/20">
+                        <p className="mb-3 text-xs font-semibold tracking-wide text-green-800 uppercase dark:text-green-300">
                             Volume réel déclaré au BODACC
                         </p>
-                        <div className="grid gap-3 sm:grid-cols-3 mb-4">
+                        <div className="mb-4 grid gap-3 sm:grid-cols-3">
                             <div className="text-center">
-                                <p className="text-xs text-muted-foreground">Volume total</p>
-                                <p className="text-2xl font-bold text-green-700 dark:text-green-400 tabular-nums">
+                                <p className="text-xs text-muted-foreground">
+                                    Volume total
+                                </p>
+                                <p className="text-2xl font-bold text-green-700 tabular-nums dark:text-green-400">
                                     {formatValeur(stats.volume_reel)}
                                 </p>
                             </div>
                             <div className="text-center">
-                                <p className="text-xs text-muted-foreground">Prix moyen</p>
-                                <p className="text-xl font-semibold text-green-600 dark:text-green-400 tabular-nums">
+                                <p className="text-xs text-muted-foreground">
+                                    Prix moyen
+                                </p>
+                                <p className="text-xl font-semibold text-green-600 tabular-nums dark:text-green-400">
                                     {formatValeur(stats.prix_moyen_reel)}
                                 </p>
                             </div>
                             <div className="text-center">
-                                <p className="text-xs text-muted-foreground">Cessions avec prix</p>
-                                <p className="text-xl font-semibold text-green-600 dark:text-green-400 tabular-nums">
-                                    {stats.volume_reel_nb.toLocaleString('fr-FR')}
+                                <p className="text-xs text-muted-foreground">
+                                    Cessions avec prix
+                                </p>
+                                <p className="text-xl font-semibold text-green-600 tabular-nums dark:text-green-400">
+                                    {stats.volume_reel_nb.toLocaleString(
+                                        'fr-FR',
+                                    )}
                                 </p>
                             </div>
                         </div>
                         {/* Répartition par tranche */}
-                        {stats.tranches_prix && (() => {
-                            const t = stats.tranches_prix;
-                            const total = t.inf_100k + t['100k_500k'] + t['500k_2m'] + t.sup_2m;
-                            if (total === 0) return null;
-                            const pct = (n: number) => Math.round(n / total * 100);
-                            const tranches = [
-                                { label: '< 100k€',      n: t.inf_100k,     color: 'bg-green-300' },
-                                { label: '100k–500k€',   n: t['100k_500k'], color: 'bg-green-400' },
-                                { label: '500k–2M€',     n: t['500k_2m'],   color: 'bg-green-500' },
-                                { label: '> 2M€',        n: t.sup_2m,       color: 'bg-green-700' },
-                            ];
-                            return (
-                                <div>
-                                    <p className="text-xs text-muted-foreground mb-1">Répartition par tranche</p>
-                                    <div className="flex h-3 rounded-full overflow-hidden w-full mb-2">
-                                        {tranches.map(tr => tr.n > 0 && (
-                                            <div key={tr.label} className={`${tr.color}`} style={{ width: `${pct(tr.n)}%` }} title={`${tr.label}: ${tr.n}`} />
-                                        ))}
+                        {stats.tranches_prix &&
+                            (() => {
+                                const t = stats.tranches_prix;
+                                const total =
+                                    t.inf_100k +
+                                    t['100k_500k'] +
+                                    t['500k_2m'] +
+                                    t.sup_2m;
+                                if (total === 0) return null;
+                                const pct = (n: number) =>
+                                    Math.round((n / total) * 100);
+                                const tranches = [
+                                    {
+                                        label: '< 100k€',
+                                        n: t.inf_100k,
+                                        color: 'bg-green-300',
+                                    },
+                                    {
+                                        label: '100k–500k€',
+                                        n: t['100k_500k'],
+                                        color: 'bg-green-400',
+                                    },
+                                    {
+                                        label: '500k–2M€',
+                                        n: t['500k_2m'],
+                                        color: 'bg-green-500',
+                                    },
+                                    {
+                                        label: '> 2M€',
+                                        n: t.sup_2m,
+                                        color: 'bg-green-700',
+                                    },
+                                ];
+                                return (
+                                    <div>
+                                        <p className="mb-1 text-xs text-muted-foreground">
+                                            Répartition par tranche
+                                        </p>
+                                        <div className="mb-2 flex h-3 w-full overflow-hidden rounded-full">
+                                            {tranches.map(
+                                                (tr) =>
+                                                    tr.n > 0 && (
+                                                        <div
+                                                            key={tr.label}
+                                                            className={`${tr.color}`}
+                                                            style={{
+                                                                width: `${pct(tr.n)}%`,
+                                                            }}
+                                                            title={`${tr.label}: ${tr.n}`}
+                                                        />
+                                                    ),
+                                            )}
+                                        </div>
+                                        <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                            {tranches.map((tr) => (
+                                                <span
+                                                    key={tr.label}
+                                                    className="text-xs text-muted-foreground"
+                                                >
+                                                    <span
+                                                        className={`mr-1 inline-block h-2 w-2 rounded-sm ${tr.color}`}
+                                                    />
+                                                    {tr.label}:{' '}
+                                                    {tr.n.toLocaleString(
+                                                        'fr-FR',
+                                                    )}{' '}
+                                                    ({pct(tr.n)}%)
+                                                </span>
+                                            ))}
+                                        </div>
                                     </div>
-                                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                                        {tranches.map(tr => (
-                                            <span key={tr.label} className="text-xs text-muted-foreground">
-                                                <span className={`inline-block w-2 h-2 rounded-sm mr-1 ${tr.color}`} />
-                                                {tr.label}: {tr.n.toLocaleString('fr-FR')} ({pct(tr.n)}%)
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })()}
-                        <p className="text-xs text-muted-foreground/60 mt-2">
-                            Basé sur les prix publiés au BODACC. ~{Math.round(stats.volume_reel_nb / stats.cessions_total * 100)}% des cessions ont un prix déclaré.
+                                );
+                            })()}
+                        <p className="mt-2 text-xs text-muted-foreground/60">
+                            Basé sur les prix publiés au BODACC. ~
+                            {Math.round(
+                                (stats.volume_reel_nb / stats.cessions_total) *
+                                    100,
+                            )}
+                            % des cessions ont un prix déclaré.
                         </p>
                     </div>
                 )}
@@ -344,20 +451,32 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                 {/* Graphique top 5 secteurs par valeur médiane */}
                 {(stats.valeur_par_secteur ?? []).length > 0 && (
                     <div>
-                        <p className="text-sm font-semibold mb-3">Top 5 secteurs par valeur médiane estimée</p>
+                        <p className="mb-3 text-sm font-semibold">
+                            Top 5 secteurs par valeur médiane estimée
+                        </p>
                         <ResponsiveContainer width="100%" height={220}>
                             <BarChart
                                 data={stats.valeur_par_secteur}
                                 layout="vertical"
-                                margin={{ top: 0, right: 60, left: 160, bottom: 0 }}
+                                margin={{
+                                    top: 0,
+                                    right: 60,
+                                    left: 160,
+                                    bottom: 0,
+                                }}
                             >
-                                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    horizontal={false}
+                                />
                                 <XAxis
                                     type="number"
                                     style={{ fontSize: '11px' }}
                                     tickLine={false}
                                     axisLine={false}
-                                    tickFormatter={(v: number) => formatValeur(v)}
+                                    tickFormatter={(v: number) =>
+                                        formatValeur(v)
+                                    }
                                 />
                                 <YAxis
                                     type="category"
@@ -373,14 +492,29 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                                     contentStyle={tooltipStyle}
                                     // Le TITRE de l'infobulle est la valeur de l'axe catégoriel, donc le slug.
                                     labelFormatter={familleLabel}
-                                    formatter={(value: number, _: string, entry) => [
+                                    formatter={(
+                                        value: number,
+                                        _: string,
+                                        entry,
+                                    ) => [
                                         `${formatValeur(value)} (${entry.payload.nb_entreprises} entreprises)`,
                                         'Valeur médiane',
                                     ]}
                                 />
-                                <Bar dataKey="valeur_median" radius={[0, 4, 4, 0]}>
+                                <Bar
+                                    dataKey="valeur_median"
+                                    radius={[0, 4, 4, 0]}
+                                >
                                     {stats.valeur_par_secteur.map((_, idx) => (
-                                        <Cell key={idx} fill={VALEUR_SECTEUR_COLORS[idx % VALEUR_SECTEUR_COLORS.length]} />
+                                        <Cell
+                                            key={idx}
+                                            fill={
+                                                VALEUR_SECTEUR_COLORS[
+                                                    idx %
+                                                        VALEUR_SECTEUR_COLORS.length
+                                                ]
+                                            }
+                                        />
                                     ))}
                                 </Bar>
                             </BarChart>
@@ -389,7 +523,7 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                 )}
 
                 {/* Disclaimer */}
-                <p className="text-xs text-muted-foreground italic border-t pt-3">
+                <p className="border-t pt-3 text-xs text-muted-foreground italic">
                     {stats.disclaimer}
                 </p>
             </CardContent>
@@ -399,7 +533,13 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
 
 // Composant — Carte par département
 
-function CarteSection({ carteData, year }: { carteData: CarteData[]; year: number }) {
+function CarteSection({
+    carteData,
+    year,
+}: {
+    carteData: CarteData[];
+    year: number;
+}) {
     const [selectedDept, setSelectedDept] = useState<string | null>(null);
 
     return (
@@ -410,7 +550,8 @@ function CarteSection({ carteData, year }: { carteData: CarteData[]; year: numbe
                     Activité M&A par département
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                    Volume de cessions de fonds détectées par département en {year}
+                    Volume de cessions de fonds détectées par département en{' '}
+                    {year}
                 </p>
             </CardHeader>
             <CardContent>
@@ -440,53 +581,87 @@ function MethodologieBlock({ stats }: { stats: SyntheseStats }) {
                 <div className="grid gap-4 md:grid-cols-2">
                     <div className="rounded-lg border border-blue-200 bg-white p-4">
                         <div className="mb-2 flex items-center gap-2 font-semibold">
-                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Mesuré directement</span>
+                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
+                                Mesuré directement
+                            </span>
                             Cessions BODACC
                         </div>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                            Les <strong>{stats.cessions_total.toLocaleString('fr-FR')} cessions</strong> sont
-                            issues des annonces officielles BODACC A (Journal officiel des annonces légales),
-                            filtrées sur <code className="rounded bg-muted px-1 text-xs">type_annonce = cession_fonds</code>,
-                            hors rectificatifs et annulations.
+                            Les{' '}
+                            <strong>
+                                {stats.cessions_total.toLocaleString('fr-FR')}{' '}
+                                cessions
+                            </strong>{' '}
+                            sont issues des annonces officielles BODACC A
+                            (Journal officiel des annonces légales), filtrées
+                            sur{' '}
+                            <code className="rounded bg-muted px-1 text-xs">
+                                type_annonce = cession_fonds
+                            </code>
+                            , hors rectificatifs et annulations.
                         </p>
                     </div>
 
                     <div className="rounded-lg border border-blue-200 bg-white p-4">
                         <div className="mb-2 flex items-center gap-2 font-semibold">
-                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Mesuré directement</span>
+                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
+                                Mesuré directement
+                            </span>
                             Procédures collectives
                         </div>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                            Les <strong>{stats.procedures_total.toLocaleString('fr-FR')} procédures</strong> proviennent
-                            du scan BODACC (liquidations, redressements, sauvegardes) qualifiées par le moteur
-                            de détection de la plateforme (<code className="rounded bg-muted px-1 text-xs">is_target = true</code>).
+                            Les{' '}
+                            <strong>
+                                {stats.procedures_total.toLocaleString('fr-FR')}{' '}
+                                procédures
+                            </strong>{' '}
+                            proviennent du scan BODACC (liquidations,
+                            redressements, sauvegardes) qualifiées par le moteur
+                            de détection de la plateforme (
+                            <code className="rounded bg-muted px-1 text-xs">
+                                is_target = true
+                            </code>
+                            ).
                         </p>
                     </div>
 
                     <div className="rounded-lg border border-orange-200 bg-white p-4">
                         <div className="mb-2 flex items-center gap-2 font-semibold">
-                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">Estimé</span>
+                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">
+                                Estimé
+                            </span>
                             Reprises judiciaires
                         </div>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                            L'<strong>intersection ({stats.intersection_count} entreprises)</strong> est calculée
-                            en croisant les SIREN des cessions BODACC avec ceux des entreprises en procédure
-                            collective. Il s'agit d'une estimation : toutes ces correspondances ne sont pas
-                            nécessairement des reprises judiciaires formalisées.
+                            L'
+                            <strong>
+                                intersection ({stats.intersection_count}{' '}
+                                entreprises)
+                            </strong>{' '}
+                            est calculée en croisant les SIREN des cessions
+                            BODACC avec ceux des entreprises en procédure
+                            collective. Il s'agit d'une estimation : toutes ces
+                            correspondances ne sont pas nécessairement des
+                            reprises judiciaires formalisées.
                         </p>
                     </div>
 
                     <div className="rounded-lg border border-orange-200 bg-white p-4">
                         <div className="mb-2 flex items-center gap-2 font-semibold">
-                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">Estimé</span>
+                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">
+                                Estimé
+                            </span>
                             Valeur de marché
                         </div>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                            La valeur de marché est la somme des valorisations médianes des{' '}
-                            <strong>{stats.nb_valorisees} entreprises</strong> de l'intersection disposant
-                            d'une valorisation calculée. Elle repose sur le modèle de valorisation
-                            interne (multiples effectifs / CA / patrimonial) et constitue une estimation
-                            indicative, non une valeur de transaction.
+                            La valeur de marché est la somme des valorisations
+                            médianes des{' '}
+                            <strong>{stats.nb_valorisees} entreprises</strong>{' '}
+                            de l'intersection disposant d'une valorisation
+                            calculée. Elle repose sur le modèle de valorisation
+                            interne (multiples effectifs / CA / patrimonial) et
+                            constitue une estimation indicative, non une valeur
+                            de transaction.
                         </p>
                     </div>
                 </div>
@@ -494,9 +669,11 @@ function MethodologieBlock({ stats }: { stats: SyntheseStats }) {
                 <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-white p-3 text-xs text-muted-foreground">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-blue-400" />
                     <span>
-                        Les secteurs sont dérivés du code NAF BODACC via un regroupement par famille.
-                        La carte représente le volume de cessions par département de siège social.
-                        Sources : BODACC (DILA), SIRENE (INSEE), modèle de valorisation Cimeo.
+                        Les secteurs sont dérivés du code NAF BODACC via un
+                        regroupement par famille. La carte représente le volume
+                        de cessions par département de siège social. Sources :
+                        BODACC (DILA), SIRENE (INSEE), modèle de valorisation
+                        Cimeo.
                     </span>
                 </div>
             </CardContent>
@@ -523,7 +700,12 @@ interface PageProps {
 
 // Page principale
 
-export default function SyntheseMarche({ stats, carte, acquereurs, year: initialYear }: PageProps) {
+export default function SyntheseMarche({
+    stats,
+    carte,
+    acquereurs,
+    year: initialYear,
+}: PageProps) {
     const [selectedYear, setSelectedYear] = useState<number>(initialYear);
 
     function handleYearChange(year: number) {
@@ -540,16 +722,20 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
         <AppSidebarLayout>
             <div className="space-y-6">
                 {/* ── En-tête ── */}
-                <div className="flex items-start justify-between flex-wrap gap-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <h1 className="text-3xl font-bold mb-1">
+                        <h1 className="mb-1 text-3xl font-bold">
                             Synthèse Marché {selectedYear}
                         </h1>
                         <p className="text-muted-foreground">
-                            Volume de cessions, procédures collectives et estimation de la valeur du marché M&A
+                            Volume de cessions, procédures collectives et
+                            estimation de la valeur du marché M&A
                         </p>
                     </div>
-                    <YearSelector selected={selectedYear} onChange={handleYearChange} />
+                    <YearSelector
+                        selected={selectedYear}
+                        onChange={handleYearChange}
+                    />
                 </div>
 
                 {/* ── Row 1 — KPI cards ── */}
@@ -564,15 +750,23 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
                                     Cessions détectées
                                 </p>
                                 <p className="text-3xl font-bold text-blue-500">
-                                    {stats.cessions_total.toLocaleString('fr-FR')}
+                                    {stats.cessions_total.toLocaleString(
+                                        'fr-FR',
+                                    )}
                                 </p>
                             </div>
                         </div>
                         {stats.evolution_cessions !== null && (
                             <div className="mt-3">
-                                <EvolutionBadge value={stats.evolution_cessions} />
+                                <EvolutionBadge
+                                    value={stats.evolution_cessions}
+                                />
                                 <span className="ml-2 text-xs text-muted-foreground">
-                                    vs {stats.cessions_prev_year.toLocaleString('fr-FR')} en {selectedYear - 1}
+                                    vs{' '}
+                                    {stats.cessions_prev_year.toLocaleString(
+                                        'fr-FR',
+                                    )}{' '}
+                                    en {selectedYear - 1}
                                 </span>
                             </div>
                         )}
@@ -588,15 +782,23 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
                                     Procédures collectives
                                 </p>
                                 <p className="text-3xl font-bold text-orange-500">
-                                    {stats.procedures_total.toLocaleString('fr-FR')}
+                                    {stats.procedures_total.toLocaleString(
+                                        'fr-FR',
+                                    )}
                                 </p>
                             </div>
                         </div>
                         {stats.evolution_procedures !== null && (
                             <div className="mt-3">
-                                <EvolutionBadge value={stats.evolution_procedures} />
+                                <EvolutionBadge
+                                    value={stats.evolution_procedures}
+                                />
                                 <span className="ml-2 text-xs text-muted-foreground">
-                                    vs {stats.procedures_prev_year.toLocaleString('fr-FR')} en {selectedYear - 1}
+                                    vs{' '}
+                                    {stats.procedures_prev_year.toLocaleString(
+                                        'fr-FR',
+                                    )}{' '}
+                                    en {selectedYear - 1}
                                 </span>
                             </div>
                         )}
@@ -612,7 +814,9 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
                                     Reprises judiciaires
                                 </p>
                                 <p className="text-3xl font-bold text-purple-500">
-                                    {stats.intersection_count.toLocaleString('fr-FR')}
+                                    {stats.intersection_count.toLocaleString(
+                                        'fr-FR',
+                                    )}
                                 </p>
                             </div>
                         </div>
@@ -637,11 +841,13 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
                         </div>
                         <p className="mt-2 text-xs text-muted-foreground">
                             médiane · fourchette{' '}
-                            {formatValeur(stats.valeur_marche_min)} – {formatValeur(stats.valeur_marche_max)}
+                            {formatValeur(stats.valeur_marche_min)} –{' '}
+                            {formatValeur(stats.valeur_marche_max)}
                         </p>
                         <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
                             <AlertCircle className="h-3 w-3" />
-                            Estimation — {stats.taux_couverture ?? 0}% couverture
+                            Estimation — {stats.taux_couverture ?? 0}%
+                            couverture
                         </p>
                     </div>
                 </div>
@@ -663,45 +869,72 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
                                 Top acquéreurs par volume déclaré
                             </CardTitle>
                             <p className="text-sm text-muted-foreground">
-                                Acheteurs ayant déclaré le plus grand volume de transaction au BODACC en {selectedYear}
+                                Acheteurs ayant déclaré le plus grand volume de
+                                transaction au BODACC en {selectedYear}
                             </p>
                         </CardHeader>
                         <CardContent className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b text-left text-xs text-muted-foreground">
-                                        <th className="pb-2 pr-4 font-medium">#</th>
-                                        <th className="pb-2 pr-4 font-medium">Acquéreur</th>
-                                        <th className="pb-2 pr-4 font-medium text-right">Acquisitions</th>
-                                        <th className="pb-2 pr-4 font-medium text-right">Volume total</th>
-                                        <th className="pb-2 font-medium text-right">Prix moyen</th>
+                                        <th className="pr-4 pb-2 font-medium">
+                                            #
+                                        </th>
+                                        <th className="pr-4 pb-2 font-medium">
+                                            Acquéreur
+                                        </th>
+                                        <th className="pr-4 pb-2 text-right font-medium">
+                                            Acquisitions
+                                        </th>
+                                        <th className="pr-4 pb-2 text-right font-medium">
+                                            Volume total
+                                        </th>
+                                        <th className="pb-2 text-right font-medium">
+                                            Prix moyen
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {acquereurs.map((a, i) => (
-                                        <tr key={a.siren_acheteur} className="border-b last:border-0 hover:bg-muted/30">
-                                            <td className="py-2 pr-4 text-xs text-muted-foreground tabular-nums">{i + 1}</td>
+                                        <tr
+                                            key={a.siren_acheteur}
+                                            className="border-b last:border-0 hover:bg-muted/30"
+                                        >
+                                            <td className="py-2 pr-4 text-xs text-muted-foreground tabular-nums">
+                                                {i + 1}
+                                            </td>
                                             <td className="py-2 pr-4">
                                                 <div className="flex flex-col gap-0">
                                                     <a
                                                         href={`/entreprise/${a.siren_acheteur}`}
-                                                        className="font-medium hover:underline text-foreground"
-                                                        onClick={e => e.stopPropagation()}
+                                                        className="font-medium text-foreground hover:underline"
+                                                        onClick={(e) =>
+                                                            e.stopPropagation()
+                                                        }
                                                     >
-                                                        {a.nom_acheteur ?? a.siren_acheteur}
+                                                        {a.nom_acheteur ??
+                                                            a.siren_acheteur}
                                                     </a>
-                                                    <span className="text-[10px] font-mono text-muted-foreground">{a.siren_acheteur}</span>
+                                                    <span className="font-mono text-[10px] text-muted-foreground">
+                                                        {a.siren_acheteur}
+                                                    </span>
                                                 </div>
                                             </td>
                                             <td className="py-2 pr-4 text-right tabular-nums">
-                                                <span className="font-semibold">{a.nb_acquisitions.toLocaleString('fr-FR')}</span>
+                                                <span className="font-semibold">
+                                                    {a.nb_acquisitions.toLocaleString(
+                                                        'fr-FR',
+                                                    )}
+                                                </span>
                                             </td>
                                             <td className="py-2 pr-4 text-right tabular-nums">
                                                 <span className="font-bold text-green-700 dark:text-green-400">
-                                                    {formatValeur(a.volume_total)}
+                                                    {formatValeur(
+                                                        a.volume_total,
+                                                    )}
                                                 </span>
                                             </td>
-                                            <td className="py-2 text-right tabular-nums text-muted-foreground">
+                                            <td className="py-2 text-right text-muted-foreground tabular-nums">
                                                 {formatValeur(a.prix_moyen)}
                                             </td>
                                         </tr>
@@ -709,7 +942,8 @@ export default function SyntheseMarche({ stats, carte, acquereurs, year: initial
                                 </tbody>
                             </table>
                             <p className="mt-3 text-xs text-muted-foreground/60">
-                                Basé uniquement sur les cessions avec prix déclaré au BODACC.
+                                Basé uniquement sur les cessions avec prix
+                                déclaré au BODACC.
                             </p>
                         </CardContent>
                     </Card>

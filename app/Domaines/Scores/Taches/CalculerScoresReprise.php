@@ -15,8 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
  * Une ligne dont l'empreinte n'a pas changé n'est pas réécrite ; l'empreinte contient les mois écoulés depuis le dernier
  * événement de la procédure, donc la note vieillit avec elle. Le score d'une entreprise qui n'est plus cible est retiré.
  *
- * Deux phases, chacune parcourue par clé, position `<phase>:<clé>` : les cibles, puis les scores sortis. Hors de la
- * chaîne de nuit jusqu'à la bascule du lot (#576).
+ * Deux phases, chacune parcourue par clé, position `<phase>:<clé>` : les cibles, puis les scores sortis.
  */
 final class CalculerScoresReprise extends Tache
 {
@@ -35,6 +34,21 @@ final class CalculerScoresReprise extends Tache
     protected $signature = 'scores:calculer-reprise';
 
     protected $description = 'Calcule le score reprise de chaque cible et retire celui des entreprises qui ne le sont plus';
+
+    public function chaine(): ?string
+    {
+        return 'nuit';
+    }
+
+    /**
+     * Après la valorisation, dans l'ordre de la chaîne des scores (ADR-016).
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['scores:valoriser'];
+    }
 
     protected function phases(): array
     {

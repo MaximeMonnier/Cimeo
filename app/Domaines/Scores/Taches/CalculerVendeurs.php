@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Quatre phases, chacune parcourue par clé, position `<phase>:<clé>` : les unités du stock SIRENE, les entreprises
  * fermées plus tard, puis deux retraits, celui des lignes dont le SIREN n'est plus candidat et celui des scores sans
- * vendeur (reliquats de l'ancien calcul). Hors de la chaîne de nuit jusqu'à la bascule du lot (#576).
+ * vendeur (reliquats de l'ancien calcul).
  */
 final class CalculerVendeurs extends Tache
 {
@@ -44,6 +44,21 @@ final class CalculerVendeurs extends Tache
     protected $signature = 'scores:calculer-vendeurs';
 
     protected $description = 'Calcule la population vendeur et la note de chaque vendeur, et retire ceux qui n\'en sont plus';
+
+    public function chaine(): ?string
+    {
+        return 'nuit';
+    }
+
+    /**
+     * Après le score reprise et la valorisation, que la ligne du vendeur recopie, et les dirigeants, qu'elle lit.
+     *
+     * @return list<string>
+     */
+    public function apres(): array
+    {
+        return ['scores:calculer-reprise', 'dirigeants:rattacher'];
+    }
 
     protected function phases(): array
     {

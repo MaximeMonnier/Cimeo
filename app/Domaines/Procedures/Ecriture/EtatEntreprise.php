@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Date;
 
 /**
  * Seul code du domaine qui écrit l'état de procédure de `companies` (règle 1 de l'ADR-010).
- * Les annonces de l'entreprise sont chargées par l'appelant.
+ * Les annonces de l'entreprise sont chargées par l'appelant. La marque « fragile » (`health_status`),
+ * qui lit cet état, est écrite par le domaine des scores (ADR-016).
  */
 final class EtatEntreprise
 {
@@ -25,25 +26,11 @@ final class EtatEntreprise
 
         Provenance::ecrire($entreprise, 'procedure', [
             'is_target' => $etat->valeur === Etat::EN_COURS,
-            'health_status' => self::sante($etat),
             'procedure_etat' => $etat->valeur,
             'procedure_type' => $enProcedureOuSousPlan ? $etat->type : null,
             'procedure_date' => $enProcedureOuSousPlan ? $etat->date : null,
             'procedure_maintien_jusqu_au' => $vente['maintien_jusqu_au'],
             'procedure_offres_avant_le' => $vente['offres_avant_le'],
         ], self::SOURCE, Date::now());
-    }
-
-    private static function sante(Etat $etat): string
-    {
-        return match ($etat->valeur) {
-            Etat::EN_COURS => match ($etat->type) {
-                Etat::LIQUIDATION => 'liquidation',
-                Etat::REDRESSEMENT => 'judicial_recovery',
-                default => 'collective_procedure',
-            },
-            Etat::SOUS_PLAN => 'in_difficulty',
-            default => 'unknown',
-        };
     }
 }

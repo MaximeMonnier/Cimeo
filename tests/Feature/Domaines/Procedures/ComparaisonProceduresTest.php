@@ -143,7 +143,6 @@ test('une cible close par une clôture publiée compte un écart sur is_target',
 
     expect($colonnes['is_target'])->toMatchArray(['identiques' => 0, 'differents' => 1])
         ->and($colonnes['is_target']['exemples'])->toBe([[$entreprise->id, '1', '0']])
-        ->and($colonnes['health_status']['exemples'])->toBe([[$entreprise->id, 'liquidation', 'unknown']])
         ->and($colonnes['procedure_date']['exemples'])->toBe([[$entreprise->id, '2025-01-06', null]])
         ->and($colonnes['bodacc_announcements']['exemples'])->toBe([[$entreprise->id, '1', '2']])
         ->and($colonnes['procedure_timeline']['exemples'])->toBe([[$entreprise->id, '0', '2']]);
@@ -304,11 +303,12 @@ test('une réponse refusée ou incomplète du BODACC met la clé en erreur, sans
         ->and(ProcedureTimeline::withTrashed()->count())->toBe(0);
 });
 
-test('procedure_type n\'est pas dans le rapport', function (): void {
+test('ni procedure_type ni health_status, écrit par les scores, ne sont dans le rapport', function (): void {
     entrepriseComparee();
     bodaccPublie([jugementPublie("Jugement d'ouverture de liquidation judiciaire", '2025-01-06', '2025-01-15')]);
 
     expect(comparerLesProcedures()->colonnes())
-        ->toHaveKeys(['is_target', 'health_status', 'procedure_date', 'bodacc_announcements', 'procedure_timeline', 'difficulty_reasons'])
-        ->not->toHaveKey('procedure_type');
+        ->toHaveKeys(['is_target', 'procedure_date', 'bodacc_announcements', 'procedure_timeline', 'difficulty_reasons'])
+        ->not->toHaveKey('procedure_type')
+        ->not->toHaveKey('health_status');
 });

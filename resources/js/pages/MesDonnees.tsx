@@ -1,10 +1,9 @@
-import { useState, useEffect } from 'react';
-import { Link } from '@inertiajs/react';
-import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { getLevelBadgeClass } from '@/lib/utils';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { estEstimee, getLevelBadgeClass, NON_ESTIMABLE } from '@/lib/utils';
+import { Link } from '@inertiajs/react';
 import {
     ArrowRight,
     Clock,
@@ -17,6 +16,7 @@ import {
     Users,
     X,
 } from 'lucide-react';
+import { useState } from 'react';
 
 // Types
 
@@ -27,7 +27,7 @@ interface OpportunityScore {
 }
 
 interface Valuation {
-    valuation_median: number;
+    valuation_median: number | null;
     confidence: string;
 }
 
@@ -93,26 +93,33 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
     const [removing, setRemoving] = useState<Record<number, boolean>>({});
 
     const removeFavorite = async (company: FavoriCompany) => {
-        setRemoving(p => ({ ...p, [company.id]: true }));
+        setRemoving((p) => ({ ...p, [company.id]: true }));
         try {
-            const res = await fetch(`/api/opportunites/${company.id}/favorite`, {
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrfToken },
-            });
+            const res = await fetch(
+                `/api/opportunites/${company.id}/favorite`,
+                {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken },
+                },
+            );
             if (res.ok) {
-                setLocalFavoris(prev => prev.filter(c => c.id !== company.id));
+                setLocalFavoris((prev) =>
+                    prev.filter((c) => c.id !== company.id),
+                );
             }
         } finally {
-            setRemoving(p => ({ ...p, [company.id]: false }));
+            setRemoving((p) => ({ ...p, [company.id]: false }));
         }
     };
 
     if (localFavoris.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-16 text-center">
-                <Heart className="h-12 w-12 text-muted-foreground/30 mb-3" />
-                <p className="font-medium text-muted-foreground">Aucun favori</p>
-                <p className="text-sm text-muted-foreground/70 mt-1">
+                <Heart className="mb-3 h-12 w-12 text-muted-foreground/30" />
+                <p className="font-medium text-muted-foreground">
+                    Aucun favori
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground/70">
                     Marquez des reprises en favori depuis la page Reprise.
                 </p>
                 <Link
@@ -137,8 +144,8 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                     className="rounded-lg border bg-card p-4 transition-colors hover:bg-muted/30"
                 >
                     <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <Link
                                     href={`/entreprise/${company.siren}`}
                                     className="font-semibold hover:text-primary hover:underline"
@@ -149,25 +156,29 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                                     variant="outline"
                                     className={`text-[10px] ${HEALTH_COLORS[company.health_status] ?? HEALTH_COLORS.unknown}`}
                                 >
-                                    {HEALTH_LABELS[company.health_status] ?? company.health_status}
+                                    {HEALTH_LABELS[company.health_status] ??
+                                        company.health_status}
                                 </Badge>
-                                <Heart className="h-3.5 w-3.5 text-red-400 fill-red-400" />
+                                <Heart className="h-3.5 w-3.5 fill-red-400 text-red-400" />
                             </div>
 
-                            <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-                                <span className="font-mono">{company.siren}</span>
+                            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                <span className="font-mono">
+                                    {company.siren}
+                                </span>
                                 {company.city && (
                                     <span className="flex items-center gap-1">
                                         <MapPin className="h-3 w-3" />
                                         {company.city}
                                     </span>
                                 )}
-                                {company.effectifs != null && company.effectifs > 0 && (
-                                    <span className="flex items-center gap-1">
-                                        <Users className="h-3 w-3" />
-                                        {company.effectifs} emp.
-                                    </span>
-                                )}
+                                {company.effectifs != null &&
+                                    company.effectifs > 0 && (
+                                        <span className="flex items-center gap-1">
+                                            <Users className="h-3 w-3" />
+                                            {company.effectifs} emp.
+                                        </span>
+                                    )}
                             </div>
 
                             {company.favorite_note && (
@@ -186,19 +197,23 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                                         </span>
                                         <span className="text-sm font-bold">
                                             {company.opportunity_score.score}
-                                            <span className="text-xs font-normal text-muted-foreground">/100</span>
+                                            <span className="text-xs font-normal text-muted-foreground">
+                                                /100
+                                            </span>
                                         </span>
                                     </div>
                                 ) : null}
                                 {company.valuation && (
                                     <span className="text-xs text-muted-foreground">
-                                        ~{formatEuros(company.valuation.valuation_median)}
+                                        {estEstimee(company.valuation)
+                                            ? `~${formatEuros(company.valuation.valuation_median)}`
+                                            : NON_ESTIMABLE}
                                     </span>
                                 )}
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex shrink-0 items-center gap-2">
                             <Link
                                 href={`/entreprise/${company.siren}`}
                                 className="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
@@ -210,7 +225,7 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                                 onClick={() => removeFavorite(company)}
                                 disabled={removing[company.id]}
                                 title="Retirer des favoris"
-                                className="flex items-center justify-center rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-50"
+                                className="flex items-center justify-center rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                             >
                                 {removing[company.id] ? (
                                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -228,20 +243,23 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
 
 // Tab: Recherches récentes
 
-function TabRecherches() {
-    const [searches, setSearches] = useState<RecentSearch[]>([]);
-
-    useEffect(() => {
-        try {
-            const stored = localStorage.getItem('ma_recent_searches');
-            if (stored) {
-                const parsed = JSON.parse(stored) as RecentSearch[];
-                setSearches(parsed.slice(0, 20));
-            }
-        } catch {
-            // localStorage indisponible
+function lireRecherchesRecentes(): RecentSearch[] {
+    try {
+        const stored = localStorage.getItem('ma_recent_searches');
+        if (stored) {
+            return (JSON.parse(stored) as RecentSearch[]).slice(0, 20);
         }
-    }, []);
+    } catch {
+        // localStorage indisponible
+    }
+
+    return [];
+}
+
+function TabRecherches() {
+    const [searches, setSearches] = useState<RecentSearch[]>(
+        lireRecherchesRecentes,
+    );
 
     const clearAll = () => {
         try {
@@ -265,9 +283,11 @@ function TabRecherches() {
     if (searches.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-16 text-center">
-                <Search className="h-12 w-12 text-muted-foreground/30 mb-3" />
-                <p className="font-medium text-muted-foreground">Aucune recherche récente</p>
-                <p className="text-sm text-muted-foreground/70 mt-1">
+                <Search className="mb-3 h-12 w-12 text-muted-foreground/30" />
+                <p className="font-medium text-muted-foreground">
+                    Aucune recherche récente
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground/70">
                     Vos recherches effectuées sur le Dashboard apparaîtront ici.
                 </p>
                 <Link
@@ -285,11 +305,12 @@ function TabRecherches() {
         <div className="space-y-3">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    {searches.length} recherche{searches.length > 1 ? 's' : ''} récente{searches.length > 1 ? 's' : ''}
+                    {searches.length} recherche{searches.length > 1 ? 's' : ''}{' '}
+                    récente{searches.length > 1 ? 's' : ''}
                 </p>
                 <button
                     onClick={clearAll}
-                    className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+                    className="text-xs text-muted-foreground transition-colors hover:text-destructive"
                 >
                     Tout effacer
                 </button>
@@ -299,33 +320,42 @@ function TabRecherches() {
                 {searches.map((search, index) => (
                     <div
                         key={index}
-                        className="flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors"
+                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30"
                     >
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted">
                             {search.type === 'siren' ? (
-                                <span className="text-[10px] font-bold text-muted-foreground">#</span>
+                                <span className="text-[10px] font-bold text-muted-foreground">
+                                    #
+                                </span>
                             ) : (
                                 <Search className="h-3 w-3 text-muted-foreground" />
                             )}
                         </div>
 
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">{search.query}</p>
-                            <p className="text-xs text-muted-foreground flex items-center gap-1">
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">
+                                {search.query}
+                            </p>
+                            <p className="flex items-center gap-1 text-xs text-muted-foreground">
                                 <Clock className="h-3 w-3" />
-                                {new Date(search.timestamp).toLocaleDateString('fr-FR', {
-                                    day: 'numeric',
-                                    month: 'short',
-                                    year: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                })}
+                                {new Date(search.timestamp).toLocaleDateString(
+                                    'fr-FR',
+                                    {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                    },
+                                )}
                                 {' · '}
-                                {search.type === 'siren' ? 'SIREN/SIRET' : 'Nom'}
+                                {search.type === 'siren'
+                                    ? 'SIREN/SIRET'
+                                    : 'Nom'}
                             </p>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex shrink-0 items-center gap-1.5">
                             <Link
                                 href={`/?q=${encodeURIComponent(search.query)}`}
                                 className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors hover:bg-accent"
@@ -335,7 +365,7 @@ function TabRecherches() {
                             </Link>
                             <button
                                 onClick={() => removeOne(index)}
-                                className="flex items-center justify-center rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                                className="flex items-center justify-center rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                             >
                                 <X className="h-3 w-3" />
                             </button>
@@ -354,7 +384,12 @@ type Tab = 'favoris' | 'recherches';
 export default function MesDonnees({ favoris }: Props) {
     const [activeTab, setActiveTab] = useState<Tab>('favoris');
 
-    const tabs: { id: Tab; label: string; icon: typeof Heart; count?: number }[] = [
+    const tabs: {
+        id: Tab;
+        label: string;
+        icon: typeof Heart;
+        count?: number;
+    }[] = [
         { id: 'favoris', label: 'Favoris', icon: Heart, count: favoris.length },
         { id: 'recherches', label: 'Recherches récentes', icon: Search },
     ];
@@ -364,7 +399,7 @@ export default function MesDonnees({ favoris }: Props) {
             <div className="space-y-6">
                 {/* En-tête */}
                 <div>
-                    <h1 className="text-3xl font-bold mb-1">Mes Données</h1>
+                    <h1 className="mb-1 text-3xl font-bold">Mes Données</h1>
                     <p className="text-muted-foreground">
                         Favoris et historique de recherches
                     </p>
@@ -373,12 +408,12 @@ export default function MesDonnees({ favoris }: Props) {
                 {/* Onglets */}
                 <Card>
                     <CardHeader className="pb-0">
-                        <div className="flex gap-1 border-b -mx-6 px-6">
+                        <div className="-mx-6 flex gap-1 border-b px-6">
                             {tabs.map((tab) => (
                                 <button
                                     key={tab.id}
                                     onClick={() => setActiveTab(tab.id)}
-                                    className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                                    className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
                                         activeTab === tab.id
                                             ? 'border-primary text-primary'
                                             : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -403,7 +438,9 @@ export default function MesDonnees({ favoris }: Props) {
                     </CardHeader>
 
                     <CardContent className="pt-5">
-                        {activeTab === 'favoris' && <TabFavoris favoris={favoris} />}
+                        {activeTab === 'favoris' && (
+                            <TabFavoris favoris={favoris} />
+                        )}
                         {activeTab === 'recherches' && <TabRecherches />}
                     </CardContent>
                 </Card>
