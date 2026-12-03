@@ -16,7 +16,7 @@ import {
     Users,
     X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 // Types
 
@@ -244,20 +244,23 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
 
 // Tab: Recherches récentes
 
-function TabRecherches() {
-    const [searches, setSearches] = useState<RecentSearch[]>([]);
-
-    useEffect(() => {
-        try {
-            const stored = localStorage.getItem('ma_recent_searches');
-            if (stored) {
-                const parsed = JSON.parse(stored) as RecentSearch[];
-                setSearches(parsed.slice(0, 20));
-            }
-        } catch {
-            // localStorage indisponible
+function lireRecherchesRecentes(): RecentSearch[] {
+    try {
+        const stored = localStorage.getItem('ma_recent_searches');
+        if (stored) {
+            return (JSON.parse(stored) as RecentSearch[]).slice(0, 20);
         }
-    }, []);
+    } catch {
+        // localStorage indisponible
+    }
+
+    return [];
+}
+
+function TabRecherches() {
+    const [searches, setSearches] = useState<RecentSearch[]>(
+        lireRecherchesRecentes,
+    );
 
     const clearAll = () => {
         try {

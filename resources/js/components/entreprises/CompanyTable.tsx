@@ -43,6 +43,35 @@ function freshnessColor(dateStr: string | null | undefined): string {
     return 'text-muted-foreground';
 }
 
+function BoutonTri({
+    field,
+    sortBy,
+    sortOrder,
+    onSortChange,
+    children,
+}: {
+    field: string;
+    sortBy: string;
+    sortOrder: string;
+    onSortChange: (sortBy: string, sortOrder: string) => void;
+    children: React.ReactNode;
+}) {
+    return (
+        <button
+            onClick={() =>
+                onSortChange(
+                    field,
+                    sortBy === field && sortOrder === 'desc' ? 'asc' : 'desc',
+                )
+            }
+            className="flex cursor-pointer items-center gap-1 hover:text-primary"
+        >
+            {children}
+            <ArrowUpDown className="h-3 w-3" />
+        </button>
+    );
+}
+
 interface CompanyTableProps {
     viewMode: 'all' | 'opportunities';
     companies: Company[];
@@ -68,26 +97,7 @@ export function CompanyTable({
     // all: Entreprise, Secteur, Localisation, Effectifs, Statut, Actions = 6
     const colSpan = viewMode === 'opportunities' ? 8 : 6;
 
-    const SortButton = ({
-        field,
-        children,
-    }: {
-        field: string;
-        children: React.ReactNode;
-    }) => (
-        <button
-            onClick={() =>
-                onSortChange(
-                    field,
-                    sortBy === field && sortOrder === 'desc' ? 'asc' : 'desc',
-                )
-            }
-            className="flex cursor-pointer items-center gap-1 hover:text-primary"
-        >
-            {children}
-            <ArrowUpDown className="h-3 w-3" />
-        </button>
-    );
+    const tri = { sortBy, sortOrder, onSortChange };
 
     return (
         <Card>
@@ -98,15 +108,15 @@ export function CompanyTable({
                             <tr>
                                 {viewMode === 'opportunities' && (
                                     <th className="p-3 text-left text-sm font-medium">
-                                        <SortButton field="score">
+                                        <BoutonTri {...tri} field="score">
                                             Score
-                                        </SortButton>
+                                        </BoutonTri>
                                     </th>
                                 )}
                                 <th className="p-3 text-left text-sm font-medium">
-                                    <SortButton field="name">
+                                    <BoutonTri {...tri} field="name">
                                         Entreprise
-                                    </SortButton>
+                                    </BoutonTri>
                                 </th>
                                 <th className="p-3 text-left text-sm font-medium">
                                     Secteur
@@ -117,22 +127,25 @@ export function CompanyTable({
                                     </th>
                                 ) : (
                                     <th className="p-3 text-left text-sm font-medium">
-                                        <SortButton field="city">
+                                        <BoutonTri {...tri} field="city">
                                             Localisation
-                                        </SortButton>
+                                        </BoutonTri>
                                     </th>
                                 )}
                                 {viewMode === 'opportunities' && (
                                     <th className="p-3 text-left text-sm font-medium">
-                                        <SortButton field="procedure_date">
+                                        <BoutonTri
+                                            {...tri}
+                                            field="procedure_date"
+                                        >
                                             Fraîcheur
-                                        </SortButton>
+                                        </BoutonTri>
                                     </th>
                                 )}
                                 <th className="p-3 text-left text-sm font-medium">
-                                    <SortButton field="effectifs">
+                                    <BoutonTri {...tri} field="effectifs">
                                         Effectifs
-                                    </SortButton>
+                                    </BoutonTri>
                                 </th>
                                 {viewMode === 'all' && (
                                     <th className="p-3 text-left text-sm font-medium">
@@ -141,9 +154,9 @@ export function CompanyTable({
                                 )}
                                 {viewMode === 'opportunities' && (
                                     <th className="p-3 text-left text-sm font-medium">
-                                        <SortButton field="valuation">
+                                        <BoutonTri {...tri} field="valuation">
                                             Valorisation
-                                        </SortButton>
+                                        </BoutonTri>
                                     </th>
                                 )}
                                 <th className="p-3 text-left text-sm font-medium">
