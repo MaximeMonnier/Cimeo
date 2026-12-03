@@ -112,11 +112,11 @@ test('dirigeant principal seul : nom, fonction et naissance sont ceux d\'un seul
     // L'ancien code prenait le plus grand nom, la plus grande fonction et la plus grande naissance, de mandats différents.
     CompanyOfficer::factory()->create([
         'company_id' => null, 'siren' => '552100554', 'name' => 'DUPONT Jean', 'role' => 'Président', 'type' => Mandat::PERSONNE_PHYSIQUE,
-        'role_code' => '73', 'birth_date' => '1962-03-15', 'appointment_date' => '2015-01-01', 'is_active' => true, 'dirigeants_source' => 'rne',
+        'role_code' => '73', 'birth_date' => '1962-03-15', 'appointment_date' => '2015-01-01', 'removal_date' => null, 'is_active' => true, 'dirigeants_source' => 'rne',
     ]);
     CompanyOfficer::factory()->create([
         'company_id' => null, 'siren' => '552100554', 'name' => 'MARTIN Paul', 'role' => 'Directeur général', 'type' => Mandat::PERSONNE_PHYSIQUE,
-        'role_code' => '30', 'birth_date' => '1990-07-01', 'appointment_date' => '2018-01-01', 'is_active' => true, 'dirigeants_source' => 'rne',
+        'role_code' => '30', 'birth_date' => '1990-07-01', 'appointment_date' => '2018-01-01', 'removal_date' => null, 'is_active' => true, 'dirigeants_source' => 'rne',
     ]);
 
     lancerLeCalculDesVendeurs();
@@ -333,7 +333,7 @@ test('la ligne reprend l\'identité de l\'entreprise, à défaut celle du stock'
     unVendeur('552100554');
     unVendeur('732829320');
     $societe = Company::factory()->create([
-        'siren' => '552100554', 'name' => 'Boulangerie de la fiche', 'naf_code' => '47.24Z', 'postal_code' => '69001', 'city' => 'Lyon', 'departement' => '69',
+        'siren' => '552100554', 'creation_date' => '2015-01-01', 'name' => 'Boulangerie de la fiche', 'naf_code' => '47.24Z', 'postal_code' => '69001', 'city' => 'Lyon', 'departement' => '69',
     ]);
 
     lancerLeCalculDesVendeurs();
@@ -349,7 +349,7 @@ test('la ligne reprend l\'identité de l\'entreprise, à défaut celle du stock'
 test('la ligne porte la reprise, la valorisation, les annonces, la vente et la marque fragile', function (): void {
     unVendeur('552100554');
     unVendeur('732829320');
-    $societe = Company::factory()->create(['siren' => '552100554']);
+    $societe = Company::factory()->create(['siren' => '552100554', 'creation_date' => '2015-01-01']);
     OpportunityScore::query()->create(['company_id' => $societe->id, 'score' => 66, 'level' => 'good', 'confidence' => 'high', 'criteria_details' => [], 'recommendation' => 'x', 'calculated_at' => '2026-12-01 00:00:00']);
     FinancialData::query()->create(['company_id' => $societe->id, 'siren' => '552100554', 'fiscal_year' => 2025, 'fiscal_year_end' => '2025-12-31', 'revenue' => 3_000_000, 'profit' => -10_000, 'equity' => 5_000]);
     Listing::query()->create(['source' => 'jal', 'external_id' => 'a', 'siren' => '552100554', 'is_active' => true]);
