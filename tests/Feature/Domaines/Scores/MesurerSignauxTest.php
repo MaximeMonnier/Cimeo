@@ -58,7 +58,7 @@ function jeuMesure(): void
     entrepriseMesuree('666666666', ['categorie_juridique' => '6540']);
     entrepriseMesuree('777777777');
     entrepriseMesuree('888888888', dansLeStock: false);
-    Company::factory()->create(['siren' => '888888888', 'naf_code' => '47.11Z', 'legal_form' => '5710', 'fermee_le' => '2025-04-15']);
+    Company::factory()->create(['siren' => '888888888', 'naf_code' => '47.11Z', 'legal_form' => '5710', 'creation_date' => '2015-01-01', 'fermee_le' => '2025-04-15']);
 
     // Une modification de capital avant la date lue, et une après : la seconde n'existe pas encore.
     BodaccScan::factory()->create(['siren' => '111111111', 'type_annonce' => 'modification', 'date_publication' => '2024-06-01', 'bodacc_raw' => ['fields' => ['modificationsgenerales' => 'Modification du capital']]]);

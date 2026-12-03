@@ -24,7 +24,7 @@ final class Empreintes
      */
     public static function aRecalculer(Builder $lignes, string $colonneCle, array $actuelles): array
     {
-        $stockees = $lignes->clone()->whereIn($colonneCle, array_keys($actuelles))->pluck('empreinte', $colonneCle);
+        $stockees = $lignes->clone()->whereIn($colonneCle, array_map('strval', array_keys($actuelles)))->pluck('empreinte', $colonneCle);
 
         return array_values(array_filter(
             array_map('strval', array_keys($actuelles)),

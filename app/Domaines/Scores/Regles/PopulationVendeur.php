@@ -31,6 +31,24 @@ final class PopulationVendeur
     public const DELAI_APRES_VENTE_EN_MOIS = 24;
 
     /**
+     * La règle appliquée à une entreprise lue à la date `$au`.
+     *
+     * @param  bool  $detentionExclue  faux : la société de détention n'est pas écartée, `vendeur_potentiels` la garde marquée, sans score
+     */
+    public static function exclusionDe(EntrepriseALaDate $entreprise, CarbonImmutable $au, bool $detentionExclue = true): ?string
+    {
+        return self::exclusion(
+            $entreprise->enActivite,
+            $entreprise->tranche,
+            $entreprise->chiffreAffaires,
+            $entreprise->enProcedure(),
+            $detentionExclue && $entreprise->societeDeDetention,
+            $entreprise->ventes,
+            $au,
+        );
+    }
+
+    /**
      * @param  iterable<CarbonInterface>  $ventes  dates des ventes ; une vente après `$au` n'est pas connue ce jour-là
      * @param  int|null  $chiffreAffaires  celui du dernier exercice clos, non du plus grand
      * @return string|null le motif de la première exclusion, null : l'entreprise est un vendeur
