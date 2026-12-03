@@ -304,9 +304,9 @@ final class CacheKeys
     ];
 
     // ── TTL ──────────────────────────────────────────────────────────────────────────────
-    // ⚠️ Le TTL d'un cache réchauffé doit valoir ≥ 3× l'intervalle de son cron (≥ 2× pour
-    //    `admin:warm-status`), sinon il expire entre deux passages et un utilisateur paie
-    //    le calcul à froid.
+    // ⚠️ Le TTL d'un cache réchauffé doit dépasser l'intervalle de son cron, sinon il expire
+    //    entre deux passages et un utilisateur paie le calcul à froid ; une marge plus large
+    //    couvre un passage manqué.
 
     const TTL_SHORT = 1800;       // 30 min
 
@@ -318,7 +318,7 @@ final class CacheKeys
 
     const CARTE_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (opportunités + vendeurs)
 
-    /** 26 h ≥ 2× le rebuild quotidien de `vendeur_potentiels` (00h45) — cold path jusqu'à ~96 s. */
+    /** 26 h > l'intervalle (24 h) de `vendeur:warm` (08:00) — cold path jusqu'à ~96 s. */
     const VENDEUR_REBUILD_TTL = 93600;
 
     /** Stock SIRENE — miroir de `SireneRepository::CACHE_TTL` (qui garde le sien, ses clés lui appartenant). */

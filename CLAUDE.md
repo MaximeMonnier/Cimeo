@@ -70,9 +70,9 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 - Un calcul périodique qui ne sélectionne que les lignes sans résultat (`doesntHave`, `whereNull`)
   ne recalcule jamais une ligne existante : planifier aussi une passe `--force`, ou dater le résultat
   à l'écran.
-- `vendeur_potentiels` n'a pas de modèle : `RebuildVendeurPotentielsCommand` la recrée chaque nuit
-  (`CREATE … LIKE`, `INSERT … SELECT` à liste de colonnes explicite, `RENAME`). Toute écriture
-  ailleurs est perdue ; une colonne ajoutée par migration entre aussi dans cet `INSERT`, au même rang.
+- `vendeur_potentiels` et `vendeur_scores` ne s'écrivent que par `app/Domaines/Scores/Ecriture/Vendeurs.php`,
+  dans la chaîne de nuit (ADR-016). `RebuildVendeurPotentielsCommand`, plus planifiée, recrée la table
+  entière : ne pas la lancer (retirée en #577).
 - Saloon (`app/Http/Integrations`) ne lève rien sur un 4xx/5xx : tester `$response->successful()`
   avant toute écriture.
 - Tests : `Http::fake()` n'intercepte pas Saloon (`config/saloon.php`) ; simuler avec `MockClient`.
