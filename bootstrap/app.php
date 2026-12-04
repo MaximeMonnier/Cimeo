@@ -240,6 +240,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ listings:scrape COMPLETED at '.now()));
 
         // ========================
+        // OFFRES DE REPRISE ACTIFY — 23:00, avant la chaîne de nuit (01:15) et ses passes BODACC (#585)
+        // Usage personnel (étude des sources de cessions, décision 2). 1 500 fiches au plus par passage,
+        // ~50 min à 30 par minute : les ~7 200 fiches du premier relevé se lisent en cinq nuits, puis
+        // quelques dizaines par nuit. Verrou de 2 h, sous les 24 h qui séparent deux passages.
+        // ========================
+        $schedule->command(\App\Domaines\Procedures\Taches\ReleverOffres::NOM)
+            ->when($appelsExternes)
+            ->dailyAt('23:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(120)
+            ->runInBackground()
+            ->onFailure(fn () => \Log::error('🔴 '.\App\Domaines\Procedures\Taches\ReleverOffres::NOM.' FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ '.\App\Domaines\Procedures\Taches\ReleverOffres::NOM.' COMPLETED at '.now()));
+
+        // ========================
         // RÉSOLUTION SIREN LISTINGS — 08:00 (après le scrape de 07:00)
         // Traite les listings sans SIREN via l'Annuaire Entreprises, par la porte (ADR-011).
         // JAL : nom réel disponible → taux de résolution estimé 60-70%.
