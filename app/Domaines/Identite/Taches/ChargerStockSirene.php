@@ -84,6 +84,16 @@ final class ChargerStockSirene extends Tache
         return ['procedures:qualifier-entreprises'];
     }
 
+    /**
+     * Un chargement en échec, catalogue injoignable compris, laisse en place le stock précédent : la
+     * jumelle ne devient le stock qu'une fois remplie (`StockEntreprisesActives::echanger()`). Les
+     * tâches qui lisent le stock passent donc sur celui du mois précédent.
+     */
+    public function echecBloquant(): bool
+    {
+        return false;
+    }
+
     protected function executer(): void
     {
         $this->sousVerrou(self::VERROU, self::VERROU_SECONDES, $this->charger(...));

@@ -75,11 +75,21 @@ abstract class Tache extends Command
     }
 
     /**
-     * @return list<string> noms des commandes de la même chaîne qui doivent avoir réussi avant
+     * @return list<string> noms des commandes de la même chaîne qui doivent être passées avant
+     *                      (`taches:enchainer` dit quand un échec de l'une empêche celle-ci)
      */
     public function apres(): array
     {
         return [];
+    }
+
+    /**
+     * Vrai : un passage en échec qui n'a rien traité empêche les tâches qui attendent celle-ci. Faux
+     * seulement pour une tâche dont l'échec laisse intactes les données que lisent ses suivantes.
+     */
+    public function echecBloquant(): bool
+    {
+        return true;
     }
 
     protected function traite(int $nombre = 1): void

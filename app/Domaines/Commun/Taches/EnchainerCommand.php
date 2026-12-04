@@ -48,9 +48,10 @@ final class EnchainerCommand extends Command
         }
 
         $statuts = [];
+        $bloquantes = [];
 
         foreach ($ordre as $nom => $tache) {
-            $statuts[$nom] = $this->passer($tache, $statuts);
+            [$statuts[$nom], $bloquantes[$nom]] = $this->passer($tache, $bloquantes);
         }
 
         return array_diff($statuts, ['success']) === [] ? self::SUCCESS : self::FAILURE;
@@ -135,18 +136,25 @@ final class EnchainerCommand extends Command
     }
 
     /**
-     * @param  array<string, string>  $statuts  statut des tâches déjà passées
+     * Une tâche passée bloque celles qui l'attendent quand elle n'a pas été lancée, quand elle s'est
+     * arrêtée avant ou hors de son exécution (exception levée par `run()`), ou quand elle finit en
+     * échec sans avoir rien traité et que son échec est bloquant (`Tache::echecBloquant()`). Une tâche
+     * qui finit en échec après avoir traité des lignes laisse passer la suite : ses lignes en échec
+     * restent à traiter au passage suivant, et son statut `failed` reste au journal.
+     *
+     * @param  array<string, bool>  $bloquantes  tâches déjà passées : vrai pour celles qui bloquent la suite
+     * @return array{0: string, 1: bool} le statut journalisé, puis vrai si la tâche bloque la suite
      */
-    private function passer(Tache $tache, array $statuts): string
+    private function passer(Tache $tache, array $bloquantes): array
     {
-        $enEchec = array_filter($tache->apres(), fn (string $dependance): bool => $statuts[$dependance] !== 'success');
+        $enEchec = array_filter($tache->apres(), fn (string $dependance): bool => $bloquantes[$dependance]);
 
         if ($enEchec !== []) {
             $motif = 'non lancée : '.implode(', ', array_unique($enEchec)).' en échec';
             $this->warn("{$tache->getName()} {$motif}");
             $this->journaliser($tache, 'ignored', erreur: $motif);
 
-            return 'ignored';
+            return ['ignored', true];
         }
 
         $debut = hrtime(true);
@@ -157,14 +165,14 @@ final class EnchainerCommand extends Command
             $this->error("{$tache->getName()} : {$erreur->getMessage()}");
             $this->journaliser($tache, 'failed', $this->millisecondesDepuis($debut), erreur: $erreur->getMessage());
 
-            return 'failed';
+            return ['failed', true];
         }
 
         $statut = $code === self::SUCCESS ? 'success' : 'failed';
         $bilan = $tache->bilan();
         $this->journaliser($tache, $statut, $this->millisecondesDepuis($debut), $bilan, $bilan->premiereErreur);
 
-        return $statut;
+        return [$statut, $statut === 'failed' && $bilan->traites === 0 && $tache->echecBloquant()];
     }
 
     private function millisecondesDepuis(int $debut): int

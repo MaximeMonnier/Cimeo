@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
 use Tests\Support\AppelsExternes\TransportFtpEssai;
 use Tests\Support\DataGouvPayload;
 use Tests\Support\InseePayload;
@@ -248,7 +249,8 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
             'identite:creer-entreprises-en-attente' => 'failed',
             'identite:geocoder-entreprises' => 'failed',
             'identite:purger-entreprises-retirees' => 'success',
-            // Le rattachement attend la création des entreprises ; le registre et la reprise, le rattachement.
+            // Le rattachement attend la création des entreprises, ici en échec sans rien créer ; le registre et la
+            // reprise, le rattachement.
             'comptes:rattacher' => 'ignored',
             'dirigeants:rattacher' => 'ignored',
             'dirigeants:completer-registre' => 'ignored',
@@ -261,4 +263,41 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
             'scores:calculer-reprise' => 'ignored',
             'scores:calculer-vendeurs' => 'ignored',
         ] + array_fill_keys(['comptes:charger-ratios', 'comptes:charger-stock-inpi', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:reprendre-exercices-en-double', 'dirigeants:charger-stock-rne', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
+});
+
+test('des créations en partie refusées par l\'INSEE n\'empêchent ni les rattachements ni les scores', function (): void {
+    $refuse = '732829320';
+    Rattachement::entreprise(InseePayload::SIREN, 'procedures');
+    Rattachement::entreprise($refuse, 'procedures');
+    servicesDeLaNuit([
+        LireUniteLegale::class => function (PendingRequest $attente) use ($refuse): MockResponse {
+            $siren = substr($attente->getRequest()->resolveEndpoint(), strlen('/siren/'));
+
+            return $siren === $refuse
+                ? MockResponse::make(InseePayload::erreur(500, 'panne'), 500)
+                : MockResponse::make(InseePayload::uniteLegale(['siren' => $siren], ['nicSiegeUniteLegale' => null]));
+        },
+    ]);
+
+    expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1);
+
+    expect(CronRun::query()->where('command', 'identite:creer-entreprises-en-attente')->sole())
+        ->status->toBe('failed')
+        ->traites->toBe(1)
+        ->echecs->toBe(1)
+        ->and(statutsDeLaNuit())->toEqual(['identite:creer-entreprises-en-attente' => 'failed']
+            + array_fill_keys([...TACHES_DES_PROCEDURES, ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'success'));
+});
+
+test('un catalogue SIRENE injoignable n\'empêche ni les ratios, ni les effectifs, ni les scores : le stock précédent reste', function (): void {
+    servicesDeLaNuit([LireJeuSirene::class => MockResponse::make(['erreur' => 'panne'], 500)]);
+
+    expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1);
+
+    expect(CronRun::query()->where('command', 'identite:charger-stock-sirene')->sole())
+        ->status->toBe('failed')
+        ->traites->toBe(0)
+        ->echecs->toBe(1)
+        ->and(statutsDeLaNuit())->toEqual(['identite:charger-stock-sirene' => 'failed']
+            + array_fill_keys([...TACHES_DES_PROCEDURES, ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'success'));
 });

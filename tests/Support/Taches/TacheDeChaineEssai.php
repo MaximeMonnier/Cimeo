@@ -18,6 +18,7 @@ final class TacheDeChaineEssai extends Tache
         private readonly ?string $echec = null,
         private readonly ?string $nomDeChaine = 'essai',
         private readonly int $nombreTraites = 1,
+        private readonly bool $bloquante = true,
     ) {
         $this->signature = $signature;
 
@@ -32,6 +33,11 @@ final class TacheDeChaineEssai extends Tache
     public function apres(): array
     {
         return $this->dependances;
+    }
+
+    public function echecBloquant(): bool
+    {
+        return $this->bloquante;
     }
 
     protected function executer(): void
