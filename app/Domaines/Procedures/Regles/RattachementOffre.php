@@ -2,8 +2,9 @@
 
 namespace App\Domaines\Procedures\Regles;
 
+use App\Domaines\Commun\Rattachement\StockAuCodePostal;
+use App\Domaines\Commun\Regles\NomEntreprise;
 use Closure;
-use Illuminate\Support\Str;
 
 /**
  * Rattache une offre d'Actify, qui ne porte pas de SIREN, à une seule entreprise (décision du
@@ -14,13 +15,9 @@ use Illuminate\Support\Str;
  */
 final class RattachementOffre
 {
-    public const PAR_STOCK = 'stock_nom_code_postal';
+    public const PAR_STOCK = StockAuCodePostal::METHODE;
 
     public const PAR_CIBLE = 'cible_nom_departement';
-
-    /** Formes juridiques et mots de raison sociale retirés avant de comparer (règle de l'essai AC2, #569). */
-    private const FORMES = ['SARL', 'SAS', 'SASU', 'EURL', 'SA', 'SCI', 'SNC', 'SELARL', 'SELAS', 'SCOP', 'SCEA', 'EARL',
-        'GAEC', 'SCP', 'SEL', 'SCM', 'STE', 'SOCIETE', 'ETS', 'ETABLISSEMENTS'];
 
     /**
      * @param  Closure(): iterable<array{siren: string, noms: list<string|null>}>  $stock  entreprises du stock au code postal de l'offre
@@ -29,50 +26,19 @@ final class RattachementOffre
      */
     public static function rattacher(string $titre, Closure $stock, Closure $cibles): ?array
     {
-        $nom = self::nom($titre);
-
-        if ($nom === '') {
+        // Un titre réduit à sa forme juridique ne rattache rien : ni le stock ni les cibles ne se lisent.
+        if (NomEntreprise::nom($titre) === '') {
             return null;
         }
 
-        $auStock = self::sirens($nom, $stock());
+        $auStock = NomEntreprise::sirens($titre, $stock());
 
         if ($auStock !== []) {
             return count($auStock) === 1 ? ['siren' => $auStock[0], 'methode' => self::PAR_STOCK] : null;
         }
 
-        $parmiLesCibles = self::sirens($nom, $cibles());
+        $parmiLesCibles = NomEntreprise::sirens($titre, $cibles());
 
         return count($parmiLesCibles) === 1 ? ['siren' => $parmiLesCibles[0], 'methode' => self::PAR_CIBLE] : null;
-    }
-
-    /**
-     * Majuscules sans accent, mots séparés d'une espace, formes juridiques retirées.
-     */
-    public static function nom(?string $texte): string
-    {
-        $mots = preg_split('/[^A-Z0-9]+/', Str::upper(Str::ascii((string) $texte)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-        return implode(' ', array_diff($mots, self::FORMES));
-    }
-
-    /**
-     * @param  iterable<array{siren: string, noms: list<string|null>}>  $candidats
-     * @return list<string> SIREN distincts dont un nom égale `$nom`
-     */
-    private static function sirens(string $nom, iterable $candidats): array
-    {
-        $sirens = [];
-
-        foreach ($candidats as $candidat) {
-            foreach ($candidat['noms'] as $candidatNom) {
-                if (self::nom($candidatNom) === $nom) {
-                    $sirens[$candidat['siren']] = true;
-                }
-            }
-        }
-
-        // Un SIREN tout en chiffres devient une clé entière : il se relit en texte.
-        return array_map(strval(...), array_keys($sirens));
     }
 }
