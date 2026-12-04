@@ -236,6 +236,25 @@ test('un Retry-After sous forme de date est ignoré', function (): void {
     Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
 });
 
+test('en tâche, un 429 sans Retry-After attend la pause sur refus déclarée', function (): void {
+    config(['appels_externes.services.essai.pause_refus_ms' => 60_000]);
+    $client = new MockClient([MockResponse::make([], 429), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(60)->seconds()]);
+});
+
+test('la pause sur refus ne vaut que pour un 429', function (): void {
+    config(['appels_externes.services.essai.pause_refus_ms' => 60_000]);
+    $client = new MockClient([MockResponse::make([], 503), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
+});
+
 test('une limite de 2 par minute fait attendre le troisième appel jusqu\'à la fin de la fenêtre', function (): void {
     config(['appels_externes.services.essai.par_minute' => 2]);
     $client = new MockClient([
@@ -289,6 +308,17 @@ test('en requête web, une relance dont la pause dépasse l\'attente permise n\'
         ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->statut)->toBe(429));
     $client->assertSentCount(1);
     Sleep::assertNeverSlept();
+});
+
+test('en requête web, un 429 garde la pause doublée malgré la pause sur refus déclarée', function (): void {
+    enRequeteWeb();
+    config(['appels_externes.services.essai.pause_refus_ms' => 60_000]);
+    $client = new MockClient([MockResponse::make([], 429), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
 });
 
 test('en requête web, une pause courte est prise et la limite attend dans l\'attente permise', function (): void {

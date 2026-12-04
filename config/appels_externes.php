@@ -11,7 +11,9 @@ return [
     | Et, au besoin :
     |   espacement_ms : délai minimal entre deux envois. La limite par minute se compte par
     |                   fenêtres fixes, qui laissent passer deux fois `par_minute` en quelques
-    |                   secondes à cheval sur deux fenêtres ; 60 000 / par_minute l'empêche.
+    |                   secondes à cheval sur deux fenêtres ; 60 000 / par_minute l'empêche ;
+    |   pause_refus_ms : pause au moins, après un 429, dans une tâche ou un job seulement (une
+    |                    requête web garde la pause doublée) ; un Retry-After plus long l'emporte.
     | Valeurs scalaires seulement : deploy.sh lance config:cache.
     */
 

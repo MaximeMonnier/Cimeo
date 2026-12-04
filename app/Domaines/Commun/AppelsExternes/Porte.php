@@ -123,7 +123,7 @@ final class Porte
     }
 
     /**
-     * @return array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, frontal?: string}
+     * @return array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, pause_refus_ms?: int, frontal?: string}
      */
     private function declaration(string $service): array
     {
@@ -147,7 +147,7 @@ final class Porte
     /**
      * Limite du service, et celle de son frontal s'il en déclare un.
      *
-     * @param  array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, frontal?: string}  $declaration
+     * @param  array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, pause_refus_ms?: int, frontal?: string}  $declaration
      * @return non-empty-array<string, array{par_minute: int, espacement_ms?: int}>
      */
     private function limites(string $service, array $declaration): array
@@ -169,7 +169,7 @@ final class Porte
     }
 
     /**
-     * @param  array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, frontal?: string}  $declaration
+     * @param  array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, pause_refus_ms?: int, frontal?: string}  $declaration
      *
      * @throws EchecAppelExterne
      */
@@ -194,7 +194,7 @@ final class Porte
         $requete->throwOnMaxTries = false;
 
         try {
-            return $connecteur->send($requete, handleRetry: $this->relance($declaration['pause_ms']));
+            return $connecteur->send($requete, handleRetry: $this->relance($declaration['pause_ms'], (int) ($declaration['pause_refus_ms'] ?? 0)));
         } catch (FatalRequestException $erreur) {
             throw $this->echec($service, null, 'réseau', $erreur);
         }
@@ -253,19 +253,21 @@ final class Porte
 
     /**
      * Une pause plus longue que l'attente permise (requête web) n'est pas prise : pas de relance.
+     * `$pauseRefusMs`, plancher de la pause après un 429, ne vaut que sans attente bornée (tâche,
+     * job) : une requête web garde la pause doublée, qu'elle peut encore prendre.
      */
-    private function relance(int $pauseMs): Closure
+    private function relance(int $pauseMs, int $pauseRefusMs): Closure
     {
         $essai = 0;
 
-        return function (Throwable $erreur) use ($pauseMs, &$essai): bool {
+        return function (Throwable $erreur) use ($pauseMs, $pauseRefusMs, &$essai): bool {
             if (! $this->aRelancer($erreur)) {
                 return false;
             }
 
             $essai++;
-            $pause = $this->pause($erreur, $pauseMs, $essai);
             $permise = $this->limite->attentePermise();
+            $pause = $this->pause($erreur, $pauseMs, $essai, $permise === null ? $pauseRefusMs : 0);
 
             if ($permise !== null && $pause > $permise * 1000) {
                 return false;
@@ -287,11 +289,12 @@ final class Porte
             && ($erreur->getStatus() === 429 || $erreur->getStatus() >= 500);
     }
 
-    private function pause(Throwable $erreur, int $pauseMs, int $essai): int
+    private function pause(Throwable $erreur, int $pauseMs, int $essai, int $pauseRefusMs): int
     {
         $pause = $pauseMs * 2 ** ($essai - 1);
 
         if ($erreur instanceof RequestException && $erreur->getStatus() === 429) {
+            $pause = max($pause, $pauseRefusMs);
             $attente = $erreur->getResponse()->header('Retry-After');
 
             if (is_numeric($attente)) {
