@@ -1,0 +1,46 @@
+# Vérification du score vendeur sur le passé, en production (#576)
+# Mesure selon database/audit/METHODE.md, en lecture seule, avant la bascule.
+
+== 2026-12-03, vers 14:25 UTC, commit c2feb02 (PR #607 déployée)
+# docker exec -u www-data laravel-inertia-app-prod php artisan scores:verifier-vendeur
+# Tâches qui ont pu écrire pendant la mesure : aucune du domaine des scores (pas encore planifié) ;
+# la commande lit seulement.
+
+Vérification au 2024-12-03, ventes publiées jusqu'au 2026-12-03, barème version 1
+Candidats lus : 2546524 ; la population notée et les niveaux suivent.
+Exclus par motif : a_vendu 757, detention 83497, en_procedure 74351, hors_activite 133707, trop_petite 1827288
+Limites (ADR-016, « Mesure sur le passé ») : notes sans le bonus d'annonce, non mesurable sur le passé ; mêmes limites de population que `scores:mesurer-signaux` (radiées depuis absentes, exercices datés par leur clôture, historique des tranches tenu depuis fin novembre 2026). Les mieux notés se prennent avec toute l'égalité à la note limite : la part prise est dite à chaque ligne.
+
+== toutes les preuves (presse, tribunal, fonds)
+groupe	note minimale	entreprises	part de la population %	vendues	taux %	rapport a la population
+population	-	426924	100.00	1835	0.43	1.00
+1 % les mieux notées	65	5814	1.36	99	1.70	3.96
+5 % les mieux notées	47	22145	5.19	228	1.03	2.40
+10 % les mieux notées	36	49939	11.70	456	0.91	2.12
+niveau tres_probable	45	22839	5.35	238	1.04	2.42
+niveau probable	25	73352	17.18	454	0.62	1.44
+niveau possible	10	105076	24.61	503	0.48	1.11
+niveau faible	0	225657	52.86	640	0.28	0.66
+
+== presse et tribunal seuls
+groupe	note minimale	entreprises	part de la population %	vendues	taux %	rapport a la population
+population	-	426924	100.00	480	0.11	1.00
+1 % les mieux notées	65	5814	1.36	56	0.96	8.57
+5 % les mieux notées	47	22145	5.19	106	0.48	4.26
+10 % les mieux notées	36	49939	11.70	211	0.42	3.76
+niveau tres_probable	45	22839	5.35	106	0.46	4.13
+niveau probable	25	73352	17.18	207	0.28	2.51
+niveau possible	10	105076	24.61	103	0.10	0.87
+niveau faible	0	225657	52.86	64	0.03	0.25
+traités : 426924, échecs : 0
+
+-- Lecture
+- Population : sur 2,55 M de candidats, 427 k sont notés. L'exclusion « trop petite » (1,83 M, sans
+  salarié ni chiffre d'affaires positif) fait l'essentiel de l'écart avec l'ancien `vendeur_potentiels` :
+  c'est la définition du vendeur (METIER.md), pas une perte.
+- Le score classe : le taux de vente monte avec la note à chaque palier (1 %, 5 %, 10 %) et suit
+  l'ordre des niveaux (×2,42, ×1,44, ×1,11, ×0,66 toutes preuves ; ×4,13, ×2,51, ×0,87, ×0,25 presse
+  et tribunal).
+- Les ventes de fonds (preuve la plus nombreuse, 1 355 sur 1 835) aplatissent l'écart : sur presse et
+  tribunal seuls, le 1 % le mieux noté vend 8,57 fois plus que la population.
+- Verdict : le score vendeur classe les entreprises qui ont vendu ; la bascule peut suivre.
