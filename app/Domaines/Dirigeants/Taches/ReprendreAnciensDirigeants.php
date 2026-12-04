@@ -24,8 +24,8 @@ final class ReprendreAnciensDirigeants extends Tache
 
     /**
      * Après la qualification et le rattachement des mandats. Pas après le complément de la Recherche
-     * d'entreprises : il finit en échec dès qu'une entreprise échoue, et la reprise ne passerait
-     * plus ; elle vient après lui dans l'ordre de la chaîne, et un SIREN qu'il couvre sans qu'elle
+     * d'entreprises : en échec sans rien traiter, il bloquerait la reprise, qui n'en a pas
+     * besoin ; elle vient après lui dans l'ordre de la chaîne, et un SIREN qu'il couvre sans qu'elle
      * le voie est repris la nuit suivante.
      *
      * @return list<string>
