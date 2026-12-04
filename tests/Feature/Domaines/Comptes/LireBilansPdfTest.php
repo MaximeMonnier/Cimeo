@@ -15,6 +15,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -102,6 +103,16 @@ function ligneLue(ComptePdf $pdf, array $entree): array
 function ligneDeType(ComptePdf $pdf, string $type): array
 {
     return ['custom_id' => (string) $pdf->id, 'result' => ['type' => $type]];
+}
+
+/**
+ * Une ligne en erreur, enveloppée comme l'API la rend.
+ *
+ * @return array<string, mixed>
+ */
+function ligneEnErreur(ComptePdf $pdf, string $type, string $message): array
+{
+    return ['custom_id' => (string) $pdf->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => $type, 'message' => $message]]]];
 }
 
 /**
@@ -634,9 +645,9 @@ test('une erreur de serveur de l\'API ne refuse pas le bilan : il repart au lot 
     $limite = bilanAlire($entreprise, '2023-12-31');
     lotOuvert();
     claudeRepondLots([
-        ['custom_id' => (string) $limite->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'rate_limit_error', 'message' => 'Trop vite']]]],
-        ['custom_id' => (string) $serveur->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Surcharge']]]],
-        ['custom_id' => (string) $requete->id, 'result' => ['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'PDF illisible']]]],
+        ligneEnErreur($limite, 'rate_limit_error', 'Trop vite'),
+        ligneEnErreur($serveur, 'overloaded_error', 'Surcharge'),
+        ligneEnErreur($requete, 'invalid_request_error', 'PDF illisible'),
     ]);
 
     expect(lireLesBilans())->toBe(1)
@@ -644,6 +655,39 @@ test('une erreur de serveur de l\'API ne refuse pas le bilan : il repart au lot 
         ->and($requete->refresh()->etat)->toBe('refuse')
         ->and($limite->refresh()->etat)->toBe('a_lire')
         ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $serveur->id, (string) $limite->id]);
+});
+
+test('une même erreur sur tout le lot ne refuse aucun bilan : la raison est écrite, ils repartent au lot suivant', function (): void {
+    Log::spy();
+    $entreprise = entrepriseCible();
+    $premier = bilanAlire($entreprise);
+    $second = bilanAlire($entreprise, '2024-12-31');
+    lotOuvert();
+    claudeRepondLots([
+        ligneEnErreur($premier, 'invalid_request_error', 'tool_choice refusé'),
+        ligneEnErreur($second, 'invalid_request_error', 'tool_choice refusé'),
+    ]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($premier->refresh()->etat)->toBe('a_lire')
+        ->and($second->refresh()->etat)->toBe('a_lire')
+        ->and(Storage::disk('entreprises')->exists("bilans/{$entreprise->siren}/{$premier->bilan_id}.pdf"))->toBeTrue()
+        ->and(array_column(demandesEnvoyees(), 'custom_id'))->toBe([(string) $premier->id, (string) $second->id]);
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $contexte): bool => str_contains($contexte['motif'], 'invalid_request_error : tool_choice refusé'));
+});
+
+test('une erreur propre à un bilan le refuse, avec sa raison écrite', function (): void {
+    Log::spy();
+    $entreprise = entrepriseCible();
+    $illisible = bilanAlire($entreprise);
+    $lu = bilanAlire($entreprise, '2024-12-31');
+    lotOuvert();
+    claudeRepondLots([ligneEnErreur($illisible, 'invalid_request_error', 'PDF illisible'), ligneLue($lu, entreeLue(['date_cloture' => '2024-12-31']))]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($illisible->refresh()->etat)->toBe('refuse')
+        ->and($lu->refresh()->etat)->toBe('lu');
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $contexte): bool => str_contains($contexte['motif'], 'invalid_request_error : PDF illisible') && $contexte['compte_pdf'] === $illisible->id);
 });
 
 test('une ligne de résultats illisible est un échec : son bilan sera payé une seconde fois', function (): void {

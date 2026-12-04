@@ -32,6 +32,9 @@ final class LireBilansPdf extends Tache
     /** Un PDF plus lourd est refusé : ni l'API ni le lot ne le prendraient. */
     private const OCTETS_MAX_PDF = 20 * 1024 * 1024;
 
+    /** Erreurs de l'API qui ne disent rien du bilan : il repart au lot suivant. */
+    private const ERREURS_DE_SERVEUR = ['api_error', 'overloaded_error', 'rate_limit_error'];
+
     protected $signature = 'comptes:lire-bilans-pdf';
 
     protected $description = 'Relève le lot de lecture des bilans en PDF, écrit ses montants, puis envoie le lot suivant';
@@ -164,14 +167,31 @@ final class LireBilansPdf extends Tache
     {
         $pdfs = ComptePdf::query()->whereIn('id', array_keys($resultats))->get()->keyBy('id');
         $cibles = ComptesPdf::parmiLesCibles($pdfs->pluck('company_id')->filter()->unique()->values()->all());
+        $erreurCommune = $this->erreurCommune($resultats);
+
+        if ($erreurCommune !== null) {
+            // La demande elle-même est refusée (ainsi le 2026-12-02 : `tool_choice` imposé, que le modèle
+            // n'accepte pas) : aucun PDF n'est en cause, aucun bilan n'est refusé.
+            $this->echec('lot entier en erreur, bilans gardés à lire : '.$erreurCommune, ['resultats' => count($resultats)]);
+        }
 
         foreach ($resultats as $id => $resultat) {
             $pdf = $pdfs->get($id);
             $type = $resultat['type'] ?? null;
+            $erreur = $this->erreur($resultat);
 
-            // Expiré, annulé ou en erreur de serveur : l'API n'a rien lu, le bilan repart au lot suivant.
-            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || in_array($type, ['expired', 'canceled'], true) || $this->erreurDeServeur($resultat)) {
+            // Expiré, annulé, en erreur de serveur ou d'une erreur commune au lot : l'API n'a rien lu, le
+            // bilan repart au lot suivant.
+            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || in_array($type, ['expired', 'canceled'], true) || $erreurCommune !== null || in_array($erreur['type'] ?? null, self::ERREURS_DE_SERVEUR, true)) {
                 $this->ignores++;
+
+                continue;
+            }
+
+            // Une erreur propre à ce bilan (PDF illisible, trop de pages) : refusé, avec sa raison.
+            if ($erreur !== null) {
+                ComptesPdf::refuser($pdf);
+                $this->echec('résultat en erreur : '.$this->raison($erreur), ['compte_pdf' => $id]);
 
                 continue;
             }
@@ -213,16 +233,57 @@ final class LireBilansPdf extends Tache
     }
 
     /**
+     * L'erreur d'un résultat `errored`, type et message (vides s'ils manquent).
+     *
      * @param  array<array-key, mixed>  $resultat
+     * @return array{type: string, message: string}|null null : le résultat n'est pas en erreur
      */
-    private function erreurDeServeur(array $resultat): bool
+    private function erreur(array $resultat): ?array
     {
-        // L'API enveloppe l'erreur : `result.error.error.type` ; la forme sans enveloppe est admise.
+        if (($resultat['type'] ?? null) !== 'errored') {
+            return null;
+        }
+
+        // L'API enveloppe l'erreur : `result.error.error` ; la forme sans enveloppe est admise.
         $erreur = $resultat['error'] ?? null;
         $erreur = is_array($erreur) && is_array($erreur['error'] ?? null) ? $erreur['error'] : $erreur;
         $type = is_array($erreur) ? ($erreur['type'] ?? null) : null;
+        $message = is_array($erreur) ? ($erreur['message'] ?? null) : null;
 
-        return ($resultat['type'] ?? null) === 'errored' && in_array($type, ['api_error', 'overloaded_error', 'rate_limit_error'], true);
+        return ['type' => is_string($type) ? $type : '', 'message' => is_string($message) ? $message : ''];
+    }
+
+    /**
+     * @param  array{type: string, message: string}  $erreur
+     */
+    private function raison(array $erreur): string
+    {
+        return ($erreur['type'] === '' ? 'type inconnu' : $erreur['type']).' : '.($erreur['message'] === '' ? 'sans message' : $erreur['message']);
+    }
+
+    /**
+     * Une demande refusée par l'API pour une raison qui ne tient pas au PDF (paramètre refusé, compte,
+     * crédit) rend la même erreur sur chaque ligne du lot : l'API ne distingue pas autrement une
+     * demande fausse d'un PDF illisible, tous deux `invalid_request_error`.
+     *
+     * @param  array<int, array<array-key, mixed>>  $resultats
+     * @return string|null la raison commune, null si une ligne n'est pas en erreur ou diffère
+     */
+    private function erreurCommune(array $resultats): ?string
+    {
+        $raisons = [];
+
+        foreach ($resultats as $resultat) {
+            $erreur = $this->erreur($resultat);
+
+            if ($erreur === null) {
+                return null;
+            }
+
+            $raisons[$this->raison($erreur)] = true;
+        }
+
+        return count($raisons) === 1 ? (string) array_key_first($raisons) : null;
     }
 
     /**
