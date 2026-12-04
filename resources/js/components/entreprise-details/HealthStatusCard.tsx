@@ -1,12 +1,15 @@
-import { Calendar, Clock, FileText, Target } from 'lucide-react';
-import React from 'react';
 import type { Company, HealthStatus } from '@/types';
 import {
     AlertTriangle,
+    Calendar,
+    Clock,
+    FileText,
     HelpCircle,
     Shield,
+    Target,
     TrendingDown,
 } from 'lucide-react';
+import React from 'react';
 
 interface HealthStatusCardProps {
     company: Company;
@@ -68,11 +71,14 @@ export function HealthStatusCard({ company }: HealthStatusCardProps) {
         });
     };
 
-    const statusConfig = statusConfigs[company.health_status] || statusConfigs.unknown;
+    const statusConfig =
+        statusConfigs[company.health_status] || statusConfigs.unknown;
     const StatusIcon = statusConfig.icon;
 
     return (
-        <div className={`rounded-lg border p-6 shadow-sm ${statusConfig.cardClass}`}>
+        <div
+            className={`rounded-lg border p-6 shadow-sm ${statusConfig.cardClass}`}
+        >
             <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <div

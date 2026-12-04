@@ -34,7 +34,7 @@ class NiveauSqlParityTest extends TestCase
         try {
             DB::connection()->getPdo();
         } catch (\Throwable $e) {
-            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : ' . $e->getMessage());
+            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : '.$e->getMessage());
         }
     }
 
@@ -52,7 +52,7 @@ class NiveauSqlParityTest extends TestCase
         ));
 
         $rows = DB::select(
-            'SELECT score, ' . NiveauOpportunite::sqlCase('score') . " AS niveau FROM ({$union}) t"
+            'SELECT score, '.NiveauOpportunite::sqlCase('score')." AS niveau FROM ({$union}) t"
         );
 
         $divergences = [];
@@ -78,7 +78,7 @@ class NiveauSqlParityTest extends TestCase
         $this->exigerMysql();
 
         $niveau = DB::selectOne(
-            'SELECT ' . NiveauOpportunite::sqlCase('score') . ' AS niveau FROM (SELECT NULL AS score) t'
+            'SELECT '.NiveauOpportunite::sqlCase('score').' AS niveau FROM (SELECT NULL AS score) t'
         )->niveau;
 
         $this->assertNull($niveau);

@@ -40,7 +40,7 @@ class CompaniesSourceEnumTest extends TestCase
                 $source,
                 $autorisees,
                 "`{$source}` est écrite par bodacc:sync-vendeurs mais absente de l'ENUM companies.source : "
-                . "MySQL la rangera en valeur d'erreur `''`."
+                ."MySQL la rangera en valeur d'erreur `''`."
             );
         }
     }
