@@ -2,12 +2,12 @@
 
 namespace App\Domaines\Procedures\Ecriture;
 
+use App\Domaines\Commun\Rattachement\StockAuCodePostal;
 use App\Domaines\Identite\Regles\Departement;
 use App\Domaines\Procedures\Regles\OffreReprise;
 use App\Domaines\Procedures\Regles\RattachementOffre;
 use App\Models\Company;
 use App\Models\OffreReprise as LigneOffre;
-use App\Models\SireneEntreprise;
 use Carbon\CarbonImmutable;
 
 /**
@@ -87,17 +87,7 @@ final class OffresReprise
 
         return RattachementOffre::rattacher(
             $titre,
-            // Lecture par l'index `(departement, code_postal)`.
-            fn (): iterable => SireneEntreprise::query()
-                ->where('departement', $departement)
-                ->where('code_postal', $codePostal)
-                ->toBase()
-                ->select(['siren', 'raison_sociale', 'sigle', 'enseigne'])
-                ->cursor()
-                ->map(fn (object $ligne): array => [
-                    'siren' => (string) $ligne->siren,
-                    'noms' => [$ligne->raison_sociale, $ligne->sigle, $ligne->enseigne],
-                ]),
+            fn (): iterable => StockAuCodePostal::candidats($codePostal),
             fn (): iterable => Company::query()
                 ->where('is_target', true)
                 ->where('departement', $departement)

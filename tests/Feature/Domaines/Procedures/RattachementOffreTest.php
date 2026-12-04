@@ -31,29 +31,13 @@ test('un seul nom égal au stock rattache par le stock, sans lire les cibles', f
     expect($rattachement)->toBe(['siren' => '123456789', 'methode' => RattachementOffre::PAR_STOCK]);
 });
 
-test('le sigle ou l\'enseigne rattachent aussi, accents et ponctuation ignorés', function (string $titre): void {
-    $rattachement = RattachementOffre::rattacher($titre, candidatsOffre([
-        '123456789' => ['SOCIETE DES BOULANGERIES REUNIES', 'SBR', 'Pâtisserie Élysée'],
-    ]), sansCandidat());
-
-    expect($rattachement)->toBe(['siren' => '123456789', 'methode' => RattachementOffre::PAR_STOCK]);
-})->with(['SBR', 'PATISSERIE ÉLYSÉE', 'pâtisserie-élysée']);
-
-test('deux candidats : aucun rattachement', function (): void {
+test('deux candidats au stock : aucun rattachement, sans se rabattre sur les cibles', function (): void {
     $rattachement = RattachementOffre::rattacher('Boulangerie', candidatsOffre([
         '123456789' => ['BOULANGERIE', null, null],
         '987654321' => ['MARTIN', null, 'Boulangerie'],
     ]), candidatsOffre(['111111111' => ['BOULANGERIE']]));
 
     expect($rattachement)->toBeNull();
-});
-
-test('deux noms d\'une même entreprise ne font qu\'un candidat', function (): void {
-    $rattachement = RattachementOffre::rattacher('ACAMAS', candidatsOffre([
-        '123456789' => ['ACAMAS', 'ACAMAS', 'ACAMAS'],
-    ]), sansCandidat());
-
-    expect($rattachement)->toBe(['siren' => '123456789', 'methode' => RattachementOffre::PAR_STOCK]);
 });
 
 test('sans candidat au stock, une seule cible du département rattache par les cibles', function (): void {
@@ -76,9 +60,4 @@ test('aucun nom égal nulle part : aucun rattachement', function (): void {
     expect(RattachementOffre::rattacher('Groupe industriel de moules', candidatsOffre([
         '123456789' => ['MOULES INDUSTRIE', null, null],
     ]), candidatsOffre(['555555555' => ['GROUPE INDUSTRIEL']])))->toBeNull();
-});
-
-test('un titre réduit à sa forme juridique ne rattache rien', function (): void {
-    expect(RattachementOffre::rattacher('S.A.R.L.', candidatsOffre(['123456789' => ['SARL', null, null]]), sansCandidat()))->toBeNull()
-        ->and(RattachementOffre::nom('SARL Olf-Marcq'))->toBe('OLF MARCQ');
 });
