@@ -21,7 +21,7 @@
 // `dirname(__DIR__)`, pas `base_path()` : les fichiers de config sont chargés avant que le
 // conteneur ne soit disponible.
 $familles = json_decode(
-    file_get_contents(dirname(__DIR__) . '/resources/naf/familles.json'),
+    file_get_contents(dirname(__DIR__).'/resources/naf/familles.json'),
     true,
     512,
     JSON_THROW_ON_ERROR   // ⚠️ Sans ça, un JSON cassé donnerait `familles => []` en silence,
@@ -173,12 +173,12 @@ return [
     'familles' => array_combine(
         array_column($familles['familles'], 'slug'),
         array_map(fn ($f) => [
-            'label'         => $f['label'],
-            'color'         => $f['color'],
-            'naf_filter'    => $f['naf_filter'],
-            'prefixes'      => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
+            'label' => $f['label'],
+            'color' => $f['color'],
+            'naf_filter' => $f['naf_filter'],
+            'prefixes' => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
             'legacy_labels' => $f['legacy_labels'] ?? [],
-            'expands_from'  => $f['expands_from'] ?? [],
+            'expands_from' => $f['expands_from'] ?? [],
         ], $familles['familles'])
     ),
 
@@ -191,7 +191,7 @@ return [
     // déjà en circulation : un signet portant le libellé doit s'étendre comme celui portant le slug.
     'familles_historiques' => $familles['familles_historiques'] ?? [],
 
-    // Scores M&A d'attractivité sectorielle (0-30) — critère `SectorCriterion`, 30 pts du score.
+    // Scores M&A d'attractivité sectorielle (0-30) — critère secteur du score reprise (`App\Domaines\Scores\Regles\Reprise\Secteur`), 30 pts du score.
     //
     // ⚠️ Indexés par PRÉFIXE, comme les familles, et résolus par la MÊME règle : le préfixe le
     //    plus long gagne. Un mapping par division ne pouvait pas suivre un classement à 4

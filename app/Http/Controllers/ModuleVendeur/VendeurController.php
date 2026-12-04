@@ -305,7 +305,7 @@ class VendeurController extends Controller
             'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
             'has_score' => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
             'has_listing' => filter_var($request->get('has_listing', false), FILTER_VALIDATE_BOOLEAN),
-            // Sociétés de détention : écartées par défaut, rappelables. Cf. `SocietePatrimoniale`.
+            // Sociétés de détention : écartées par défaut, rappelables. Cf. `App\Domaines\Scores\Regles\SocieteDeDetention`.
             'include_patrimonial' => filter_var($request->get('include_patrimonial', false), FILTER_VALIDATE_BOOLEAN),
             'search' => trim((string) $request->get('search', '')),
             'page' => max(1, (int) $request->get('page', 1)),

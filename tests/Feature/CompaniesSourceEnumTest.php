@@ -2,15 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Console\Commands\SyncVendeursToCompaniesCommand;
+use App\Domaines\Identite\Ecriture\IdentiteEntreprise;
 use App\Models\Company;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use ReflectionClass;
 use Tests\Support\SchemaEnum;
 use Tests\TestCase;
 
 /**
- * Garde-fou du piège de l'ENUM : une valeur écrite par `bodacc:sync-vendeurs` mais absente de l'ENUM
+ * Garde-fou du piège de l'ENUM : une valeur écrite dans `companies.source` mais absente de l'ENUM
  * était rangée par MySQL en VALEUR D'ERREUR `''` — et toute comparaison à un littéral hors
  * énumération la matchait, rendant `source='xxxxx'` indiscernable de `source='bodacc_sync_cession'`.
  * Aucune exception, aucun écran cassé : seulement un contrôle d'exploitation faux.
@@ -19,28 +18,17 @@ class CompaniesSourceEnumTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Les `source` que la commande écrit, lues à leur source plutôt que recopiées. */
-    private function sourcesEcritesParLaCommande(): array
-    {
-        $types = (new ReflectionClass(SyncVendeursToCompaniesCommand::class))
-            ->getConstant('TYPES');
-
-        $this->assertNotFalse($types, 'SyncVendeursToCompaniesCommand::TYPES a disparu — ce test ne garde plus rien.');
-
-        return array_column($types, 'source');
-    }
-
     /** @test */
-    public function test_l_enum_accepte_toutes_les_sources_ecrites_par_la_commande(): void
+    public function test_l_enum_accepte_toutes_les_sources_ecrites_par_l_identite(): void
     {
         $autorisees = SchemaEnum::values('companies', 'source');
 
-        foreach ($this->sourcesEcritesParLaCommande() as $source) {
+        foreach ([IdentiteEntreprise::SOURCE_AJOUT, IdentiteEntreprise::SOURCE_CREATION] as $source) {
             $this->assertContains(
                 $source,
                 $autorisees,
-                "`{$source}` est écrite par bodacc:sync-vendeurs mais absente de l'ENUM companies.source : "
-                . "MySQL la rangera en valeur d'erreur `''`."
+                "`{$source}` est écrite par IdentiteEntreprise mais absente de l'ENUM companies.source : "
+                ."MySQL la rangera en valeur d'erreur `''`."
             );
         }
     }

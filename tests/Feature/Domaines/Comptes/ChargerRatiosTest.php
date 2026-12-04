@@ -3,10 +3,10 @@
 use App\Domaines\Commun\AppelsExternes\Economie\LireJeu;
 use App\Domaines\Commun\AppelsExternes\Economie\TelechargerJeu;
 use App\Models\Company;
+use App\Models\CompanyValuation;
 use App\Models\FinancialData;
 use App\Models\SireneEntreprise;
 use App\Models\TacheAvancement;
-use App\Services\Valuation\ValuationCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
@@ -355,7 +355,6 @@ test('une cible dont le compte de résultat est chargé se valorise sans erreur'
     jeuDesRatios();
     chargerLesRatios();
 
-    $valorisation = app(ValuationCalculator::class)->calculate($cible->fresh());
-
-    expect($valorisation->median)->toBeGreaterThan(0);
+    expect(Artisan::call('scores:valoriser'))->toBe(0)
+        ->and(CompanyValuation::query()->where('siren', $cible->siren)->value('valuation_median'))->toBeGreaterThan(0);
 });

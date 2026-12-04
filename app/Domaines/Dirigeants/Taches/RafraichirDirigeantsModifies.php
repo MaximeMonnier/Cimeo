@@ -2,7 +2,6 @@
 
 namespace App\Domaines\Dirigeants\Taches;
 
-use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\Rattachement\SirenInvalide;
 use App\Domaines\Commun\Regles\MotsDeDirection;
 use App\Domaines\Commun\Regles\PerimetreSuivi;
@@ -119,7 +118,7 @@ final class RafraichirDirigeantsModifies extends Tache
                 throw $arret;
             } catch (Throwable $erreur) {
                 $this->echec($erreur, ['siren' => $siren]);
-                $panne = ! $erreur instanceof EchecAppelExterne || $erreur->estUnePanne();
+                $panne = $this->estUnePanne($erreur);
 
                 if ($panne) {
                     $ouvert = true;

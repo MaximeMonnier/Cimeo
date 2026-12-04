@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Le score vendeur d'un SIREN (ADR-016) : la note du barème, son niveau, sa confiance et le détail de chaque
- * signal. Écrit par `App\Domaines\Scores\Ecriture\Vendeurs` ; l'ancien calcul, plus planifié, sort en #577.
+ * signal. Écrit par `App\Domaines\Scores\Ecriture\Vendeurs` seul.
  *
  * @property int $id
  * @property string $siren

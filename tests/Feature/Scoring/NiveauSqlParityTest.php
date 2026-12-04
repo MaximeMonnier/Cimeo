@@ -12,7 +12,7 @@ use Tests\TestCase;
  *
  * `NiveauOpportunite` classe deux fois : en PHP (`fromScore()`, à l'écriture d'un score) et en SQL
  * (`sqlCase()`, pour reclasser la colonne stockée). Les deux doivent répondre la même chose, sinon
- * `scoring:recompute-levels` écrit un niveau que le scorer n'aurait jamais produit — et rien ne le
+ * `scores:recalculer-niveaux` écrit un niveau que `ScoreReprise` n'aurait jamais produit — et rien ne le
  * signale, puisque les écrans lisent la colonne.
  *
  * ⚠️ Tourne sur la connexion de TEST, et ne touche aucune table : le corpus est construit par
@@ -21,7 +21,7 @@ use Tests\TestCase;
 #[Group('mysql')]
 class NiveauSqlParityTest extends TestCase
 {
-    /** Score minimum que `OpportunityScorer` peut produire (somme des planchers de ses cinq critères). */
+    /** Score minimum du score de reprise sur une entreprise en procédure (somme des planchers de ses cinq critères, `ScoreReprise`). */
     private const SCORE_PLANCHER = 36;
 
     /**
@@ -34,7 +34,7 @@ class NiveauSqlParityTest extends TestCase
         try {
             DB::connection()->getPdo();
         } catch (\Throwable $e) {
-            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : ' . $e->getMessage());
+            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : '.$e->getMessage());
         }
     }
 
@@ -42,7 +42,7 @@ class NiveauSqlParityTest extends TestCase
     {
         $this->exigerMysql();
 
-        // 0 à 100 : le scorer ne descend pas sous 36 aujourd'hui, mais une borne se juge sur
+        // 0 à 100 : le score de reprise ne descend pas sous 36 aujourd'hui, mais une borne se juge sur
         // l'échelle entière — c'est en la supposant pleine qu'on a rendu `low` inatteignable.
         $scores = range(0, 100);
 
@@ -52,7 +52,7 @@ class NiveauSqlParityTest extends TestCase
         ));
 
         $rows = DB::select(
-            'SELECT score, ' . NiveauOpportunite::sqlCase('score') . " AS niveau FROM ({$union}) t"
+            'SELECT score, '.NiveauOpportunite::sqlCase('score')." AS niveau FROM ({$union}) t"
         );
 
         $divergences = [];
@@ -78,7 +78,7 @@ class NiveauSqlParityTest extends TestCase
         $this->exigerMysql();
 
         $niveau = DB::selectOne(
-            'SELECT ' . NiveauOpportunite::sqlCase('score') . ' AS niveau FROM (SELECT NULL AS score) t'
+            'SELECT '.NiveauOpportunite::sqlCase('score').' AS niveau FROM (SELECT NULL AS score) t'
         )->niveau;
 
         $this->assertNull($niveau);

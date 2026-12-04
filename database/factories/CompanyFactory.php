@@ -85,7 +85,6 @@ class CompanyFactory extends Factory
             'is_target' => $isTarget,
             'procedure_date' => $isTarget ? $this->faker->dateTimeBetween('-3 years', 'now') : null,
             'source' => 'bodacc',
-            'last_synced_at' => $this->faker->dateTimeBetween('-30 days', 'now'),
             // INPI
             'nb_etablissements' => $this->faker->optional(0.6)->numberBetween(1, 5),
             'nb_representants' => $this->faker->optional(0.6)->numberBetween(1, 3),

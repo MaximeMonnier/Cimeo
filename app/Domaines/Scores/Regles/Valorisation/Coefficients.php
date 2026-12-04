@@ -4,8 +4,7 @@ namespace App\Domaines\Scores\Regles\Valorisation;
 
 /**
  * Les coefficients de la valorisation (ADR-016). Les valeurs sont celles de l'ancien calcul
- * (`App\Services\Valuation`), recopiées ici pour que le domaine ne l'appelle pas (ADR-010) : l'ancien calcul, plus planifié
- * depuis la bascule du lot (#576), sort en #577. `debt_ratio` et `liquidity_ratio`, jamais écrits, ne sont plus lus (R39). Règles pures.
+ * (`App\Services\Valuation`, retiré en #577), reprises ici (ADR-010). `debt_ratio` et `liquidity_ratio`, jamais écrits, ne sont plus lus (R39). Règles pures.
  */
 final class Coefficients
 {

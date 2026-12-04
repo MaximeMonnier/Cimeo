@@ -5,7 +5,7 @@ namespace Tests\Support;
 /**
  * Entrées datées construites RELATIVEMENT à aujourd'hui.
  *
- * ⚠️ `AgeDirigeantCriterion` calcule avec `date('Y')` et `AncienneteCriterion` avec
+ * ⚠️ L'ancien calcul (retiré en #577) lisait l'âge avec `date('Y')` et l'ancienneté avec
  * `new \DateTime()` — deux appels natifs que `Carbon::setTestNow()` n'intercepte PAS. Une date
  * écrite en dur ferait donc dériver le résultat d'un an chaque 1er janvier, et le golden
  * échouerait tout seul.

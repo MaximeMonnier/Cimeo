@@ -237,6 +237,16 @@ abstract class Tache extends Command
     }
 
     /**
+     * Erreur qui compte parmi les pannes de suite d'un parcours (`ECHECS_DE_SUITE_MAX`) : toute
+     * exception autre qu'un échec d'appel, et l'échec d'appel d'un service indisponible ; un refus
+     * propre à la ligne (4xx, réponse mal formée) n'en est pas une.
+     */
+    protected function estUnePanne(Throwable $erreur): bool
+    {
+        return ! $erreur instanceof EchecAppelExterne || $erreur->estUnePanne();
+    }
+
+    /**
      * Essaie au plus `$limite` lignes de `$requete`, dans l'ordre de la clé, tri de `$requete`
      * retiré, à partir de la position, en lisant par lots (`lot()`). `$traiter` rend vrai pour une ligne
      * traitée (comptée, position posée après elle), faux pour une ligne passée, qui ne compte pas
@@ -274,8 +284,7 @@ abstract class Tache extends Command
                     throw $arret;
                 } catch (Throwable $erreur) {
                     $this->echec($erreur, ['cle' => $ligne->getKey()] + ($contexte === null ? [] : $contexte($ligne)));
-                    $panne = ! $erreur instanceof EchecAppelExterne || $erreur->estUnePanne();
-                    $echecsDeSuite = $panne ? $echecsDeSuite + 1 : 0;
+                    $echecsDeSuite = $this->estUnePanne($erreur) ? $echecsDeSuite + 1 : 0;
 
                     if ($echecsDeSuite >= self::ECHECS_DE_SUITE_MAX) {
                         $this->warn('Arrêt après '.self::ECHECS_DE_SUITE_MAX.' échecs de suite : service en panne.');
