@@ -42,9 +42,7 @@ final class LireFlux extends Request
     public static function entrees(Porte $porte, string $adresse, int &$illisibles): array
     {
         $corps = $porte->lireTexte(self::SERVICE, new FluxConnecteur, new self($adresse), self::TYPES, []);
-        // Une esperluette isolée (`AT&T`) rejetterait tout le flux : elle s'échappe avant la lecture.
-        $corps = $corps === null ? null : preg_replace('/&(?![a-zA-Z0-9#]{1,10};)/', '&amp;', $corps);
-        $document = $corps === null ? false : simplexml_load_string($corps, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $document = $corps === null ? false : self::lire($corps);
 
         if ($document === false) {
             throw new FluxIllisible("flux illisible : {$adresse}");
@@ -66,6 +64,24 @@ final class LireFlux extends Request
         }
 
         return $entrees;
+    }
+
+    /**
+     * Le corps tel quel ; seulement s'il est refusé, une esperluette isolée (`AT&T`) s'échappe et la
+     * lecture se refait : l'échapper d'abord abîmerait un `&amp;` légal d'un lien en CDATA.
+     */
+    private static function lire(string $corps): SimpleXMLElement|false
+    {
+        $options = LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING;
+        $document = simplexml_load_string($corps, SimpleXMLElement::class, $options);
+
+        if ($document !== false) {
+            return $document;
+        }
+
+        $repare = preg_replace('/&(?![a-zA-Z0-9#]{1,10};)/', '&amp;', $corps);
+
+        return $repare === null ? false : simplexml_load_string($repare, SimpleXMLElement::class, $options);
     }
 
     public function resolveEndpoint(): string

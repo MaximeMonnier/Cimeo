@@ -72,7 +72,7 @@ test('un flux RSS se lit entrée par entrée, résumé sans balises', function (
 test('un flux Atom se lit comme un RSS, lien « alternate » et résumé XHTML compris', function (): void {
     fluxRepond(
         '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Annonces</title>'
-        .'<entry><id>tag:annonces.test,2026:42</id><title>Fonds de commerce à Lille</title>'
+        .'<entry><id>tag:annonces.test,2026:42</id><title type="html">&lt;b&gt;Fonds&lt;/b&gt; de commerce &amp;amp; murs à Lille</title>'
         .'<link rel="self" href="https://annonces.test/self/42"/><link rel="alternate" href="https://annonces.test/42"/>'
         .'<summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Bar &amp; brasserie</p></div></summary>'
         .'<published>2026-12-02T08:00:00+01:00</published><updated>2026-12-03T08:00:00Z</updated></entry>'
@@ -87,7 +87,7 @@ test('un flux Atom se lit comme un RSS, lien « alternate » et résumé XHTML c
         ->and($entrees)->toHaveCount(2)
         ->and($entrees[0]['id'])->toBe('tag:annonces.test,2026:42')
         ->and($entrees[0]['lien'])->toBe('https://annonces.test/42')
-        ->and($entrees[0]['titre'])->toBe('Fonds de commerce à Lille')
+        ->and($entrees[0]['titre'])->toBe('Fonds de commerce & murs à Lille')
         ->and($entrees[0]['resume'])->toBe('Bar & brasserie')
         ->and($entrees[0]['publie_le']->toIso8601String())->toBe('2026-12-02T07:00:00+00:00')
         ->and($entrees[1]['lien'])->toBeNull()
@@ -110,6 +110,12 @@ test('une entrée sans titre ni lien est comptée illisible, sans être rendue ;
         ->and($entrees[1]['titre'])->toBeNull();
 });
 
+function corpsRssCdata(): string
+{
+    return rss('<item><title>Reprise</title><link><![CDATA[https://presse.test/a?b=1&c=2]]></link>'
+        .'<guid><![CDATA[https://presse.test/a?b=1&c=2#guid]]></guid></item>');
+}
+
 test('une esperluette isolée ne rend pas le flux illisible, et un titre perd ses balises', function (): void {
     fluxRepond(rss(
         '<item><title><![CDATA[<b>Reprise</b> de AT&T France]]></title><link>https://presse.test/att?a=1&b=2</link>'
@@ -123,6 +129,15 @@ test('une esperluette isolée ne rend pas le flux illisible, et un titre perd se
         ->and($entrees[0]['titre'])->toBe('Reprise de AT&T France')
         ->and($entrees[0]['lien'])->toBe('https://presse.test/att?a=1&b=2')
         ->and($entrees[0]['resume'])->toBe('Salon R&D & innovation');
+});
+
+test('un lien et un identifiant en CDATA gardent leurs esperluettes légales', function (): void {
+    fluxRepond(corpsRssCdata());
+
+    [$entrees] = entreesDuFlux();
+
+    expect($entrees[0]['lien'])->toBe('https://presse.test/a?b=1&c=2')
+        ->and($entrees[0]['id'])->toBe('https://presse.test/a?b=1&c=2#guid');
 });
 
 test('un flux sans entrée est une liste vide, pas une erreur', function (): void {
