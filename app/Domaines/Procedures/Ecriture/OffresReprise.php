@@ -21,18 +21,20 @@ final class OffresReprise
      */
     public static function ecrire(OffreReprise $offre, CarbonImmutable $modifieeLe): ?string
     {
-        $rattachement = self::rattacher($offre);
+        $rattachement = self::rattacher($offre->titre, $offre->codePostal);
 
+        // Textes bornés à leur colonne : en mode strict, un texte trop long refuserait la ligne, et la
+        // fiche, en tête des plus récentes, serait refusée à chaque passage.
         LigneOffre::query()->updateOrCreate(['adresse' => $offre->adresse], [
-            'reference' => $offre->reference,
-            'titre' => $offre->titre,
-            'statut' => $offre->statut,
+            'reference' => self::borner($offre->reference, 60),
+            'titre' => self::borner($offre->titre, 255),
+            'statut' => self::borner($offre->statut, 60),
             'publiee_le' => $offre->publieeLe,
             'offres_avant_le' => $offre->offresAvantLe,
-            'chiffre_affaires' => $offre->chiffreAffaires,
-            'effectif' => $offre->effectif,
+            'chiffre_affaires' => self::borner($offre->chiffreAffaires, 60),
+            'effectif' => self::borner($offre->effectif, 60),
             'code_postal' => $offre->codePostal,
-            'commune' => $offre->commune,
+            'commune' => self::borner($offre->commune, 100),
             'siren' => $rattachement['siren'] ?? null,
             'rattachement' => $rattachement['methode'] ?? null,
             'modifiee_le' => $modifieeLe,
@@ -43,11 +45,40 @@ final class OffresReprise
     }
 
     /**
+     * Refait le rattachement d'une offre déjà lue, sans relire sa fiche : les entreprises en
+     * procédure et le stock SIRENE changent après la lecture.
+     *
+     * @return bool vrai si le rattachement a changé
+     */
+    public static function rattacherDeNouveau(LigneOffre $ligne): bool
+    {
+        $rattachement = self::rattacher($ligne->titre, $ligne->code_postal);
+
+        $ligne->siren = $rattachement['siren'] ?? null;
+        $ligne->rattachement = $rattachement['methode'] ?? null;
+
+        if (! $ligne->isDirty()) {
+            return false;
+        }
+
+        $ligne->save();
+
+        return true;
+    }
+
+    /**
+     * @return ($texte is null ? null : string)
+     */
+    private static function borner(?string $texte, int $longueur): ?string
+    {
+        return $texte === null ? null : mb_substr($texte, 0, $longueur);
+    }
+
+    /**
      * @return array{siren: string, methode: string}|null
      */
-    private static function rattacher(OffreReprise $offre): ?array
+    private static function rattacher(string $titre, ?string $codePostal): ?array
     {
-        $codePostal = $offre->codePostal;
         $departement = Departement::de(null, $codePostal);
 
         if ($codePostal === null || $departement === null) {
@@ -55,7 +86,7 @@ final class OffresReprise
         }
 
         return RattachementOffre::rattacher(
-            $offre->titre,
+            $titre,
             // Le département borne la lecture par l'index `(departement, famille)` ; aucun index ne porte le code postal.
             fn (): iterable => SireneEntreprise::query()
                 ->where('departement', $departement)

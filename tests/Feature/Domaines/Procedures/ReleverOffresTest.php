@@ -240,6 +240,58 @@ test('un plan de site illisible arrête le passage sans rien lire ni écrire', f
     'date vide' => fn (): MockResponse => xmlActify(planDeSite([FICHE_OLF => ''])),
 ]);
 
+test('une fiche en erreur n\'empêche pas la lecture des suivantes', function (): void {
+    MockClient::global([
+        LirePageActify::class => function (PendingRequest $attente): MockResponse {
+            $chemin = (string) parse_url($attente->getUrl(), PHP_URL_PATH);
+
+            return match ($chemin) {
+                '/sitemap_index.xml' => xmlActify(indexDesPlans()),
+                '/entreprises-sitemap.xml' => xmlActify(planDeSite([FICHE_BOULANGERIE => '2026-12-04T06:26:09+00:00', FICHE_OLF => '2026-12-03T10:00:00+00:00'])),
+                '/entreprises-sitemap2.xml' => xmlActify(planDeSite([])),
+                cheminFiche(FICHE_OLF) => htmlActify('fiche-en-negociation'),
+                default => throw new RuntimeException('erreur imprévue sur une fiche'),
+            };
+        },
+    ]);
+
+    expect(Artisan::call(RELEVE_OFFRES))->toBe(1)
+        ->and(Artisan::output())->toContain('traités : 1, échecs : 1')
+        ->and(OffreReprise::query()->pluck('adresse')->all())->toBe([FICHE_OLF]);
+});
+
+test('un texte plus long que sa colonne est borné, la fiche écrite', function (): void {
+    $titre = str_repeat('Groupe industriel spécialisé ', 20);
+    siteActify([FICHE_OLF => '2026-12-03T10:00:00+00:00'], [cheminFiche(FICHE_OLF) => MockResponse::make(
+        '<div class="header-single-annonce"><h1>'.$titre.'</h1></div>',
+        200,
+        ['Content-Type' => 'text/html'],
+    )]);
+
+    expect(Artisan::call(RELEVE_OFFRES))->toBe(0)
+        ->and(mb_strlen((string) OffreReprise::query()->value('titre')))->toBe(255);
+});
+
+test('la passe de rattachement rattache une offre lue avant que sa cible existe, et détache une offre devenue ambiguë', function (): void {
+    siteActify(
+        [FICHE_OLF => '2026-12-03T10:00:00+00:00', FICHE_ACAMAS => '2026-12-02T10:00:00+00:00'],
+        [cheminFiche(FICHE_OLF) => htmlActify('fiche-en-negociation'), cheminFiche(FICHE_ACAMAS) => htmlActify('fiche-avec-effectif')],
+    );
+    SireneEntreprise::query()->create(['siren' => '552100554', 'raison_sociale' => 'OLF MARCQ', 'code_postal' => '59700', 'departement' => '59']);
+    Artisan::call(RELEVE_OFFRES);
+
+    Company::factory()->create(['siren' => '443061841', 'name' => 'Acamas International', 'is_target' => true, 'departement' => '75']);
+    SireneEntreprise::query()->create(['siren' => '732829320', 'raison_sociale' => 'SAS OLF MARCQ', 'code_postal' => '59700', 'departement' => '59']);
+
+    expect(Artisan::call('procedures:rattacher-offres'))->toBe(0)
+        ->and(Artisan::output())->toContain('rattachements changés : 2');
+
+    expect(OffreReprise::query()->where('adresse', FICHE_ACAMAS)->first(['siren', 'rattachement'])?->toArray())
+        ->toBe(['siren' => '443061841', 'rattachement' => RattachementOffre::PAR_CIBLE])
+        ->and(OffreReprise::query()->where('adresse', FICHE_OLF)->first(['siren', 'rattachement'])?->toArray())
+        ->toBe(['siren' => null, 'rattachement' => null]);
+});
+
 test('trois pannes de suite arrêtent le passage', function (): void {
     $plan = [];
     $fiches = [];
@@ -258,18 +310,21 @@ test('trois pannes de suite arrêtent le passage', function (): void {
     expect(count($demandes) - 3)->toBe(9);
 });
 
-test('la tâche est planifiée chaque soir à 23:00, heure de Paris, sans chevauchement', function (): void {
+test('le relevé est planifié chaque soir à 23:00 et le rattachement chaque dimanche à 20:00, heure de Paris', function (string $commande, string $expression): void {
     // Le planning de `bootstrap/app.php` s'enregistre au démarrage d'Artisan (`ChaineNuitTest`, `planning()`).
     app()->forgetInstance(Schedule::class);
     Artisan::call('schedule:list');
 
     $evenements = array_values(array_filter(
         app(Schedule::class)->events(),
-        fn (Event $evenement): bool => str_ends_with((string) $evenement->command, RELEVE_OFFRES),
+        fn (Event $evenement): bool => str_ends_with((string) $evenement->command, $commande),
     ));
 
     expect($evenements)->toHaveCount(1)
-        ->and($evenements[0]->expression)->toBe('0 23 * * *')
+        ->and($evenements[0]->expression)->toBe($expression)
         ->and($evenements[0]->timezone)->toBe('Europe/Paris')
         ->and($evenements[0]->withoutOverlapping)->toBeTrue();
-});
+})->with([
+    'relevé' => [RELEVE_OFFRES, '0 23 * * *'],
+    'rattachement' => ['procedures:rattacher-offres', '0 20 * * 0'],
+]);

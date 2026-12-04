@@ -254,6 +254,16 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn () => \Log::error('🔴 '.\App\Domaines\Procedures\Taches\ReleverOffres::NOM.' FAILED at '.now()))
             ->onSuccess(fn () => \Log::info('✅ '.\App\Domaines\Procedures\Taches\ReleverOffres::NOM.' COMPLETED at '.now()));
 
+        // Le relevé ne relit une fiche que si Actify la modifie : chaque dimanche à 20:00, loin de la
+        // chaîne de nuit, le rattachement de toutes les offres se refait sur les entreprises en procédure
+        // et le stock SIRENE du moment, sans appel externe. Verrou de 3 h.
+        $schedule->command(\App\Domaines\Procedures\Taches\RattacherOffres::NOM)
+            ->weeklyOn(0, '20:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(180)
+            ->runInBackground()
+            ->onFailure(fn () => \Log::error('🔴 '.\App\Domaines\Procedures\Taches\RattacherOffres::NOM.' FAILED at '.now()));
+
         // ========================
         // RÉSOLUTION SIREN LISTINGS — 08:00 (après le scrape de 07:00)
         // Traite les listings sans SIREN via l'Annuaire Entreprises, par la porte (ADR-011).

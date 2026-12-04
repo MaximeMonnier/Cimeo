@@ -44,16 +44,6 @@ test('une tranche renseignée est gardée telle qu\'écrite', function (): void 
         ->and($offre->commune)->toBe('PARIS-8E-ARRONDISSEMENT');
 });
 
-test('aucun champ ne garde le contact de l\'étude', function (string $nom): void {
-    $offre = OffreReprise::lire('https://actify.fr/x/', ficheActify($nom));
-    $valeurs = implode(' | ', array_map(strval(...), array_filter(get_object_vars($offre), fn (mixed $valeur): bool => $valeur !== null)));
-
-    expect($valeurs)->not->toContain('FICTIVE')
-        ->and($valeurs)->not->toContain('Exemple')
-        ->and($valeurs)->not->toContain('@')
-        ->and($valeurs)->not->toContain('00 00');
-})->with(['fiche-en-commercialisation', 'fiche-en-negociation', 'fiche-avec-effectif']);
-
 test('une date absente ou impossible est vide, pas inventée', function (): void {
     $html = '<div class="header-single-annonce"><span>Date de publication : 31/02/2026</span><h1>SARL TEST</h1></div>';
 

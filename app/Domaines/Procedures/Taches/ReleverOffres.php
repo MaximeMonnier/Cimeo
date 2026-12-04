@@ -11,6 +11,7 @@ use App\Domaines\Procedures\Ecriture\OffresReprise;
 use App\Domaines\Procedures\Regles\OffreReprise;
 use App\Models\OffreReprise as LigneOffre;
 use Carbon\CarbonImmutable;
+use Throwable;
 use UnexpectedValueException;
 
 /**
@@ -85,9 +86,15 @@ final class ReleverOffres extends Tache
             try {
                 $html = LireActify::fiche($this->porte, $adresse);
                 $methode = $html === null ? null : OffresReprise::ecrire(OffreReprise::lire($adresse, $html), $modifiee);
-            } catch (EchecAppelExterne|UnexpectedValueException $erreur) {
+            } catch (UnexpectedValueException $erreur) {
+                // Page qui n'est pas une fiche lisible : propre à cette fiche, pas une panne.
                 $this->echec($erreur, ['adresse' => $adresse]);
-                $pannesDeSuite = $erreur instanceof EchecAppelExterne && $erreur->estUnePanne() ? $pannesDeSuite + 1 : 0;
+                $pannesDeSuite = 0;
+
+                continue;
+            } catch (Throwable $erreur) {
+                $this->echec($erreur, ['adresse' => $adresse]);
+                $pannesDeSuite = $this->estUnePanne($erreur) ? $pannesDeSuite + 1 : 0;
 
                 if ($pannesDeSuite >= self::ECHECS_DE_SUITE_MAX) {
                     $this->warn('Arrêt après '.self::ECHECS_DE_SUITE_MAX.' échecs de suite : service en panne.');
