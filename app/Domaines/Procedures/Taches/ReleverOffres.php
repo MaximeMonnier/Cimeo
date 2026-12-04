@@ -74,6 +74,14 @@ final class ReleverOffres extends Tache
     }
 
     /**
+     * Une page qui n'est pas une fiche lisible est propre à cette fiche, pas une panne.
+     */
+    protected function estUnePanne(Throwable $erreur): bool
+    {
+        return ! $erreur instanceof UnexpectedValueException && parent::estUnePanne($erreur);
+    }
+
+    /**
      * @param  array<string, CarbonImmutable>  $fiches
      */
     private function lireFiches(array $fiches): void
@@ -86,12 +94,6 @@ final class ReleverOffres extends Tache
             try {
                 $html = LireActify::fiche($this->porte, $adresse);
                 $methode = $html === null ? null : OffresReprise::ecrire(OffreReprise::lire($adresse, $html), $modifiee);
-            } catch (UnexpectedValueException $erreur) {
-                // Page qui n'est pas une fiche lisible : propre à cette fiche, pas une panne.
-                $this->echec($erreur, ['adresse' => $adresse]);
-                $pannesDeSuite = 0;
-
-                continue;
             } catch (Throwable $erreur) {
                 $this->echec($erreur, ['adresse' => $adresse]);
                 $pannesDeSuite = $this->estUnePanne($erreur) ? $pannesDeSuite + 1 : 0;
