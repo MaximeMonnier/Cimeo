@@ -105,7 +105,7 @@ final class ClientInpiFichiers
         }
 
         for ($essai = 1; ; $essai++) {
-            if (! $this->limite->attendre([self::SERVICE => ['par_minute' => (int) $declaration['par_minute']]])) {
+            if (! $this->limite->attendre(LimiteDebit::limites(self::SERVICE, $declaration))) {
                 throw $this->echec(null, 'limite de débit atteinte');
             }
 

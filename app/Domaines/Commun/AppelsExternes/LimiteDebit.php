@@ -21,6 +21,30 @@ final class LimiteDebit
     public function __construct(private readonly ?bool $enConsole = null) {}
 
     /**
+     * Limite du service, et celle de son frontal s'il en déclare un.
+     *
+     * @param  array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, pause_refus_ms?: int, frontal?: string}  $declaration
+     * @return non-empty-array<string, array{par_minute: int, espacement_ms?: int}>
+     */
+    public static function limites(string $service, array $declaration): array
+    {
+        $limites = [$service => [
+            'par_minute' => $declaration['par_minute'],
+            'espacement_ms' => (int) ($declaration['espacement_ms'] ?? 0),
+        ]];
+
+        if (isset($declaration['frontal'])) {
+            $frontal = config("appels_externes.frontaux.{$declaration['frontal']}");
+            $limites["frontal:{$declaration['frontal']}"] = [
+                'par_minute' => (int) $frontal['par_minute'],
+                'espacement_ms' => (int) ($frontal['espacement_ms'] ?? 0),
+            ];
+        }
+
+        return $limites;
+    }
+
+    /**
      * L'appel n'est compté qu'une fois toutes ses limites libres, et dans chacune.
      *
      * @param  non-empty-array<string, array{par_minute: int, espacement_ms?: int}>  $limites  sous le nom de chaque limite
