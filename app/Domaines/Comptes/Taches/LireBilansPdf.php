@@ -209,7 +209,8 @@ final class LireBilansPdf extends Tache
 
             if ($montants === null) {
                 ComptesPdf::refuser($pdf);
-                $this->echec('résultat de lecture refusé', ['compte_pdf' => $id, 'type' => $type]);
+                // `stop_reason` dit une réponse coupée (`max_tokens`) ou un refus du modèle (`refusal`).
+                $this->echec('résultat de lecture refusé', ['compte_pdf' => $id, 'type' => $type, 'stop_reason' => $resultat['message']['stop_reason'] ?? null]);
 
                 continue;
             }
@@ -266,24 +267,34 @@ final class LireBilansPdf extends Tache
      * crédit) rend la même erreur sur chaque ligne du lot : l'API ne distingue pas autrement une
      * demande fausse d'un PDF illisible, tous deux `invalid_request_error`.
      *
+     * Les lignes qui repartent de toute façon (expirées, annulées, erreur de serveur) ne comptent pas :
+     * une seule d'entre elles ne doit pas faire refuser le reste du lot. Il faut deux lignes au moins :
+     * une erreur seule ne se distingue pas d'un PDF illisible, et repartirait chaque nuit.
+     *
      * @param  array<int, array<array-key, mixed>>  $resultats
-     * @return string|null la raison commune, null si une ligne n'est pas en erreur ou diffère
+     * @return string|null la raison commune, null si une ligne lue ou en erreur diffère, ou s'il en reste moins de deux
      */
     private function erreurCommune(array $resultats): ?string
     {
         $raisons = [];
+        $lignes = 0;
 
         foreach ($resultats as $resultat) {
             $erreur = $this->erreur($resultat);
+
+            if (in_array($resultat['type'] ?? null, ['expired', 'canceled'], true) || in_array($erreur['type'] ?? null, self::ERREURS_DE_SERVEUR, true)) {
+                continue;
+            }
 
             if ($erreur === null) {
                 return null;
             }
 
             $raisons[$this->raison($erreur)] = true;
+            $lignes++;
         }
 
-        return count($raisons) === 1 ? (string) array_key_first($raisons) : null;
+        return $lignes >= 2 && count($raisons) === 1 ? (string) array_key_first($raisons) : null;
     }
 
     /**

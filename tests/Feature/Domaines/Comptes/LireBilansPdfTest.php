@@ -676,6 +676,24 @@ test('une même erreur sur tout le lot ne refuse aucun bilan : la raison est éc
     Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $contexte): bool => str_contains($contexte['motif'], 'invalid_request_error : tool_choice refusé'));
 });
 
+test('une erreur de serveur ou une ligne expirée dans le lot ne rompt pas l\'erreur commune des autres', function (): void {
+    $entreprise = entrepriseCible();
+    $premier = bilanAlire($entreprise);
+    $second = bilanAlire($entreprise, '2024-12-31');
+    $surcharge = bilanAlire($entreprise, '2023-12-31');
+    $expire = bilanAlire($entreprise, '2022-12-31');
+    lotOuvert();
+    claudeRepondLots([
+        ligneEnErreur($premier, 'invalid_request_error', 'tool_choice refusé'),
+        ligneEnErreur($surcharge, 'overloaded_error', 'Surcharge'),
+        ligneDeType($expire, 'expired'),
+        ligneEnErreur($second, 'invalid_request_error', 'tool_choice refusé'),
+    ]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and(ComptePdf::query()->where('etat', 'a_lire')->count())->toBe(4);
+});
+
 test('une erreur propre à un bilan le refuse, avec sa raison écrite', function (): void {
     Log::spy();
     $entreprise = entrepriseCible();
