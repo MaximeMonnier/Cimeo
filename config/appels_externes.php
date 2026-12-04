@@ -32,7 +32,9 @@ return [
     */
     'services' => [
         'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
-        'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000],
+        // 30 appels par minute : la fenêtre fixe en laissait passer 60 en une seconde, refusés
+        // en 429, relancés 2 s après dans la même minute et refusés de nouveau (#481).
+        'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000, 'espacement_ms' => 2000, 'pause_refus_ms' => 60_000],
         // Aucun quota publié : « Limite d'appels non documentée »,
         // https://www.data.gouv.fr/fr/dataservices/api-catalogue-des-donnees-ouvertes-data-gouv-fr/
         'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],

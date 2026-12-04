@@ -518,6 +518,34 @@ test('deux appels d\'un service qui déclare un espacement sont séparés de ce 
     Sleep::assertSequence([Sleep::for(2000)->milliseconds()]);
 });
 
+/**
+ * Quota de l'INSEE : 30 appels par minute (#481). La limite par minute se compte par fenêtres
+ * fixes : 30 appels en fin de fenêtre et 30 au début de la suivante partiraient en une seconde.
+ */
+test('la déclaration insee ne laisse jamais partir plus de son quota sur 60 secondes, à cheval sur deux fenêtres', function (): void {
+    $parMinute = config('appels_externes.services.insee.par_minute');
+    $envois = [];
+    // Instant de la réponse : le MockClient résout la sienne avant que la limite n'attende.
+    $envoyer = function () use (&$envois): void {
+        $connecteur = (new ServiceEssaiConnector)->withMockClient(new MockClient([MockResponse::make(['id' => 1])]));
+        $connecteur->middleware()->onResponse(function () use (&$envois): void {
+            $envois[] = (int) now()->getPreciseTimestamp(3);
+        });
+        app(Porte::class)->envoyer('insee', $connecteur, new LireEssai, ['id']);
+    };
+
+    $envoyer();
+    Carbon::setTestNow(now()->addSeconds(59));
+
+    for ($appel = 1; $appel < 2 * $parMinute; $appel++) {
+        $envoyer();
+    }
+
+    foreach (array_keys(array_slice($envois, $parMinute)) as $rang) {
+        expect($envois[$rang + $parMinute] - $envois[$rang])->toBeGreaterThanOrEqual(60_000, "envois {$rang} à ".($rang + $parMinute));
+    }
+});
+
 test('un espacement déjà écoulé ne fait pas attendre', function (): void {
     config(['appels_externes.frontaux.datagouv.espacement_ms' => 200]);
     $client = new MockClient(reponsesReussies(2));
