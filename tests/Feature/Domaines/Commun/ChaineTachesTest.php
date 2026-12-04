@@ -17,9 +17,9 @@ beforeEach(function (): void {
 /**
  * @param  list<string>  $apres
  */
-function tacheDeChaine(string $signature, array $apres = [], ?string $echec = null, ?string $chaine = 'essai', int $traites = 1): TacheDeChaineEssai
+function tacheDeChaine(string $signature, array $apres = [], ?string $echec = null, ?string $chaine = 'essai', int $traites = 1, bool $bloquante = true): TacheDeChaineEssai
 {
-    $tache = new TacheDeChaineEssai($signature, $apres, $echec, $chaine, $traites);
+    $tache = new TacheDeChaineEssai($signature, $apres, $echec, $chaine, $traites, $bloquante);
 
     app(Kernel::class)->registerCommand($tache);
 
@@ -60,8 +60,8 @@ test('à égalité, les tâches passent par nom croissant', function (): void {
     expect(TacheDeChaineEssai::$lancees)->toBe(['essai:a', 'essai:b', 'essai:c', 'essai:d']);
 });
 
-test('une tâche dont la dépendance a échoué n\'est pas lancée', function (): void {
-    tacheDeChaine('essai:source', echec: 'panne');
+test('une tâche dont la dépendance a échoué sans rien traiter n\'est pas lancée', function (): void {
+    tacheDeChaine('essai:source', echec: 'panne', traites: 0);
     tacheDeChaine('essai:suite', ['essai:source']);
 
     expect(lancerChaine())->toBe(1)
@@ -77,9 +77,9 @@ test('une tâche dont la dépendance a échoué n\'est pas lancée', function ()
 });
 
 test('une seule dépendance en échec suffit à ne pas lancer, et le motif ne nomme que les dépendances en échec', function (): void {
-    tacheDeChaine('essai:a', echec: 'panne');
+    tacheDeChaine('essai:a', echec: 'panne', traites: 0);
     tacheDeChaine('essai:b');
-    tacheDeChaine('essai:c', echec: 'panne');
+    tacheDeChaine('essai:c', echec: 'panne', traites: 0);
     tacheDeChaine('essai:d', ['essai:a', 'essai:b']);
     tacheDeChaine('essai:e', ['essai:a', 'essai:b', 'essai:c']);
 
@@ -90,13 +90,46 @@ test('une seule dépendance en échec suffit à ne pas lancer, et le motif ne no
 });
 
 test('une tâche non lancée empêche aussi celles qui l\'attendent', function (): void {
-    tacheDeChaine('essai:a', echec: 'panne');
+    tacheDeChaine('essai:a', echec: 'panne', traites: 0);
     tacheDeChaine('essai:b', ['essai:a']);
     tacheDeChaine('essai:c', ['essai:b']);
 
     expect(lancerChaine())->toBe(1)
         ->and(TacheDeChaineEssai::$lancees)->toBe(['essai:a'])
         ->and(CronRun::query()->where('command', 'essai:c')->sole()->erreur)->toBe('non lancée : essai:b en échec');
+});
+
+test('une dépendance en échec qui a traité des lignes laisse passer la suite, et reste en échec au journal', function (): void {
+    tacheDeChaine('essai:source', echec: 'refus sur une ligne', traites: 3);
+    tacheDeChaine('essai:suite', ['essai:source']);
+
+    expect(lancerChaine())->toBe(1)
+        ->and(TacheDeChaineEssai::$lancees)->toBe(['essai:source', 'essai:suite'])
+        ->and(statutsJournalises())->toBe(['essai:source' => 'failed', 'essai:suite' => 'success']);
+
+    $ligne = CronRun::query()->where('command', 'essai:source')->sole();
+
+    expect($ligne->traites)->toBe(3)
+        ->and($ligne->echecs)->toBe(1)
+        ->and($ligne->erreur)->toBe('refus sur une ligne');
+});
+
+test('une dépendance déclarée non bloquante laisse passer la suite, même sans rien traiter', function (): void {
+    tacheDeChaine('essai:source', echec: 'panne', traites: 0, bloquante: false);
+    tacheDeChaine('essai:suite', ['essai:source']);
+
+    expect(lancerChaine())->toBe(1)
+        ->and(TacheDeChaineEssai::$lancees)->toBe(['essai:source', 'essai:suite'])
+        ->and(statutsJournalises())->toBe(['essai:source' => 'failed', 'essai:suite' => 'success']);
+});
+
+test('une dépendance arrêtée avant son exécution empêche la suite, même déclarée non bloquante', function (): void {
+    tacheDeChaine('essai:exige {obligatoire}', bloquante: false);
+    tacheDeChaine('essai:suite', ['essai:exige']);
+
+    expect(lancerChaine())->toBe(1)
+        ->and(TacheDeChaineEssai::$lancees)->toBe([])
+        ->and(statutsJournalises())->toBe(['essai:exige' => 'failed', 'essai:suite' => 'ignored']);
 });
 
 test('une tâche sans lien avec un échec est lancée quand même', function (): void {

@@ -35,14 +35,24 @@ final class CreerEntreprisesEnAttente extends Tache
     }
 
     /**
-     * Après la requalification des procédures (ADR-013, chaîne) : un échec du BODACC saute
-     * l'identité cette nuit-là ; aucune dépendance entre les tâches de l'identité.
+     * Après la requalification des procédures (ADR-013, chaîne) : un échec du BODACC qui n'a lu
+     * aucune annonce saute l'identité cette nuit-là ; aucune dépendance entre les tâches de l'identité.
      *
      * @return list<string>
      */
     public function apres(): array
     {
         return ['procedures:qualifier-entreprises'];
+    }
+
+    /**
+     * Un SIREN en échec reste en attente, essayé de nouveau au passage suivant : les rattachements qui
+     * suivent portent sur les entreprises déjà créées, et rattachent les autres une nuit suivante (ADR-015).
+     * Une nuit où chaque SIREN essayé est refusé ne saute donc ni les rattachements ni les scores.
+     */
+    public function echecBloquant(): bool
+    {
+        return false;
     }
 
     protected function executer(): void

@@ -24,7 +24,7 @@ final readonly class MontantsLus
     ) {}
 
     /**
-     * @param  array<array-key, mixed>  $entree  l'entrée de l'outil `DemandeLecture::OUTIL`
+     * @param  array<array-key, mixed>  $entree  la lecture rendue par `DemandeLecture::lecture()`
      * @return self|null null : date de clôture différente, unité inconnue, montant illisible ou
      *                   hors limites, ou aucun montant lu
      */

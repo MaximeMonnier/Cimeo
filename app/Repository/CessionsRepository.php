@@ -30,8 +30,8 @@ class CessionsRepository
     // Page AnalyseSectorielle — cache global
 
     /**
-     * TTL du cache page = 26 h (> 2× l'intervalle quotidien du réchauffage
-     * `cessions:warm-analyse`), pour que le cold path ne réapparaisse jamais
+     * TTL du cache page = 26 h (> l'intervalle, 24 h au plus, du réchauffage
+     * `cessions:warm-analyse`, lancé après la chaîne de nuit), pour que le cold path ne réapparaisse jamais
      * entre deux warms.
      */
     public const ANALYSE_CACHE_TTL = 93600;
@@ -735,11 +735,11 @@ class CessionsRepository
     // Calcul + Cache::remember déplacés des contrôleurs SyntheseController /
     // ComparaisonController vers le repository (zéro agrégation
     // dans le controller). Réchauffés hors requête HTTP par `cessions:warm-marche`
-    // (cron 11:50).
+    // (après la chaîne de nuit).
 
     /**
-     * TTL des caches Synthèse + Comparaison = 26 h (> 2× l'intervalle quotidien du
-     * réchauffage `cessions:warm-marche`), pour que le cold path (~26 s Synthèse /
+     * TTL des caches Synthèse + Comparaison = 26 h (> l'intervalle, 24 h au plus, du
+     * réchauffage `cessions:warm-marche`, lancé après la chaîne de nuit), pour que le cold path (~26 s Synthèse /
      * ~13 s Comparaison) ne réapparaisse jamais entre deux warms.
      */
     public const MARCHE_CACHE_TTL = 93600;

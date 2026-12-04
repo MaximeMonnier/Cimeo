@@ -227,7 +227,7 @@ test('une lecture en échec empêche tout le reste', function (): void {
             + array_fill_keys([...array_slice(TACHES_DES_PROCEDURES, 1), ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'ignored'));
 });
 
-test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni la qualification, ni les autres tâches de l\'identité', function (): void {
+test('un échec de création ou de géocodage n\'empêche ni les rattachements, ni la qualification, ni les autres tâches, ni les scores', function (): void {
     Rattachement::entreprise(InseePayload::SIREN, 'procedures');
     Company::factory()->create([
         'address' => '1 RUE DE LA PAIX',
@@ -241,24 +241,25 @@ test('un échec de création ou de géocodage n\'empêche ni le rattachement, ni
         Geocoder::class => MockResponse::make(['erreur' => 'panne'], 500),
     ]);
 
-    expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1)
-        ->and(statutsDeLaNuit())->toEqual(array_fill_keys(TACHES_DES_PROCEDURES, 'success') + [
-            'identite:charger-stock-sirene' => 'success',
-            'identite:completer-registre' => 'success',
-            'identite:creer-entreprises-en-attente' => 'failed',
-            'identite:geocoder-entreprises' => 'failed',
-            'identite:purger-entreprises-retirees' => 'success',
-            // Le rattachement attend la création des entreprises ; le registre et la reprise, le rattachement.
-            'comptes:rattacher' => 'ignored',
-            'dirigeants:rattacher' => 'ignored',
-            'dirigeants:completer-registre' => 'ignored',
-            'dirigeants:reprendre-anciens' => 'ignored',
-            // La marque « fragile » attend le rattachement des comptes, et les autres scores l'attendent : seules les
-            // ventes, qui ne lisent que la qualification, passent.
-            'scores:ecrire-ventes' => 'success',
-            'scores:marquer-difficultes' => 'ignored',
-            'scores:valoriser' => 'ignored',
-            'scores:calculer-reprise' => 'ignored',
-            'scores:calculer-vendeurs' => 'ignored',
-        ] + array_fill_keys(['comptes:charger-ratios', 'comptes:charger-stock-inpi', 'comptes:lire-bilans-pdf', 'comptes:lire-depots-bodacc', 'comptes:reprendre-exercices-en-double', 'dirigeants:charger-stock-rne', 'dirigeants:completer-annuaire', 'effectifs:ecrire-tranches'], 'success'));
+    expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1);
+
+    // La création n'a rien créé : elle laisse passer la suite parce que son échec n'est pas bloquant.
+    expect(CronRun::query()->where('command', 'identite:creer-entreprises-en-attente')->sole())
+        ->traites->toBe(0)
+        ->echecs->toBe(1)
+        ->and(statutsDeLaNuit())->toEqual(['identite:creer-entreprises-en-attente' => 'failed', 'identite:geocoder-entreprises' => 'failed']
+            + array_fill_keys([...TACHES_DES_PROCEDURES, ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'success'));
+});
+
+test('un catalogue SIRENE injoignable n\'empêche ni les ratios, ni les effectifs, ni les scores : son échec n\'est pas bloquant', function (): void {
+    servicesDeLaNuit([LireJeuSirene::class => MockResponse::make(['erreur' => 'panne'], 500)]);
+
+    expect(Artisan::call('taches:enchainer', ['chaine' => 'nuit']))->toBe(1);
+
+    expect(CronRun::query()->where('command', 'identite:charger-stock-sirene')->sole())
+        ->status->toBe('failed')
+        ->traites->toBe(0)
+        ->echecs->toBe(1)
+        ->and(statutsDeLaNuit())->toEqual(['identite:charger-stock-sirene' => 'failed']
+            + array_fill_keys([...TACHES_DES_PROCEDURES, ...TACHES_DE_L_IDENTITE, ...array_keys(TACHES_DIRIGEANTS_COMPTES), ...array_keys(TACHES_DES_SCORES)], 'success'));
 });

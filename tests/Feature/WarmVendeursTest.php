@@ -4,8 +4,6 @@ use App\Console\Commands\WarmVendeursCommand;
 use App\Models\HistoriqueTrancheEffectif;
 use App\Models\SireneEntreprise;
 use Carbon\CarbonImmutable;
-use Illuminate\Console\Scheduling\Event;
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -59,18 +57,4 @@ test('une écriture des scores périme les pages du module Vendeur', function ()
     Artisan::call('vendeur:warm');
 
     expect(clesFroides())->toBe([]);
-});
-
-test('vendeur:warm est planifié chaque jour à 08:00, heure de Paris, après la chaîne de nuit', function (): void {
-    app()->forgetInstance(Schedule::class);
-    Artisan::call('schedule:list');
-    $evenements = array_values(array_filter(
-        app(Schedule::class)->events(),
-        fn (Event $evenement): bool => str_ends_with((string) $evenement->command, 'vendeur:warm'),
-    ));
-
-    expect($evenements)->toHaveCount(1)
-        ->and($evenements[0]->expression)->toBe('0 8 * * *')
-        ->and($evenements[0]->timezone)->toBe('Europe/Paris')
-        ->and($evenements[0]->withoutOverlapping)->toBeTrue();
 });

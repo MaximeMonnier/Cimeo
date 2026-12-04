@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Commun\AppelsExternes\LimiteDebit;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Console\Scheduling\Schedule;
@@ -38,6 +39,10 @@ return Application::configure(basePath: dirname(__DIR__))
         //    Régler > durée réelle du run, et < intervalle entre deux passages.
         //    `withoutOverlapping()` nu vaut 1440 min : accepté sur les tâches QUOTIDIENNES
         //    (un gel y coûte exactement un passage), jamais sur les tâches plus fréquentes.
+        // Une tâche qui appelle l'extérieur porte `->when($appelsExternes)` : hors production, elle ne
+        // part pas (`appels_externes.actifs`, #481). La porte refuserait ses appels, mais l'ancien code
+        // n'y passe pas tout entier.
+        $appelsExternes = fn (): bool => LimiteDebit::appelsActifs();
 
         // ========================
         // CHAÎNE DE NUIT — 01:15
@@ -51,12 +56,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // lecture au plus par stock et par nuit, plus le téléchargement : environ 40 min pour les 15 Go du
         // RNE). Enfin les scores, sur la qualification et les comptes du jour : ventes, marque « fragile »,
         // valorisation, score reprise, population et score vendeur ; chaque écriture périme les pages qui
-        // les lisent, que `vendeur:warm` réchauffe à 08:00. Chaque tâche a sa ligne dans `cron_runs`.
+        // les lisent, que `vendeur:warm` réchauffe après la fin de la chaîne. Chaque tâche a sa ligne dans `cron_runs`.
         // Verrou de 12 h pour les passages de rattrapage, le chargement mensuel du fichier SIRENE
         // (plusieurs heures) et une nuit qui cumule les stocks. Une chaîne longue croise les appels au RNE
         // (à :05 de chaque heure dès 02:00) : `bodacc_scan` ne s'y écrit que par `UPDATE … WHERE siren`,
         // hors transaction, aux verrous brefs.
         $schedule->command('taches:enchainer nuit')
+            ->when($appelsExternes)
             ->dailyAt('01:15')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(720)
@@ -65,12 +71,14 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ taches:enchainer nuit COMPLETED at '.now()));
 
         // ========================
-        // RÉCHAUFFAGE CACHE Module Vendeur — 08:00
-        // Après la chaîne de nuit (01:15), dont les scores périment les pages du module (ADR-016) :
-        // les recalcule hors requête HTTP. TTL caches = 26 h > l'intervalle (24 h).
+        // RÉCHAUFFAGE CACHE Module Vendeur — au quart d'heure qui suit la fin de la chaîne de nuit
+        // La chaîne (01:15), dont les scores périment les pages du module (ADR-016), n'a pas d'heure de
+        // fin fixe : vérifié tous les quarts d'heure, lancé une fois après chaque fin de chaîne, et au
+        // moins toutes les 24 h (`ApresChaineDeNuit`). TTL caches = 26 h > l'intervalle (24 h au plus).
         // ========================
         $schedule->command('vendeur:warm')
-            ->dailyAt('08:00')
+            ->everyFifteenMinutes()
+            ->when(fn (): bool => \App\Support\ApresChaineDeNuit::aRelancer('vendeur:warm'))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
@@ -92,6 +100,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ] as $commande => [$debut, $fin]) {
             // `timezone()` avant `between()` : `between()` lit le fuseau au moment où il est appelé.
             $schedule->command($commande)
+                ->when($appelsExternes)
                 ->hourlyAt(5)
                 ->timezone('Europe/Paris')
                 ->between($debut, $fin)
@@ -101,12 +110,14 @@ return Application::configure(basePath: dirname(__DIR__))
         }
 
         // ========================
-        // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
-        // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
+        // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — après la fin de la chaîne de nuit
+        // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP, une fois après chaque
+        // fin de chaîne et au moins toutes les 24 h (`ApresChaineDeNuit`).
         // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
         $schedule->command('cessions:warm-analyse')
-            ->dailyAt('11:45')
+            ->everyFifteenMinutes()
+            ->when(fn (): bool => \App\Support\ApresChaineDeNuit::aRelancer('cessions:warm-analyse'))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
@@ -114,14 +125,16 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ cessions:warm-analyse COMPLETED at '.now()));
 
         // ========================
-        // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
-        // Après la chaîne de nuit (01:15). Synthèse cold ~26 s (computeStats
+        // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — après la fin de la chaîne de nuit
+        // Une fois après chaque fin de chaîne, dont `scores:valoriser` change les sommes de
+        // `company_valuations`, et au moins toutes les 24 h (`ApresChaineDeNuit`). Synthèse cold ~26 s (computeStats
         // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
         // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
         // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais.
         // ========================
         $schedule->command('cessions:warm-marche')
-            ->dailyAt('11:50')
+            ->everyFifteenMinutes()
+            ->when(fn (): bool => \App\Support\ApresChaineDeNuit::aRelancer('cessions:warm-marche'))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
@@ -205,6 +218,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ~130 articles/jour, 49% pertinents, 52/140 SIREN résolus (mai 2026)
         // ========================
         $schedule->command('ma:watch-rss')
+            ->when($appelsExternes)
             ->dailyAt('06:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
@@ -217,6 +231,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ⚠️ CGU Transentreprise : usage strictement personnel et privé.
         // ========================
         $schedule->command('listings:scrape --source=all')
+            ->when($appelsExternes)
             ->dailyAt('07:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
@@ -230,6 +245,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // JAL : nom réel disponible → taux de résolution estimé 60-70%.
         // ========================
         $schedule->command('listings:resolve-sirens --source=all --limit=200')
+            ->when($appelsExternes)
             ->dailyAt('08:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
@@ -242,6 +258,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // par la porte (ADR-011), max 300/run. Après la résolution SIREN de 08:00.
         // ========================
         $schedule->command('listings:geocode --limit=300')
+            ->when($appelsExternes)
             ->dailyAt('08:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
@@ -253,6 +270,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // CLEANUP LISTINGS — Dimanche 09:00 (vérification 404 des URLs actives)
         // ========================
         $schedule->command('listings:cleanup --source=all --limit=500')
+            ->when($appelsExternes)
             ->weeklyOn(0, '09:00') // Dimanche matin
             ->timezone('Europe/Paris')
             ->withoutOverlapping(30) // 30 min de verrou pour ~4 min de travail (500 HEAD à ~500 ms)
@@ -264,6 +282,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet)
         // ========================
         $schedule->command('decp:import --force')
+            ->when($appelsExternes)
             ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr
             ->timezone('Europe/Paris')
             ->withoutOverlapping(240) // 4 h de verrou pour ~1 h de travail (2 Go à télécharger puis importer)

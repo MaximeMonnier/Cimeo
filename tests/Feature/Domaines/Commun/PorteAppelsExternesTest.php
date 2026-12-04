@@ -236,6 +236,25 @@ test('un Retry-After sous forme de date est ignoré', function (): void {
     Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
 });
 
+test('en tâche, un 429 sans Retry-After attend la pause sur refus déclarée', function (): void {
+    config(['appels_externes.services.essai.pause_refus_ms' => 60_000]);
+    $client = new MockClient([MockResponse::make([], 429), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(60)->seconds()]);
+});
+
+test('la pause sur refus ne vaut que pour un 429', function (): void {
+    config(['appels_externes.services.essai.pause_refus_ms' => 60_000]);
+    $client = new MockClient([MockResponse::make([], 503), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
+});
+
 test('une limite de 2 par minute fait attendre le troisième appel jusqu\'à la fin de la fenêtre', function (): void {
     config(['appels_externes.services.essai.par_minute' => 2]);
     $client = new MockClient([
@@ -289,6 +308,17 @@ test('en requête web, une relance dont la pause dépasse l\'attente permise n\'
         ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->statut)->toBe(429));
     $client->assertSentCount(1);
     Sleep::assertNeverSlept();
+});
+
+test('en requête web, un 429 garde la pause doublée malgré la pause sur refus déclarée', function (): void {
+    enRequeteWeb();
+    config(['appels_externes.services.essai.pause_refus_ms' => 60_000]);
+    $client = new MockClient([MockResponse::make([], 429), MockResponse::make(['id' => 7])]);
+
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
 });
 
 test('en requête web, une pause courte est prise et la limite attend dans l\'attente permise', function (): void {
@@ -404,6 +434,16 @@ test('un échec est levé et journalisé, jamais rendu comme une valeur', functi
     'réseau' => fn (): array => [coupureReseau(), null, 'réseau'],
 ]);
 
+test('appels coupés dans l\'environnement, la porte refuse sans envoi ni compte', function (): void {
+    config(['appels_externes.actifs' => false]);
+    $client = new MockClient(reponsesReussies(1));
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->motif)->toBe(LimiteDebit::MOTIF_APPELS_COUPES));
+    $client->assertSentCount(0);
+    expect(RateLimiter::attempts('appels-externes:essai'))->toBe(0);
+});
+
 test('la porte est unique dans un process', function (): void {
     expect(app(Porte::class))->toBe(app(Porte::class));
 });
@@ -475,6 +515,45 @@ test('deux appels du frontal en rafale sont séparés de l\'espacement déclaré
 
     $client->assertSentCount(2);
     Sleep::assertSequence([Sleep::for(200)->milliseconds()]);
+});
+
+test('deux appels d\'un service qui déclare un espacement sont séparés de ce délai', function (): void {
+    config(['appels_externes.services.essai.espacement_ms' => 2000]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuServiceEssai($client);
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(2000)->milliseconds()]);
+});
+
+/**
+ * Quota de l'INSEE : 30 appels par minute (#481). La limite par minute se compte par fenêtres
+ * fixes : 30 appels en fin de fenêtre et 30 au début de la suivante partiraient en une seconde.
+ */
+test('la déclaration insee ne laisse jamais partir plus de son quota sur 60 secondes, à cheval sur deux fenêtres', function (): void {
+    $parMinute = config('appels_externes.services.insee.par_minute');
+    $envois = [];
+    // Instant de la réponse : le MockClient résout la sienne avant que la limite n'attende.
+    $envoyer = function () use (&$envois): void {
+        $connecteur = (new ServiceEssaiConnector)->withMockClient(new MockClient([MockResponse::make(['id' => 1])]));
+        $connecteur->middleware()->onResponse(function () use (&$envois): void {
+            $envois[] = (int) now()->getPreciseTimestamp(3);
+        });
+        app(Porte::class)->envoyer('insee', $connecteur, new LireEssai, ['id']);
+    };
+
+    $envoyer();
+    Carbon::setTestNow(now()->addSeconds(59));
+
+    for ($appel = 1; $appel < 2 * $parMinute; $appel++) {
+        $envoyer();
+    }
+
+    foreach (array_keys(array_slice($envois, $parMinute)) as $rang) {
+        expect($envois[$rang + $parMinute] - $envois[$rang])->toBeGreaterThan(60_000, "envois {$rang} à ".($rang + $parMinute));
+    }
 });
 
 test('un espacement déjà écoulé ne fait pas attendre', function (): void {
