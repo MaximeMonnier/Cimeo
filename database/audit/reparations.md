@@ -414,7 +414,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R84 | sans objet probablement | Entreprises actives éteint par I4 (#204), à vérifier avec I0 (#200) |
 | R85 | faite par le lot 5 | identité : collectivités 977 à 988 dans les clés de la carte (ADR-013) |
 | R86 | faire | sources secondaires (lot 9, #347), sur la pièce appels externes |
-| R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 à R67 |
+| R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 et R66 |
 | R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
 | R89 | faite par les lots 4 et 5 | procédures (lot 4, `lot:procedures`) pour la relecture du BODACC ; identité (lot 5, `lot:identite`) pour la création des SIREN absents, qui vide la file d'attente |
 | R90 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
