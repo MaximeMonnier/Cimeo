@@ -113,13 +113,63 @@ final class Porte
             throw $this->echec($service, $statut, 'refusée');
         }
 
-        $type = strtolower(trim(explode(';', $reponse->getPsrResponse()->getHeaderLine('Content-Type'))[0]));
-
-        if (! in_array($type, $typesAcceptes, true)) {
+        if (! in_array($this->type($reponse), $typesAcceptes, true)) {
             throw $this->echec($service, $statut, 'type non accepté');
         }
 
         $this->ecrire($service, $reponse, $chemin);
+    }
+
+    /**
+     * Corps d'une page servie en texte (HTML, XML), pour un service sans API JSON : rendu si le
+     * statut est réussi, le type accepté et le corps non vide ; null pour un statut déclaré
+     * introuvable ; tout le reste est un échec.
+     *
+     * @param  non-empty-list<string>  $typesAcceptes  types de média du `Content-Type`, sans paramètre
+     * @param  list<int>  $statutsIntrouvable
+     *
+     * @throws EchecAppelExterne
+     */
+    public function lireTexte(
+        string $service,
+        Connector $connecteur,
+        Request $requete,
+        array $typesAcceptes,
+        array $statutsIntrouvable = [404],
+    ): ?string {
+        $declaration = $this->declaration($service);
+
+        if ($typesAcceptes === []) {
+            throw new LogicException("Aucun type accepté pour le service {$service} : la forme de la page ne serait pas contrôlée.");
+        }
+
+        $reponse = $this->expedier($service, $declaration, $connecteur, $requete);
+        $statut = $reponse->status();
+
+        if (! $reponse->successful()) {
+            if (in_array($statut, $statutsIntrouvable, true)) {
+                return null;
+            }
+
+            throw $this->echec($service, $statut, 'refusée');
+        }
+
+        if (! in_array($this->type($reponse), $typesAcceptes, true)) {
+            throw $this->echec($service, $statut, 'type non accepté');
+        }
+
+        $corps = $reponse->body();
+
+        if (trim($corps) === '') {
+            throw $this->echec($service, $statut, 'vide');
+        }
+
+        return $corps;
+    }
+
+    private function type(Response $reponse): string
+    {
+        return strtolower(trim(explode(';', $reponse->getPsrResponse()->getHeaderLine('Content-Type'))[0]));
     }
 
     /**

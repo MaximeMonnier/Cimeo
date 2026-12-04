@@ -79,6 +79,10 @@ return [
         'claude' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000],
         // La création d'un lot ne se renvoie pas : un lot reçu dont la réponse se perd serait payé deux fois.
         'claude_creation' => ['par_minute' => 30, 'envois' => 1, 'pause_ms' => 2000],
+        // Pages publiques d'Actify (plans de site et fiches d'offres de reprise) : aucun quota publié,
+        // https://actify.fr/robots.txt n'interdit que les PDF (lu le 2026-12-02, #569) ; 30 par minute,
+        // sous les 60 retenus quand aucun n'est publié.
+        'actify' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000, 'espacement_ms' => 2100],
     ],
 
     /*
