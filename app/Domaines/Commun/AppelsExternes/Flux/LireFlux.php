@@ -68,7 +68,8 @@ final class LireFlux extends Request
 
     /**
      * Le corps tel quel ; seulement s'il est refusé, une esperluette isolée (`AT&T`) s'échappe et la
-     * lecture se refait : l'échapper d'abord abîmerait un `&amp;` légal d'un lien en CDATA.
+     * lecture se refait. L'échappement ne distingue pas les CDATA : un flux refusé les relit avec
+     * `&` devenu `&amp;`.
      */
     private static function lire(string $corps): SimpleXMLElement|false
     {
