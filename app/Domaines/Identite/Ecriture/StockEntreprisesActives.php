@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Identite\Ecriture;
 
+use App\Domaines\Commun\Tables\EchangeDeTables;
 use App\Domaines\Identite\Regles\FormesJuridiques;
 use App\Domaines\Identite\Regles\IdentiteSirene;
 use App\Domaines\Identite\Regles\PerimetreStock;
@@ -11,7 +12,6 @@ use App\Models\SireneSiege;
 use App\Models\SireneUniteStage;
 use App\Services\NafService;
 use App\Support\TrancheEffectif;
-use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 /**
@@ -119,13 +119,7 @@ final class StockEntreprisesActives
      */
     public function echanger(): void
     {
-        if (! SireneEntreprise::chargement()->exists()) {
-            throw new RuntimeException('Table jumelle vide : échange refusé, stock précédent gardé');
-        }
-
-        Schema::rename(self::stock(), self::ancien());
-        Schema::rename(SireneEntreprise::TABLE_CHARGEMENT, self::stock());
-        Schema::rename(self::ancien(), SireneEntreprise::TABLE_CHARGEMENT);
+        self::echange()->echanger();
 
         $this->vider();
     }
@@ -136,25 +130,12 @@ final class StockEntreprisesActives
      */
     public function reprendreEchange(): void
     {
-        if (! Schema::hasTable(self::ancien())) {
-            return;
-        }
-
-        if (! Schema::hasTable(self::stock())) {
-            Schema::rename(SireneEntreprise::TABLE_CHARGEMENT, self::stock());
-        }
-
-        Schema::rename(self::ancien(), SireneEntreprise::TABLE_CHARGEMENT);
+        self::echange()->reprendreEchange();
     }
 
-    private static function stock(): string
+    private static function echange(): EchangeDeTables
     {
-        return (new SireneEntreprise)->getTable();
-    }
-
-    private static function ancien(): string
-    {
-        return self::stock().'_ancien';
+        return new EchangeDeTables((new SireneEntreprise)->getTable(), SireneEntreprise::TABLE_CHARGEMENT);
     }
 
     /**
