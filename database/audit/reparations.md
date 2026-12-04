@@ -394,16 +394,16 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R64 | faite par le lot 5 | identité : table jumelle, tables de transit vidées, volume Docker, aucune question (ADR-013) |
 | R65 | faire | sources secondaires (marchés publics) |
 | R66 | faire | sources secondaires (marchés publics) |
-| R67 | faire | scores et prédiction (bonus de valorisation), après R65 et R66, donc après eux dans les sources secondaires |
+| R67 | sans objet | bonus des marchés publics non rendu (lot 9, décision du 2026-12-04, ADR-017) |
 | R68 | refaite par la phase I | fiche entreprise (I2, #202) |
-| R69 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
-| R70 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
-| R71 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
-| R72 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
-| R73 | faire | sources secondaires (annonces de cession), si le module est gardé (#200) |
-| R74 | faire | scores et prédiction, après R69, donc après lui dans les sources secondaires, si le module est gardé (#200) |
-| R75 | faire | sources secondaires (presse), si le module est gardé (#200) |
-| R76 | faire | sources secondaires (presse), si le module est gardé (#200) |
+| R69 | faire | sources secondaires (annonces de cession) |
+| R70 | faire | sources secondaires (annonces de cession) |
+| R71 | faire | sources secondaires (annonces de cession) |
+| R72 | faire | sources secondaires (annonces de cession) |
+| R73 | faire | sources secondaires (annonces de cession) ; écriture du département ; comptes des écrans refaits par la phase I (I1, I4) |
+| R74 | faire | scores et prédiction, après R69, donc après lui dans les sources secondaires ; bonus décidé par l'étude des sources d'annonces (lot 9) ; borne dans le temps et dissolutions amiables portées par le relevé |
+| R75 | faire | sources secondaires (presse) |
+| R76 | faire | sources secondaires (presse) ; articles anciens gardés, preuves de vente datées (ADR-016) ; titres en double et SIREN au seuil repris par la presse |
 | R77 | faire | pièces communes (lot 3) : durée et nom stable pour le code réécrit, heure de Paris du récapitulatif pour toutes les tâches ; les anciennes tâches sortent avec leur domaine |
 | R78 | faire | sans objet pour le code réécrit : la porte ne garde aucune réponse en cache, les caches des anciens connecteurs sortent avec eux ; clés du limiteur de connexion : comptes utilisateur (ADR-002) |
 | R79 | sans objet | caches du module Cessions éteint par I4 (#204) |
@@ -413,7 +413,7 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R83 | faire | sécurité, à placer |
 | R84 | sans objet probablement | Entreprises actives éteint par I4 (#204), à vérifier avec I0 (#200) |
 | R85 | faite par le lot 5 | identité : collectivités 977 à 988 dans les clés de la carte (ADR-013) |
-| R86 | faire | sources secondaires (lot 9, #357), sur la pièce appels externes |
+| R86 | faire | sources secondaires (lot 9, #347), sur la pièce appels externes |
 | R87 | faire | sources secondaires (marchés publics), sur la pièce appels externes, avant R65 à R67 |
 | R88 | sans objet | carte du module Cessions éteint par I4 (#204) |
 | R89 | faite par les lots 4 et 5 | procédures (lot 4, `lot:procedures`) pour la relecture du BODACC ; identité (lot 5, `lot:identite`) pour la création des SIREN absents, qui vide la file d'attente |

@@ -422,8 +422,8 @@ Date : 2026-11-06 · Statut : ⏳ décidée, à appliquer dès le premier code d
 **Contexte.** L'audit de la base (`audit-base.md`, § Synthèse pour B1, « Constat d'ensemble ») attribue la plupart des 91 réparations à cinq défauts de construction répétés : (1) aucune donnée n'a de propriétaire, plusieurs sources écrivant les mêmes colonnes de `companies` sans règle de priorité ; (2) les réponses des services externes ne sont pas contrôlées, un refus étant lu comme une réponse vide ; (3) les tâches de nuit sont fragiles : lots sautés, fenêtre fixe qui perd les jours manqués, lignes jamais recalculées ; (4) une même règle est écrite plusieurs fois, différemment ; (5) code et tables morts, fichiers de 1800 à 2600 lignes. Les échecs, eux, restent silencieux. La voie choisie le 2026-11-02 réécrit domaine par domaine le code qui alimente la base, à côté de l'ancien : tests de ce que le domaine doit faire, nouveau code, comparaison avec l'ancien sur la prod, bascule, retrait de l'ancien. Cette décision fixe les règles que suit ce nouveau code. Le défaut (5) n'a pas de règle propre : la réécriture le règle d'elle-même, avec la règle « ni code mort » de `CLAUDE.md`.
 
 **Décision.** Rangement : `app/Domaines/<Domaine>/` (espace de noms `App\Domaines\<Domaine>`), un
-dossier par domaine : `Procedures`, `Identite`, `Dirigeants`, `Comptes`, `Effectifs`, `Scores` ; le
-dossier des sources secondaires est nommé par le lot 9. `app/Domaines/Commun/` reçoit les pièces du
+dossier par domaine : `Procedures`, `Identite`, `Dirigeants`, `Comptes`, `Effectifs`, `Scores` ; les
+sources secondaires ont trois dossiers, `MarchesPublics`, `Presse` et `MisesEnVente` (ADR-017). `app/Domaines/Commun/` reçoit les pièces du
 lot 3, dont `App\Domaines\Commun\AppelsExternes`. Dans un domaine : `Ecriture/` est le seul code qui
 écrit ses colonnes ; `Regles/` porte ses règles métier ; `Taches/` ses commandes planifiées, dont
 l'enregistrement auprès de Laravel (qui ne découvre que `app/Console/Commands`) est construit par la
@@ -816,6 +816,57 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `vendeur_potentiels.a_vendu_le` | scores | calcul | aucun | non |
 | `vendeur_potentiels.base_valorisation` | scores | calcul | aucun | non |
 | `vendeur_potentiels.empreinte` | scores | calcul | aucun | non |
+| `public_contracts.siren` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.uid` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.montant` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.duree_mois` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.date_notification` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.date_fin_estimee` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.objet` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.acheteur_siret` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts.modification_id` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `ma_news.source` | presse | flux RSS | aucun | non |
+| `ma_news.external_id` | presse | flux RSS | aucun | non |
+| `ma_news.url` | presse | flux RSS | aucun | non |
+| `ma_news.titre` | presse | flux RSS | aucun | non |
+| `ma_news.resume` | presse | flux RSS | aucun | non |
+| `ma_news.date_publication` | presse | flux RSS | aucun | non |
+| `ma_news.fetched_at` | presse | flux RSS | aucun | non |
+| `ma_news.is_relevant` | presse | analyse Claude | aucun | non |
+| `ma_news.type_operation` | presse | analyse Claude | aucun | non |
+| `ma_news.montant_euros` | presse | analyse Claude | aucun | non |
+| `ma_news.acheteur` | presse | analyse Claude | aucun | non |
+| `ma_news.cible` | presse | analyse Claude | aucun | non |
+| `ma_news.ville` | presse | analyse Claude | aucun | non |
+| `ma_news.secteur` | presse | analyse Claude | aucun | non |
+| `ma_news.is_pme` | presse | analyse Claude | aucun | non |
+| `ma_news.pays_acheteur` | presse | analyse Claude | aucun | non |
+| `ma_news.entreprises_raw` | presse | analyse Claude | aucun | non |
+| `ma_news.claude_processed` | presse | analyse Claude | aucun | non |
+| `ma_news.siren` | presse | rattachement par le nom | aucun | non |
+| `ma_news.siren_confidence` | presse | rattachement par le nom | aucun | non |
+| `ma_news.siren_resolved_at` | presse | rattachement par le nom | aucun | non |
+| `listings.source` | mises en vente | site d'annonces | aucun | non |
+| `listings.external_id` | mises en vente | site d'annonces | aucun | non |
+| `listings.url` | mises en vente | site d'annonces | aucun | non |
+| `listings.titre` | mises en vente | site d'annonces | aucun | non |
+| `listings.secteur_raw` | mises en vente | site d'annonces | aucun | non |
+| `listings.commune` | mises en vente | site d'annonces | aucun | non |
+| `listings.departement` | mises en vente | site d'annonces | aucun | non |
+| `listings.region` | mises en vente | site d'annonces | aucun | non |
+| `listings.ca_min` | mises en vente | site d'annonces | aucun | non |
+| `listings.ca_max` | mises en vente | site d'annonces | aucun | non |
+| `listings.prix_demande` | mises en vente | site d'annonces | aucun | non |
+| `listings.motif_cession` | mises en vente | site d'annonces | aucun | non |
+| `listings.date_publication` | mises en vente | site d'annonces | aucun | non |
+| `listings.is_active` | mises en vente | site d'annonces | aucun | non |
+| `listings.scraped_at` | mises en vente | site d'annonces | aucun | non |
+| `listings.siren` | mises en vente | annonce, sinon rattachement par le nom | aucun | non |
+| `listings.siren_confidence` | mises en vente | annonce, sinon rattachement par le nom | aucun | non |
+| `listings.siren_resolved_at` | mises en vente | annonce, sinon rattachement par le nom | aucun | non |
+| `listings.latitude` | mises en vente | BAN | aucun | non |
+| `listings.longitude` | mises en vente | BAN | aucun | non |
+| `listings.geocoded_at` | mises en vente | BAN | aucun | non |
 
 **Alternatives écartées.**
 - Rangement : `app/Refonte/` (nom faux après la bascule) ; les dossiers actuels (`app/Services/…`),
@@ -1163,3 +1214,29 @@ Date : 2026-12-01 · Statut : ✅ livrée par le lot 8 (`gh issue list --label l
 - Sociétés de détention retirées de `vendeur_potentiels` : le filtre des écrans serait vidé.
 
 **Conséquences.** Le lot 8 écrit `app/Domaines/Scores/` et les colonnes ci-dessus ; #572 écrit le barème du score vendeur. Une colonne que les tickets suivants ajoutent (la base et la date de la valorisation, par exemple) entre au tableau des propriétaires avant son code. L'ancien code des scores sort à la bascule du lot, et `health_status` cesse alors d'être écrit par les procédures. Les sociétés de détention gardent leur place dans `vendeur_potentiels` sans score vendeur : le filtre « inclure les patrimoniales » des écrans les montre sans note, et leur tri sur la note les met en fin ; la phase I décide de leur affichage.
+
+---
+
+## ADR-017 · Domaines des sources secondaires
+
+Date : 2026-12-04 · Statut : ⏳ décidée, construite par le lot 9 (`gh issue list --label lot:sources-secondaires --state all --limit 200`)
+
+**Contexte.** Le lot 9 réécrit, selon l'ADR-010 et sur les pièces de l'ADR-011, le code qui remplit trois tables : `public_contracts` (marchés publics), `ma_news` (articles de presse sur les opérations d'entreprises) et `listings` (annonces de cession d'entreprises). L'ADR-010 laissait au lot 9 le nom de leur dossier. L'audit de ces tables (`database/audit/reparations.md`) attribue à leur ancien code des défauts de rattachement (SIREN de l'acquéreur pris pour celui du cédant, R69), de reprise (lots de presse en échec devenus des résultats neutres, R75 ; rotations qui ne revoient jamais les mêmes lignes, R71 ; recherche des SIREN arrêtée par les refus de l'Annuaire des entreprises, R86) et de règle (marchés en double ou sans fin, R65 à R67 ; géocodage hors du département, R72 ; Corse absente des cartes, R73). L'ancien code n'était gardé que « si le module est gardé » (#200). Choix de l'utilisateur au cadrage du lot (2026-12-04), appliqués ci-dessous : presse et annonces gardées ; les sources d'annonces, gratuites et payantes, sont étudiées avant leur relevé, et l'étude décide du bonus du score vendeur (#628) ; le bonus des marchés publics dans la valorisation n'est pas rendu, les marchés s'affichant sur la fiche ; les données de secteur sont étudiées sans code (#633) ; aucune purge d'anciennes données dans le lot, #634 note celles qui ne servent plus pour le nettoyage d'avant le lot 10 (#549, #348).
+
+**Décision.**
+- **Rangement.** Trois domaines : `app/Domaines/MarchesPublics/` (`public_contracts`), `app/Domaines/Presse/` (`ma_news`) et `app/Domaines/MisesEnVente/` (`listings`). Chacun a `Regles/`, `Ecriture/` et `Taches/` ; la presse et les annonces ont aussi `Comparaison/` (ADR-010, ADR-011), les marchés publics se remplaçant par échange de table (ci-dessous).
+- **Marchés publics.** Import hebdomadaire `marches:importer` du fichier consolidé des DECP de data.gouv.fr (`.csv.gz`), par la porte. La table jumelle se remplit, puis remplace la table : un marché absent du dernier fichier disparaît (R65). Une ligne par marché et par titulaire `(uid, siren)`, avec le montant, la durée et l'objet de la dernière modification, et la date de notification de la première ligne qui en porte une (R66). Seuls les SIREN de `companies` non supprimées sont gardés, comme aujourd'hui. Les bornes de #626 s'appliquent. Aucun bonus de valorisation : R67 est sans objet.
+- **Presse.** Collecte des flux RSS, analyse par lots chez Claude, SIREN de la cible trouvé par le nom. Un lot en échec est repris, jamais neutralisé (R75). Un titre déjà présent n'entre pas. Un article publié longtemps avant sa collecte reste : c'est une preuve de vente datée de sa publication (ADR-016) ; son affichage comme veille revient à la phase I (R76). Une recherche de SIREN interrompue par une panne reprend au passage suivant, sans repayer Claude (R86, #521).
+- **Annonces.** Les sources et les rubriques sont fixées par l'étude de #628 ; Transentreprise est relevé dans tous les cas. Le SIREN est celui du cédant, jamais celui de l'acquéreur (R69). Le motif de cession se lit dans l'annonce, non dans la page entière (R70). Le contrôle des annonces et leur rattachement tournent en rotation, les moins récemment essayées d'abord (R71, #519). Un géocodage hors du département de l'annonce est rejeté (R72). Le département s'écrit sous les clés des cartes (R73, écriture ; les comptes des écrans sont refaits par la phase I, I1 et I4). Le bonus du score vendeur suit #628 (R74), avec sa borne dans le temps et les dissolutions amiables que porte le relevé.
+- **Règles communes.** Le SIREN par le nom est une règle unique de `app/Domaines/Commun/`, tirée de `Procedures\Regles\RattachementOffre` : nom normalisé, formes juridiques retirées, un seul candidat, sinon aucun. Le département s'écrit par `Identite\Regles\Departement`. Les flux RSS passent par la porte (`Commun\AppelsExternes\Flux`).
+- **Cessions de fonds de `bodacc_scan`** (question de #348). Elles sont gardées : ce sont la preuve de vente « fonds » du score (ADR-016, `Scores\Ecriture\Ventes`). Leur volume se mesure avant le lot 10 (#549).
+- **Tables de l'ancien lecteur du BODACC.** `scan_histories`, `bodacc_scan_jobs` et `bodacc_sync_queue` sont supprimées (#624) : plus aucun code ne les écrit.
+- **Propriétaires.** Les colonnes des trois tables sont au tableau des propriétaires (ADR-010), chacune avec sa source. Une colonne qu'un ticket suivant ajoute entre au tableau dans ce ticket, avant son code.
+
+**Alternatives écartées.**
+- Retirer la presse : le score perdrait une preuve de vente.
+- Retirer les annonces : le bonus « annonce » du score vendeur disparaîtrait sans étude.
+- Rendre le bonus des marchés publics dans la valorisation : choix de l'utilisateur, les marchés restent affichés sur la fiche.
+- Un seul domaine « sources secondaires » : trois tables sans règle commune, écrites par trois tâches distinctes.
+
+**Conséquences.** #625 pose le socle commun, #626 écrit les marchés publics, #627 et #630 la presse et les annonces ; #629 et #631 les basculent après comparaison en prod ; #632 retire l'ancien code de la presse et des annonces à leur bascule ; les écrans restent inchangés jusqu'à la phase I. #634 passe l'ADR en « livrée » et donne aux réparations du lot leur sort « faite ».
