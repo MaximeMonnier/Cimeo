@@ -73,7 +73,6 @@ class Company extends Model
         'procedure_source',
         'procedure_maj_le',
         'is_target',
-        'last_synced_at',
         'source',
         // Identité SIRENE (ADR-013)
         'naf_nomenclature',
@@ -114,7 +113,6 @@ class Company extends Model
         'procedure_offres_avant_le' => 'date',
         'procedure_maj_le' => 'datetime',
         'is_target' => 'boolean',
-        'last_synced_at' => 'datetime',
         'fermee_le' => 'date',
         'identite_maj_le' => 'datetime',
         'geocodage_maj_le' => 'datetime',

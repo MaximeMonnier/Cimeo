@@ -2,7 +2,6 @@ import type { Company, HealthStatus } from '@/types';
 import {
     AlertTriangle,
     Calendar,
-    Clock,
     FileText,
     HelpCircle,
     Shield,
@@ -102,9 +101,7 @@ export function HealthStatusCard({ company }: HealthStatusCardProps) {
                     </span>
                 )}
             </div>
-            {(company.procedure_date ||
-                company.procedure_type ||
-                company.last_synced_at) && (
+            {(company.procedure_date || company.procedure_type) && (
                 <div className="mt-4 flex flex-wrap gap-4 border-t pt-4">
                     {company.procedure_date && (
                         <div className="flex items-center gap-2">
@@ -128,19 +125,6 @@ export function HealthStatusCard({ company }: HealthStatusCardProps) {
                                 </p>
                                 <p className="font-medium">
                                     {company.procedure_type}
-                                </p>
-                            </div>
-                        </div>
-                    )}
-                    {company.last_synced_at && (
-                        <div className="flex items-center gap-2">
-                            <Clock className="h-4 w-4 text-muted-foreground" />
-                            <div>
-                                <p className="text-xs text-muted-foreground">
-                                    Dernière synchronisation
-                                </p>
-                                <p className="font-medium">
-                                    {formatDate(company.last_synced_at)}
                                 </p>
                             </div>
                         </div>

@@ -94,7 +94,6 @@ export interface Company {
     favorite_note?: string | null;
     procedure_date?: string | null;
     procedure_type?: string | null;
-    last_synced_at?: string | null;
     bodacc_announcements?: BodaccAnnouncement[];
     bodacc_announcements_count?: number;
     opportunity_score?: OpportunityScore | null;
