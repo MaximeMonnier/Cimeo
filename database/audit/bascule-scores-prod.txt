@@ -101,6 +101,8 @@ confiance 951389345, 829582634, 752503599 medium → low.
 
 == 2. Mesure avant les premiers calculs — 2026-12-03 17:48:50 UTC (18:48:50 Paris), juste après le déploiement de #576
 # Le déploiement (18:47 Paris) ne lance aucune tâche des scores ; deploy.sh ne réchauffe que les caches.
+# Tâches qui ont pu écrire pendant la mesure : comptes:telecharger-bilans-pdf (à :05, de 16:00 à 23:59
+# Paris), qui n'écrit aucune des tables comptées.
 ventes	reprise	valos	valos_estimees	potentiels	vendeur_scores
 66427	125459	62039	62039	892995	940795
 health_status	n
@@ -121,6 +123,8 @@ scores:calculer-vendeurs	1 h 21	1 458 379 écrites, 636 759 retirées ; 14 271 s
 vendeur:warm	228 s	OK
 
 == 4. Mesure après les premiers calculs — 2026-12-03 21:29:50 Paris
+# Tâches qui ont pu écrire pendant la mesure : comptes:telecharger-bilans-pdf (à :05, de 16:00 à 23:59
+# Paris), qui n'écrit aucune des tables comptées ; aucun calcul des scores en cours (section 3).
 ventes	reprise	valos	valos_estimees	potentiels	potentiels_hors_patrimoniales	vendeur_scores
 66524	98962	1508439	1457552	1458379	1409477	1409477
 health_status	n
