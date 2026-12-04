@@ -204,7 +204,7 @@ final class CacheKeys
     const MA_NEWS_STATS = 'ma_news.stats.v1';
 
     // ── Module Cessions ──────────────────────────────────────────────────────────────────
-    // Les 6 premières sont purgées par `cessions:warm-marche` (11h50).
+    // Les 6 premières sont purgées par `cessions:warm-marche` (après la chaîne de nuit).
 
     const CESSIONS_COMPARAISON_YEARS = 'module_cessions_comparaison_years.v4';
 
@@ -318,7 +318,7 @@ final class CacheKeys
 
     const CARTE_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (opportunités + vendeurs)
 
-    /** 26 h > l'intervalle (24 h) de `vendeur:warm` (08:00) — cold path jusqu'à ~96 s. */
+    /** 26 h > l'intervalle (24 h au plus) de `vendeur:warm`, lancé après la chaîne de nuit — cold path jusqu'à ~96 s. */
     const VENDEUR_REBUILD_TTL = 93600;
 
     /** Stock SIRENE — miroir de `SireneRepository::CACHE_TTL` (qui garde le sien, ses clés lui appartenant). */

@@ -1,0 +1,216 @@
+# Bascule des scores et de la valorisation en production (#576)
+# Mesures selon database/audit/METHODE.md. Une section par étape, dans l'ordre où elles se lancent.
+# Commandes de l'application : docker exec -u www-data laravel-inertia-app-prod php artisan <commande>.
+# Lectures en base : ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < <requête>.
+
+== 1. Comparaison avant bascule — 2026-12-03, 13:10 à 13:35 UTC, commit c2feb02 (PR #607 déployée), lecture seule
+# Échantillons de 1000 clés tirées dans l'ancienne table de chaque domaine : les entrants (entreprises
+# absentes de l'ancienne table) n'y figurent pas, voir section 4.
+# Tâches qui ont pu écrire pendant la mesure : dirigeants:rafraichir-cibles (à :05, de 08:00 à 15:59
+# Paris, au plus 150 cibles par passage), que lit l'âge du dirigeant du score vendeur ; effet négligeable
+# sur un échantillon de 1000. Aucune tâche des scores (pas encore planifiées).
+
+-- domaines:comparer vendeurs (SIREN tirés dans l'ancien vendeur_potentiels)
+| colonne                  | identiques | différents |
+|--------------------------|------------|------------|
+| dans_la_population       | 293        | 707        |
+| vendeur_score            | 4          | 996        |
+| vendeur_level            | 117        | 883        |
+| vendeur_confidence       | 123        | 877        |
+| nb_signaux               | 291        | 709        |
+| dernier_signal           | 291        | 709        |
+| types_signaux            | 288        | 712        |
+| signal_direction         | 292        | 708        |
+| signal_capital           | 292        | 708        |
+| signal_siege             | 293        | 707        |
+| en_dissolution           | 293        | 707        |
+| age_dirigeant            | 720        | 280        |
+| date_naissance_dirigeant | 720        | 280        |
+| nom_dirigeant            | 720        | 280        |
+| fonction_dirigeant       | 695        | 305        |
+| famille                  | 293        | 707        |
+| code_postal              | 341        | 659        |
+| departement_carte        | 341        | 659        |
+| effectifs                | 670        | 330        |
+| is_patrimonial           | 285        | 715        |
+| fragile                  | 239        | 761        |
+| a_vendu_le               | 1000       | 0          |
+| has_active_listing       | 293        | 707        |
+| has_official_listing     | 293        | 707        |
+| valuation_median         | 990        | 10         |
+Clés en erreur : 0
+Exemples : sortants 492393079 (patrimoniale, effectifs 0), 483368189 (patrimoniale, en dissolution),
+935112649 et 105554513 (restauration rapide, non patrimoniales), 450181318 (immobilier) ;
+838135747 : score 14 → 0, confiance low → medium ; dirigeant trouvé par le nouveau sur 838135747,
+900960006, 349927897, 811596857 ; fonction_dirigeant : l'ancien écrivait un code (« 29 », « 30 »), le
+nouveau le libellé (« Gérant ») ; valuation_median perdue par 10 vendeurs (391859667, 432940815,
+847805629, 440339471, 509474979).
+
+-- domaines:comparer reprise
+| colonne            | identiques | différents |
+|--------------------|------------|------------|
+| dans_les_scores    | 758        | 242        |
+| score              | 358        | 642        |
+| level              | 598        | 402        |
+| confidence         | 591        | 409        |
+| recommendation     | 40         | 960        |
+| points_secteur     | 755        | 245        |
+| points_taille      | 175        | 825        |
+| points_sante       | 719        | 281        |
+| points_fraicheur   | 584        | 416        |
+| points_difficultes | 48         | 952        |
+Clés en erreur : 0
+Exemples : 823820, 23456, 2608, 8042, 345966 sortent des scores ; 35266 : score 76 → 52, excellent →
+low, points_sante 25 → 12, points_taille 12 → 5 ; 21486 : 56 → 57 ; 39983 good → medium ; 665205 low →
+medium.
+
+-- domaines:comparer valorisations
+| colonne                | identiques | différents |
+|------------------------|------------|------------|
+| dans_les_valorisations | 807        | 193        |
+| valuation_min          | 3          | 997        |
+| valuation_median       | 252        | 748        |
+| valuation_max          | 2          | 998        |
+| confidence             | 340        | 660        |
+Clés en erreur : 0
+Exemples : 494397193, 907870208, 844039065, 840368476, 834906554 sortent ; médiane 350907440 177 840 →
+59 508, 532320413 65 999 → 341 046, 831093729 68 364 → 58 110, 433493004 940 085 → 856 616 ;
+confiance 951389345, 829582634, 752503599 medium → low.
+
+-- Écarts expliqués
+- Vendeurs, 707 sur 1000 hors de la population : la nouvelle définition exige au moins un salarié ou
+  un chiffre d'affaires positif et exclut la détention (METIER.md, ADR-016) ; les exemples sortants sont
+  patrimoniaux, sans salarié ou en dissolution. Même ordre de grandeur que la vérification sur le
+  passé (verification-vendeur-prod.txt : 1,83 M de « trop petite » sur 2,55 M de candidats).
+- Vendeurs, note identique pour 4 seulement : nouveau barème (version 1), niveaux identiques pour 117.
+- Vendeurs, dirigeant : le nouveau lit le dirigeant du domaine Dirigeants (#534), trouvé là où
+  l'ancien n'en avait pas ; la fonction passe du code au libellé, écart attendu (R34). À voir à l'écran.
+- Vendeurs, 10 valorisations perdues : entreprises devenues non estimables (bornes vides, #575).
+- Reprise, 242 sortants : la population des cibles suit la qualification des procédures (ADR-012) ;
+  points_taille et points_difficultes changent presque partout : critères réécrits sur la tranche
+  d'effectif et l'état de procédure ; points_sante 25 → 12 (35266, 43854) : le nouveau calcul lit
+  l'entreprise en liquidation (la recommandation de 35266 le dit), l'ancien score gardait le
+  redressement ; barème de `Regles/Reprise/Sante.php` : redressement 25, liquidation 12.
+- Valorisations, 193 sortants : sans base (ni comptes ni effectif × secteur), une entreprise n'est
+  plus valorisée ; bornes différentes presque partout : fourchette fixe autour de la médiane (±25 %
+  sur le chiffre d'affaires, ±30 % sur les capitaux, `Regles/Valorisation/BaseComptes.php`) ; médianes
+  dans les deux sens : calcul réécrit (multiple du secteur ajusté de la santé, de la rentabilité, de la
+  croissance, des difficultés et de l'âge du bilan) ; écarts individuels non expliqués un par un.
+- Verdict : écarts attendus, aucun ne contredit le nouveau code ; aucune clé en erreur. La bascule
+  peut suivre.
+
+== 2. Mesure avant les premiers calculs — 2026-12-03 17:48:50 UTC (18:48:50 Paris), juste après le déploiement de #576
+# Le déploiement (18:47 Paris) ne lance aucune tâche des scores ; deploy.sh ne réchauffe que les caches.
+# Tâches qui ont pu écrire pendant la mesure : comptes:telecharger-bilans-pdf (à :05, de 16:00 à 23:59
+# Paris), qui n'écrit aucune des tables comptées.
+ventes	reprise	valos	valos_estimees	potentiels	vendeur_scores
+66427	125459	62039	62039	892995	940795
+health_status	n
+in_difficulty	16697
+collective_procedure	8826
+judicial_recovery	11132
+liquidation	79004
+unknown	562405
+
+== 3. Premiers calculs à la main — 2026-12-03, après le déploiement (18:47 Paris, PR #609)
+# Lancés dans cet ordre, chacun après la fin du précédent ; aucun échec.
+tâche	durée	résultat
+scores:ecrire-ventes	1 min 35	97 traités
+scores:marquer-difficultes	21 min	678 064 marques écrites
+scores:valoriser	1 h 55	1 508 439 écrites, 12 277 retirées
+scores:calculer-reprise	1 min 24	98 962 écrits, 29 781 retirés
+scores:calculer-vendeurs	1 h 21	1 458 379 écrites, 636 759 retirées ; 14 271 scores sans vendeur retirés
+vendeur:warm	228 s	OK
+
+== 4. Mesure après les premiers calculs — 2026-12-03 21:29:50 Paris
+# Tâches qui ont pu écrire pendant la mesure : comptes:telecharger-bilans-pdf (à :05, de 16:00 à 23:59
+# Paris), qui n'écrit aucune des tables comptées ; aucun calcul des scores en cours (section 3).
+ventes	reprise	valos	valos_estimees	potentiels	potentiels_hors_patrimoniales	vendeur_scores
+66524	98962	1508439	1457552	1458379	1409477	1409477
+health_status	n
+in_difficulty	83979
+collective_procedure	8826
+judicial_recovery	11132
+liquidation	79004
+unknown	495123
+vendeur level	n
+tres_probable	28142
+probable	103987
+possible	176554
+faible	1100794
+reprise level	n
+excellent	3551
+good	10884
+medium	29390
+low	55137
+vendeur_scores_orphelins	0
+valo_max_aberrante (> 500 M€)	0
+
+-- Écarts expliqués
+- vendeur_potentiels 892 995 → 1 458 379 (+565 384), alors que 707 sur 1000 anciens sortent
+  (section 1) : l'ancienne table ne partait que des entreprises qui avaient des annonces au BODACC
+  (`FROM bodacc_scan`, `app/Console/Commands/RebuildVendeurPotentielsCommand.php`) ; la nouvelle
+  population n'exige aucun signal (« Aucun signal n'est exigé pour entrer »,
+  `app/Domaines/Scores/Regles/PopulationVendeur.php`) : toute entreprise en activité d'au moins un
+  salarié ou d'un chiffre d'affaires positif entre. Les sortants sont les petites et les patrimoniales
+  de l'ancienne table, les entrants les entreprises sans annonce. Les 427 k notés de la vérification
+  (verification-vendeur-prod.txt) sont une population au 2024-12-03, avec ses limites d'historique :
+  ils ne se comparent pas au stock d'aujourd'hui.
+- vendeur_scores = potentiels hors patrimoniales (1 409 477) : un score par vendeur de la population
+  (ADR-006), aucun orphelin ; l'ancien en gardait 940 795 pour 892 995 potentiels.
+- company_valuations ×24 : toute entreprise du stock qui a une base est valorisée, 50 887 lignes non
+  estimables gardées vides (bornes facultatives, #575).
+- opportunity_scores −26 497 : cibles hors population de la reprise retirées (étape 1, 242 sur 1000).
+- in_difficulty +67 282, unknown −67 282 : une perte au dernier exercice marque désormais l'entreprise
+  fragile ; les états de procédure (collective_procedure, judicial_recovery, liquidation) ne bougent pas.
+
+== 5. Première chaîne de nuit — 2026-12-04, lue jusqu'à 11:37 Paris, chaîne encore en cours
+# SELECT command, status, runtime_ms, traites, echecs, ran_at, erreur FROM cron_runs WHERE ran_at >= '2026-12-03 23:00:00' ORDER BY ran_at, id;
+# Heures de fin, Paris ; durées arrondies.
+tâche	statut	durée	traités	échecs	fin	erreur
+procedures:lire-annonces-bodacc	success	62 s	5275	0	01:16:02
+procedures:rattacher-annonces	success	16 s	5195	0	01:16:19
+procedures:qualifier-entreprises	success	53 s	3223	0	01:17:12
+comptes:charger-stock-inpi	success	0 s	0	0	01:17:12
+comptes:lire-bilans-pdf	failed	30 s	0	79	01:17:42	résultat de lecture refusé (#611)
+comptes:lire-depots-bodacc	failed	6 h 08	1737230	1	07:25:31	Appel externe en échec (bodacc) : refusée
+comptes:reprendre-exercices-en-double	success	43 s	0	0	07:26:14
+dirigeants:charger-stock-rne	success	0 s	0	0	07:26:14
+dirigeants:completer-annuaire	failed	35 min	8228	3	08:01:16	Appel externe en échec (annuaire) : réseau (#482)
+identite:charger-stock-sirene	failed	8 s	0	1	08:01:23	Appel externe en échec (datagouv) : réseau (#482)
+comptes:charger-ratios	ignored				08:01:23	non lancée : identite:charger-stock-sirene en échec
+effectifs:ecrire-tranches	ignored				08:01:23	non lancée : identite:charger-stock-sirene en échec
+identite:completer-registre	success	25 s	4509	0	08:01:48
+identite:creer-entreprises-en-attente	failed	3 h 23	2920	80	11:24:50	Appel externe en échec (insee) : refusée (#481)
+comptes:rattacher	ignored				11:24:50	non lancée : identite:creer-entreprises-en-attente en échec
+dirigeants:rattacher	ignored				11:24:50	non lancée : identite:creer-entreprises-en-attente en échec
+dirigeants:completer-registre	ignored				11:24:50	non lancée : dirigeants:rattacher en échec
+dirigeants:reprendre-anciens	ignored				11:24:50	non lancée : dirigeants:rattacher en échec
+# Puis identite:geocoder-entreprises, en cours à 11:37 : 1 614 entreprises géocodées de 11:24 à 11:36
+# (`companies.geocodage_maj_le`), environ 150 par minute, au plus 30 000 par passage ; il échouait
+# chaque nuit depuis le 2026-11-24 faute d'accès à la BAN (#482), joignable ce matin (curl 200 à 10:10).
+vendeur:warm	success			08:04:00	(planifié à 08:00, avant la fin de la chaîne)
+
+-- Ce que la chaîne fera des tâches des scores (lu dans le code, pas encore dans cron_runs)
+- scores:ecrire-ventes dépend de procedures:qualifier-entreprises (success) : elle se lancera.
+- scores:marquer-difficultes dépend de comptes:rattacher (ignored) ; scores:valoriser de
+  scores:marquer-difficultes et d'effectifs:ecrire-tranches (ignored) ; scores:calculer-reprise de
+  scores:valoriser ; scores:calculer-vendeurs de scores:calculer-reprise et de dirigeants:rattacher
+  (ignored) — `git grep -n -A2 "function apres" -- app/Domaines/Scores/Taches`. Les quatre seront
+  `ignored` : les scores, la valorisation et la marque « fragile » restent ceux des premiers calculs
+  du 2026-12-03 (section 3).
+
+-- Écarts expliqués
+- Une tâche terminée avec quelques échecs comptés (80 refus de l'INSEE sur 3 000) saute toutes ses
+  dépendantes ; il en va ainsi chaque nuit depuis le 2026-12-01 pour les comptes et les dirigeants,
+  et désormais pour les scores. Correction : #610 ; refus de l'INSEE : #481 ; accès à data.gouv :
+  #482 ; bilans PDF : #611.
+- Durée : la chaîne dépasse 11:37 (10:16 à 10:32 les nuits du 1er au 3) ; la lecture des dépôts du
+  BODACC rattrape l'historique (position au 2025-10-04, `taches_avancement`, au plus 365 jours par
+  passage) et le géocodage rattrape dix nuits manquées : les deux raccourciront une fois à jour.
+- Heure de fin au-delà de 08:00 : `vendeur:warm` est passé avant les scores, et `cessions:warm-marche`
+  (11:50), qui somme `company_valuations`, peut passer avant `scores:valoriser`. Les trois réchauffages
+  qui suivent la chaîne sont désormais vérifiés tous les quarts d'heure et partent après chaque fin
+  de chaîne (`app/Support/ApresChaineDeNuit.php`, même ticket).
+- Verdict : la bascule est faite et ses premiers calculs sont justes (sections 2 à 4) ; le recalcul de
+  nuit des scores attend #610.
