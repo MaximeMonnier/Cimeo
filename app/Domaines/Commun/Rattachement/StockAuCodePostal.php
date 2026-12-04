@@ -12,6 +12,9 @@ use App\Models\SireneEntreprise;
  */
 final class StockAuCodePostal
 {
+    /** Méthode de rattachement par un nom égal au stock d'un code postal, écrite dans `offres_reprise.rattachement` et telle quelle par les sources secondaires. */
+    public const METHODE = 'stock_nom_code_postal';
+
     /**
      * @return iterable<array{siren: string, noms: list<string|null>}> rien si le code postal n'a pas de département
      */

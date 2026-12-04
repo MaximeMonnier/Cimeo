@@ -14,8 +14,6 @@ use App\Domaines\Commun\Regles\NomEntreprise;
  */
 final class SirenParLeNom
 {
-    public const PAR_STOCK = 'stock_nom_code_postal';
-
     public const PAR_RECHERCHE = 'recherche_nom';
 
     public const CONFIANCE_STOCK = 90;
@@ -47,7 +45,7 @@ final class SirenParLeNom
 
             if ($auStock !== []) {
                 return count($auStock) === 1
-                    ? ['siren' => $auStock[0], 'methode' => self::PAR_STOCK, 'confiance' => self::CONFIANCE_STOCK]
+                    ? ['siren' => $auStock[0], 'methode' => StockAuCodePostal::METHODE, 'confiance' => self::CONFIANCE_STOCK]
                     : null;
             }
         }

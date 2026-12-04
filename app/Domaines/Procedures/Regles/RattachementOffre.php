@@ -2,6 +2,7 @@
 
 namespace App\Domaines\Procedures\Regles;
 
+use App\Domaines\Commun\Rattachement\StockAuCodePostal;
 use App\Domaines\Commun\Regles\NomEntreprise;
 use Closure;
 
@@ -14,7 +15,7 @@ use Closure;
  */
 final class RattachementOffre
 {
-    public const PAR_STOCK = 'stock_nom_code_postal';
+    public const PAR_STOCK = StockAuCodePostal::METHODE;
 
     public const PAR_CIBLE = 'cible_nom_departement';
 
@@ -25,6 +26,11 @@ final class RattachementOffre
      */
     public static function rattacher(string $titre, Closure $stock, Closure $cibles): ?array
     {
+        // Un titre réduit à sa forme juridique ne rattache rien : ni le stock ni les cibles ne se lisent.
+        if (NomEntreprise::nom($titre) === '') {
+            return null;
+        }
+
         $auStock = NomEntreprise::sirens($titre, $stock());
 
         if ($auStock !== []) {

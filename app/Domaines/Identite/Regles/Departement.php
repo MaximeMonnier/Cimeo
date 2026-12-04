@@ -192,7 +192,8 @@ final class Departement
         $normalise = self::normaliser((string) $texte);
 
         if (preg_match('/^(\d{2,3}|2[ab])$/', $normalise) === 1) {
-            $code = str_starts_with($normalise, '2') && ctype_alpha($normalise[1]) ? '20' : $normalise;
+            // 2A et 2B : la Corse, que les cartes agrègent sous `20`.
+            $code = in_array($normalise, ['2a', '2b'], true) ? '20' : $normalise;
 
             return in_array($code, self::CODES, true) ? $code : null;
         }
