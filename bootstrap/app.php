@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Commun\AppelsExternes\LimiteDebit;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Console\Scheduling\Schedule;
@@ -38,6 +39,10 @@ return Application::configure(basePath: dirname(__DIR__))
         //    Régler > durée réelle du run, et < intervalle entre deux passages.
         //    `withoutOverlapping()` nu vaut 1440 min : accepté sur les tâches QUOTIDIENNES
         //    (un gel y coûte exactement un passage), jamais sur les tâches plus fréquentes.
+        // Une tâche qui appelle l'extérieur porte `->when($appelsExternes)` : hors production, elle ne
+        // part pas (`appels_externes.actifs`, #481). La porte refuserait ses appels, mais l'ancien code
+        // n'y passe pas tout entier.
+        $appelsExternes = fn (): bool => LimiteDebit::appelsActifs();
 
         // ========================
         // CHAÎNE DE NUIT — 01:15
@@ -57,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // (à :05 de chaque heure dès 02:00) : `bodacc_scan` ne s'y écrit que par `UPDATE … WHERE siren`,
         // hors transaction, aux verrous brefs.
         $schedule->command('taches:enchainer nuit')
+            ->when($appelsExternes)
             ->dailyAt('01:15')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(720)
@@ -94,6 +100,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ] as $commande => [$debut, $fin]) {
             // `timezone()` avant `between()` : `between()` lit le fuseau au moment où il est appelé.
             $schedule->command($commande)
+                ->when($appelsExternes)
                 ->hourlyAt(5)
                 ->timezone('Europe/Paris')
                 ->between($debut, $fin)
@@ -211,6 +218,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ~130 articles/jour, 49% pertinents, 52/140 SIREN résolus (mai 2026)
         // ========================
         $schedule->command('ma:watch-rss')
+            ->when($appelsExternes)
             ->dailyAt('06:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
@@ -223,6 +231,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ⚠️ CGU Transentreprise : usage strictement personnel et privé.
         // ========================
         $schedule->command('listings:scrape --source=all')
+            ->when($appelsExternes)
             ->dailyAt('07:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
@@ -236,6 +245,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // JAL : nom réel disponible → taux de résolution estimé 60-70%.
         // ========================
         $schedule->command('listings:resolve-sirens --source=all --limit=200')
+            ->when($appelsExternes)
             ->dailyAt('08:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
@@ -248,6 +258,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // par la porte (ADR-011), max 300/run. Après la résolution SIREN de 08:00.
         // ========================
         $schedule->command('listings:geocode --limit=300')
+            ->when($appelsExternes)
             ->dailyAt('08:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
@@ -259,6 +270,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // CLEANUP LISTINGS — Dimanche 09:00 (vérification 404 des URLs actives)
         // ========================
         $schedule->command('listings:cleanup --source=all --limit=500')
+            ->when($appelsExternes)
             ->weeklyOn(0, '09:00') // Dimanche matin
             ->timezone('Europe/Paris')
             ->withoutOverlapping(30) // 30 min de verrou pour ~4 min de travail (500 HEAD à ~500 ms)
@@ -270,6 +282,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet)
         // ========================
         $schedule->command('decp:import --force')
+            ->when($appelsExternes)
             ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr
             ->timezone('Europe/Paris')
             ->withoutOverlapping(240) // 4 h de verrou pour ~1 h de travail (2 Go à télécharger puis importer)

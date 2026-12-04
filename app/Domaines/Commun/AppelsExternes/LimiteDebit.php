@@ -15,10 +15,44 @@ use Illuminate\Support\Sleep;
  */
 final class LimiteDebit
 {
+    public const MOTIF_APPELS_COUPES = 'appels coupés dans cet environnement (APPELS_EXTERNES_ACTIFS)';
+
     /**
      * @param  bool|null  $enConsole  null : lu sur l'application ; forcé par les tests
      */
     public function __construct(private readonly ?bool $enConsole = null) {}
+
+    /**
+     * Faux hors production : le développement partage les clés et les quotas de la production (#481).
+     */
+    public static function appelsActifs(): bool
+    {
+        return (bool) config('appels_externes.actifs');
+    }
+
+    /**
+     * Limite du service, et celle de son frontal s'il en déclare un.
+     *
+     * @param  array{par_minute: int, envois: int, pause_ms: int, espacement_ms?: int, pause_refus_ms?: int, frontal?: string}  $declaration
+     * @return non-empty-array<string, array{par_minute: int, espacement_ms?: int}>
+     */
+    public static function limites(string $service, array $declaration): array
+    {
+        $limites = [$service => [
+            'par_minute' => $declaration['par_minute'],
+            'espacement_ms' => (int) ($declaration['espacement_ms'] ?? 0),
+        ]];
+
+        if (isset($declaration['frontal'])) {
+            $frontal = config("appels_externes.frontaux.{$declaration['frontal']}");
+            $limites["frontal:{$declaration['frontal']}"] = [
+                'par_minute' => (int) $frontal['par_minute'],
+                'espacement_ms' => (int) ($frontal['espacement_ms'] ?? 0),
+            ];
+        }
+
+        return $limites;
+    }
 
     /**
      * L'appel n'est compté qu'une fois toutes ses limites libres, et dans chacune.
