@@ -8,6 +8,10 @@ return [
     |   par_minute : envois par minute, limite partagée entre app, scheduler et queue ;
     |   envois     : nombre d'envois au plus, premier compris ;
     |   pause_ms   : pause avant le deuxième envoi, doublée à chaque essai suivant.
+    | Et, au besoin :
+    |   espacement_ms : délai minimal entre deux envois. La limite par minute se compte par
+    |                   fenêtres fixes, qui laissent passer deux fois `par_minute` en quelques
+    |                   secondes à cheval sur deux fenêtres ; 60 000 / par_minute l'empêche.
     | Valeurs scalaires seulement : deploy.sh lance config:cache.
     */
 

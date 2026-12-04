@@ -477,6 +477,17 @@ test('deux appels du frontal en rafale sont séparés de l\'espacement déclaré
     Sleep::assertSequence([Sleep::for(200)->milliseconds()]);
 });
 
+test('deux appels d\'un service qui déclare un espacement sont séparés de ce délai', function (): void {
+    config(['appels_externes.services.essai.espacement_ms' => 2000]);
+    $client = new MockClient(reponsesReussies(2));
+
+    envoyerAuServiceEssai($client);
+    envoyerAuServiceEssai($client);
+
+    $client->assertSentCount(2);
+    Sleep::assertSequence([Sleep::for(2000)->milliseconds()]);
+});
+
 test('un espacement déjà écoulé ne fait pas attendre', function (): void {
     config(['appels_externes.frontaux.datagouv.espacement_ms' => 200]);
     $client = new MockClient(reponsesReussies(2));
