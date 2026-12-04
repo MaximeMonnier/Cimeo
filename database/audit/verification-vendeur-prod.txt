@@ -3,8 +3,9 @@
 
 == 2026-12-03, vers 14:25 UTC, commit c2feb02 (PR #607 déployée)
 # docker exec -u www-data laravel-inertia-app-prod php artisan scores:verifier-vendeur
-# Tâches qui ont pu écrire pendant la mesure : aucune du domaine des scores (pas encore planifié) ;
-# la commande lit seulement.
+# Tâches qui ont pu écrire pendant la mesure : dirigeants:rafraichir-cibles (à :05, de 08:00 à 15:59
+# Paris, au plus 150 cibles par passage), que lit l'âge du dirigeant ; effet négligeable sur 427 k
+# entreprises notées. Aucune tâche des scores (pas encore planifiées) ; la commande lit seulement.
 
 Vérification au 2024-12-03, ventes publiées jusqu'au 2026-12-03, barème version 1
 Candidats lus : 2546524 ; la population notée et les niveaux suivent.
@@ -37,7 +38,8 @@ traités : 426924, échecs : 0
 -- Lecture
 - Population : sur 2,55 M de candidats, 427 k sont notés. L'exclusion « trop petite » (1,83 M, sans
   salarié ni chiffre d'affaires positif) fait l'essentiel de l'écart avec l'ancien `vendeur_potentiels` :
-  c'est la définition du vendeur (METIER.md), pas une perte.
+  c'est la définition du vendeur (METIER.md), pas une perte. Population au 2024-12-03 : elle ne se
+  compare pas au stock d'aujourd'hui (bascule-scores-prod.txt, section 4).
 - Le score classe : le taux de vente monte avec la note à chaque palier (1 %, 5 %, 10 %) et suit
   l'ordre des niveaux (×2,42, ×1,44, ×1,11, ×0,66 toutes preuves ; ×4,13, ×2,51, ×0,87, ×0,25 presse
   et tribunal).

@@ -4,7 +4,11 @@
 # Lectures en base : ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < <requête>.
 
 == 1. Comparaison avant bascule — 2026-12-03, 13:10 à 13:35 UTC, commit c2feb02 (PR #607 déployée), lecture seule
-# Échantillons de 1000 clés tirées dans l'ancienne table de chaque domaine.
+# Échantillons de 1000 clés tirées dans l'ancienne table de chaque domaine : les entrants (entreprises
+# absentes de l'ancienne table) n'y figurent pas, voir section 4.
+# Tâches qui ont pu écrire pendant la mesure : dirigeants:rafraichir-cibles (à :05, de 08:00 à 15:59
+# Paris, au plus 150 cibles par passage), que lit l'âge du dirigeant du score vendeur ; effet négligeable
+# sur un échantillon de 1000. Aucune tâche des scores (pas encore planifiées).
 
 -- domaines:comparer vendeurs (SIREN tirés dans l'ancien vendeur_potentiels)
 | colonne                  | identiques | différents |
@@ -95,7 +99,8 @@ confiance 951389345, 829582634, 752503599 medium → low.
 - Verdict : écarts attendus, aucun ne contredit le nouveau code ; aucune clé en erreur. La bascule
   peut suivre.
 
-== 2. Mesure avant les premiers calculs — 2026-12-03 17:48:50 UTC, avant le déploiement de #576
+== 2. Mesure avant les premiers calculs — 2026-12-03 17:48:50 UTC (18:48:50 Paris), juste après le déploiement de #576
+# Le déploiement (18:47 Paris) ne lance aucune tâche des scores ; deploy.sh ne réchauffe que les caches.
 ventes	reprise	valos	valos_estimees	potentiels	vendeur_scores
 66427	125459	62039	62039	892995	940795
 health_status	n
@@ -138,6 +143,15 @@ vendeur_scores_orphelins	0
 valo_max_aberrante (> 500 M€)	0
 
 -- Écarts expliqués
+- vendeur_potentiels 892 995 → 1 458 379 (+565 384), alors que 707 sur 1000 anciens sortent
+  (section 1) : l'ancienne table ne partait que des entreprises qui avaient des annonces au BODACC
+  (`FROM bodacc_scan`, `app/Console/Commands/RebuildVendeurPotentielsCommand.php`) ; la nouvelle
+  population n'exige aucun signal (« Aucun signal n'est exigé pour entrer »,
+  `app/Domaines/Scores/Regles/PopulationVendeur.php`) : toute entreprise en activité d'au moins un
+  salarié ou d'un chiffre d'affaires positif entre. Les sortants sont les petites et les patrimoniales
+  de l'ancienne table, les entrants les entreprises sans annonce. Les 427 k notés de la vérification
+  (verification-vendeur-prod.txt) sont une population au 2024-12-03, avec ses limites d'historique :
+  ils ne se comparent pas au stock d'aujourd'hui.
 - vendeur_scores = potentiels hors patrimoniales (1 409 477) : un score par vendeur de la population
   (ADR-006), aucun orphelin ; l'ancien en gardait 940 795 pour 892 995 potentiels.
 - company_valuations ×24 : toute entreprise du stock qui a une base est valorisée, 50 887 lignes non
@@ -190,8 +204,9 @@ vendeur:warm	success			08:04:00	(planifié à 08:00, avant la fin de la chaîne)
 - Durée : la chaîne dépasse 11:37 (10:16 à 10:32 les nuits du 1er au 3) ; la lecture des dépôts du
   BODACC rattrape l'historique (position au 2025-10-04, `taches_avancement`, au plus 365 jours par
   passage) et le géocodage rattrape dix nuits manquées : les deux raccourciront une fois à jour.
-- Heure de fin au-delà de 08:00 : `vendeur:warm` est passé avant les scores. Il est désormais vérifié
-  tous les quarts d'heure et part après chaque fin de chaîne (`WarmVendeursCommand::aRelancer()`,
-  même ticket).
+- Heure de fin au-delà de 08:00 : `vendeur:warm` est passé avant les scores, et `cessions:warm-marche`
+  (11:50), qui somme `company_valuations`, peut passer avant `scores:valoriser`. Les trois réchauffages
+  qui suivent la chaîne sont désormais vérifiés tous les quarts d'heure et partent après chaque fin
+  de chaîne (`app/Support/ApresChaineDeNuit.php`, même ticket).
 - Verdict : la bascule est faite et ses premiers calculs sont justes (sections 2 à 4) ; le recalcul de
   nuit des scores attend #610.
