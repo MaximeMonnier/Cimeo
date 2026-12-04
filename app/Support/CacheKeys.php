@@ -318,7 +318,7 @@ final class CacheKeys
 
     const CARTE_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (opportunités + vendeurs)
 
-    /** 26 h > l'intervalle (24 h) de `vendeur:warm` (08:00) — cold path jusqu'à ~96 s. */
+    /** 26 h > l'intervalle (24 h au plus) de `vendeur:warm`, lancé après la chaîne de nuit — cold path jusqu'à ~96 s. */
     const VENDEUR_REBUILD_TTL = 93600;
 
     /** Stock SIRENE — miroir de `SireneRepository::CACHE_TTL` (qui garde le sien, ses clés lui appartenant). */

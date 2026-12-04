@@ -914,7 +914,7 @@ class VendeurRepository
     {
         $cacheKey = CacheKeys::vendeurAnalyse($famille);
 
-        // TTL 26 h > l'intervalle (24 h) de `vendeur:warm` (08:00) → le cold path (~2,7 s) ne
+        // TTL 26 h > l'intervalle (24 h au plus) de `vendeur:warm`, après la chaîne de nuit → le cold path (~2,7 s) ne
         // réapparaît pas entre deux réchauffages. Warm ~2 ms.
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             // 1. Distribution des 4 niveaux + confiance.

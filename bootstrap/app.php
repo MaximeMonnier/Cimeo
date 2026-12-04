@@ -51,7 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // lecture au plus par stock et par nuit, plus le téléchargement : environ 40 min pour les 15 Go du
         // RNE). Enfin les scores, sur la qualification et les comptes du jour : ventes, marque « fragile »,
         // valorisation, score reprise, population et score vendeur ; chaque écriture périme les pages qui
-        // les lisent, que `vendeur:warm` réchauffe à 08:00. Chaque tâche a sa ligne dans `cron_runs`.
+        // les lisent, que `vendeur:warm` réchauffe après la fin de la chaîne. Chaque tâche a sa ligne dans `cron_runs`.
         // Verrou de 12 h pour les passages de rattrapage, le chargement mensuel du fichier SIRENE
         // (plusieurs heures) et une nuit qui cumule les stocks. Une chaîne longue croise les appels au RNE
         // (à :05 de chaque heure dès 02:00) : `bodacc_scan` ne s'y écrit que par `UPDATE … WHERE siren`,
@@ -65,12 +65,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ taches:enchainer nuit COMPLETED at '.now()));
 
         // ========================
-        // RÉCHAUFFAGE CACHE Module Vendeur — 08:00
-        // Après la chaîne de nuit (01:15), dont les scores périment les pages du module (ADR-016) :
-        // les recalcule hors requête HTTP. TTL caches = 26 h > l'intervalle (24 h).
+        // RÉCHAUFFAGE CACHE Module Vendeur — au quart d'heure qui suit la fin de la chaîne de nuit
+        // La chaîne (01:15), dont les scores périment les pages du module (ADR-016), finit entre 02:00 et
+        // midi selon les nuits (#576) : une heure fixe passerait avant elle. Vérifié tous les quarts
+        // d'heure, lancé une fois après chaque fin de chaîne, et au moins toutes les 24 h
+        // (`WarmVendeursCommand::aRelancer()`). TTL caches = 26 h > l'intervalle (24 h au plus).
         // ========================
         $schedule->command('vendeur:warm')
-            ->dailyAt('08:00')
+            ->everyFifteenMinutes()
+            ->when(fn (): bool => \App\Console\Commands\WarmVendeursCommand::aRelancer())
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
