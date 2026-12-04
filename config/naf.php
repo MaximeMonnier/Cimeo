@@ -21,7 +21,7 @@
 // `dirname(__DIR__)`, pas `base_path()` : les fichiers de config sont chargés avant que le
 // conteneur ne soit disponible.
 $familles = json_decode(
-    file_get_contents(dirname(__DIR__) . '/resources/naf/familles.json'),
+    file_get_contents(dirname(__DIR__).'/resources/naf/familles.json'),
     true,
     512,
     JSON_THROW_ON_ERROR   // ⚠️ Sans ça, un JSON cassé donnerait `familles => []` en silence,
@@ -173,12 +173,12 @@ return [
     'familles' => array_combine(
         array_column($familles['familles'], 'slug'),
         array_map(fn ($f) => [
-            'label'         => $f['label'],
-            'color'         => $f['color'],
-            'naf_filter'    => $f['naf_filter'],
-            'prefixes'      => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
+            'label' => $f['label'],
+            'color' => $f['color'],
+            'naf_filter' => $f['naf_filter'],
+            'prefixes' => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
             'legacy_labels' => $f['legacy_labels'] ?? [],
-            'expands_from'  => $f['expands_from'] ?? [],
+            'expands_from' => $f['expands_from'] ?? [],
         ], $familles['familles'])
     ),
 

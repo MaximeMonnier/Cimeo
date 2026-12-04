@@ -48,12 +48,12 @@ class NafSlugsReferencesTest extends TestCase
             $contenu = file_get_contents($chemin);
 
             foreach ($disparus as $slug) {
-                if (! preg_match_all("/['\"]" . preg_quote($slug, '/') . "['\"]/", $contenu, $m, PREG_OFFSET_CAPTURE)) {
+                if (! preg_match_all("/['\"]".preg_quote($slug, '/')."['\"]/", $contenu, $m, PREG_OFFSET_CAPTURE)) {
                     continue;
                 }
 
                 foreach ($m[0] as [, $offset]) {
-                    $ligne     = substr_count(substr($contenu, 0, $offset), "\n") + 1;
+                    $ligne = substr_count(substr($contenu, 0, $offset), "\n") + 1;
                     $fautifs[] = sprintf('%s:%d → %s', $this->relatif($chemin), $ligne, $slug);
                 }
             }
@@ -61,8 +61,8 @@ class NafSlugsReferencesTest extends TestCase
 
         $this->assertSame([], $fautifs, sprintf(
             "%d référence(s) à un slug de famille DISPARU :\n  %s\n\n"
-            . "Ces familles ont été éclatées. Remplacer par les familles issues du split — "
-            . "une comparaison stricte sur un slug disparu ne lève rien.",
+            .'Ces familles ont été éclatées. Remplacer par les familles issues du split — '
+            .'une comparaison stricte sur un slug disparu ne lève rien.',
             count($fautifs),
             implode("\n  ", $fautifs)
         ));
@@ -91,7 +91,7 @@ class NafSlugsReferencesTest extends TestCase
      */
     public function test_les_listes_de_familles_ne_citent_que_des_slugs_reels(): void
     {
-        $connus  = array_keys(config('naf.familles', []));
+        $connus = array_keys(config('naf.familles', []));
         $fautifs = [];
 
         foreach ($this->fichiers() as $chemin) {
@@ -115,7 +115,7 @@ class NafSlugsReferencesTest extends TestCase
                     continue;
                 }
 
-                $reels    = array_values(array_intersect($valeurs, $connus));
+                $reels = array_values(array_intersect($valeurs, $connus));
                 $inconnus = array_values(array_diff($valeurs, $connus));
 
                 // Seuil : c'est une liste de familles si la majorité de ses valeurs en sont.
@@ -125,7 +125,7 @@ class NafSlugsReferencesTest extends TestCase
                 }
 
                 foreach ($inconnus as $valeur) {
-                    $ligne     = substr_count(substr($code, 0, $blocs[0][$i][1]), "\n") + 1;
+                    $ligne = substr_count(substr($code, 0, $blocs[0][$i][1]), "\n") + 1;
                     $fautifs[] = sprintf('%s:~%d → %s', $this->relatif($chemin), $ligne, $valeur);
                 }
             }
@@ -133,7 +133,7 @@ class NafSlugsReferencesTest extends TestCase
 
         $this->assertSame([], $fautifs, sprintf(
             "%d valeur(s) inconnue(s) dans une liste de familles :\n  %s\n\n"
-            . "Ces branches sont MORTES — `in_array(..., true)` ne matchera jamais.",
+            .'Ces branches sont MORTES — `in_array(..., true)` ne matchera jamais.',
             count($fautifs),
             implode("\n  ", $fautifs)
         ));
@@ -167,6 +167,6 @@ class NafSlugsReferencesTest extends TestCase
 
     private function relatif(string $chemin): string
     {
-        return str_replace(base_path() . '/', '', $chemin);
+        return str_replace(base_path().'/', '', $chemin);
     }
 }
