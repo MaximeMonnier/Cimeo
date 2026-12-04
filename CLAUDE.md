@@ -146,7 +146,7 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 - Textes SIRENE `[ND]` ou `[NON-DIFFUSIBLE]` : écrits vides par le nouveau code ; une ancienne valeur
   passe par `cleanText()` (`resources/js/lib/utils.ts`) avant affichage.
 - `decp:import` ne rattache que les SIREN déjà présents dans `companies` : créer les lignes avant d'importer. Dirigeants et comptes se rangent par SIREN et se rattachent chaque nuit (ADR-015).
-- Hors prod, appels externes coupés (`appels_externes.actifs`) : la dev partageait les quotas de la prod (#481). Tâche planifiée appelant dehors : `->when($appelsExternes)`.
+- Hors prod, appels externes coupés (`appels_externes.actifs`) : la dev partage les quotas prod (#481). Tâche planifiée vers un service à quota : `->when($appelsExternes)`.
 
 ## Avant de rendre la main
 
