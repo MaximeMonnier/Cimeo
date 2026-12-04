@@ -204,7 +204,7 @@ final class CacheKeys
     const MA_NEWS_STATS = 'ma_news.stats.v1';
 
     // ── Module Cessions ──────────────────────────────────────────────────────────────────
-    // Les 6 premières sont purgées par `cessions:warm-marche` (11h50).
+    // Les 6 premières sont purgées par `cessions:warm-marche` (après la chaîne de nuit).
 
     const CESSIONS_COMPARAISON_YEARS = 'module_cessions_comparaison_years.v4';
 

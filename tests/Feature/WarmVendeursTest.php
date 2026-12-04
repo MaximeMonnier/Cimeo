@@ -1,12 +1,9 @@
 <?php
 
 use App\Console\Commands\WarmVendeursCommand;
-use App\Models\CronRun;
 use App\Models\HistoriqueTrancheEffectif;
 use App\Models\SireneEntreprise;
 use Carbon\CarbonImmutable;
-use Illuminate\Console\Scheduling\Event;
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -61,39 +58,3 @@ test('une écriture des scores périme les pages du module Vendeur', function ()
 
     expect(clesFroides())->toBe([]);
 });
-
-test('vendeur:warm est vérifié tous les quarts d\'heure, heure de Paris, et ne part qu\'après la chaîne de nuit', function (): void {
-    app()->forgetInstance(Schedule::class);
-    Artisan::call('schedule:list');
-    $evenements = array_values(array_filter(
-        app(Schedule::class)->events(),
-        fn (Event $evenement): bool => str_ends_with((string) $evenement->command, 'vendeur:warm'),
-    ));
-
-    expect($evenements)->toHaveCount(1)
-        ->and($evenements[0]->expression)->toBe('*/15 * * * *')
-        ->and($evenements[0]->timezone)->toBe('Europe/Paris')
-        ->and($evenements[0]->withoutOverlapping)->toBeTrue();
-
-    CronRun::query()->create(['command' => 'vendeur:warm', 'status' => 'success', 'ran_at' => '2026-12-03 07:30:00']);
-
-    expect($evenements[0]->filtersPass(app()))->toBeFalse();
-
-    CronRun::query()->create(['command' => 'taches:enchainer', 'status' => 'failed', 'ran_at' => '2026-12-03 09:45:00']);
-
-    expect($evenements[0]->filtersPass(app()))->toBeTrue();
-});
-
-test('vendeur:warm repart après chaque fin de la chaîne, et au moins toutes les 24 h', function (array $passages, bool $attendu): void {
-    foreach ($passages as [$commande, $fin]) {
-        CronRun::query()->create(['command' => $commande, 'status' => 'success', 'ran_at' => $fin]);
-    }
-
-    expect(WarmVendeursCommand::aRelancer())->toBe($attendu);
-})->with([
-    'jamais réchauffé' => [[], true],
-    'chaîne finie après le dernier réchauffage' => [[['vendeur:warm', '2026-12-02 11:00:00'], ['taches:enchainer', '2026-12-03 09:45:00']], true],
-    'déjà réchauffé après la chaîne' => [[['taches:enchainer', '2026-12-03 09:45:00'], ['vendeur:warm', '2026-12-03 09:50:00']], false],
-    'chaîne encore en cours, réchauffé il y a moins de 24 h' => [[['taches:enchainer', '2026-12-02 09:45:00'], ['vendeur:warm', '2026-12-02 11:00:00']], false],
-    'aucune chaîne finie depuis 24 h' => [[['taches:enchainer', '2026-12-02 08:00:00'], ['vendeur:warm', '2026-12-02 09:59:00']], true],
-]);

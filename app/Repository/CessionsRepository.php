@@ -735,7 +735,7 @@ class CessionsRepository
     // Calcul + Cache::remember déplacés des contrôleurs SyntheseController /
     // ComparaisonController vers le repository (zéro agrégation
     // dans le controller). Réchauffés hors requête HTTP par `cessions:warm-marche`
-    // (cron 11:50).
+    // (après la chaîne de nuit).
 
     /**
      * TTL des caches Synthèse + Comparaison = 26 h (> 2× l'intervalle quotidien du

@@ -16,7 +16,7 @@ use Inertia\Response;
  * Tout le calcul et le Cache::remember vivent dans `CessionsRepository`
  * (zéro agrégation dans le
  * controller). Le controller ne fait plus que valider l'année et déléguer.
- * Les caches sont réchauffés hors requête HTTP par `cessions:warm-marche` (cron 11:50).
+ * Les caches sont réchauffés hors requête HTTP par `cessions:warm-marche` (après la chaîne de nuit).
  */
 class SyntheseController extends Controller
 {

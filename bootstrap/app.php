@@ -66,14 +66,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // RÉCHAUFFAGE CACHE Module Vendeur — au quart d'heure qui suit la fin de la chaîne de nuit
-        // La chaîne (01:15), dont les scores périment les pages du module (ADR-016), finit entre 02:00 et
-        // midi selon les nuits (#576) : une heure fixe passerait avant elle. Vérifié tous les quarts
-        // d'heure, lancé une fois après chaque fin de chaîne, et au moins toutes les 24 h
-        // (`WarmVendeursCommand::aRelancer()`). TTL caches = 26 h > l'intervalle (24 h au plus).
+        // La chaîne (01:15), dont les scores périment les pages du module (ADR-016), n'a pas d'heure de
+        // fin fixe : vérifié tous les quarts d'heure, lancé une fois après chaque fin de chaîne, et au
+        // moins toutes les 24 h (`ApresChaineDeNuit`). TTL caches = 26 h > l'intervalle (24 h au plus).
         // ========================
         $schedule->command('vendeur:warm')
             ->everyFifteenMinutes()
-            ->when(fn (): bool => \App\Console\Commands\WarmVendeursCommand::aRelancer())
+            ->when(fn (): bool => \App\Support\ApresChaineDeNuit::aRelancer('vendeur:warm'))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
@@ -104,12 +103,14 @@ return Application::configure(basePath: dirname(__DIR__))
         }
 
         // ========================
-        // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
-        // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
+        // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — après la fin de la chaîne de nuit
+        // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP, une fois après chaque
+        // fin de chaîne et au moins toutes les 24 h (`ApresChaineDeNuit`).
         // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
         $schedule->command('cessions:warm-analyse')
-            ->dailyAt('11:45')
+            ->everyFifteenMinutes()
+            ->when(fn (): bool => \App\Support\ApresChaineDeNuit::aRelancer('cessions:warm-analyse'))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
@@ -117,14 +118,16 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ cessions:warm-analyse COMPLETED at '.now()));
 
         // ========================
-        // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
-        // Après la chaîne de nuit (01:15). Synthèse cold ~26 s (computeStats
+        // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — après la fin de la chaîne de nuit
+        // Une fois après chaque fin de chaîne, dont `scores:valoriser` change les sommes de
+        // `company_valuations`, et au moins toutes les 24 h (`ApresChaineDeNuit`). Synthèse cold ~26 s (computeStats
         // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
         // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
         // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais.
         // ========================
         $schedule->command('cessions:warm-marche')
-            ->dailyAt('11:50')
+            ->everyFifteenMinutes()
+            ->when(fn (): bool => \App\Support\ApresChaineDeNuit::aRelancer('cessions:warm-marche'))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
