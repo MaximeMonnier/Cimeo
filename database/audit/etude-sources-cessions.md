@@ -193,7 +193,8 @@ la vente (`METIER.md`, Entreprise qui a vendu) utilise, alors que les nouvelles 
 Le marché des entreprises à vendre hors procédure n'est pas atteignable gratuitement : ses
 annonces sont anonymes et leur réutilisation commerciale est interdite partout où elle a été lue.
 Le module Cessions ne peut donc montrer, sans accord ni budget, que des ventes faites (BODACC A) ;
-un écran d'offres de reprise ne peut venir que d'Actify, sous accord, et du BODACC.
+un écran d'offres de reprise ne peut venir que d'Actify et du BODACC ; pour Actify, sous accord
+s'il est montré à des tiers (décision 2).
 
 ## Décision
 
