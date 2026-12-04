@@ -257,7 +257,8 @@ test('l\'identité écrite porte sa provenance', function (): void {
     $entreprise = entrepriseLue();
 
     expect($entreprise->identite_source)->toBe('sirene')
-        ->and($entreprise->identite_maj_le->toDateTimeString())->toBe('2026-11-21 10:00:00');
+        // Heure de l'écriture, après les deux appels que l'espacement de l'INSEE sépare.
+        ->and($entreprise->identite_maj_le->toDateTimeString())->toBe(Date::now()->toDateTimeString());
 });
 
 test('une entreprise présente, retirée comprise, est rendue sans appel', function (bool $retiree): void {
