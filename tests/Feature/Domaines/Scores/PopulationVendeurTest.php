@@ -85,8 +85,3 @@ test('la société de détention se reconnaît à sa catégorie juridique ou à 
     'autre NAF' => ['5710', '64.19Z', false],
     'rien' => [null, null, false],
 ]);
-
-test('les listes de détention de l\'ancien code sont celles de la règle', function (): void {
-    expect(App\Support\SocietePatrimoniale::FORMES_DE_DETENTION)->toBe(SocieteDeDetention::FORMES)
-        ->and(App\Support\SocietePatrimoniale::NAF_DE_DETENTION)->toBe(SocieteDeDetention::NAF);
-});

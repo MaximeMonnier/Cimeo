@@ -76,8 +76,8 @@ export function getLevelBadgeClass(level: string): string {
 
 /**
  * Libellés lisibles des niveaux, pour les DEUX échelles de la plateforme :
- *   – score M&A / opportunité (`excellent`…`low`, cf. OpportunityScorer) ;
- *   – probabilité de cession du Module Vendeur (`tres_probable`…`faible`, cf. VendeurScorer).
+ *   – score M&A / opportunité (`excellent`…`low`, cf. `NiveauOpportunite`) ;
+ *   – probabilité de cession du Module Vendeur (`tres_probable`…`faible`, cf. `ScoreVendeur`).
  * Source unique — ne pas redéfinir de table de libellés en local dans une page/composant.
  */
 export const LEVEL_LABELS: Record<string, string> = {

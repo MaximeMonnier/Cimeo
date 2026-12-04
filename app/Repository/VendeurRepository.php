@@ -145,7 +145,7 @@ class VendeurRepository
 
         // Sociétés de détention (SCI, holdings) écartées PAR DÉFAUT — 23,3 % du périmètre et 77 %
         // des « très probables ». Opt-in `include_patrimonial`, jamais une exclusion en dur :
-        // le critère se trompe parfois et doit rester rappelable. Cf. `App\Support\SocietePatrimoniale`.
+        // le critère se trompe parfois et doit rester rappelable. Cf. `App\Domaines\Scores\Regles\SocieteDeDetention`.
         if (empty($filters['include_patrimonial'])) {
             $query->where('is_patrimonial', 0);
         }

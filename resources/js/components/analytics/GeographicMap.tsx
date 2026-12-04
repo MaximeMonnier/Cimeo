@@ -60,7 +60,7 @@ interface CompanyMapData {
  * ⚠️ La couleur et le badge d'un même popup doivent en sortir : l'un lisant `level` et l'autre
  * `score`, ils se contredisaient. Et c'est le SCORE qui tranche, pas le niveau stocké — ce
  * dernier peut précéder un changement de bornes (mesuré : 39,7 % des lignes avant
- * `scoring:recompute-levels`), et afficherait « Moyen » à côté d'un franc 78/100.
+ * `scores:recalculer-niveaux`), et afficherait « Moyen » à côté d'un franc 78/100.
  */
 function resolveLevel(score: number | null): ScoreLevel | null {
     return getLevelFromScore(score);
