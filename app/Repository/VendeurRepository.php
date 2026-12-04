@@ -724,7 +724,7 @@ class VendeurRepository
             ->where('siren', $siren)
             ->where('type_annonce', 'modification')
             ->where('date_publication', '>=', now()->subMonths(36)->format('Y-m-d'))
-            // ⚠️ Même garde de casse que `DissolutionAmiableCriterion` : sans elle, le score
+            // ⚠️ Garde de casse : sans elle, l'ancien score vendeur (retiré en #577)
             //    accordait ses 12 points pendant que la fiche n'affichait aucune dissolution.
             ->where(function ($q) {
                 $q->whereRaw('LOWER(bodacc_raw) LIKE ?', ['%dissolution%'])

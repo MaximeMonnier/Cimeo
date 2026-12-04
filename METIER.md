@@ -294,6 +294,11 @@ Validée par l'utilisateur le 2026-11-03.
 
 ### Dans le code avant le lot 8
 
+> Écrit avant le lot 8 (#567) : cette section décrit l'ancien code, supprimé depuis. Les notes se calculent
+> désormais dans `app/Domaines/Scores/` (ADR-016 de `DECISIONS.md`) ; les écarts levés sont dits plus bas. Une
+> commande de preuve qui vise un fichier supprimé se relance sur le dernier commit qui le portait :
+> `git grep -n <motif> 641cabd -- <fichier>`.
+
 - Un vendeur potentiel est un SIREN qui a au moins une annonce BODACC de modification
   (`type_annonce = 'modification'` : dirigeant, capital, siège, activité…) publiée depuis 24 mois,
   seuil en date, sur l'année de scan en cours et les deux précédentes —
@@ -466,6 +471,11 @@ La règle est écrite une fois dans `app/Domaines/Scores/Regles/` (ADR-016) ; le
 ## Entreprise qui a vendu
 
 ### Dans le code avant le lot 8
+
+> Écrit avant le lot 8 (#567) : cette section décrit l'ancien code, supprimé depuis. Les notes se calculent
+> désormais dans `app/Domaines/Scores/` (ADR-016 de `DECISIONS.md`) ; les écarts levés sont dits plus bas. Une
+> commande de preuve qui vise un fichier supprimé se relance sur le dernier commit qui le portait :
+> `git grep -n <motif> 641cabd -- <fichier>`.
 
 - Aucune règle ne dit qu'une entreprise a vendu : ni colonne, ni drapeau lu comme une vente faite —
   `git grep -n -i -E "a_vendu|has_sold|is_sold|deja_cede|already_sold|sold_at|cede_le" -- app database/migrations`

@@ -85,7 +85,7 @@ class NafSlugsReferencesTest extends TestCase
      *    `is_pme`…), et un test bruyant finit désactivé.
      *
      * ⚠️ Il ne voit que ce qui EXISTE. Une famille jamais citée ne peut pas lui apparaître :
-     *    l'oubli se garde ailleurs, par l'exhaustivité vérifiée dans `CriteresVocabulaireTest`.
+     *    l'oubli n'est gardé par aucun test : aucun barème ne liste aujourd'hui les familles (ADR-016).
      *
      * @test
      */

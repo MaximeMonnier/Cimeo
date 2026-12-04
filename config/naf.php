@@ -191,7 +191,7 @@ return [
     // déjà en circulation : un signet portant le libellé doit s'étendre comme celui portant le slug.
     'familles_historiques' => $familles['familles_historiques'] ?? [],
 
-    // Scores M&A d'attractivité sectorielle (0-30) — critère `SectorCriterion`, 30 pts du score.
+    // Scores M&A d'attractivité sectorielle (0-30) — critère secteur du score reprise (`App\Domaines\Scores\Regles\Reprise\Secteur`), 30 pts du score.
     //
     // ⚠️ Indexés par PRÉFIXE, comme les familles, et résolus par la MÊME règle : le préfixe le
     //    plus long gagne. Un mapping par division ne pouvait pas suivre un classement à 4

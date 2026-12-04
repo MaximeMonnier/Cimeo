@@ -100,9 +100,8 @@ export function getLevelLabel(level?: string | null): string | null {
 /**
  * Zone de cession d'un dirigeant, d'après son âge.
  *
- * Miroir de `App\Support\AgeDirigeant` (seuils 55/60/70), partagés avec `AgeDirigeantCriterion` —
- * le critère le plus lourd du score vendeur (30 pts / 100). Une ligne affiche donc l'âge sur la
- * même échelle que celle qui a produit son score.
+ * Miroir de `App\Support\AgeDirigeant` (seuils 55/60/70). L'âge ne donne aucun point au score vendeur
+ * (ADR-016) : il reste lu et montré.
  *
  * ⚠️ NE PAS caler ces seuils sur le panneau « Profil d'âge des repreneurs » du Module Cessions :
  *    il mesure l'âge des ACHETEURS (41 ans de moyenne), pas des cédants.
