@@ -126,6 +126,15 @@ test('l\'annonce est officielle dès qu\'une annonce active vient du JAL ou du g
     'une autre puis le greffe' => [['transentreprise', 'greffe'], 'officielle'],
 ]);
 
+test('chaque source officielle est une source d\'annonce réellement collectée', function (): void {
+    // Lue chez la commande qui écrit `listings.source` : une source disparue ne lèverait rien, le bonus officiel tomberait en silence.
+    preg_match('/\$validSources\s*=\s*\[(.*?)\]/s', (string) file_get_contents(base_path('app/Console/Commands/ScrapeListingsCommand.php')), $liste);
+    preg_match_all('/\'([a-z_]+)\'/', $liste[1] ?? '', $sources);
+
+    expect($sources[1])->not->toBeEmpty()
+        ->and(array_diff(ScoreVendeur::SOURCES_OFFICIELLES, $sources[1]))->toBe([]);
+});
+
 test('la note donne une recommandation par niveau', function (): void {
     $recommandations = array_map(
         fn (array $remplace): string => noteDuBareme($remplace)->recommandation,

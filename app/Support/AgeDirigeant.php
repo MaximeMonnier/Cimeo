@@ -13,7 +13,7 @@ namespace App\Support;
  *    inverserait le signal.
  *
  * Les seuils ci-dessous décrivent le CÉDANT, et viennent de l'ancien critère du score vendeur
- * (`AgeDirigeantCriterion`). Le poids de l'âge est celui de l'ADR-016 : aucun point dans le barème
+ * (`AgeDirigeantCriterion`, retiré en #577). Le poids de l'âge est celui de l'ADR-016 : aucun point dans le barème
  * (`App\Domaines\Scores\Regles\ScoreVendeur`), l'âge n'étant pas mesurable sur le passé ; il reste lu et montré.
  *
  * Deux usages :
@@ -35,7 +35,7 @@ final class AgeDirigeant
     /**
      * Bornes de plausibilité. `company_officers.birth_date` va de 1900 à 2023 : on y trouve des
      * dates de naissance d'entreprises (personnes morales mal typées) et des saisies aberrantes.
-     * Mêmes bornes que `AgeDirigeantCriterion`, qui écarte ces valeurs du scoring.
+     * Mêmes bornes que l'ancien critère d'âge du score vendeur.
      */
     public const MIN_PLAUSIBLE = 18;
 

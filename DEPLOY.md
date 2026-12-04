@@ -176,10 +176,6 @@ fi
 
 ## Déploiement avec changement de classement NAF
 
-> ⚠️ **Depuis la bascule des scores (#576), ne pas lancer les commandes des étapes 3 et 4** (`vendeur:rebuild-potentiels`,
-> `scoring:calculate`, `vendeur:calculate-scores`) : elles écrivent hors du domaine des scores, dont la chaîne de nuit
-> réécrit la famille et les scores de `vendeur_potentiels`. Cette section est reprise par #577.
-
 > À suivre **en plus** de `./deploy.sh` quand la livraison touche `resources/naf/familles.json`,
 > `config/naf.php` ou `NafService`. La famille est **calculée une fois puis STOCKÉE** : changer la
 > règle dans le code ne met pas à jour ce qui est déjà écrit, et les filtres portant les nouvelles
@@ -193,7 +189,7 @@ docker exec laravel-inertia-db-prod mysqldump -uroot -p"$DB_ROOT_PASSWORD" --sin
 ```
 
 ⚠️ **Non négociable** : `BINLOG_EXPIRE` est réglé à 2 jours (`docker-compose.prod.yml`), la fenêtre
-de restauration point-in-time est donc courte. Et le retour arrière n'est propre qu'avant l'étape 3
+de restauration point-in-time est donc courte. Et le retour arrière n'est propre qu'avant l'étape 2
 (voir plus bas).
 
 Empreinte à comparer après coup :
@@ -226,74 +222,11 @@ docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -
 
 `naf:recompute-familles` ne traite plus `sirene_entreprises` (ADR-013) : le stock des entreprises actives se reclasse en rechargeant le fichier de l'INSEE. Pour l'appliquer sans attendre le mois suivant, dans un `screen` / `tmux` (plusieurs heures), hors du passage de la chaîne de nuit (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan identite:charger-stock-sirene --depuis-le-debut` (en `www-data`, propriétaire des fichiers du volume ; un chargement déjà en cours refuse le second). `naf:recompute-familles` n'existe plus (#576) : la chaîne de nuit recopie dans `vendeur_potentiels` la famille de l'identité.
 
-### 3. Reconstruire la table précalculée des vendeurs
+### 3. Scores
 
-⚠️ **APRÈS l'étape 4, pas avant** — ou alors relancer cette commande une seconde fois derrière.
-`vendeur:rebuild-potentiels` **fige** le score M&A dans sa table (`MAX(os.score) AS
-opportunity_score`) : lancé avant `scoring:calculate --force`, il recopie les **anciens** scores, et
-la page Module Vendeur > Vendeurs, son filtre « a un score » et son tri par score affichent des
-valeurs périmées jusqu'au cron de 00h45. Constaté en production le 18/08/2026, en suivant l'ordre
-que ce fichier donnait alors.
+Rien à lancer. Les tâches `scores:*` de la chaîne de nuit recalculent chaque ligne dont les entrées ont changé ; un déploiement qui change une règle de score ou un barème de `config/naf.php` incrémente la `VERSION` de la règle, et la nuit suivante recalcule toutes les lignes qu'elle note (ADR-016). Pour l'appliquer sans attendre, hors du passage de la chaîne (01:15, voir `cron_runs`) : `docker exec -u www-data laravel-inertia-app-prod php artisan scores:valoriser`, puis `scores:calculer-reprise`, puis `scores:calculer-vendeurs`, puis `vendeur:warm`.
 
-```bash
-docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
-```
-
-La plus sûre des quatre : construction dans `vendeur_potentiels_new`, `RENAME` atomique, refus du
-swap si l'agrégation est vide. En cas de crash, la table en service est intacte et **il n'y a rien à
-nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handle()`. Vérifié en créant
-les deux tables résiduelles avant de relancer : reconstruction normale, résidus supprimés.
-
-⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** (passage de rattrapage de
-`taches:enchainer nuit`, reprise de données) : la table est un instantané et les chiffres du Module Vendeur
-restent ceux du dernier rebuild jusqu'à 00h45 — cf. `CLAUDE.md` §8.5.
-
-À lancer hors heure de pointe : le `RENAME` prend un verrou de métadonnées exclusif et attend les
-lectures en cours.
-
-### 4. Recalculer les scores M&A
-
-```bash
-docker exec laravel-inertia-app-prod php artisan scoring:calculate --force
-# ⚠️ puis RE-figer les scores frais dans la table vendeurs (cf. étape 3)
-docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
-```
-
-⚠️ **`--force` est obligatoire ici**, et c'est la commande qu'on oublie. Sans elle,
-`scoring:calculate` (y compris le cron de 00h00) fait `doesntHave('opportunityScore')` : les
-entreprises déjà scorées gardent **définitivement** leur ancien score sectoriel. Tout changement de
-`config/naf.php` → clé `scores` reste alors sans effet sur le stock.
-
-### `vendeur:calculate-scores --force` — **conditionnel, jamais systématique**
-
-⚠️ **Ne PAS l'inclure dans la procédure de déploiement par défaut** : mesuré en production le
-19/08/2026, **1 h 07 pour 226 155 SIREN** (~56 SIREN/s). Et il est déjà planifié — cron hebdomadaire
-du **dimanche 22h**, qui rattrape seul toute dérive.
-
-Une seule question à se poser : **ce déploiement change-t-il une règle de scoring vendeur ?**
-(barème de `SecteurCessionCriterion`, seuils d'`AgeDirigeant`, ajout ou correctif d'un critère.)
-
-- **Non** → ne rien lancer. C'est le cas de la plupart des déploiements.
-- **Oui, et l'écart peut attendre dimanche** → ne rien lancer non plus.
-- **Oui, et il faut que ce soit visible tout de suite** → le lancer, mais **seul et hors
-  déploiement** : il rebat le classement de la page Vendeurs, et doit être suivi de
-  `vendeur:rebuild-potentiels` (sinon la table garde les anciens scores jusqu'à 00h45).
-
-⚠️ **Le chantier NAF d'août 2026 relevait du premier cas**, et c'est ce qui avait été écrit ici :
-en rejouant l'ancienne règle contre la nouvelle sur les **1 580 codes du golden**, **0 code changeait
-de score vendeur**. Ne pas lire cette mesure comme une règle générale — elle valait pour ce
-déploiement-là.
-
-⚠️ Il l'a préservé **y compris dans son défaut** : 5 des 9 entrées de ce critère n'ont jamais
-correspondu à une famille (c'étaient des libellés de *division*), si bien que commerce, industrie,
-BTP et santé scorent 3/10 depuis toujours — 39 221 vendeurs. Dette **antérieure** au chantier,
-documentée en `CLAUDE.md` §9. La corriger rescore 39 k entreprises : **ne pas la mêler à ce
-déploiement**.
-
-**Pas de `valuation:calculate` non plus** : les barèmes ont été *déplacés* dans `config/naf.php`,
-pas modifiés, et ils sont indexés par **division** — que le chantier n'a pas touchée.
-
-### 5. Caches
+### 4. Caches
 
 ```bash
 docker exec laravel-inertia-app-prod php artisan cache:clear
@@ -308,7 +241,7 @@ classe `Warm*` (`git grep -l 'class Warm' app/Console/Commands`) doit porter un 
 `cache:clear` couvre les clés paramétrées non versionnées (`carte.actives_count.*`, TTL 24 h) qu'un
 bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deploy.sh`.
 
-### 6. Vérifier
+### 5. Vérifier
 
 À lancer une fois le chargement de l'étape 2 terminé (`cron_runs`) : avant, `sirene_entreprises` garde les anciennes familles.
 

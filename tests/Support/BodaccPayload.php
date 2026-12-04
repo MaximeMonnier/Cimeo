@@ -177,7 +177,7 @@ final class BodaccPayload
 
     /**
      * ⚠️ Forme réelle du champ : une chaîne JSON DANS le JSON. C'est ce double encodage qui oblige
-     * `DissolutionAmiableCriterion` et `VendeurRepository::getDissolutionDetail()` à décoder deux fois.
+     * l'ancien critère de dissolution (retiré en #577) et `VendeurRepository::getDissolutionDetail()` à décoder deux fois.
      */
     public static function modificationsGenerales(string $descriptif): string
     {

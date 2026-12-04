@@ -32,7 +32,7 @@ class CompanyValuation extends Model
 
     protected static function booted(): void
     {
-        // L'ancien `valuation:calculate`, plus planifié, sort en #577 : d'ici là, il n'écrit plus de ligne sans SIREN.
+        // Une valorisation créée depuis son entreprise seule (fabrique, données de dev) reçoit le SIREN de celle-ci.
         static::saving(function (self $valorisation): void {
             if ($valorisation->siren === null && $valorisation->company_id !== null) {
                 $valorisation->siren = Company::withTrashed()->whereKey($valorisation->company_id)->value('siren');

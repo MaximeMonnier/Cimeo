@@ -145,7 +145,7 @@ class VendeurRepository
 
         // Sociétés de détention (SCI, holdings) écartées PAR DÉFAUT — 23,3 % du périmètre et 77 %
         // des « très probables ». Opt-in `include_patrimonial`, jamais une exclusion en dur :
-        // le critère se trompe parfois et doit rester rappelable. Cf. `App\Support\SocietePatrimoniale`.
+        // le critère se trompe parfois et doit rester rappelable. Cf. `App\Domaines\Scores\Regles\SocieteDeDetention`.
         if (empty($filters['include_patrimonial'])) {
             $query->where('is_patrimonial', 0);
         }
@@ -724,7 +724,7 @@ class VendeurRepository
             ->where('siren', $siren)
             ->where('type_annonce', 'modification')
             ->where('date_publication', '>=', now()->subMonths(36)->format('Y-m-d'))
-            // ⚠️ Même garde de casse que `DissolutionAmiableCriterion` : sans elle, le score
+            // ⚠️ Garde de casse : sans elle, l'ancien score vendeur (retiré en #577)
             //    accordait ses 12 points pendant que la fiche n'affichait aucune dissolution.
             ->where(function ($q) {
                 $q->whereRaw('LOWER(bodacc_raw) LIKE ?', ['%dissolution%'])
