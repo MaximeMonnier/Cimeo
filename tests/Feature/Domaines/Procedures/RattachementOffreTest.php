@@ -61,3 +61,10 @@ test('aucun nom égal nulle part : aucun rattachement', function (): void {
         '123456789' => ['MOULES INDUSTRIE', null, null],
     ]), candidatsOffre(['555555555' => ['GROUPE INDUSTRIEL']])))->toBeNull();
 });
+
+test('un titre réduit à sa forme juridique ne lit ni le stock ni les cibles', function (): void {
+    $illisible = fn (): array => throw new LogicException('aucune liste ne se lit');
+
+    expect(RattachementOffre::rattacher('Sarl.', $illisible, $illisible))->toBeNull()
+        ->and(RattachementOffre::rattacher('SARL', $illisible, $illisible))->toBeNull();
+});
