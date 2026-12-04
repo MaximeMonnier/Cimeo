@@ -292,7 +292,7 @@ final class LireBilansPdf extends Tache
     private function montants(array $resultat, ComptePdf $pdf): ?MontantsLus
     {
         $message = $resultat['message'] ?? null;
-        $entree = ($resultat['type'] ?? null) === 'succeeded' && is_array($message) ? DemandeLecture::entreeDeLOutil($message) : null;
+        $entree = ($resultat['type'] ?? null) === 'succeeded' && is_array($message) ? DemandeLecture::lecture($message) : null;
 
         return $entree === null || $pdf->date_cloture === null ? null : MontantsLus::lire($entree, $pdf->date_cloture);
     }

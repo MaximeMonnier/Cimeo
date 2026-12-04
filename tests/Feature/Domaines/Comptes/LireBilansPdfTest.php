@@ -4,7 +4,6 @@ use App\Domaines\Commun\AppelsExternes\Claude\CreerLot;
 use App\Domaines\Commun\AppelsExternes\Claude\LireLot;
 use App\Domaines\Commun\AppelsExternes\Claude\LireResultats;
 use App\Domaines\Comptes\Ecriture\MontantsPdf;
-use App\Domaines\Comptes\Regles\DemandeLecture;
 use App\Domaines\Comptes\Regles\MontantsLus;
 use App\Models\Company;
 use App\Models\ComptePdf;
@@ -90,8 +89,8 @@ function ligneLue(ComptePdf $pdf, array $entree): array
     return [
         'custom_id' => (string) $pdf->id,
         'result' => ['type' => 'succeeded', 'message' => ['content' => [
-            ['type' => 'text', 'text' => 'Voici.'],
-            ['type' => 'tool_use', 'name' => DemandeLecture::OUTIL, 'input' => $entree],
+            ['type' => 'thinking', 'thinking' => '', 'signature' => 'signature'],
+            ['type' => 'text', 'text' => (string) json_encode($entree)],
         ]]],
     ];
 }
@@ -188,8 +187,9 @@ test('sans lot ouvert, les bilans à lire des cibles partent en un lot, PDF join
 
     expect(array_column($demandes, 'custom_id'))->toBe([(string) $premiere->id, (string) $seconde->id])
         ->and($demandes[0]['params']['model'])->toBe('claude-sonnet-5-5')
-        ->and($demandes[0]['params']['tool_choice'])->toBe(['type' => 'tool', 'name' => 'montants_bilan'])
-        ->and($demandes[0]['params']['tools'][0]['name'])->toBe('montants_bilan')
+        ->and($demandes[0]['params'])->not->toHaveKeys(['tools', 'tool_choice'])
+        ->and($demandes[0]['params']['output_config']['format']['type'])->toBe('json_schema')
+        ->and($demandes[0]['params']['output_config']['format']['schema']['additionalProperties'])->toBeFalse()
         ->and($contenu['type'])->toBe('document')
         ->and($contenu['source']['media_type'])->toBe('application/pdf')
         ->and(base64_decode($contenu['source']['data']))->toBe((string) file_get_contents(base_path('tests/Support/bilan-essai.pdf')))
@@ -481,7 +481,7 @@ test('un résultat en erreur est refusé ; expiré ou annulé, le bilan repart a
         ->and(lotPosition())->toBe(LOT_SUIVANT);
 });
 
-test('un résultat sans l\'appel de l\'outil, ou sans aucun montant, ou d\'unité inconnue, est refusé', function (?array $entree): void {
+test('un résultat qui n\'est pas du JSON, ou sans aucun montant, ou d\'unité inconnue, est refusé', function (?array $entree): void {
     $pdf = bilanAlire(entrepriseCible());
     lotOuvert();
     claudeRepondLots([$entree === null
@@ -492,7 +492,7 @@ test('un résultat sans l\'appel de l\'outil, ou sans aucun montant, ou d\'unit�
         ->and($pdf->refresh()->etat)->toBe('refuse')
         ->and(FinancialData::query()->count())->toBe(0);
 })->with([
-    'sans outil' => [null],
+    'pas du JSON' => [null],
     'aucun montant' => [['chiffre_affaires' => null, 'resultat_net' => null, 'total_bilan' => null, 'capitaux_propres' => null]],
     'unité inconnue' => [['unite' => 'dollars']],
     'montant en texte' => [['chiffre_affaires' => '1 200 000']],
