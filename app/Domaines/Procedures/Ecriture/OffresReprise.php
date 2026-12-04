@@ -87,7 +87,7 @@ final class OffresReprise
 
         return RattachementOffre::rattacher(
             $titre,
-            // Le département borne la lecture par l'index `(departement, famille)` ; aucun index ne porte le code postal.
+            // Lecture par l'index `(departement, code_postal)`.
             fn (): iterable => SireneEntreprise::query()
                 ->where('departement', $departement)
                 ->where('code_postal', $codePostal)
