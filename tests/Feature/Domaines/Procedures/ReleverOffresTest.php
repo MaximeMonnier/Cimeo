@@ -303,6 +303,24 @@ test('la passe de rattachement rattache une offre lue avant que sa cible existe,
         ->toBe(['siren' => null, 'rattachement' => null]);
 });
 
+test('trois pages illisibles de suite ne sont pas des pannes : le passage continue', function (): void {
+    $plan = [FICHE_OLF => '2026-12-01T10:00:00+00:00'];
+    $fiches = [cheminFiche(FICHE_OLF) => htmlActify('fiche-en-negociation')];
+
+    foreach (range(2, 4) as $numero) {
+        $adresse = "https://actify.fr/entreprises-liquidation-judiciaire/illisible-{$numero}/";
+        $plan[$adresse] = "2026-12-0{$numero}T10:00:00+00:00";
+        $fiches[cheminFiche($adresse)] = MockResponse::make('<html><p>Maintenance</p></html>', 200, ['Content-Type' => 'text/html']);
+    }
+
+    siteActify($plan, $fiches);
+
+    expect(Artisan::call(RELEVE_OFFRES))->toBe(1)
+        ->and(Artisan::output())->not->toContain('échecs de suite')
+        ->toContain('traités : 1, échecs : 3')
+        ->and(OffreReprise::query()->pluck('adresse')->all())->toBe([FICHE_OLF]);
+});
+
 test('trois pannes de suite arrêtent le passage', function (): void {
     $plan = [];
     $fiches = [];
