@@ -694,6 +694,32 @@ test('une erreur de serveur ou une ligne expirée dans le lot ne rompt pas l\'er
         ->and(ComptePdf::query()->where('etat', 'a_lire')->count())->toBe(4);
 });
 
+test('des erreurs de raisons différentes ne sont pas communes : chaque bilan est refusé', function (): void {
+    $entreprise = entrepriseCible();
+    $illisible = bilanAlire($entreprise);
+    $tropLong = bilanAlire($entreprise, '2024-12-31');
+    lotOuvert();
+    claudeRepondLots([
+        ligneEnErreur($illisible, 'invalid_request_error', 'PDF illisible'),
+        ligneEnErreur($tropLong, 'invalid_request_error', 'Trop de pages'),
+    ]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($illisible->refresh()->etat)->toBe('refuse')
+        ->and($tropLong->refresh()->etat)->toBe('refuse');
+});
+
+test('une lecture refusée écrit le stop_reason de la réponse', function (): void {
+    Log::spy();
+    $pdf = bilanAlire(entrepriseCible());
+    lotOuvert();
+    claudeRepondLots([['custom_id' => (string) $pdf->id, 'result' => ['type' => 'succeeded', 'message' => ['stop_reason' => 'max_tokens', 'content' => [['type' => 'text', 'text' => '{"date_cloture": "2025-']]]]]]);
+
+    expect(lireLesBilans())->toBe(1)
+        ->and($pdf->refresh()->etat)->toBe('refuse');
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $contexte): bool => $contexte['stop_reason'] === 'max_tokens');
+});
+
 test('une erreur propre à un bilan le refuse, avec sa raison écrite', function (): void {
     Log::spy();
     $entreprise = entrepriseCible();
