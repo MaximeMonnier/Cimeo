@@ -182,7 +182,7 @@ final class LireBilansPdf extends Tache
 
             // Expiré, annulé, en erreur de serveur ou d'une erreur commune au lot : l'API n'a rien lu, le
             // bilan repart au lot suivant.
-            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || in_array($type, ['expired', 'canceled'], true) || $erreurCommune !== null || in_array($erreur['type'] ?? null, self::ERREURS_DE_SERVEUR, true)) {
+            if ($pdf === null || $pdf->etat !== ComptesPdf::A_LIRE || $erreurCommune !== null || $this->repartira($resultat, $erreur)) {
                 $this->ignores++;
 
                 continue;
@@ -255,6 +255,17 @@ final class LireBilansPdf extends Tache
     }
 
     /**
+     * Expiré, annulé ou en erreur de serveur : l'API n'a rien jugé du bilan, il repart au lot suivant.
+     *
+     * @param  array<array-key, mixed>  $resultat
+     * @param  array{type: string, message: string}|null  $erreur  rendue par `erreur()`
+     */
+    private function repartira(array $resultat, ?array $erreur): bool
+    {
+        return in_array($resultat['type'] ?? null, ['expired', 'canceled'], true) || in_array($erreur['type'] ?? null, self::ERREURS_DE_SERVEUR, true);
+    }
+
+    /**
      * @param  array{type: string, message: string}  $erreur
      */
     private function raison(array $erreur): string
@@ -269,7 +280,9 @@ final class LireBilansPdf extends Tache
      *
      * Les lignes qui repartent de toute façon (expirées, annulées, erreur de serveur) ne comptent pas :
      * une seule d'entre elles ne doit pas faire refuser le reste du lot. Il faut deux lignes au moins :
-     * une erreur seule ne se distingue pas d'un PDF illisible, et repartirait chaque nuit.
+     * une erreur seule ne se distingue pas d'un PDF illisible. Limite admise : des PDF illisibles de
+     * même message, seuls dans la file, repartent chaque nuit, échec compté, jusqu'à ce qu'un autre
+     * bilan rejoigne leur lot et rompe l'unanimité.
      *
      * @param  array<int, array<array-key, mixed>>  $resultats
      * @return string|null la raison commune, null si une ligne lue ou en erreur diffère, ou s'il en reste moins de deux
@@ -282,7 +295,7 @@ final class LireBilansPdf extends Tache
         foreach ($resultats as $resultat) {
             $erreur = $this->erreur($resultat);
 
-            if (in_array($resultat['type'] ?? null, ['expired', 'canceled'], true) || in_array($erreur['type'] ?? null, self::ERREURS_DE_SERVEUR, true)) {
+            if ($this->repartira($resultat, $erreur)) {
                 continue;
             }
 
