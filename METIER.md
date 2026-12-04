@@ -156,12 +156,6 @@ Validée par l'utilisateur le 2026-11-03.
 
 ### Écart avec le code
 
-- Le niveau « fragile » n'existe qu'en partie : depuis le lot 4, une entreprise sous plan est
-  écrite `in_difficulty` (ADR-012) ; la perte et les capitaux propres négatifs ne sont pas lus —
-  lots 7 et 8 (#345, #346).
-- Le statut ne lit pas les comptes : ni perte ni capitaux propres —
-  `git grep -n -E "profit|equity|financial" -- app/Domaines/Procedures app/Services/Scoring/Criteria/HealthCriterion.php`
-  (vide) — aucune réparation encore (lots 7 et 8).
 - Depuis le lot 4, la procédure se lit à la famille d'avis et à la nature du jugement
   (`App\Domaines\Procedures\Regles\NatureJugement`, ADR-012) : une liquidation amiable, une
   clôture ou un plan ne font plus une procédure en cours (R9, R19, R91).
@@ -298,7 +292,7 @@ Validée par l'utilisateur le 2026-11-03.
 
 ## Vendeur
 
-### Aujourd'hui dans le code
+### Dans le code avant le lot 8
 
 - Un vendeur potentiel est un SIREN qui a au moins une annonce BODACC de modification
   (`type_annonce = 'modification'` : dirigeant, capital, siège, activité…) publiée depuis 24 mois,
@@ -417,7 +411,7 @@ des comptes, la dissolution amiable, l'effectif. Points et niveaux : `DECISIONS.
   MV1 (cas non chiffrés par la mesure).
 - Société de détention : les listes de l'ADR-006, catégories juridiques de détention et NAF `64.20`
   (holdings) et `66.30` (gestion de fonds), sans sa condition « ni salarié ni chiffre d'affaires » —
-  `git grep -n -E "FORMES_DE_DETENTION = |NAF_DE_DETENTION = " -- app/Support/SocietePatrimoniale.php`.
+  `git grep -n -E "FORMES = |NAF = " -- app/Domaines/Scores/Regles/SocieteDeDetention.php`.
   Depuis le lot 5, `sirene_entreprises` porte les sociétés civiles : la catégorie juridique y repère
   les sociétés civiles de détention, les NAF les holdings et la gestion de fonds.
 - A vendu : section Entreprise qui a vendu, mesure MA1.
@@ -464,34 +458,14 @@ des comptes, la dissolution amiable, l'effectif. Points et niveaux : `DECISIONS.
 
 ### Écart avec le code
 
-- Le code exige, pour entrer, une annonce de modification au BODACC depuis 24 mois ; la définition
-  n'exige aucun signal —
-  `git grep -n -E "subMonths\(24\)|'modification'" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
-  — aucune réparation encore (lot 8, #346).
-- Aucune taille minimale —
-  `git grep -n -E "effectif|tranche|revenue" -- app/Console/Commands/CalculateVendeurScoresCommand.php`
-  (vide) — aucune réparation encore (lot 8).
-- Une entreprise en procédure reste vendeur : 1645 lignes de `vendeur_potentiels` en procédure
-  collective en dev, 2140 en prod (MT3) — aucune réparation encore (lot 8).
-- Les sociétés de détention ne sont marquées que sans salarié ni chiffre d'affaires connu, et restent
-  visibles par un filtre explicite, la recherche rapide et la fiche (ADR-006) ; la définition les
-  exclut toutes — `git grep -n "AND COALESCE" -- app/Support/SocietePatrimoniale.php` — l'ADR-006
-  ne change pas dans ce ticket : changement au lot 8 (#346).
-- Le retrait des « déjà cédés » vise les acquéreurs d'une cession de fonds de 2024 ou 2025, années
-  écrites en dur, au lieu des entreprises qui ont vendu depuis moins de deux ans — réparation R11,
-  qui devient un critère au lot 8.
-- Le niveau « fragile » n'existe pas (section Entreprise en difficulté, § Écart avec le code) : la
-  marque ne peut pas se poser — lot 4 (#342) et lot 8.
-- Le chiffre d'affaires lu est le plus grand de tous les exercices, pas celui du dernier —
-  `git grep -n "MAX(revenue)" -- app/Console/Commands/RebuildVendeurPotentielsCommand.php` — le
-  lot 7 écrit des comptes justes (#193, ADR-015) mais ne touche pas cette lecture, qui relève des
-  scores et de la prédiction (lot 8, #346).
+La règle est écrite une fois dans `app/Domaines/Scores/Regles/` (ADR-016) ; les mesures MA1, MV1 et MD1 de `database/audit/mesures-metier.sql` restent celles du 2026-11-04.
+
 - Une entreprise individuelle ou une société civile non diffusible absente de `companies` n'est
   connue d'aucune table (§ Donnée et source) — aucune source retenue (ADR-014 de `DECISIONS.md`).
 
 ## Entreprise qui a vendu
 
-### Aujourd'hui dans le code
+### Dans le code avant le lot 8
 
 - Aucune règle ne dit qu'une entreprise a vendu : ni colonne, ni drapeau lu comme une vente faite —
   `git grep -n -i -E "a_vendu|has_sold|is_sold|deja_cede|already_sold|sold_at|cede_le" -- app database/migrations`
@@ -638,20 +612,14 @@ Validée par l'utilisateur le 2026-11-04.
 
 ### Écart avec le code
 
-- Le code n'a aucune notion d'entreprise qui a vendu (§ Aujourd'hui dans le code) — aucune
-  réparation encore (lot 8, #346).
-- Son seul « déjà cédé » retire l'acquéreur d'une cession de fonds, pas le cédant, et seulement sur
-  2024 et 2025 — réparation R11.
-- Le cédant d'une cession de fonds n'est lu nulle part —
-  `git grep -n -i "listeprecedent" -- app` (vide) — réparation R11 ; dans les annonces greffe et
-  JAL de `listings`, le SIREN de l'acquéreur est parfois pris pour celui du cédant — réparation
-  R69 (lot 9, #347).
-- Le « plan de cession ouvert » retient toute annonce qui contient « plan de cession », sans nature
-  du jugement ni date ; la définition ne retient que le jugement qui arrête le plan, sans
-  résolution ensuite — réparation R12.
-- La presse n'est montrée que comme mention sur la fiche, pas lue comme une vente —
-  `git grep -n "function getMaNewsMentions" -- app/Repository/VendeurRepository.php` — aucune
-  réparation encore.
+La règle est écrite une fois dans `app/Domaines/Scores/Regles/` (ADR-016) ; les mesures MA1, MV1 et MD1 de `database/audit/mesures-metier.sql` restent celles du 2026-11-04.
+
+- Dans les annonces greffe et JAL de `listings`, le SIREN de l'acquéreur est parfois pris pour
+  celui du cédant — réparation R69 (lot 9, #347).
+- Le badge « Plan de cession » de la fiche retient toute annonce qui contient « plan de cession »,
+  sans nature du jugement ni date — réparation R12 (phase I).
+- La presse est lue comme une vente, mais le SIREN d'un article n'est presque jamais résolu en prod
+  (§ Donnée et source) — aucune réparation encore.
 - Les annonces greffe et JAL de `listings`, des ventes de fonds faites, sont lues comme des mises en
   vente — réparation R74.
 - La vente d'une partie de l'activité ne se distingue pas de celle de toute l'activité, faute de

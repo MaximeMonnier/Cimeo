@@ -153,7 +153,7 @@ outil externe (BI, export) doit joindre en SQL le libellé ou le score, ou si le
 
 ## ADR-006 · Sociétés patrimoniales écartées du périmètre vendeur
 
-Date : 2026-08-17 · Statut : ✅ · règle d'entrée remplacée par l'ADR-016, qui retire aussi le score des sociétés de détention (le drapeau `is_patrimonial` et la règle de détention restent)
+Date : 2026-08-17 · Statut : remplacée par l'ADR-016, qui retire aussi le score des sociétés de détention (le drapeau `is_patrimonial` et la règle de détention restent)
 
 **Contexte.** Des sociétés de détention (SCI, foncières, holdings) publient les mêmes annonces
 BODACC qu'une entreprise en activité (changement de gérant, de siège) et scorent donc haut : 76,6 %
@@ -1090,7 +1090,7 @@ Date : 2026-11-26 · Statut : ✅ livrée par le lot 7 (`gh issue list --label l
 
 ## ADR-016 · Domaine des scores et de la prédiction de vente
 
-Date : 2026-12-01 · Statut : ⏳ décidée, construite par le lot 8 (`gh issue list --label lot:scores-prediction --state all --limit 200`)
+Date : 2026-12-01 · Statut : ✅ livrée par le lot 8 (`gh issue list --label lot:scores-prediction --state all --limit 200`)
 
 **Contexte.** Le lot 8 réécrit dans `app/Domaines/Scores/` ce qui note les entreprises, selon l'ADR-010 et sur les pièces de l'ADR-011 : la population des vendeurs, la marque « fragile », les ventes, le score reprise, le score vendeur et la valorisation. L'ADR-006 garde dans le périmètre vendeur les sociétés de détention qui ont un salarié ou un CA (sa règle de substance, `App\Support\SocietePatrimoniale`) et les montre sur filtre ; la définition du vendeur (`METIER.md`, § Vendeur, validée le 2026-11-04) exclut toute société de détention, de toute taille. L'ancien code retire de la population vendeur les acquéreurs de 2024 et 2025 au lieu des cédants (R11), note à 0 ou à 5 les critères du score vendeur sans donnée (R55), applique un malus sur `liquidity_ratio`, que personne n'écrit (R39), pagine ses passes de nuit par décalage (R41) et réécrit `calculated_at` à chaque mise à jour (R42). Choix de l'utilisateur au cadrage du lot (2026-12-01), appliqués ci-dessous.
 

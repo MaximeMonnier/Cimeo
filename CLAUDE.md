@@ -70,9 +70,9 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
 - Un calcul périodique qui ne sélectionne que les lignes sans résultat (`doesntHave`, `whereNull`)
   ne recalcule jamais une ligne existante : planifier aussi une passe `--force`, ou dater le résultat
   à l'écran.
-- `vendeur_potentiels` et `vendeur_scores` s'écrivent par `app/Domaines/Scores/Ecriture/Vendeurs.php`, dans la
-  chaîne de nuit (ADR-016). Les anciennes commandes qui les écrivent encore, plus planifiées, ne se lancent
-  pas (retirées en #577).
+- `vendeur_potentiels`, `vendeur_scores`, `opportunity_scores` et `company_valuations` ne s'écrivent que par
+  `app/Domaines/Scores/Ecriture/` (ADR-016). Une ligne ne se recalcule que si l'empreinte de ses entrées change :
+  une entrée nouvelle entre dans l'empreinte, une règle changée incrémente la `VERSION` de sa règle.
 - Saloon (`app/Http/Integrations`) ne lève rien sur un 4xx/5xx : tester `$response->successful()`
   avant toute écriture.
 - Tests : `Http::fake()` n'intercepte pas Saloon (`config/saloon.php`) ; simuler avec `MockClient`.
@@ -97,13 +97,10 @@ Aucune dette nouvelle : tout code écrit ou touché suit ces règles, l'ancien s
   `familleLabel()`. Un filtre venu de l'URL ou d'un signet passe par `NafService::resolveFamilles()`
   (ADR-008). La colonne `famille` est stockée : après un changement de préfixes, recharger le stock SIRENE (`DEPLOY.md`).
 - Le niveau d'opportunité est stocké : déplacer une borne de `App\Support\NiveauOpportunite` impose
-  `scoring:recompute-levels` et la même borne dans `LEVEL_THRESHOLDS` (`resources/js/lib/utils.ts`).
+  `scores:recalculer-niveaux` et la même borne dans `LEVEL_THRESHOLDS` (`resources/js/lib/utils.ts`).
   Une plage affichée se lit par `getLevelRange()` (`NiveauOpportunite::plage()` côté PHP), jamais
   écrite en dur : elle ne suivrait pas la borne.
-- Population vendeur : toute lecture filtre `is_patrimonial = 0`, sauf filtre explicite (ADR-006).
-- Score vendeur : tout appelant de `VendeurScorer::score()` fournit chaque clé que lisent les critères
-  (`git grep -ho "data\['[a-z_]*'\]" -- app/Services/Scoring/Criteria/Vendeur | sort -u`) ; une clé
-  absente donne la note « inconnu » du critère, sans erreur.
+- Population vendeur : toute lecture filtre `is_patrimonial = 0`, sauf filtre explicite (ADR-016).
 - Code département : celui des clés de `resources/js/lib/departmentCoordinates.ts` (Corse `20`, DOM
   sur 3 caractères), jamais un `LEFT(code_postal, 2)` seul : les cartes ignorent sans erreur un code
   absent. Expressions justes : `git grep -n -E "IN \('97', ?'98'\)" -- app`.

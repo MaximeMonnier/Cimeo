@@ -338,23 +338,23 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R8 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R9 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R10 | faite par le lot 5 | identité (`lot:identite`) : colonnes SIRENE de `bodacc_scan` écrites par le fichier mensuel et `identite:completer-registre`, reprises par le premier chargement (ADR-013) |
-| R11 | faire | scores et prédiction, avant la purge de `vendeur_scores` |
+| R11 | faite par le lot 8 | scores et prédiction (#570, ADR-016) |
 | R12 | refaite par la phase I | fiche entreprise (I2, #202) |
 | R13 | sans objet | procédures : lecture jour par jour, sans plafond par SIREN (ADR-012) |
 | R14 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R15 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R16 | faire | page Admin, avec I0 (#200) |
 | R17 | faire | pièces communes (lot 3) pour le code réécrit : message d'échec gardé dans cron_runs ; les anciennes tâches sortent avec leur domaine |
-| R18 | faire | scores et prédiction |
+| R18 | faite par le lot 8 | scores et prédiction (#570, ADR-016) |
 | R19 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R20 | faite par le lot 4 | procédures (`lot:procedures`, ADR-012) |
 | R21 | faite par le lot 5 | identité : champ absent gardé, adresse du siège lue, reprise par le premier chargement (ADR-013) |
 | R22 | faite par le lot 5 | identité : `legal_form` en code, `status` `active` ou `closed`, `ape_label` en libellé, `activity` vidée (ADR-013) |
-| R23 | faite par le lot 5 pour la reprise | identité : noms repris par le premier chargement ; code de `bodacc:sync-vendeurs` : scores et prédiction (lot 8) |
+| R23 | faite par le lot 8 | scores et prédiction (#577, ADR-016) |
 | R24 | faite par le lot 5 | identité : valeurs `[ND]` écrites vides, `diffusion` posée ; affichage repris par I1 et I2 |
 | R25 | faite par le lot 5 | identité : dates de création hors bornes écrites vides (ADR-013) |
 | R26 | faite par le lot 5 | identité : `identite:geocoder-entreprises`, échecs datés, rejoués au seul changement d'adresse (ADR-013) |
-| R27 | faire | scores et prédiction (lot 8), `bodacc:sync-vendeurs` ; sans objet pour les procédures, qui ne créent pas d'entreprise (ADR-012) |
+| R27 | faite par le lot 8 | scores et prédiction (#577, ADR-016) |
 | R28 | faire | sécurité, à placer (non urgent, application sans utilisateur), avant le chantier `inpi_raw` |
 | R29 | refaite par la phase I | export de la liste de prospection (I1, #201) |
 | R30 | sans objet en grande partie | lectures du module Cessions éteint par I4 (#204) ; les lectures gardées se vérifient dans leur domaine |
@@ -366,23 +366,23 @@ Tranchées avec l'utilisateur le 2026-11-02 (D1h, #293). Voie choisie : réécri
 | R36 | faire | dirigeants et comptes : 65021 cibles sans mandat actif à la mesure de #534 ; cibles complétées d'abord par la Recherche d'entreprises chaque nuit (#552), faite avec #555 |
 | R37 | refaite par la phase I | fiche et filtres (I1, I2) |
 | R38 | faire | dirigeants et comptes : règle d'un exercice par année tenue par le nouveau code (`Comptes\Regles\ExerciceDeLAnnee`, ADR-015) ; 842 années gardent deux exercices de l'ancien code à la mesure de #534 ; #550 les efface, écrivains et `comptes:reprendre-exercices-en-double` chaque nuit |
-| R39 | faire | scores et prédiction (valorisation), avant le chantier de `financial_data` |
+| R39 | faite par le lot 8 | scores et prédiction (#575, ADR-016) |
 | R40 | faite par le lot 7 | `enrich:annuaire` retiré (#536) ; le complément de la Recherche d'entreprises ne réessaie un SIREN qu'après 30 jours (`annuaire_essai_le`, #531, #552, ADR-015) ; `logs:purge` et `enrichment_logs`, sans écrivain, relèvent du chantier B1 de la table |
-| R41 | faire | scores et prédiction, sur la pièce tâches de nuit |
-| R42 | faire | scores et prédiction |
+| R41 | faite par le lot 8 | scores et prédiction (#573, #574, #575, ADR-016) |
+| R42 | faite par le lot 8 | scores et prédiction (#570, ADR-016) |
 | R43 | faite par le lot 7 | `scores:recalculate-with-financials` retiré avec l'ancien code (#536) |
-| R44 | faire | scores et prédiction |
+| R44 | faite par le lot 8 | scores et prédiction (#574, ADR-016) |
 | R45 | sans objet | tableau de bord éteint par I4 (#204) |
 | R46 | sans objet | Analytics éteint par I4 (#204) |
-| R47 | faire | scores et prédiction |
-| R48 | faire | scores et prédiction ; seule la décision du sort des valorisations précède R91 (procédures) |
-| R49 | faire | scores et prédiction |
+| R47 | faite par le lot 8 | scores et prédiction (#574, ADR-016) |
+| R48 | faite par le lot 8 | scores et prédiction (#575, ADR-016) |
+| R49 | faite par le lot 8 | scores et prédiction (#575, ADR-016) |
 | R50 | sans objet | Synthèse Cessions éteinte par I4 (#204) |
-| R51 | faire | scores et prédiction |
-| R52 | faire | scores et prédiction, sur la pièce tâches de nuit |
-| R53 | faire | scores et prédiction (une règle écrite une seule fois) |
-| R54 | faire | scores et prédiction |
-| R55 | remplacée | barème repris par la refonte de la prédiction de vente |
+| R51 | faite par le lot 8 | scores et prédiction (#570, ADR-016) |
+| R52 | faite par le lot 8 | scores et prédiction (#576, ADR-016) |
+| R53 | faite par le lot 8 | scores et prédiction (#573, ADR-016) |
+| R54 | faite par le lot 8 | scores et prédiction (#573, ADR-016) |
+| R55 | remplacée, barème de l'ADR-016 | barème repris par la refonte de la prédiction de vente |
 | R56 | faite par #296 | reconstruction des vendeurs et `bodacc:sync-vendeurs` |
 | R57 | faire | comptes utilisateur, après la décision ADR-002 |
 | R58 | faire | comptes utilisateur, sans objet après R57 |
