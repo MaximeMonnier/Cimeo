@@ -30,7 +30,7 @@ final class LireFlux extends Request
 
     /**
      * Les entrées du flux, dans l'ordre du flux. Une entrée sans titre ni lien est comptée dans
-     * `$illisibles`, sans être rendue. L'identifiant est le `guid` (RSS) ou l'`id` (Atom), à
+     * `$illisibles`, sans être rendue : l'appelant le reçoit toujours, il ne peut pas l'omettre. L'identifiant est le `guid` (RSS) ou l'`id` (Atom), à
      * défaut le lien, à défaut le titre.
      *
      * @param  int  $illisibles  rendu : nombre d'entrées écartées
@@ -39,9 +39,11 @@ final class LireFlux extends Request
      * @throws EchecAppelExterne
      * @throws FluxIllisible
      */
-    public static function entrees(Porte $porte, string $adresse, int &$illisibles = 0): array
+    public static function entrees(Porte $porte, string $adresse, int &$illisibles): array
     {
         $corps = $porte->lireTexte(self::SERVICE, new FluxConnecteur, new self($adresse), self::TYPES, []);
+        // Une esperluette isolée (`AT&T`) rejetterait tout le flux : elle s'échappe avant la lecture.
+        $corps = $corps === null ? null : preg_replace('/&(?![a-zA-Z0-9#]{1,10};)/', '&amp;', $corps);
         $document = $corps === null ? false : simplexml_load_string($corps, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
 
         if ($document === false) {
@@ -97,7 +99,7 @@ final class LireFlux extends Request
         return self::entree(
             guid: self::texte($item->guid),
             lien: self::texte($item->link),
-            titre: self::texte($item->title),
+            titre: self::nettoyer(self::texte($item->title)),
             resume: self::resume($item->description),
             date: self::texte($item->pubDate) ?? self::texte($item->children(self::DUBLIN_CORE)->date),
         );
@@ -126,7 +128,7 @@ final class LireFlux extends Request
         return self::entree(
             guid: self::texte($entree->id),
             lien: $lien,
-            titre: self::texte($entree->title),
+            titre: self::nettoyer(self::texte($entree->title)),
             resume: self::resume($entree->summary) ?? self::resume($entree->content),
             date: self::texte($entree->published) ?? self::texte($entree->updated),
         );
@@ -169,8 +171,20 @@ final class LireFlux extends Request
 
         // Le texte du nœud : le HTML échappé ou en CDATA d'un RSS, le contenu d'un XHTML sans ses balises.
         $brut = (string) dom_import_simplexml($element)->textContent;
-        $texte = html_entity_decode(strip_tags($brut), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
+        return self::nettoyer($brut);
+    }
+
+    /**
+     * Texte sans balises ni entités, sur une seule ligne : un titre de flux peut porter du HTML.
+     */
+    private static function nettoyer(?string $texte): ?string
+    {
+        if ($texte === null) {
+            return null;
+        }
+
+        $texte = html_entity_decode(strip_tags($texte), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $texte = trim((string) preg_replace('/\s+/u', ' ', $texte));
 
         return $texte === '' ? null : $texte;

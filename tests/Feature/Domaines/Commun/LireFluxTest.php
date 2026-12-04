@@ -110,6 +110,21 @@ test('une entrée sans titre ni lien est comptée illisible, sans être rendue ;
         ->and($entrees[1]['titre'])->toBeNull();
 });
 
+test('une esperluette isolée ne rend pas le flux illisible, et un titre perd ses balises', function (): void {
+    fluxRepond(rss(
+        '<item><title><![CDATA[<b>Reprise</b> de AT&T France]]></title><link>https://presse.test/att?a=1&b=2</link>'
+        .'<description>Salon R&D &amp; innovation</description></item>',
+    ));
+
+    [$entrees, $illisibles] = entreesDuFlux();
+
+    expect($illisibles)->toBe(0)
+        ->and($entrees)->toHaveCount(1)
+        ->and($entrees[0]['titre'])->toBe('Reprise de AT&T France')
+        ->and($entrees[0]['lien'])->toBe('https://presse.test/att?a=1&b=2')
+        ->and($entrees[0]['resume'])->toBe('Salon R&D & innovation');
+});
+
 test('un flux sans entrée est une liste vide, pas une erreur', function (): void {
     fluxRepond(rss(''));
 
