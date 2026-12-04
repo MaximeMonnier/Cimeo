@@ -6,6 +6,7 @@ use App\Domaines\Commun\Fichiers\DisqueEntreprises;
 use App\Domaines\Comptes\Regles\BilanCible;
 use App\Models\Company;
 use App\Models\ComptePdf;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 
@@ -102,6 +103,23 @@ final class ComptesPdf
     {
         self::supprimerLeFichier($pdf);
         self::marquer($pdf, self::REFUSE);
+    }
+
+    /**
+     * Les bilans refusés depuis `$depuis` : leur ligne effacée, `comptes:telecharger-bilans-pdf` les
+     * télécharge de nouveau (`dejaGarde()`) et ils repartent `a_lire`.
+     *
+     * @return Builder<ComptePdf>
+     */
+    public static function refusesDepuis(CarbonInterface $depuis): Builder
+    {
+        return ComptePdf::query()->where('etat', self::REFUSE)->where('updated_at', '>=', $depuis);
+    }
+
+    public static function oublier(ComptePdf $pdf): void
+    {
+        self::supprimerLeFichier($pdf);
+        $pdf->delete();
     }
 
     /**
