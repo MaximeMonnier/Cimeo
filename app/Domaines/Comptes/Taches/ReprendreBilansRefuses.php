@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Date;
  * Remet à lire les bilans refusés depuis une date : leur fichier est déjà supprimé, leur ligne
  * s'efface, et `comptes:telecharger-bilans-pdf` les télécharge de nouveau à son passage sur la
  * cible. Lancée à la main, hors chaîne : du 2026-12-02 au 2026-12-04, chaque bilan d'un lot a été
- * refusé pour une demande que le modèle refusait (#611). `--essai` compte sans rien écrire.
+ * refusé pour une demande que le modèle refusait (#611). Tout refus depuis la date est repris, ceux
+ * d'après aussi, relus et payés une seconde fois : `--essai` les compte sans rien écrire.
  */
 final class ReprendreBilansRefuses extends Tache
 {
