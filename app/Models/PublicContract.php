@@ -21,9 +21,9 @@ class PublicContract extends Model
 
     protected $casts = [
         'date_notification' => 'date',
-        'date_fin_estimee'  => 'date',
-        'montant'           => 'decimal:2',
-        'modification_id'   => 'integer',
+        'date_fin_estimee' => 'date',
+        'montant' => 'decimal:2',
+        'modification_id' => 'integer',
     ];
 
     public function company(): BelongsTo
