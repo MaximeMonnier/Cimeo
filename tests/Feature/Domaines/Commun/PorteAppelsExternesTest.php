@@ -434,6 +434,16 @@ test('un échec est levé et journalisé, jamais rendu comme une valeur', functi
     'réseau' => fn (): array => [coupureReseau(), null, 'réseau'],
 ]);
 
+test('appels coupés dans l\'environnement, la porte refuse sans envoi ni compte', function (): void {
+    config(['appels_externes.actifs' => false]);
+    $client = new MockClient(reponsesReussies(1));
+
+    expect(fn () => envoyerAuServiceEssai($client))
+        ->toThrow(fn (EchecAppelExterne $echec) => expect($echec->motif)->toBe(LimiteDebit::MOTIF_APPELS_COUPES));
+    $client->assertSentCount(0);
+    expect(RateLimiter::attempts('appels-externes:essai'))->toBe(0);
+});
+
 test('la porte est unique dans un process', function (): void {
     expect(app(Porte::class))->toBe(app(Porte::class));
 });
@@ -542,7 +552,7 @@ test('la déclaration insee ne laisse jamais partir plus de son quota sur 60 sec
     }
 
     foreach (array_keys(array_slice($envois, $parMinute)) as $rang) {
-        expect($envois[$rang + $parMinute] - $envois[$rang])->toBeGreaterThanOrEqual(60_000, "envois {$rang} à ".($rang + $parMinute));
+        expect($envois[$rang + $parMinute] - $envois[$rang])->toBeGreaterThan(60_000, "envois {$rang} à ".($rang + $parMinute));
     }
 });
 

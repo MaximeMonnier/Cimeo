@@ -2,10 +2,7 @@
 
 use App\Models\CronRun;
 use App\Support\ApresChaineDeNuit;
-use Illuminate\Console\Scheduling\Event;
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
 
 /*
@@ -23,18 +20,6 @@ beforeEach(function (): void {
 afterEach(function (): void {
     Date::setTestNow();
 });
-
-/** @return list<Event> l'événement planifié de `$commande` */
-function planifie(string $commande): array
-{
-    app()->forgetInstance(Schedule::class);
-    Artisan::call('schedule:list');
-
-    return array_values(array_filter(
-        app(Schedule::class)->events(),
-        fn (Event $evenement): bool => str_ends_with((string) $evenement->command, $commande),
-    ));
-}
 
 test('chaque réchauffage qui suit la chaîne est vérifié tous les quarts d\'heure, heure de Paris, et ne part qu\'après elle', function (string $commande): void {
     $evenements = planifie($commande);

@@ -15,10 +15,20 @@ use Illuminate\Support\Sleep;
  */
 final class LimiteDebit
 {
+    public const MOTIF_APPELS_COUPES = 'appels coupés dans cet environnement (APPELS_EXTERNES_ACTIFS)';
+
     /**
      * @param  bool|null  $enConsole  null : lu sur l'application ; forcé par les tests
      */
     public function __construct(private readonly ?bool $enConsole = null) {}
+
+    /**
+     * Faux hors production : le développement partage les clés et les quotas de la production (#481).
+     */
+    public static function appelsActifs(): bool
+    {
+        return (bool) config('appels_externes.actifs');
+    }
 
     /**
      * Limite du service, et celle de son frontal s'il en déclare un.

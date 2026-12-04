@@ -131,6 +131,10 @@ final class Porte
             throw $this->echec($service, null, 'appel refusé pendant une comparaison');
         }
 
+        if (! LimiteDebit::appelsActifs()) {
+            throw $this->echec($service, null, LimiteDebit::MOTIF_APPELS_COUPES);
+        }
+
         $declaration = config("appels_externes.services.{$service}");
 
         if (! is_array($declaration)) {

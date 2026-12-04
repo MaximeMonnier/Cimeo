@@ -32,6 +32,7 @@ services:
       DB_DATABASE: ${DB_DATABASE:-laravel}
       DB_USERNAME: ${DB_USERNAME:-laravel}
       DB_PASSWORD: ${DB_PASSWORD}
+      APPELS_EXTERNES_ACTIFS: "true"
       INSEE_API_KEY: ${INSEE_API_KEY:-}
       INPI_USERNAME: ${INPI_USERNAME:-}
       INPI_PASSWORD: ${INPI_PASSWORD:-}
@@ -76,6 +77,7 @@ services:
       DB_DATABASE: ${DB_DATABASE:-laravel}
       DB_USERNAME: ${DB_USERNAME:-laravel}
       DB_PASSWORD: ${DB_PASSWORD}
+      APPELS_EXTERNES_ACTIFS: "true"
       INSEE_API_KEY: ${INSEE_API_KEY:-}
       INPI_USERNAME: ${INPI_USERNAME:-}
       INPI_PASSWORD: ${INPI_PASSWORD:-}

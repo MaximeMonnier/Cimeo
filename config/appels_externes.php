@@ -11,11 +11,21 @@ return [
     | Et, au besoin :
     |   espacement_ms : délai minimal entre deux envois. La limite par minute se compte par
     |                   fenêtres fixes, qui laissent passer deux fois `par_minute` en quelques
-    |                   secondes à cheval sur deux fenêtres ; 60 000 / par_minute l'empêche ;
+    |                   secondes à cheval sur deux fenêtres ; un peu plus de 60 000 / par_minute l'empêche ;
     |   pause_refus_ms : pause au moins, après un 429, dans une tâche ou un job seulement (une
     |                    requête web garde la pause doublée) ; un Retry-After plus long l'emporte.
     | Valeurs scalaires seulement : deploy.sh lance config:cache.
     */
+
+    /*
+    | Faux par défaut : seule la production (docker-compose.prod.yml) et la suite de tests
+    | (phpunit.xml, réponses simulées) l'allument. Le développement partage les clés et les quotas
+    | de la production : ses appels ont fait refuser ceux de la production par l'INSEE (#481).
+    | Éteint, la porte et le client des fichiers de l'INPI refusent tout envoi, et les tâches
+    | planifiées qui appellent l'extérieur ne partent pas (bootstrap/app.php). Pour un essai réel
+    | en développement : APPELS_EXTERNES_ACTIFS=true dans .env le temps de l'essai, puis retiré.
+    */
+    'actifs' => (bool) env('APPELS_EXTERNES_ACTIFS', false),
 
     /*
     | Attente au plus, en secondes, d'une requête web à chaque passage par la limite de débit ou
@@ -32,9 +42,11 @@ return [
     */
     'services' => [
         'bodacc' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000],
-        // 30 appels par minute : la fenêtre fixe en laissait passer 60 en une seconde, refusés
-        // en 429, relancés 2 s après dans la même minute et refusés de nouveau (#481).
-        'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000, 'espacement_ms' => 2000, 'pause_refus_ms' => 60_000],
+        // 30 appels par minute et par clé. Les 429 des nuits de novembre 2026 venaient du développement,
+        // qui appelait avec la clé de la production (`actifs`, plus haut) ; la fenêtre fixe laissait aussi
+        // partir 60 appels en une seconde, et la relance tombait 2 s après, dans la même minute (#481).
+        // Espacement de 2100 ms : 2000 tout juste laisserait 31 envois dans 60 s fermées.
+        'insee' => ['par_minute' => 30, 'envois' => 2, 'pause_ms' => 2000, 'espacement_ms' => 2100, 'pause_refus_ms' => 60_000],
         // Aucun quota publié : « Limite d'appels non documentée »,
         // https://www.data.gouv.fr/fr/dataservices/api-catalogue-des-donnees-ouvertes-data-gouv-fr/
         'datagouv' => ['par_minute' => 60, 'envois' => 3, 'pause_ms' => 1000, 'frontal' => 'datagouv'],

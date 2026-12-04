@@ -45,3 +45,15 @@ function something()
 {
     // ..
 }
+
+/** @return list<Illuminate\Console\Scheduling\Event> les événements planifiés de `$commande` */
+function planifie(string $commande): array
+{
+    app()->forgetInstance(Illuminate\Console\Scheduling\Schedule::class);
+    Illuminate\Support\Facades\Artisan::call('schedule:list');
+
+    return array_values(array_filter(
+        app(Illuminate\Console\Scheduling\Schedule::class)->events(),
+        fn (Illuminate\Console\Scheduling\Event $evenement): bool => str_ends_with((string) $evenement->command, $commande),
+    ));
+}

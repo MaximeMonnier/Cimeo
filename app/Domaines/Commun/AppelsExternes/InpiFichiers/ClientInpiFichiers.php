@@ -100,6 +100,10 @@ final class ClientInpiFichiers
         $utilisateur = config('services.inpi_fichiers.utilisateur');
         $motDePasse = config('services.inpi_fichiers.mot_de_passe');
 
+        if (! LimiteDebit::appelsActifs()) {
+            throw $this->echec(null, LimiteDebit::MOTIF_APPELS_COUPES);
+        }
+
         if (! is_string($utilisateur) || $utilisateur === '' || ! is_string($motDePasse) || $motDePasse === '') {
             throw $this->echec(self::STATUT_REFUS, 'identifiants absents (INPI_FICHIERS_UTILISATEUR, INPI_FICHIERS_MOT_DE_PASSE)');
         }

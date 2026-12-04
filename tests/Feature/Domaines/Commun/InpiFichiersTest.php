@@ -97,6 +97,14 @@ test('sans identifiants, rien ne part', function (): void {
         ->and($transport->echanges)->toBe([]);
 });
 
+test('appels coupés dans l\'environnement, rien ne part', function (): void {
+    config(['appels_externes.actifs' => false]);
+    $transport = new TransportFtpEssai([StocksInpiEssai::FORMALITES => 'x']);
+
+    expect(fn () => clientInpi($transport)->plusRecent(StockInpi::FORMALITES))->toThrow(EchecAppelExterne::class, 'appels coupés')
+        ->and($transport->echanges)->toBe([]);
+});
+
 test('une coupure est relancée après une pause, chaque essai passant par la limite', function (): void {
     $transport = (new TransportFtpEssai([StocksInpiEssai::FORMALITES => 'x']))->echouerPuis(new TransportEnEchec('Connection timed out', false));
 
