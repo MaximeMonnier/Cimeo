@@ -43,7 +43,7 @@ final class CompleterRegistreDirigeants extends Tache
     /**
      * Après la qualification et le rattachement des mandats, dont il rend le dirigeant principal au
      * registre (#534). Pas après le complément de la Recherche d'entreprises : le registre ne lit que
-     * les mandats du RNE, et ce complément finit en échec dès qu'une entreprise échoue (#552).
+     * les mandats du RNE, et ce complément, en échec sans rien traiter, le bloquerait (#552).
      *
      * @return list<string>
      */
