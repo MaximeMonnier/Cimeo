@@ -240,6 +240,17 @@ test('un plan de site illisible arrête le passage sans rien lire ni écrire', f
     'date vide' => fn (): MockResponse => xmlActify(planDeSite([FICHE_OLF => ''])),
 ]);
 
+test('un index sans plan des fiches arrête le passage, au lieu d\'un relevé vide', function (): void {
+    $demandes = actifySimule([
+        '/sitemap_index.xml' => xmlActify('<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            .'<sitemap><loc>https://actify.fr/page-sitemap.xml</loc><lastmod>2026-12-04T06:26:08+00:00</lastmod></sitemap></sitemapindex>'),
+    ]);
+
+    expect(Artisan::call(RELEVE_OFFRES))->toBe(1)
+        ->and($demandes->getArrayCopy())->toBe(['/sitemap_index.xml'])
+        ->and(OffreReprise::query()->count())->toBe(0);
+});
+
 test('une fiche en erreur n\'empêche pas la lecture des suivantes', function (): void {
     MockClient::global([
         LirePageActify::class => function (PendingRequest $attente): MockResponse {
