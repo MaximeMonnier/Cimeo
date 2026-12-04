@@ -107,7 +107,7 @@ final class LireAnnoncesBodacc extends Tache
                 $resultat = $famille === self::FAMILLE_PROCEDURES ? AnnoncesProcedures::ecrire($champs) : AnnoncesRegistre::ecrire($champs);
             } catch (SirenInvalide $erreur) {
                 // Faute de saisie du BODACC : un échec ferait échouer la tâche à chaque passage, et
-                // la chaîne de nuit sauterait les tâches suivantes (ADR-012, § Lecture).
+                // sauterait les tâches suivantes un jour sans autre annonce écrite (ADR-012, § Lecture).
                 $this->sirenMalForme++;
                 Log::warning("Tâche {$this->getName()} : annonce au SIREN mal formé, non écrite", ['annonce' => $champs['id'] ?? null, 'siren' => $erreur->siren]);
 

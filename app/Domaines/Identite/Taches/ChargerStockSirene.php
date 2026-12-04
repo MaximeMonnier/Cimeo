@@ -74,8 +74,8 @@ final class ChargerStockSirene extends Tache
     }
 
     /**
-     * Après la requalification des procédures (ADR-013, chaîne) : un échec du BODACC saute
-     * l'identité cette nuit-là ; aucune dépendance entre les tâches de l'identité.
+     * Après la requalification des procédures (ADR-013, chaîne) : un échec du BODACC qui n'a lu
+     * aucune annonce saute l'identité cette nuit-là ; aucune dépendance entre les tâches de l'identité.
      *
      * @return list<string>
      */
