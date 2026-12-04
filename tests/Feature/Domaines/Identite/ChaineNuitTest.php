@@ -98,7 +98,7 @@ afterEach(function (): void {
 });
 
 /**
- * @param  array<class-string, MockResponse>  $remplace
+ * @param  array<class-string, MockResponse|Closure>  $remplace
  */
 function servicesDeLaNuit(array $remplace = []): void
 {
