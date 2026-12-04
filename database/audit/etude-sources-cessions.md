@@ -197,13 +197,15 @@ un écran d'offres de reprise ne peut venir que d'Actify, sous accord, et du BOD
 
 ## Décision
 
-Décidé le 2026-12-02 par l'utilisateur : les cinq propositions, la troisième revue par lui le
-même jour, après la livraison de l'étude (#582).
+Décidé le 2026-12-02 par l'utilisateur : les cinq propositions, la deuxième et la troisième revues
+par lui le même jour, après la livraison de l'étude (#582) ; la deuxième confirmée le 2026-12-04 (#585).
 1. **BODACC, liquidation avec maintien de l'activité et date limite des offres** : compléter. Un
    ticket ajoute ces deux signaux aux annonces de procédure déjà relevées.
-2. **Actify** : compléter, après accord écrit du CNAJMJ. Un ticket rédige la demande ; le
-   branchement attend la réponse. L'ADR-014 (`DECISIONS.md`, coordonnées du mandataire) attend
-   déjà un accord écrit du même CNAJMJ : une seule demande couvre les deux usages.
+2. **Actify** : compléter, sans demande d'accord préalable, pour l'usage personnel de
+   l'utilisateur, que les mentions légales réservent « à titre personnel » (#585 branche le
+   relevé). Comme pour Transentreprise, la question revient si les offres sont un jour montrées à
+   des tiers ; l'ADR-014 (`DECISIONS.md`, coordonnées du mandataire) attend toujours un accord
+   écrit du CNAJMJ.
 3. **Transentreprise** : garder le relevé tel quel, sans demande d'autorisation pour l'instant.
    Cimeo sert à l'utilisateur seul, sans montrer les annonces à des tiers : c'est l'« usage
    strictement personnel et privé » que permettent les conditions du site. La question revient si
