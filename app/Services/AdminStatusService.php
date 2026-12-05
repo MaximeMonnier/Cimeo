@@ -280,13 +280,13 @@ class AdminStatusService
             [
                 'key' => 'decp',
                 'name' => 'DECP — Marchés Publics',
-                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV consolidé ~2 Go téléchargé et importé via decp:import → public_contracts (siren, montant, durée, date_fin_estimee, objet). La valorisation ne les lit pas (R67, ADR-016).',
+                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — fichier consolidé compressé (~2,5 Go) téléchargé et importé via marches:importer → public_contracts (siren, montant, durée, date_fin_estimee, objet). La valorisation ne les lit pas (R67, ADR-016).',
                 'env_keys' => [],
                 'free' => true,
                 'rate_limit' => 'Sans objet — téléchargement CSV direct, aucun quota API',
                 'base_url' => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
-                'base_label' => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
-                'note' => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Rien à relancer après l\'import. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
+                'base_label' => 'data.gouv.fr — fichier consolidé (table reconstruite chaque lundi 07h30)',
+                'note' => 'Cron hebdomadaire (lundi 07h30) : marches:importer. Rien à relancer après l\'import. Table : public_contracts, une ligne par marché et par titulaire.',
             ],
         ];
 
@@ -345,7 +345,7 @@ class AdminStatusService
             ['name' => 'RNE — bilans PDF des cibles', 'schedule' => 'Toutes les heures à :05, de 16h à 23h59', 'command' => 'comptes:telecharger-bilans-pdf', 'description' => 'Télécharge au RNE la liste et les PDF des bilans des cibles (80 par passage, hors de la chaîne), lus ensuite par la chaîne'],
             ['name' => 'Annonces légales — scrape', 'schedule' => 'Quotidien à 07h',          'command' => 'listings:scrape --source=all',                                               'description' => 'JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table listings. JAL : SIREN direct ~81%. Greffe : SIREN cédant direct ~97% (mesuré 2026-05-25 : 149 annonces, 145 SIREN). ⚠️ CGU Transentreprise : usage personnel uniquement.'],
             ['name' => 'Annonces légales — SIREN',  'schedule' => 'Quotidien à 08h',          'command' => 'listings:resolve-sirens --source=all --limit=200',                           'description' => 'Résolution SIREN différée pour les listings sans SIREN via Annuaire Entreprises (par la porte, max 200/run).'],
-            ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'decp:import --force',                                                       'description' => 'Téléchargement CSV ~2 Go + import public_contracts — rechargement complet hebdomadaire'],
+            ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'marches:importer',                                                           'description' => 'Téléchargement du fichier consolidé + import public_contracts — table reconstruite chaque semaine'],
             ['name' => 'Annonces légales — cleanup', 'schedule' => 'Hebdomadaire (dim. 09h)',   'command' => 'listings:cleanup --source=all --limit=500',                                  'description' => 'Vérification HTTP 404 des URLs actives → marque is_active=false si annonce retirée.'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge file BODACC et journaux des crons', 'schedule' => 'Hebdomadaire (dim. 04h40)', 'command' => 'model:prune', 'description' => 'Supprime les lignes traitées de la file de sync BODACC et les journaux des crons de plus de 3 mois'],
