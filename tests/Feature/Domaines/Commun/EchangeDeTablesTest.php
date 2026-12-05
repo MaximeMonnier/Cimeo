@@ -52,37 +52,10 @@ test('la jumelle remplie devient la table et l\'ancienne table devient la jumell
         ->and(Schema::hasTable(TABLE_ESSAI.'_ancien'))->toBeFalse();
 });
 
-test('une jumelle vide est refusée et la table reste', function (): void {
-    DB::table(TABLE_ESSAI)->insert(['valeur' => 'ancienne']);
-
-    expect(fn () => (new EchangeDeTables(TABLE_ESSAI, JUMELLE_ESSAI))->echanger())->toThrow(RuntimeException::class, 'échange refusé')
-        ->and(valeursDeLaTable(TABLE_ESSAI))->toBe(['ancienne']);
-});
-
-test('un échange coupé après le premier renommage est repris : la jumelle devient la table', function (): void {
-    DB::table(TABLE_ESSAI)->insert(['valeur' => 'ancienne']);
-    DB::table(JUMELLE_ESSAI)->insert(['valeur' => 'nouvelle']);
-    Schema::rename(TABLE_ESSAI, TABLE_ESSAI.'_ancien');
-
-    (new EchangeDeTables(TABLE_ESSAI, JUMELLE_ESSAI))->reprendreEchange();
-
-    expect(valeursDeLaTable(TABLE_ESSAI))->toBe(['nouvelle'])
-        ->and(valeursDeLaTable(JUMELLE_ESSAI))->toBe(['ancienne'])
-        ->and(Schema::hasTable(TABLE_ESSAI.'_ancien'))->toBeFalse();
-});
-
-test('un échange coupé après le deuxième renommage est repris : la table reste, l\'ancienne redevient la jumelle', function (): void {
-    DB::table(TABLE_ESSAI)->insert(['valeur' => 'ancienne']);
-    DB::table(JUMELLE_ESSAI)->insert(['valeur' => 'nouvelle']);
-    Schema::rename(TABLE_ESSAI, TABLE_ESSAI.'_ancien');
-    Schema::rename(JUMELLE_ESSAI, TABLE_ESSAI);
-
-    (new EchangeDeTables(TABLE_ESSAI, JUMELLE_ESSAI))->reprendreEchange();
-
-    expect(valeursDeLaTable(TABLE_ESSAI))->toBe(['nouvelle'])
-        ->and(valeursDeLaTable(JUMELLE_ESSAI))->toBe(['ancienne']);
-});
-
+/*
+ * Jumelle vide refusée et échange coupé repris : tests de la tâche du stock SIRENE, qui les mènent par
+ * l'échange (`tests/Feature/Domaines/Identite/ReconstructionStockSireneTest.php`).
+ */
 test('sans échange coupé, la reprise ne touche rien', function (): void {
     DB::table(TABLE_ESSAI)->insert(['valeur' => 'ancienne']);
 
