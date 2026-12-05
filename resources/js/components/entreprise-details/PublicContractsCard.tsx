@@ -17,7 +17,6 @@ interface PublicContract {
     date_fin_estimee: string | null;
     objet: string | null;
     acheteur_siret: string | null;
-    modification_id: number;
     is_active: boolean;
 }
 
@@ -49,8 +48,6 @@ function fmtDate(d: string | null): string {
 
 export function PublicContractsCard({ contracts, stats }: Props) {
     if (contracts.length === 0) return null;
-
-    const attributions = contracts.filter((c) => c.modification_id === 0);
 
     return (
         <Card>
@@ -90,9 +87,9 @@ export function PublicContractsCard({ contracts, stats }: Props) {
                     </div>
                 </div>
 
-                {/* Liste des attributions (modification_id = 0) */}
+                {/* Liste des marchés, un par ligne */}
                 <div className="space-y-2">
-                    {attributions.slice(0, 10).map((c) => (
+                    {contracts.slice(0, 10).map((c) => (
                         <div
                             key={c.id}
                             className="flex items-start gap-3 rounded-md border p-2.5 text-sm"
@@ -142,9 +139,9 @@ export function PublicContractsCard({ contracts, stats }: Props) {
                             </div>
                         </div>
                     ))}
-                    {attributions.length > 10 && (
+                    {contracts.length > 10 && (
                         <p className="pt-1 text-center text-xs text-muted-foreground">
-                            + {attributions.length - 10} autres marchés
+                            + {contracts.length - 10} autres marchés
                         </p>
                     )}
                 </div>
