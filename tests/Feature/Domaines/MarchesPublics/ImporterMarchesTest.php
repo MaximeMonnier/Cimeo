@@ -338,6 +338,38 @@ test('un fichier lu à moins de la moitié des marchés en place est refusé : l
         ->and(marche())->toBeNull();
 });
 
+/**
+ * Fichier compressé de 2 000 marchés, au contenu fixe : un octet abîmé tombe toujours au même endroit.
+ */
+function decpCompresseLong(): string
+{
+    $lignes = array_map(fn (int $numero): array => ligneDecp(['uid' => "M-{$numero}", 'objet' => hash('sha256', (string) $numero)]), range(1, 2000));
+
+    return (string) gzencode(csvDecp($lignes));
+}
+
+test('un fichier compressé abîmé en son milieu laisse la table et sort en erreur', function (): void {
+    marcheEnPlace();
+    $octets = decpCompresseLong();
+    $milieu = intdiv(strlen($octets), 2);
+
+    servirDecp(substr($octets, 0, $milieu).str_repeat("\xFF", 64).substr($octets, $milieu + 64));
+
+    expect(Artisan::call(ImporterMarches::NOM))->toBe(1)
+        ->and(PublicContract::query()->pluck('uid')->all())->toBe(['ANCIEN']);
+});
+
+test('un fichier compressé coupé avant sa fin laisse la table et sort en erreur', function (): void {
+    marcheEnPlace();
+    $octets = decpCompresseLong();
+
+    servirDecp(substr($octets, 0, intdiv(strlen($octets), 2)));
+
+    expect(Artisan::call(ImporterMarches::NOM))->toBe(1)
+        ->and(Artisan::all()[ImporterMarches::NOM]->bilan()->premiereErreur)->toContain('coupé avant sa fin')
+        ->and(PublicContract::query()->pluck('uid')->all())->toBe(['ANCIEN']);
+});
+
 test('la moitié des marchés en place suffit', function (): void {
     foreach (range(1, 4) as $numero) {
         marcheEnPlace("ANCIEN-{$numero}");

@@ -43,6 +43,12 @@ final class ImporterMarches extends Tache
     /** Lignes fondues et écrites par requête. */
     private const LOT = 500;
 
+    /** Deux premiers octets d'un fichier gzip. */
+    private const SIGNATURE_GZIP = "\x1f\x8b";
+
+    /** Octets compressés décompressés à la fois par le contrôle du fichier. */
+    private const MORCEAU_OCTETS = 1_048_576;
+
     protected $signature = self::NOM;
 
     protected $description = 'Reconstruit les marchés publics depuis le fichier consolidé des DECP de data.gouv.fr';
@@ -78,6 +84,8 @@ final class ImporterMarches extends Tache
      */
     private function lire(string $chemin): void
     {
+        $this->verifierCompression($chemin);
+
         $fichier = gzopen($chemin, 'rb');
 
         if ($fichier === false) {
@@ -88,6 +96,43 @@ final class ImporterMarches extends Tache
             $this->fondre($fichier);
         } finally {
             gzclose($fichier);
+        }
+    }
+
+    /**
+     * Décompresse une fois le fichier en entier, sans rien garder, avant de le lire : `gzopen` ne
+     * contrôle pas l'empreinte du gzip, et un fichier abîmé se lirait en lignes illisibles jusqu'au
+     * bout, sans erreur, un fichier coupé comme un fichier fini. Un fichier non compressé passe.
+     */
+    private function verifierCompression(string $chemin): void
+    {
+        $fichier = fopen($chemin, 'rb');
+
+        if ($fichier === false) {
+            throw new RuntimeException("Fichier illisible : {$chemin}");
+        }
+
+        try {
+            if (fread($fichier, 2) !== self::SIGNATURE_GZIP) {
+                return;
+            }
+
+            rewind($fichier);
+            $contexte = inflate_init(ZLIB_ENCODING_GZIP);
+
+            while (! feof($fichier)) {
+                $morceau = fread($fichier, self::MORCEAU_OCTETS);
+
+                if ($morceau === false || inflate_add($contexte, $morceau, ZLIB_SYNC_FLUSH) === false) {
+                    throw new RuntimeException('Fichier compressé abîmé : décompression refusée');
+                }
+            }
+
+            if (inflate_get_status($contexte) !== ZLIB_STREAM_END) {
+                throw new RuntimeException('Fichier compressé coupé avant sa fin');
+            }
+        } finally {
+            fclose($fichier);
         }
     }
 
