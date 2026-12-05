@@ -338,6 +338,26 @@ test('un fichier lu à moins de la moitié des marchés en place est refusé : l
         ->and(marche())->toBeNull();
 });
 
+test('l\'échange forcé passe outre la moitié des marchés en place', function (): void {
+    foreach (range(1, 10) as $numero) {
+        marcheEnPlace("ANCIEN-{$numero}");
+    }
+
+    servirDecp((string) gzencode(csvDecp([ligneDecp(), ligneDecp(['uid' => 'M-2'])])));
+
+    expect(Artisan::call(ImporterMarches::NOM, ['--forcer-echange' => true]))->toBe(0)
+        ->and(PublicContract::query()->orderBy('uid')->pluck('uid')->all())->toBe(['M-1', 'M-2']);
+});
+
+test('l\'échange forcé refuse encore un fichier sans aucun marché des entreprises connues', function (): void {
+    marcheEnPlace();
+    servirDecp((string) gzencode(csvDecp([ligneDecp(['titulaire_id' => SIREN_INCONNU_MARCHE])])));
+
+    expect(Artisan::call(ImporterMarches::NOM, ['--forcer-echange' => true]))->toBe(1)
+        ->and(Artisan::all()[ImporterMarches::NOM]->bilan()->premiereErreur)->toContain('Table jumelle vide')
+        ->and(PublicContract::query()->pluck('uid')->all())->toBe(['ANCIEN']);
+});
+
 /**
  * Fichier compressé de 2 000 marchés, au contenu fixe : un octet abîmé tombe toujours au même endroit.
  */

@@ -77,14 +77,16 @@ final class Marches
      * Remplace la table par la jumelle, puis vide celle-ci. Une jumelle de moins de la moitié des
      * lignes de la table est un fichier tronqué : l'échange est refusé, la table reste.
      *
+     * @param  bool  $controlerTaille  faux : la part minimale n'est pas contrôlée (table en place gonflée de doublons)
+     *
      * @throws RuntimeException jumelle vide ou tronquée
      */
-    public function echanger(): void
+    public function echanger(bool $controlerTaille = true): void
     {
         $ecrits = $this->ecrits();
         $enPlace = PublicContract::query()->count();
 
-        if ($ecrits < $enPlace * self::PART_MINIMALE) {
+        if ($controlerTaille && $ecrits < $enPlace * self::PART_MINIMALE) {
             throw new RuntimeException("Fichier tronqué ? {$ecrits} marchés lus pour {$enPlace} en place : échange refusé, table précédente gardée");
         }
 

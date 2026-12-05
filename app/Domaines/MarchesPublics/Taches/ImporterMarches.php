@@ -49,7 +49,8 @@ final class ImporterMarches extends Tache
     /** Octets compressés décompressés à la fois par le contrôle du fichier. */
     private const MORCEAU_OCTETS = 1_048_576;
 
-    protected $signature = self::NOM;
+    protected $signature = self::NOM.'
+        {--forcer-echange : Échange même si le fichier compte moins de la moitié des marchés en place (à lancer une fois, à la main, si une table gonflée de doublons bloque l\'échange)}';
 
     protected $description = 'Reconstruit les marchés publics depuis le fichier consolidé des DECP de data.gouv.fr';
 
@@ -211,6 +212,6 @@ final class ImporterMarches extends Tache
         $this->traite($ecrits);
         $this->info("lignes lues : {$compte['lues']}, gardées : {$compte['gardees']}, hors périmètre : {$compte['hors_perimetre']}, uid écartés : {$compte['uid_ecartes']}, lignes illisibles : {$compte['illisibles']}, valeurs bornées : {$compte['bornees']}, modifications seules : {$modificationsSeules}, marchés écrits : {$ecrits}");
 
-        $this->marches->echanger();
+        $this->marches->echanger(controlerTaille: ! $this->option('forcer-echange'));
     }
 }
