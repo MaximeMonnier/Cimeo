@@ -63,7 +63,7 @@ final class ReleverArticles extends Tache
         $this->line("articles ajoutés : {$total['ajoutes']}");
         $this->line("articles déjà connus, mis à jour : {$total['mis_a_jour']}");
         $this->line("titres déjà en base, écartés : {$total['doublons']}");
-        $this->line("entrées sans titre ni lien, écartées : {$total['illisibles']}");
+        $this->line("entrées sans titre ou sans lien, écartées : {$total['illisibles']}");
         $this->line("articles entrés plus d'un an après leur publication : {$total['anciens']}");
     }
 }

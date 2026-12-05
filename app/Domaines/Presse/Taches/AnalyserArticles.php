@@ -160,7 +160,11 @@ final class AnalyserArticles extends Tache
                 : null;
 
             if ($message === null) {
-                $this->rater($article, $resultat === null ? 'aucun résultat' : (string) ($resultat['type'] ?? 'illisible'));
+                $this->rater($article, match (true) {
+                    $resultat === null => 'aucun résultat',
+                    ($resultat['type'] ?? null) === 'succeeded' => 'réponse illisible',
+                    default => (string) ($resultat['type'] ?? 'illisible'),
+                });
 
                 continue;
             }

@@ -11,20 +11,22 @@ use Carbon\CarbonImmutable;
  */
 final class DatePublication
 {
+    /** Le jour d'un article est celui de la France : un article de 0 h 30, heure de Paris, n'est pas de la veille. */
+    private const FUSEAU = 'Europe/Paris';
+
     /** Un article publié plus d'un an avant sa collecte est compté « ancien » : il entre quand même. */
     public const JOURS_ANCIEN = 365;
 
     public static function choisir(?CarbonImmutable $publieLe, CarbonImmutable $collecteLe): CarbonImmutable
     {
-        $jour = $collecteLe->utc()->startOfDay();
+        $jour = $collecteLe->setTimezone(self::FUSEAU)->startOfDay();
+        $publie = $publieLe?->setTimezone(self::FUSEAU)->startOfDay();
 
-        return $publieLe === null || $publieLe->utc()->startOfDay()->greaterThan($jour)
-            ? $jour
-            : $publieLe->utc()->startOfDay();
+        return $publie === null || $publie->greaterThan($jour) ? $jour : $publie;
     }
 
     public static function estAncien(CarbonImmutable $publieLe, CarbonImmutable $collecteLe): bool
     {
-        return $publieLe->lessThan($collecteLe->utc()->startOfDay()->subDays(self::JOURS_ANCIEN));
+        return $publieLe->lessThan($collecteLe->setTimezone(self::FUSEAU)->startOfDay()->subDays(self::JOURS_ANCIEN));
     }
 }

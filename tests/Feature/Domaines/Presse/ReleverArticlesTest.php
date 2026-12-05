@@ -128,17 +128,6 @@ test('un article publié il y a plus d\'un an entre, avec la date de sa publicat
         ->and(Artisan::output())->toContain('plus d\'un an après leur publication : 1');
 });
 
-test('un flux sans date, ou qui en annonce une à venir, prend le jour de la collecte', function (): void {
-    fluxDePresseRepondent(['latribune' => fluxRss([
-        articleRss('lt-1', 'Sans date', null, lien: 'https://presse.test/a'),
-        articleRss('lt-2', 'Date à venir', 'Fri, 01 Jan 2027 09:00:00 +0000', lien: 'https://presse.test/b'),
-    ])]);
-
-    Artisan::call('presse:relever');
-
-    expect(MaNews::query()->pluck('date_publication')->map->toDateString()->unique()->all())->toBe(['2026-12-05']);
-});
-
 test('un flux en échec est compté, les autres flux sont lus, la tâche sort en erreur', function (): void {
     fluxDePresseRepondent([
         'latribune' => 503,
@@ -180,4 +169,15 @@ test('une entrée sans lien est écartée, un identifiant trop long se garde par
 
     expect(MaNews::query()->pluck('external_id')->all())->toBe([md5($long)])
         ->and(Artisan::output())->toContain('articles déjà connus, mis à jour : 1');
+});
+
+test('un article déjà connu garde sa date, et un vieil article qui reste dans le flux n\'est pas recompté', function (): void {
+    $article = articleEnBase('Ancien titre', 'latribune', 'lt-1');
+    $article->update(['date_publication' => '2025-03-03']);
+    fluxDePresseRepondent(['latribune' => fluxRss([articleRss('lt-1', 'Ancien titre', null)])]);
+
+    Artisan::call('presse:relever');
+
+    expect($article->fresh()->date_publication->toDateString())->toBe('2025-03-03')
+        ->and(Artisan::output())->toContain('articles déjà connus, mis à jour : 1')->toContain('plus d\'un an après leur publication : 0');
 });

@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Collection;
  * Seul code qui écrit `ma_news` (ADR-010, règle 1 ; ADR-017) : les articles des flux, puis leur
  * analyse et leur SIREN, chacun par ses colonnes. Un article se reconnaît à `(source, external_id)` ;
  * un article nouveau dont le titre normalisé est celui d'un article déjà en base n'entre pas (R76).
+ * L'identifiant est celui de l'entrée du flux (`guid`, sinon le lien), non plus `md5(lien)` de l'ancien
+ * code : à la bascule (#629), un article déjà en base est reconnu par son titre, compté « déjà en base »
+ * et non « mis à jour ».
  */
 final class Articles
 {
@@ -80,13 +83,16 @@ final class Articles
                 $article = MaNews::query()->create($champs + ['source' => $source, 'external_id' => $identifiants[$rang]]);
                 $parIdentifiant->put($identifiants[$rang], $article);
                 $compte['ajoutes']++;
+                $compte['anciens'] += DatePublication::estAncien($publieLe, $collecteLe) ? 1 : 0;
             } else {
+                // La date reste la plus ancienne vue : un flux sans date, ou qui en annonce une à venir,
+                // ne la ferait avancer qu'au jour de chaque collecte (ADR-017, preuve de vente datée).
+                $champs['date_publication'] = min($champs['date_publication'], $article->date_publication->toDateString());
                 $article->update($champs);
                 $compte['mis_a_jour']++;
             }
 
             $this->titres[TitreNormalise::de($champs['titre'])] = true;
-            $compte['anciens'] += DatePublication::estAncien($publieLe, $collecteLe) ? 1 : 0;
         }
 
         return $compte;

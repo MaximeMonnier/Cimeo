@@ -17,7 +17,9 @@ test('le titre normalisé ignore la casse, les accents, la ponctuation et les es
 test('la date d\'un article est celle de sa publication, sans dépasser le jour de la collecte', function (): void {
     $collecte = CarbonImmutable::parse('2026-12-05 10:00:00', 'UTC');
 
-    expect(DatePublication::choisir(CarbonImmutable::parse('2025-03-03 23:30:00', 'UTC'), $collecte)->toDateString())->toBe('2025-03-03')
+    expect(DatePublication::choisir(CarbonImmutable::parse('2025-03-03 20:30:00', 'UTC'), $collecte)->toDateString())->toBe('2025-03-03')
+        // 23 h 30 UTC est déjà le lendemain à Paris : le jour de l'article est celui de la France.
+        ->and(DatePublication::choisir(CarbonImmutable::parse('2025-03-03 23:30:00', 'UTC'), $collecte)->toDateString())->toBe('2025-03-04')
         ->and(DatePublication::choisir(null, $collecte)->toDateString())->toBe('2026-12-05')
         ->and(DatePublication::choisir(CarbonImmutable::parse('2026-12-06 01:00:00', 'UTC'), $collecte)->toDateString())->toBe('2026-12-05')
         ->and(DatePublication::estAncien(CarbonImmutable::parse('2025-12-04', 'UTC'), $collecte))->toBeTrue()
