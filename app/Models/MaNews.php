@@ -30,12 +30,12 @@ class MaNews extends Model
     ];
 
     protected $casts = [
-        'date_publication'  => 'date',
-        'is_relevant'       => 'boolean',
-        'claude_processed'  => 'boolean',
-        'montant_euros'     => 'integer',
-        'siren_confidence'  => 'integer',
+        'date_publication' => 'date',
+        'is_relevant' => 'boolean',
+        'claude_processed' => 'boolean',
+        'montant_euros' => 'integer',
+        'siren_confidence' => 'integer',
         'siren_resolved_at' => 'datetime',
-        'fetched_at'        => 'datetime',
+        'fetched_at' => 'datetime',
     ];
 }
