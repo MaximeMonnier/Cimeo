@@ -5,7 +5,7 @@ namespace App\Domaines\Presse\Comparaison;
 use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\Comparaison\Comparable;
 use App\Domaines\Commun\Rattachement\SirenParLeNom;
-use App\Domaines\Identite\Regles\Departement;
+use App\Domaines\Presse\Regles\CibleDeLArticle;
 use App\Models\MaNews;
 
 /**
@@ -29,9 +29,8 @@ final class ComparaisonPresse implements Comparable
     public function cles(int $echantillon): array
     {
         return MaNews::query()
-            ->where('is_relevant', true)
+            ->aCibleNommee()
             ->where('claude_processed', true)
-            ->where('cible', '<>', '')
             ->inRandomOrder()
             ->limit($echantillon)
             ->pluck('id')
@@ -55,7 +54,9 @@ final class ComparaisonPresse implements Comparable
     {
         $article = MaNews::query()->findOrFail($cle);
 
-        return $this->siren->chercher((string) $article->cible, null, Departement::duTexte($article->ville));
+        $cible = CibleDeLArticle::recherche($article);
+
+        return $this->siren->chercher($cible['nom'], null, $cible['departement']);
     }
 
     /**

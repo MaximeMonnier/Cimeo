@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class MaNews extends Model
@@ -47,4 +48,14 @@ class MaNews extends Model
         'siren_essai_le' => 'datetime',
         'fetched_at' => 'datetime',
     ];
+
+    /**
+     * Les articles pertinents dont l'analyse a nommé une cible : seuls articles dont le SIREN se cherche.
+     *
+     * @param  Builder<MaNews>  $requete
+     */
+    public function scopeACibleNommee(Builder $requete): void
+    {
+        $requete->where('is_relevant', true)->where('cible', '<>', '');
+    }
 }

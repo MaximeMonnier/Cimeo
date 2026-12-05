@@ -6,8 +6,8 @@ use App\Domaines\Commun\AppelsExternes\EchecAppelExterne;
 use App\Domaines\Commun\Rattachement\SirenParLeNom;
 use App\Domaines\Commun\Regles\NouvelEssai;
 use App\Domaines\Commun\Taches\Tache;
-use App\Domaines\Identite\Regles\Departement;
 use App\Domaines\Presse\Ecriture\Articles;
+use App\Domaines\Presse\Regles\CibleDeLArticle;
 use App\Models\MaNews;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
@@ -51,7 +51,8 @@ final class RattacherArticles extends Tache
             $revu = $article->siren !== null;
 
             try {
-                $trouve = $this->siren->chercher((string) $article->cible, null, Departement::duTexte($article->ville));
+                $cible = CibleDeLArticle::recherche($article);
+                $trouve = $this->siren->chercher($cible['nom'], null, $cible['departement']);
             } catch (EchecAppelExterne $panne) {
                 // `chercher()` ne lève que pour une panne du service : insister ne ferait que la prolonger.
                 $this->echec($panne, ['article' => $article->id]);
@@ -100,8 +101,7 @@ final class RattacherArticles extends Tache
         $nouvelEssaiDepuis = NouvelEssai::depuis(Date::now('UTC'));
 
         return MaNews::query()
-            ->where('is_relevant', true)
-            ->where('cible', '<>', '')
+            ->aCibleNommee()
             ->where(fn (Builder $articles): Builder => $articles
                 ->where(fn (Builder $sansSiren): Builder => $sansSiren
                     ->whereNull('siren')
