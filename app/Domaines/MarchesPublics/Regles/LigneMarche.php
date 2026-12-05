@@ -2,6 +2,7 @@
 
 namespace App\Domaines\MarchesPublics\Regles;
 
+use App\Domaines\Comptes\Regles\DateLue;
 use Carbon\CarbonImmutable;
 
 /**
@@ -130,7 +131,7 @@ final readonly class LigneMarche
         $bornees = 0;
         $montant = self::montant(self::valeur($ligne, $colonnes, 'montant'));
         $duree = self::entier(self::valeur($ligne, $colonnes, 'duree_mois'));
-        $notification = self::date(self::valeur($ligne, $colonnes, 'date_notification'));
+        $notification = DateLue::jour(trim(self::valeur($ligne, $colonnes, 'date_notification')), aussiJourMoisAnnee: true)?->toDateString();
 
         if ($montant !== null && ($montant < self::MONTANT_MIN || $montant >= self::MONTANT_MAX)) {
             $montant = null;
@@ -184,21 +185,5 @@ final readonly class LigneMarche
         $propre = trim($valeur);
 
         return preg_match('/^-?\d+$/', $propre) === 1 ? (int) $propre : null;
-    }
-
-    /** `AAAA-MM-JJ` (heure éventuelle ignorée) ou `JJ/MM/AAAA`, `JJ-MM-AAAA` ; null pour tout le reste, jour inexistant compris. */
-    private static function date(string $valeur): ?string
-    {
-        $valeur = trim($valeur);
-
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/', $valeur, $p) === 1) {
-            [$annee, $mois, $jour] = [$p[1], $p[2], $p[3]];
-        } elseif (preg_match('/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/', $valeur, $p) === 1) {
-            [$annee, $mois, $jour] = [$p[3], $p[2], $p[1]];
-        } else {
-            return null;
-        }
-
-        return checkdate((int) $mois, (int) $jour, (int) $annee) ? "{$annee}-{$mois}-{$jour}" : null;
     }
 }
