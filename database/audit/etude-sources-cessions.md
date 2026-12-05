@@ -33,6 +33,10 @@ La dev n'a créé aucune annonce en septembre 2026, quelle que soit la source (S
 renseigne le chiffre d'affaires que sur 177 annonces sur 2 051, toutes sous 2 M€ (SA1, plus grand
 `ca_max` 1 986 000 €).
 
+Ce tableau ne juge le JAL et le Greffe que sur la vente de fonds qu'ils relèvent : toutes leurs
+rubriques, les autres journaux et les sources payantes sont étudiés dans
+`database/audit/etude-sources-annonces.md` (#628).
+
 **Constat.** Une seule source actuelle montre une entreprise avant sa vente, Transentreprise, et
 elle ne la nomme pas. Toutes les autres constatent une vente faite.
 
