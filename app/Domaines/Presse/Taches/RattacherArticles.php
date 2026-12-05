@@ -51,8 +51,7 @@ final class RattacherArticles extends Tache
             $revu = $article->siren !== null;
 
             try {
-                $cible = CibleDeLArticle::recherche($article);
-                $trouve = $this->siren->chercher($cible['nom'], null, $cible['departement']);
+                $trouve = $this->siren->chercher(...CibleDeLArticle::recherche($article));
             } catch (EchecAppelExterne $panne) {
                 // `chercher()` ne lève que pour une panne du service : insister ne ferait que la prolonger.
                 $this->echec($panne, ['article' => $article->id]);

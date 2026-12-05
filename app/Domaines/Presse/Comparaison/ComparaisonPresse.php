@@ -54,9 +54,7 @@ final class ComparaisonPresse implements Comparable
     {
         $article = MaNews::query()->findOrFail($cle);
 
-        $cible = CibleDeLArticle::recherche($article);
-
-        return $this->siren->chercher($cible['nom'], null, $cible['departement']);
+        return $this->siren->chercher(...CibleDeLArticle::recherche($article));
     }
 
     /**
