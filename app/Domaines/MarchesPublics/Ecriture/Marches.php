@@ -104,8 +104,8 @@ final class Marches
         return new EchangeDeTables((new PublicContract)->getTable(), PublicContract::TABLE_CHARGEMENT);
     }
 
-    /** En minuscules : l'index unique compare sans tenir compte de la casse (collation de la colonne). */
-    private static function cle(string $uid, string $siren): string
+    /** Clé d'un marché par titulaire, en minuscules : l'index unique compare sans tenir compte de la casse (collation de la colonne). */
+    public static function cle(string $uid, string $siren): string
     {
         return mb_strtolower($uid)."|{$siren}";
     }

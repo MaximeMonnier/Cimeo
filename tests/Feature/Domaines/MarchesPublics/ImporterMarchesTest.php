@@ -211,6 +211,17 @@ test('un marché qui n\'a que des modifications est gardé et compté', function
         ->and(bilanMarches())->toContain('modifications seules : 1');
 });
 
+test('deux casses d\'un même identifiant sont un seul marché, initial compris', function (): void {
+    importerMarches([
+        ligneDecp(['uid' => 'M-1', 'modification_id' => '0']),
+        ligneDecp(['uid' => 'm-1', 'modification_id' => '1', 'montant' => '700']),
+    ]);
+
+    expect(PublicContract::query()->count())->toBe(1)
+        ->and(PublicContract::query()->sole()->montant)->toBe('700.00')
+        ->and(bilanMarches())->toContain('modifications seules : 0');
+});
+
 test('une valeur hors borne est écrite vide et comptée, la ligne est gardée', function (): void {
     importerMarches([
         ligneDecp(['uid' => 'A', 'dateNotification' => '2009-12-31']),

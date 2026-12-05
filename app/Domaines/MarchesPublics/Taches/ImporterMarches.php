@@ -149,7 +149,7 @@ final class ImporterMarches extends Tache
 
             $compte['gardees']++;
             $compte['bornees'] += $marche->bornees;
-            $cle = $marche->uid.'|'.$siren;
+            $cle = Marches::cle($marche->uid, $siren);
             $initiales[$cle] = ($initiales[$cle] ?? false) || $marche->modificationId === 0;
             $lot[] = $marche;
 
