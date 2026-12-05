@@ -16,6 +16,7 @@ return [
         'effectifs' => \App\Domaines\Effectifs\Comparaison\ComparaisonEffectifs::class,
         'vendeurs' => \App\Domaines\Scores\Comparaison\ComparaisonVendeurs::class,
         'reprise' => \App\Domaines\Scores\Comparaison\ComparaisonReprise::class,
+        'presse' => \App\Domaines\Presse\Comparaison\ComparaisonPresse::class,
         'valorisations' => \App\Domaines\Scores\Comparaison\ComparaisonValorisations::class,
     ],
 
