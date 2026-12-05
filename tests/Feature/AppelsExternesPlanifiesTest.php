@@ -18,7 +18,7 @@ dataset('taches qui appellent l\'exterieur', [
     ['listings:resolve-sirens --source=all --limit=200', '07:00:00'],
     ['listings:geocode --limit=300', '07:30:00'],
     ['listings:cleanup --source=all --limit=500', '08:00:00'],
-    ['decp:import --force', '06:30:00'],
+    ['marches:importer', '06:30:00'],
 ]);
 
 afterEach(function (): void {

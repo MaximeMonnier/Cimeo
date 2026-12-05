@@ -825,6 +825,7 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `public_contracts.objet` | marchés publics | DECP (data.gouv.fr) | aucun | non |
 | `public_contracts.acheteur_siret` | marchés publics | DECP (data.gouv.fr) | aucun | non |
 | `public_contracts.modification_id` | marchés publics | DECP (data.gouv.fr) | aucun | non |
+| `public_contracts_chargement` (les colonnes de `public_contracts`) | marchés publics | DECP (table jumelle, échangée avec la table) | aucun | non |
 | `ma_news.source` | presse | flux RSS | aucun | non |
 | `ma_news.external_id` | presse | flux RSS | aucun | non |
 | `ma_news.url` | presse | flux RSS | aucun | non |

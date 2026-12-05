@@ -111,7 +111,6 @@ interface PublicContract {
     date_fin_estimee: string | null;
     objet: string | null;
     acheteur_siret: string | null;
-    modification_id: number;
     is_active: boolean;
 }
 

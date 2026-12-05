@@ -1,6 +1,13 @@
-import { Building2, Calendar, Euro, Clock, CheckCircle2, XCircle } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Building2,
+    Calendar,
+    CheckCircle2,
+    Clock,
+    Euro,
+    XCircle,
+} from 'lucide-react';
 
 interface PublicContract {
     id: number;
@@ -10,7 +17,6 @@ interface PublicContract {
     date_fin_estimee: string | null;
     objet: string | null;
     acheteur_siret: string | null;
-    modification_id: number;
     is_active: boolean;
 }
 
@@ -34,13 +40,14 @@ function fmt(amount: number | null): string {
 
 function fmtDate(d: string | null): string {
     if (!d) return '—';
-    return new Date(d).toLocaleDateString('fr-FR', { year: 'numeric', month: 'short' });
+    return new Date(d).toLocaleDateString('fr-FR', {
+        year: 'numeric',
+        month: 'short',
+    });
 }
 
 export function PublicContractsCard({ contracts, stats }: Props) {
     if (contracts.length === 0) return null;
-
-    const attributions = contracts.filter(c => c.modification_id === 0);
 
     return (
         <Card>
@@ -57,34 +64,45 @@ export function PublicContractsCard({ contracts, stats }: Props) {
                 {/* KPIs */}
                 <div className="grid grid-cols-3 gap-3 rounded-lg bg-muted/50 p-3 text-sm">
                     <div className="text-center">
-                        <p className="text-muted-foreground text-xs">Total marchés</p>
+                        <p className="text-xs text-muted-foreground">
+                            Total marchés
+                        </p>
                         <p className="font-semibold">{stats.total}</p>
                     </div>
                     <div className="text-center">
-                        <p className="text-muted-foreground text-xs">Marchés actifs</p>
-                        <p className="font-semibold text-green-600">{stats.actifs}</p>
+                        <p className="text-xs text-muted-foreground">
+                            Marchés actifs
+                        </p>
+                        <p className="font-semibold text-green-600">
+                            {stats.actifs}
+                        </p>
                     </div>
                     <div className="text-center">
-                        <p className="text-muted-foreground text-xs">Valeur notifiée</p>
-                        <p className="font-semibold">{fmt(stats.montant_total)}</p>
+                        <p className="text-xs text-muted-foreground">
+                            Valeur notifiée
+                        </p>
+                        <p className="font-semibold">
+                            {fmt(stats.montant_total)}
+                        </p>
                     </div>
                 </div>
 
-                {/* Liste des attributions (modification_id = 0) */}
+                {/* Liste des marchés, un par ligne */}
                 <div className="space-y-2">
-                    {attributions.slice(0, 10).map(c => (
+                    {contracts.slice(0, 10).map((c) => (
                         <div
                             key={c.id}
                             className="flex items-start gap-3 rounded-md border p-2.5 text-sm"
                         >
                             <div className="mt-0.5 shrink-0">
-                                {c.is_active
-                                    ? <CheckCircle2 className="h-4 w-4 text-green-500" />
-                                    : <XCircle className="h-4 w-4 text-muted-foreground" />
-                                }
+                                {c.is_active ? (
+                                    <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                ) : (
+                                    <XCircle className="h-4 w-4 text-muted-foreground" />
+                                )}
                             </div>
                             <div className="min-w-0 flex-1">
-                                <p className="truncate font-medium leading-tight">
+                                <p className="truncate leading-tight font-medium">
                                     {c.objet || 'Objet non renseigné'}
                                 </p>
                                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
@@ -107,7 +125,13 @@ export function PublicContractsCard({ contracts, stats }: Props) {
                                         </span>
                                     )}
                                     {c.date_fin_estimee && (
-                                        <span className={c.is_active ? 'text-green-600' : ''}>
+                                        <span
+                                            className={
+                                                c.is_active
+                                                    ? 'text-green-600'
+                                                    : ''
+                                            }
+                                        >
                                             fin {fmtDate(c.date_fin_estimee)}
                                         </span>
                                     )}
@@ -115,15 +139,16 @@ export function PublicContractsCard({ contracts, stats }: Props) {
                             </div>
                         </div>
                     ))}
-                    {attributions.length > 10 && (
-                        <p className="text-xs text-muted-foreground text-center pt-1">
-                            + {attributions.length - 10} autres marchés
+                    {contracts.length > 10 && (
+                        <p className="pt-1 text-center text-xs text-muted-foreground">
+                            + {contracts.length - 10} autres marchés
                         </p>
                     )}
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                    Source : DECP — Données Essentielles de la Commande Publique (data.gouv.fr)
+                    Source : DECP — Données Essentielles de la Commande Publique
+                    (data.gouv.fr)
                 </p>
             </CardContent>
         </Card>
