@@ -137,6 +137,45 @@ final class Articles
     }
 
     /**
+     * Écrit le SIREN trouvé par le nom de la cible. L'essai est daté aussi : un SIREN de l'ancien code
+     * revu ne se reprend pas à chaque passage.
+     *
+     * @param  array{siren: string, methode: string, confiance: int}  $trouve
+     */
+    public function ecrireSiren(MaNews $article, array $trouve): void
+    {
+        $maintenant = CarbonImmutable::now('UTC');
+
+        $article->update([
+            'siren' => $trouve['siren'],
+            'siren_confidence' => $trouve['confiance'],
+            'siren_resolved_at' => $maintenant,
+            'siren_essai_le' => $maintenant,
+        ]);
+    }
+
+    /**
+     * Date un essai qui n'a rien trouvé : l'article n'est pas repris avant `NouvelEssai::JOURS`.
+     */
+    public function dater(MaNews $article): void
+    {
+        $article->update(['siren_essai_le' => CarbonImmutable::now('UTC')]);
+    }
+
+    /**
+     * Retire le SIREN d'un article que la règle actuelle ne retrouve pas, et date l'essai.
+     */
+    public function retirerSiren(MaNews $article): void
+    {
+        $article->update([
+            'siren' => null,
+            'siren_confidence' => null,
+            'siren_resolved_at' => null,
+            'siren_essai_le' => CarbonImmutable::now('UTC'),
+        ]);
+    }
+
+    /**
      * L'identifiant d'une entrée de flux, tel quel s'il tient dans la colonne, sinon son empreinte.
      */
     private static function identifiant(string $id): string
