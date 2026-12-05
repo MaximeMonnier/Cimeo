@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
  * remplit l'import avant de l'échanger avec `public_contracts`, a les colonnes et les index de la
  * table, noms d'index compris : ceux-ci passent d'une table à l'autre à chaque échange. Des noms
  * d'index identiques sur deux tables ne valent que sous MySQL : la migration vers PostgreSQL
- * (#348, ADR-009) les renommera.
+ * (#348, ADR-009) les renommera. Le `down()` ne vaut qu'avant le premier import : ensuite, deux
+ * co-titulaires d'un même `uid` empêchent de recréer l'index unique sur `uid` seul.
  */
 return new class extends Migration
 {

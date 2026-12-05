@@ -305,7 +305,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // MARCHÉS PUBLICS (DECP) — Lundi 07:30 (reconstruction complète, ADR-017)
-        // Le fichier consolidé (~2,5 Go compressé) se télécharge par la porte, se lit en flux dans une table
+        // Le fichier consolidé (~440 Mo compressé au 2026-12-01) se télécharge par la porte, se lit en flux dans une table
         // jumelle, échangée avec `public_contracts` à la fin : un échec avant l'échange laisse la table en place.
         // ========================
         $schedule->command(\App\Domaines\MarchesPublics\Taches\ImporterMarches::NOM)
