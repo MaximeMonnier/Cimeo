@@ -3,6 +3,7 @@
 namespace App\Domaines\Presse\Ecriture;
 
 use App\Domaines\Presse\Regles\DatePublication;
+use App\Domaines\Presse\Regles\ResultatAnalyse;
 use App\Domaines\Presse\Regles\TitreNormalise;
 use App\Models\MaNews;
 use Carbon\CarbonImmutable;
@@ -89,6 +90,50 @@ final class Articles
         }
 
         return $compte;
+    }
+
+    /**
+     * Pose le lot Claude de ces articles : ils attendent son résultat, et ne repartent dans aucun autre.
+     *
+     * @param  list<int>  $ids
+     */
+    public function poserLot(array $ids, string $lotId): void
+    {
+        MaNews::query()->whereKey($ids)->update(['lot_claude' => $lotId]);
+    }
+
+    /**
+     * Écrit ce que Claude a lu : l'article est analysé et quitte son lot.
+     */
+    public function ecrireAnalyse(MaNews $article, ResultatAnalyse $resultat): void
+    {
+        $article->update([
+            'is_relevant' => $resultat->pertinent,
+            'type_operation' => $resultat->typeOperation,
+            'montant_euros' => $resultat->montantEuros,
+            'acheteur' => $resultat->acheteur,
+            'cible' => $resultat->cible,
+            'ville' => $resultat->ville,
+            'secteur' => $resultat->secteur,
+            'is_pme' => $resultat->pme,
+            'pays_acheteur' => $resultat->paysAcheteur,
+            'entreprises_raw' => $resultat->entreprises,
+            'claude_processed' => true,
+            'lot_claude' => null,
+        ]);
+    }
+
+    /**
+     * Compte une analyse ratée et libère l'article de son lot : il repart au lot suivant. Aucun
+     * champ déjà écrit n'est touché (R75).
+     *
+     * @return bool vrai : c'était le dernier essai, l'article n'est plus envoyé
+     */
+    public function echecAnalyse(MaNews $article): bool
+    {
+        $article->update(['analyse_essais' => $article->analyse_essais + 1, 'lot_claude' => null]);
+
+        return $article->analyse_essais >= self::ESSAIS_MAX;
     }
 
     /**
