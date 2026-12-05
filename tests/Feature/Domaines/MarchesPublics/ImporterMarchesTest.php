@@ -305,6 +305,12 @@ test('le séparateur point-virgule, un BOM et les autres noms de colonnes sont r
         ->and(marche('M-9')->date_notification->toDateString())->toBe('2024-01-10');
 });
 
+test('une date de notification jour-mois-année à tirets est lue', function (): void {
+    importerMarches([ligneDecp(['dateNotification' => '10-01-2024'])]);
+
+    expect(marche()->date_notification->toDateString())->toBe('2024-01-10');
+});
+
 test('l\'identifiant explicite l\'emporte sur la colonne id', function (): void {
     expect(LigneMarche::colonnes(['id', 'uid', 'titulaire_id']))->toBe(['uid' => 'uid', 'titulaire_id' => 'titulaire_id'])
         ->and(LigneMarche::colonnes(['id', 'titulaire_id']))->toBe(['uid' => 'id', 'titulaire_id' => 'titulaire_id'])
@@ -341,11 +347,11 @@ test('la moitié des marchés en place suffit', function (): void {
         ->and(PublicContract::query()->count())->toBe(2);
 });
 
-test('un fichier sans aucun marché des entreprises connues est refusé : la table reste', function (): void {
+test('un fichier sans aucun marché des entreprises connues est tenu pour tronqué : la table reste', function (): void {
     marcheEnPlace();
 
     expect(importerMarches([ligneDecp(['titulaire_id' => SIREN_INCONNU_MARCHE])]))->toBe(1)
-        ->and(Artisan::all()[ImporterMarches::NOM]->bilan()->premiereErreur)->toContain('échange refusé')
+        ->and(Artisan::all()[ImporterMarches::NOM]->bilan()->premiereErreur)->toContain('Fichier tronqué')
         ->and(PublicContract::query()->pluck('uid')->all())->toBe(['ANCIEN']);
 });
 
