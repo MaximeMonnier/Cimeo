@@ -20,22 +20,31 @@ class MaNews extends Model
         'acheteur',
         'cible',
         'ville',
+        'secteur',
+        'is_pme',
+        'pays_acheteur',
         'is_relevant',
         'entreprises_raw',
         'siren',
         'siren_confidence',
         'siren_resolved_at',
+        'siren_essai_le',
         'claude_processed',
+        'analyse_essais',
+        'lot_claude',
         'fetched_at',
     ];
 
     protected $casts = [
         'date_publication' => 'date',
         'is_relevant' => 'boolean',
+        'is_pme' => 'boolean',
         'claude_processed' => 'boolean',
+        'analyse_essais' => 'integer',
         'montant_euros' => 'integer',
         'siren_confidence' => 'integer',
         'siren_resolved_at' => 'datetime',
+        'siren_essai_le' => 'datetime',
         'fetched_at' => 'datetime',
     ];
 }

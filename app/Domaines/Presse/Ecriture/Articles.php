@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Domaines\Presse\Ecriture;
+
+use App\Domaines\Presse\Regles\DatePublication;
+use App\Domaines\Presse\Regles\TitreNormalise;
+use App\Models\MaNews;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * Seul code qui écrit `ma_news` (ADR-010, règle 1 ; ADR-017) : les articles des flux, puis leur
+ * analyse et leur SIREN, chacun par ses colonnes. Un article se reconnaît à `(source, external_id)` ;
+ * un article nouveau dont le titre normalisé est celui d'un article déjà en base n'entre pas (R76).
+ */
+final class Articles
+{
+    /** Analyses ratées au bout desquelles un article n'est plus envoyé à Claude. */
+    public const ESSAIS_MAX = 3;
+
+    private const COLONNE_EXTERNAL_ID = 255;
+
+    /** @var array<string, true> titres normalisés des articles en base */
+    private array $titres = [];
+
+    /**
+     * À appeler au début d'un passage : les titres en base se lisent une fois, pas à chaque article.
+     */
+    public function nouvellePasse(): void
+    {
+        $this->titres = array_fill_keys(
+            array_map(TitreNormalise::de(...), MaNews::query()->toBase()->pluck('titre')->all()),
+            true,
+        );
+    }
+
+    /**
+     * Écrit les entrées d'un flux.
+     *
+     * @param  list<array{id: string, lien: string|null, titre: string|null, resume: string|null, publie_le: CarbonImmutable|null}>  $entrees
+     * @return array{ajoutes: int, mis_a_jour: int, doublons: int, illisibles: int, anciens: int}
+     */
+    public function ecrireFlux(string $source, array $entrees, CarbonImmutable $collecteLe): array
+    {
+        $compte = ['ajoutes' => 0, 'mis_a_jour' => 0, 'doublons' => 0, 'illisibles' => 0, 'anciens' => 0];
+        $identifiants = array_map(fn (array $entree): string => self::identifiant($entree['id']), $entrees);
+
+        /** @var Collection<int, MaNews> $connus */
+        $connus = MaNews::query()->where('source', $source)->whereIn('external_id', $identifiants)->get();
+        $parIdentifiant = $connus->keyBy('external_id');
+
+        foreach ($entrees as $rang => $entree) {
+            if ($entree['titre'] === null || $entree['lien'] === null) {
+                $compte['illisibles']++;
+
+                continue;
+            }
+
+            $publieLe = DatePublication::choisir($entree['publie_le'], $collecteLe);
+            $champs = [
+                'url' => $entree['lien'],
+                'titre' => mb_substr($entree['titre'], 0, 500),
+                'resume' => $entree['resume'] === null ? null : mb_substr($entree['resume'], 0, 2000),
+                'date_publication' => $publieLe->toDateString(),
+                'fetched_at' => $collecteLe,
+            ];
+            $article = $parIdentifiant->get($identifiants[$rang]);
+
+            if ($article === null) {
+                $titre = TitreNormalise::de($champs['titre']);
+
+                // Un titre sans lettre ni chiffre ne dit rien : il ne se compare pas.
+                if ($titre !== '' && isset($this->titres[$titre])) {
+                    $compte['doublons']++;
+
+                    continue;
+                }
+
+                $article = MaNews::query()->create($champs + ['source' => $source, 'external_id' => $identifiants[$rang]]);
+                $parIdentifiant->put($identifiants[$rang], $article);
+                $compte['ajoutes']++;
+            } else {
+                $article->update($champs);
+                $compte['mis_a_jour']++;
+            }
+
+            $this->titres[TitreNormalise::de($champs['titre'])] = true;
+            $compte['anciens'] += DatePublication::estAncien($publieLe, $collecteLe) ? 1 : 0;
+        }
+
+        return $compte;
+    }
+
+    /**
+     * L'identifiant d'une entrée de flux, tel quel s'il tient dans la colonne, sinon son empreinte.
+     */
+    private static function identifiant(string $id): string
+    {
+        return strlen($id) > self::COLONNE_EXTERNAL_ID ? md5($id) : $id;
+    }
+}
