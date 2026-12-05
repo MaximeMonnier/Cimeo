@@ -172,12 +172,18 @@ test('une entrée sans lien est écartée, un identifiant trop long se garde par
 });
 
 test('un article déjà connu garde sa date, et un vieil article qui reste dans le flux n\'est pas recompté', function (): void {
-    $article = articleEnBase('Ancien titre', 'latribune', 'lt-1');
-    $article->update(['date_publication' => '2025-03-03']);
-    fluxDePresseRepondent(['latribune' => fluxRss([articleRss('lt-1', 'Ancien titre', null)])]);
+    $sansDate = articleEnBase('Ancien titre', 'latribune', 'lt-1');
+    $sansDate->update(['date_publication' => '2025-03-03']);
+    $ancien = articleEnBase('Vieille cession', 'latribune', 'lt-2');
+    $ancien->update(['date_publication' => '2025-03-03']);
+    fluxDePresseRepondent(['latribune' => fluxRss([
+        articleRss('lt-1', 'Ancien titre', null, lien: 'https://presse.test/a'),
+        articleRss('lt-2', 'Vieille cession', 'Mon, 03 Mar 2025 09:00:00 +0000', lien: 'https://presse.test/b'),
+    ])]);
 
     Artisan::call('presse:relever');
 
-    expect($article->fresh()->date_publication->toDateString())->toBe('2025-03-03')
-        ->and(Artisan::output())->toContain('articles déjà connus, mis à jour : 1')->toContain('plus d\'un an après leur publication : 0');
+    expect($sansDate->fresh()->date_publication->toDateString())->toBe('2025-03-03')
+        ->and($ancien->fresh()->date_publication->toDateString())->toBe('2025-03-03')
+        ->and(Artisan::output())->toContain('articles déjà connus, mis à jour : 2')->toContain('plus d\'un an après leur publication : 0');
 });

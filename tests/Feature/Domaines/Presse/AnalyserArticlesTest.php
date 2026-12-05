@@ -7,6 +7,7 @@ use App\Models\MaNews;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Saloon\Http\Faking\MockClient;
@@ -249,7 +250,8 @@ test('un résultat en échec n\'est pas neutralisé : l\'article garde ses champ
         ->and($olf->fresh()->analyse_essais)->toBe(1);
 });
 
-test('un résultat illisible, ou absent du lot, compte comme un échec', function (): void {
+test('un résultat illisible, ou absent du lot, compte comme un échec, dont le motif est écrit', function (): void {
+    Log::spy();
     $illisible = articleAAnalyser('Texte sans JSON');
     $sansPertinence = articleAAnalyser('JSON sans pertinence');
     $absent = articleAAnalyser('Sans ligne de résultat');
@@ -264,6 +266,8 @@ test('un résultat illisible, ou absent du lot, compte comme un échec', functio
     expect(MaNews::query()->orderBy('id')->pluck('analyse_essais')->all())->toBe([1, 1, 1])
         ->and(MaNews::query()->where('claude_processed', true)->count())->toBe(0)
         ->and($sansPertinence->fresh()->cible)->toBeNull();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $contexte['motif'] === "analyse de l'article en échec (réponse illisible)")->twice();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $contexte): bool => $contexte['motif'] === "analyse de l'article en échec (aucun résultat)")->once();
 });
 
 test('un résultat entouré de balises markdown se lit', function (): void {

@@ -23,7 +23,9 @@ test('la date d\'un article est celle de sa publication, sans dépasser le jour 
         ->and(DatePublication::choisir(null, $collecte)->toDateString())->toBe('2026-12-05')
         ->and(DatePublication::choisir(CarbonImmutable::parse('2026-12-06 01:00:00', 'UTC'), $collecte)->toDateString())->toBe('2026-12-05')
         ->and(DatePublication::estAncien(CarbonImmutable::parse('2025-12-04', 'UTC'), $collecte))->toBeTrue()
-        ->and(DatePublication::estAncien(CarbonImmutable::parse('2025-12-05', 'UTC'), $collecte))->toBeFalse();
+        ->and(DatePublication::estAncien(CarbonImmutable::parse('2025-12-05', 'UTC'), $collecte))->toBeFalse()
+        // Le jour tel que `choisir()` le rend, début de journée à Paris : 365 jours avant la collecte n'est pas ancien.
+        ->and(DatePublication::estAncien(DatePublication::choisir(CarbonImmutable::parse('2025-12-05 09:00', 'Europe/Paris'), $collecte), $collecte))->toBeFalse();
 });
 
 test('les cinq flux de l\'ancien code sont gardés, en https', function (): void {
