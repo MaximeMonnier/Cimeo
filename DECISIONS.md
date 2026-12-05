@@ -847,6 +847,9 @@ Chaque lot de domaine y ajoute ses lignes avant d'écrire le code qui les rempli
 | `ma_news.siren` | presse | rattachement par le nom | aucun | non |
 | `ma_news.siren_confidence` | presse | rattachement par le nom | aucun | non |
 | `ma_news.siren_resolved_at` | presse | rattachement par le nom | aucun | non |
+| `ma_news.analyse_essais` | presse | analyse Claude | aucun | non |
+| `ma_news.lot_claude` | presse | analyse Claude | aucun | non |
+| `ma_news.siren_essai_le` | presse | rattachement par le nom | aucun | non |
 | `listings.source` | mises en vente | site d'annonces | aucun | non |
 | `listings.external_id` | mises en vente | site d'annonces | aucun | non |
 | `listings.url` | mises en vente | site d'annonces | aucun | non |
