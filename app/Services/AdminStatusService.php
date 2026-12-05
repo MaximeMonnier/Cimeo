@@ -280,10 +280,10 @@ class AdminStatusService
             [
                 'key' => 'decp',
                 'name' => 'DECP — Marchés Publics',
-                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — fichier consolidé compressé (~440 Mo au 2026-12-01) téléchargé et importé via marches:importer → public_contracts (siren, montant, durée, date_fin_estimee, objet). La valorisation ne les lit pas (R67, ADR-016).',
+                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — fichier consolidé compressé téléchargé et importé via marches:importer → public_contracts (siren, montant, durée, date_fin_estimee, objet). La valorisation ne les lit pas (R67, ADR-016).',
                 'env_keys' => [],
                 'free' => true,
-                'rate_limit' => 'Sans objet — téléchargement CSV direct, aucun quota API',
+                'rate_limit' => 'Limite de la porte pour le service datagouv_fichiers (config/appels_externes.php)',
                 'base_url' => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
                 'base_label' => 'data.gouv.fr — fichier consolidé (table reconstruite chaque lundi 07h30)',
                 'note' => 'Cron hebdomadaire (lundi 07h30) : marches:importer. Rien à relancer après l\'import. Table : public_contracts, une ligne par marché et par titulaire.',
