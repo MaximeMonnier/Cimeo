@@ -55,6 +55,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/bodacc_announcements.md`
 
 ### bodacc_scan_jobs
+- Note du 2026-12-06 (#624) : table supprimée, sans écrivain depuis le lot 4 ; dernier compte de prod dans `database/audit/suppression-tables-ancien-lecteur-prod.txt`.
 - Famille : D1c
 - Volume (prod, 2026-10-20) : 15 lignes, 0.05 Mo
 - Rôle : état du scan annuel du BODACC vers `bodacc_scan`, une ligne par année (2022 à 2026) et par type (`bodacc_a` ventes et cessions, `bodacc_b_modif` modifications, `bodacc_b_rad` radiations) : statut, point de reprise `last_page_processed` (`mois × 1000 + page`, 13000 pour une année parcourue), dates et totaux annoncés par l'API.
@@ -67,6 +68,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/bodacc_scan_jobs.md`
 
 ### bodacc_sync_queue
+- Note du 2026-12-06 (#624) : table supprimée avec sa purge, sans écrivain depuis le lot 4 ; dernier compte de prod dans `database/audit/suppression-tables-ancien-lecteur-prod.txt`.
 - Famille : D1c
 - Volume (prod, 2026-10-20) : 96278 lignes, 17.55 Mo
 - Rôle : file des SIREN repérés par `bodacc:scan` dans les annonces des 7 derniers jours (`--days=7` par défaut), par cinq mots-clés de procédure collective, avant leur synchronisation vers `companies` et `bodacc_announcements` ; un lot par passage (`scan_history_id`), relu par ce seul passage, si bien qu'un même SIREN revient à plusieurs passages.
@@ -79,6 +81,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/bodacc_sync_queue.md`
 
 ### scan_histories
+- Note du 2026-12-06 (#624) : table supprimée, sans écrivain depuis le lot 4 ; dernier compte de prod dans `database/audit/suppression-tables-ancien-lecteur-prod.txt`.
 - Famille : D1c
 - Volume (prod, 2026-10-20) : 265 lignes, 0.05 Mo
 - Rôle : journal des passages de `bodacc:scan`, un par passage : jours scannés, SIREN mis en file, entreprises synchronisées, cibles, erreurs de synchronisation, durée, statut et dates.
