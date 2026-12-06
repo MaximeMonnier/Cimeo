@@ -1,0 +1,47 @@
+# lu_utc	2026-12-05 22:32:47	base	laravel
+RU1	annonces-legales.fr	cession-de-fonds-de-commerce	3	0	100	29	2026-09-08	2026-12-05
+RU2	annonces-legales.fr	cession-de-fonds-de-commerce	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=9	pme_10_249=1	moins_de_10=5	sans_effectif=3	grandes=0	dans_companies=1	en_procedure=1	bodacc_proche=2	delai_median_bodacc=45	offres_reprise=0	fonds_commerce=10	parts_actions=0
+RU1	annonces-legales.fr	cession-de-parts-snc-scs-scp-mouvement-dassocies	3	0	100	6	2026-05-05	2026-12-01
+RU2	annonces-legales.fr	cession-de-parts-snc-scs-scp-mouvement-dassocies	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=9	dans_sirene=9	pme_10_249=0	moins_de_10=2	sans_effectif=7	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=5	delai_median_bodacc=22	offres_reprise=0	fonds_commerce=0	parts_actions=3
+RU1	annonces-legales.fr	changement-de-dirigeant	3	0	100	100	2026-12-01	2026-12-05
+RU2	annonces-legales.fr	changement-de-dirigeant	echantillon=recentes	pages_en_plus=37	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=0	moins_de_10=4	sans_effectif=6	grandes=0	dans_companies=1	en_procedure=0	bodacc_proche=2	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	vente-aux-encheres	3	0	99	2	2021-08-24	2026-11-23
+RU2	annonces-legales.fr	vente-aux-encheres	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=1	dans_sirene=1	pme_10_249=0	moins_de_10=1	sans_effectif=0	grandes=0	dans_companies=0	en_procedure=1	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=1	parts_actions=0
+RU1	annonces-legales.fr	redaction-libre	3	0	100	8	2026-03-20	2026-12-03
+RU2	annonces-legales.fr	redaction-libre	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=4	dans_sirene=3	pme_10_249=0	moins_de_10=0	sans_effectif=3	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=2	delai_median_bodacc=41	offres_reprise=0	fonds_commerce=1	parts_actions=0
+RU1	annonces-legales.fr	texte-libre	3	0	100	3	2025-05-09	2026-11-20
+RU2	annonces-legales.fr	texte-libre	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=9	dans_sirene=8	pme_10_249=2	moins_de_10=0	sans_effectif=6	grandes=0	dans_companies=1	en_procedure=0	bodacc_proche=4	delai_median_bodacc=15	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	mise-en-location-gerance	3	0	100	62	2026-10-16	2026-12-04
+RU2	annonces-legales.fr	mise-en-location-gerance	echantillon=anciennes	pages_en_plus=37	lues=5	en_echec=0	corps=5	avec_siren=2	dans_sirene=2	pme_10_249=0	moins_de_10=1	sans_effectif=0	grandes=1	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=5	parts_actions=0
+RU1	annonces-legales.fr	radiation-anticipee	3	0	100	100	2026-12-03	2026-12-05
+RU2	annonces-legales.fr	radiation-anticipee	echantillon=recentes	pages_en_plus=37	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=0	moins_de_10=2	sans_effectif=8	grandes=0	dans_companies=1	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	rl-dissolution-anticipee	3	0	100	22	2026-02-16	2026-12-04
+RU2	annonces-legales.fr	rl-dissolution-anticipee	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=7	pme_10_249=0	moins_de_10=2	sans_effectif=5	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=5	delai_median_bodacc=9	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	dissolution-par-tup	3	0	100	100	2026-11-19	2026-12-05
+RU2	annonces-legales.fr	dissolution-par-tup	echantillon=recentes	pages_en_plus=37	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=0	moins_de_10=2	sans_effectif=8	grandes=0	dans_companies=1	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	fusion	3	0	100	4	2025-10-21	2026-11-30
+RU2	annonces-legales.fr	fusion	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=9	dans_sirene=7	pme_10_249=0	moins_de_10=4	sans_effectif=3	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=3	delai_median_bodacc=9	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	declaration-de-creances	3	0	0	0	-	-
+RU2	annonces-legales.fr	declaration-de-creances	echantillon=recentes	pages_en_plus=37	lues=0	en_echec=0	corps=0	avec_siren=0	dans_sirene=0	pme_10_249=0	moins_de_10=0	sans_effectif=0	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	continuation-malgre-les-pertes	3	0	100	100	2026-11-25	2026-12-05
+RU2	annonces-legales.fr	continuation-malgre-les-pertes	echantillon=recentes	pages_en_plus=37	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=4	moins_de_10=1	sans_effectif=5	grandes=0	dans_companies=1	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	annonces-legales.fr	modification-capital-social	3	0	100	100	2026-11-26	2026-12-05
+RU2	annonces-legales.fr	modification-capital-social	echantillon=recentes	pages_en_plus=37	lues=10	en_echec=0	corps=10	avec_siren=9	dans_sirene=9	pme_10_249=1	moins_de_10=0	sans_effectif=8	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=2	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	cession-de-fonds-de-commerce	1	0	30	9	2026-10-09	2026-12-02
+RU2	lelegaliste.fr	cession-de-fonds-de-commerce	echantillon=anciennes	pages_en_plus=0	lues=7	en_echec=0	corps=7	avec_siren=7	dans_sirene=7	pme_10_249=0	moins_de_10=4	sans_effectif=3	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=7	parts_actions=0
+RU1	lelegaliste.fr	changement-de-gerant	1	0	30	30	2026-12-02	2026-12-04
+RU2	lelegaliste.fr	changement-de-gerant	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=1	moins_de_10=1	sans_effectif=8	grandes=0	dans_companies=0	en_procedure=1	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	dissolution	1	0	30	30	2026-12-02	2026-12-05
+RU2	lelegaliste.fr	dissolution	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=0	moins_de_10=0	sans_effectif=10	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	liquidation	1	0	30	30	2026-12-01	2026-12-05
+RU2	lelegaliste.fr	liquidation	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=1	moins_de_10=1	sans_effectif=8	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=5	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	location-gerance	1	0	30	30	2026-11-10	2026-12-05
+RU2	lelegaliste.fr	location-gerance	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=9	dans_sirene=9	pme_10_249=0	moins_de_10=3	sans_effectif=6	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=10	parts_actions=0
+RU1	lelegaliste.fr	continuation-d-activite-malgre-pertes	1	0	30	30	2026-11-18	2026-12-04
+RU2	lelegaliste.fr	continuation-d-activite-malgre-pertes	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=0	moins_de_10=3	sans_effectif=7	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	modification-du-capital	1	0	30	30	2026-11-19	2026-12-04
+RU2	lelegaliste.fr	modification-du-capital	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=1	moins_de_10=2	sans_effectif=7	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=2	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	dissolution-par-tup	1	0	30	11	2026-08-10	2026-11-29
+RU2	lelegaliste.fr	dissolution-par-tup	echantillon=anciennes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=10	pme_10_249=0	moins_de_10=1	sans_effectif=9	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=10	delai_median_bodacc=11	offres_reprise=0	fonds_commerce=0	parts_actions=0
+RU1	lelegaliste.fr	modifications-multiples	1	0	30	30	2026-12-01	2026-12-05
+RU2	lelegaliste.fr	modifications-multiples	echantillon=recentes	pages_en_plus=0	lues=10	en_echec=0	corps=10	avec_siren=10	dans_sirene=9	pme_10_249=0	moins_de_10=1	sans_effectif=8	grandes=0	dans_companies=0	en_procedure=0	bodacc_proche=0	delai_median_bodacc=-	offres_reprise=0	fonds_commerce=0	parts_actions=0
