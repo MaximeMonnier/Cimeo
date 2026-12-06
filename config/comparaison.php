@@ -18,6 +18,7 @@ return [
         'reprise' => \App\Domaines\Scores\Comparaison\ComparaisonReprise::class,
         'presse' => \App\Domaines\Presse\Comparaison\ComparaisonPresse::class,
         'valorisations' => \App\Domaines\Scores\Comparaison\ComparaisonValorisations::class,
+        'mises-en-vente' => \App\Domaines\MisesEnVente\Comparaison\ComparaisonAnnonces::class,
     ],
 
 ];
