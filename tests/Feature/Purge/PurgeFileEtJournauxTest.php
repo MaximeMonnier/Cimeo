@@ -9,7 +9,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Purge hebdomadaire de `cron_runs` (journaux de plus de trois mois), par `model:prune` (ADR-003).
+ * Purge hebdomadaire de `cron_runs` (journaux de plus de trois mois), par `model:prune` et
+ * `CronRun::prunable()`.
  */
 class PurgeFileEtJournauxTest extends TestCase
 {
