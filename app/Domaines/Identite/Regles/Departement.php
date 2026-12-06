@@ -184,7 +184,8 @@ final class Departement
     /**
      * Département écrit dans une annonce ou un article, sous les clés des cartes : un code de deux
      * ou trois caractères, entouré ou non de parenthèses (`75`, `(75)`, `2A`, `2b`, `971`), ou le nom
-     * d'un département, casse et accents ignorés (`Corse-du-Sud` et `Haute-Corse` donnent `20`).
+     * d'un département, casse, accents et apostrophes ignorés, tirets ou espaces entre les mots
+     * (`Corse-du-Sud` et `Haute-Corse` donnent `20`, `val-doise` donne `95`).
      * Tout autre texte, et tout code hors des clés des cartes, est vide.
      */
     public static function duTexte(?string $texte): ?string
@@ -207,11 +208,14 @@ final class Departement
     }
 
     /**
-     * Minuscules sans accent, mots séparés d'une espace : `Val-d'Oise` donne `val d oise`.
+     * Minuscules sans accent ni apostrophe, mots séparés d'une espace : `Val-d'Oise` donne `val doise`,
+     * comme le nom dans une adresse web (`val-doise`, Transentreprise).
      */
     private static function normaliser(string $texte): string
     {
-        return trim((string) preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($texte))));
+        $sansApostrophe = str_replace(["'", '’'], '', $texte);
+
+        return trim((string) preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($sansApostrophe))));
     }
 
     /**
