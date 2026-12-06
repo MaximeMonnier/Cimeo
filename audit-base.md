@@ -343,6 +343,7 @@ Règles d'écriture, que lisent les critères des tickets suivants :
 - Preuves : `database/audit/preuves/listings.md`
 
 ### ma_news
+- Note du 2026-12-06 (#629) : fiche relevée avant le lot 9. `ma:watch-rss` n'est plus planifiée : la table s'écrit par `presse:relever`, `presse:analyser` et `presse:rattacher` (ADR-017) ; comparaison de prod dans `database/audit/bascule-presse-prod.txt`.
 - Famille : D1f
 - Volume (prod, 2026-10-20) : 1535 lignes, 1.88 Mo
 - Rôle : articles de presse M&A collectés par flux RSS (dont Google News), analysés par Claude (pertinence, PME, acheteur, cible) puis rattachés si possible au SIREN de la cible ; nourrissent la page Presse M&A, l'analyse, la fiche vendeur, le tableau de bord du module et la page Admin.
