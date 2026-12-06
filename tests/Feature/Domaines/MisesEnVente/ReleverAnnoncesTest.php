@@ -135,3 +135,16 @@ test('seul Transentreprise est relevé', function (): void {
         ->and(SourcesAnnonces::estRelevee('greffe'))->toBeFalse()
         ->and(SourcesAnnonces::OFFICIELLES)->toBe(['jal', 'greffe']);
 });
+
+test('la commune se lit entière, élision et mots liés compris', function (string $texte, ?string $attendu): void {
+    fluxTransentrepriseRepond([offreTransentreprise('IDF1', 'HOTEL', 'hotel/ile-de-france/val-doise', $texte)]);
+
+    $this->artisan('annonces:relever')->assertSuccessful();
+
+    expect(Listing::query()->sole()->commune)->toBe($attendu);
+})->with([
+    'élision' => ['Hôtel situé à L\'Isle-Adam, proche de Paris.', 'L\'Isle-Adam'],
+    'article entre tirets' => ['Commerce basé à Villeneuve-sur-Lot.', 'Villeneuve-sur-Lot'],
+    'commune annoncée' => ['Commune : Tournus', 'Tournus'],
+    'aucune' => ['Belle affaire.', null],
+]);

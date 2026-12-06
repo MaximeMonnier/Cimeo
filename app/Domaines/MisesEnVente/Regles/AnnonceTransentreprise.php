@@ -104,10 +104,12 @@ final class AnnonceTransentreprise
     private static function commune(string $texte): ?string
     {
         // Mots à majuscule, liés par des espaces ou des tirets ; un article ou une préposition se
-        // garde entre deux tirets (`Saint-Étienne-les-Orgues`, `Villeneuve-sur-Lot`).
-        $nom = '(\p{Lu}[\p{Ll}\'’]*(?:(?:\s+|-(?:(?:les|le|la|lès|de|du|des|sur|sous|en|aux|et)-)*)\p{Lu}[\p{Ll}\'’]*)*)';
+        // garde entre deux tirets (`Saint-Étienne-les-Orgues`, `Villeneuve-sur-Lot`) ; une élision
+        // garde le mot qui la suit (`L'Isle-Adam`).
+        $mot = '\p{Lu}\p{Ll}*(?:[\'’]\p{Lu}?\p{Ll}*)*';
+        $nom = "({$mot}(?:(?:\\s+|-(?:(?:les|le|la|lès|de|du|des|sur|sous|en|aux|et)-)*){$mot})*)";
 
-        foreach (["/(?:bas[eé]e?|situ[eé]e?|localis[eé]e?)\\s+[àa]\\s+{$nom}/u", "/(?:commune|ville)\\s*:\\s*{$nom}/u"] as $motif) {
+        foreach (["/(?i:bas[eé]e?|situ[eé]e?|localis[eé]e?)\\s+[àa]\\s+{$nom}/u", "/(?i:commune|ville)\\s*:\\s*{$nom}/u"] as $motif) {
             if (preg_match($motif, $texte, $trouve) === 1) {
                 return mb_substr($trouve[1], 0, self::COMMUNE_MAX);
             }
