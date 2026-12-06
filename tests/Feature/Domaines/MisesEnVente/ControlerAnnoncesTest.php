@@ -133,3 +133,14 @@ test('un refus propre à l\'offre est compté et daté, l\'offre suivante est co
         ->and($refusee->is_active)->toBeTrue()
         ->and($suivante->refresh()->controle_le)->not->toBeNull();
 });
+
+test('une adresse hors du site est un refus daté, sans appel', function (): void {
+    $annonce = annonceAControler('AILLEURS', ['url' => 'https://ailleurs.test/offre']);
+    $lus = [];
+    siteTransentrepriseRepond([], $lus);
+
+    $this->artisan('annonces:controler')->assertFailed();
+
+    expect($annonce->refresh()->controle_le)->not->toBeNull()
+        ->and($lus)->toBe([]);
+});

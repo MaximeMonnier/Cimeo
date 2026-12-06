@@ -11,6 +11,7 @@ use App\Domaines\MisesEnVente\Regles\SourcesAnnonces;
 use App\Models\Listing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -18,7 +19,7 @@ use Throwable;
  * `id` en départage (R71, #519, ADR-017). Une annonce d'une source qui n'est plus relevée (JAL,
  * Greffe) passe inactive sans appel. Une autre se relit sur son site : retirée, elle passe inactive ;
  * dans tous les cas ses champs se réécrivent selon les règles actuelles, ce qui reprend les annonces
- * de l'ancien code (#631). Un refus propre à l'annonce est compté et daté, pour ne pas bloquer la
+ * de l'ancien code (#631). Un refus propre à l'annonce (refus du site, adresse hors du site) est compté et daté, pour ne pas bloquer la
  * rotation ; une panne du site arrête le passage, les annonces non contrôlées restent en tête.
  */
 final class ControlerAnnonces extends Tache
@@ -58,10 +59,10 @@ final class ControlerAnnonces extends Tache
 
             try {
                 $enLigne = LireOffreTransentreprise::enLigne($this->porte, (string) $annonce->url);
-            } catch (EchecAppelExterne $erreur) {
+            } catch (EchecAppelExterne|InvalidArgumentException $erreur) {
                 $this->echec($erreur, ['annonce' => $annonce->id]);
 
-                if ($erreur->estUnePanne()) {
+                if ($erreur instanceof EchecAppelExterne && $erreur->estUnePanne()) {
                     $this->warn('Arrêt : site en panne.');
 
                     break;

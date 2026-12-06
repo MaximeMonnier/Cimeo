@@ -95,6 +95,19 @@ test('le motif ne se lit que dans le texte de l\'offre, jamais dans son titre ni
     expect(Listing::query()->sole()->motif_cession)->toBeNull();
 });
 
+test('le motif se lit en mots entiers : « département » n\'est pas un départ', function (string $texte, ?string $attendu): void {
+    fluxTransentrepriseRepond([offreTransentreprise('OCC1', 'GARAGE', 'garage/occitanie/tarn', $texte)]);
+
+    $this->artisan('annonces:relever')->assertSuccessful();
+
+    expect(Listing::query()->sole()->motif_cession)->toBe($attendu);
+})->with([
+    'département' => ['Garage reconnu dans le département du Tarn.', null],
+    'départements limitrophes' => ['Clientèle des départements limitrophes.', null],
+    'départ du dirigeant' => ['Cession pour départ du dirigeant.', 'départ'],
+    'raisons de santé' => ['Vente pour raisons de santé.', 'raisons de santé'],
+]);
+
 test('une offre déjà connue se remet à jour et se réactive, sans nouvelle ligne', function (): void {
     Listing::query()->create(['source' => 'transentreprise', 'external_id' => 'HDF1', 'url' => 'https://www.transentreprise.com/offres/fiche/HDF1/ancien', 'titre' => 'ANCIEN', 'is_active' => false, 'scraped_at' => '2026-11-01 06:00:00']);
     fluxTransentrepriseRepond([offreTransentreprise('HDF1', 'BOUCHERIE', 'boucherie/hauts-de-france/nord')]);

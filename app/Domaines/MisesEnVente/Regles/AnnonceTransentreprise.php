@@ -13,15 +13,17 @@ use Carbon\CarbonImmutable;
  */
 final class AnnonceTransentreprise
 {
-    /** Motif de cession, par mot cherché dans le texte de l'offre, dans cet ordre. */
+    /**
+     * Motif de cession, par expression cherchée en mots entiers dans le texte de l'offre, dans cet
+     * ordre : « départ » ne se lit pas dans « département ».
+     */
     private const MOTIFS = [
         'retraite' => 'retraite',
-        'départ' => 'départ',
-        'depart' => 'départ',
+        'd[ée]part' => 'départ',
         'nouveau projet' => 'nouveau projet',
         'mutation' => 'mutation',
-        'raisons famili' => 'raisons familiales',
-        'raisons de san' => 'raisons de santé',
+        'raisons? famili\p{L}*' => 'raisons familiales',
+        'raisons? de sant[ée]' => 'raisons de santé',
         'succession' => 'succession',
     ];
 
@@ -151,10 +153,8 @@ final class AnnonceTransentreprise
 
     private static function motif(string $texte): ?string
     {
-        $texte = mb_strtolower($texte);
-
-        foreach (self::MOTIFS as $mot => $motif) {
-            if (str_contains($texte, $mot)) {
+        foreach (self::MOTIFS as $expression => $motif) {
+            if (preg_match('/(?<!\p{L})'.$expression.'(?!\p{L})/iu', $texte) === 1) {
                 return $motif;
             }
         }

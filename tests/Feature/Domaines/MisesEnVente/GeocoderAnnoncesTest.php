@@ -126,3 +126,17 @@ test('une panne de la BAN arrête le passage et sort en erreur', function (): vo
     expect(array_unique($cherchees))->toBe(['Valence'])
         ->and($premiere->refresh()->geocoded_at)->toBeNull();
 });
+
+test('un refus de la BAN propre à l\'annonce est daté, la suivante est placée', function (): void {
+    $refusee = annonceAPlacer('Valence', '26');
+    $suivante = annonceAPlacer('Lyon', '69');
+    MockClient::global([GeocoderCommune::class => fn (PendingRequest $envoi): MockResponse => $envoi->query()->get('q') === 'Valence'
+        ? MockResponse::make(['message' => 'refus'], 400)
+        : MockResponse::make(['features' => [communeDeLaBan('69123', 4.83, 45.76)]])]);
+
+    $this->artisan('annonces:geocoder')->assertFailed();
+
+    expect($refusee->refresh()->geocoded_at)->not->toBeNull()
+        ->and($refusee->latitude)->toBeNull()
+        ->and($suivante->refresh()->latitude)->toBe(45.76);
+});

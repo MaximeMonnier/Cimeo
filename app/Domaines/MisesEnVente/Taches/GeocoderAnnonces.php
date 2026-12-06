@@ -21,7 +21,7 @@ use Throwable;
  * d'abord, puis celles dont l'essai date de plus de `NouvelEssai::JOURS` jours, ce qui revoit une
  * fois les points de l'ancien code. Le point retenu est celui d'une commune du département de
  * l'annonce ; aucun candidat dans ce département, ou annonce sans département : le point est vide.
- * Une panne de la BAN arrête le passage.
+ * Un refus propre à l'annonce est compté et daté ; une panne de la BAN arrête le passage.
  */
 final class GeocoderAnnonces extends Tache
 {
@@ -46,7 +46,7 @@ final class GeocoderAnnonces extends Tache
             return;
         }
 
-        $comptes = ['places' => 0, 'rejetees' => 0];
+        $comptes = ['places' => 0, 'rejetees' => 0, 'refusees' => 0];
         $echecsDeSuite = 0;
 
         foreach ($this->aGeocoder($limite) as $annonce) {
@@ -60,6 +60,10 @@ final class GeocoderAnnonces extends Tache
 
                     break;
                 }
+
+                // Refus propre à l'annonce : l'essai daté la renvoie en fin de file, sans point.
+                $this->annonces->ecrirePoint($annonce, null);
+                $comptes['refusees']++;
 
                 continue;
             } catch (Throwable $erreur) {
@@ -82,6 +86,7 @@ final class GeocoderAnnonces extends Tache
 
         $this->line("annonces placées dans leur département : {$comptes['places']}");
         $this->line("annonces sans point dans leur département, point vide : {$comptes['rejetees']}");
+        $this->line("annonces refusées par la BAN, essai daté : {$comptes['refusees']}");
     }
 
     /**
