@@ -327,11 +327,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ logs:purge COMPLETED at '.now()));
 
         // ========================
-        // PURGE FILE BODACC ET JOURNAUX DES CRONS — Dimanche 04:40
+        // PURGE DES JOURNAUX DES CRONS — Dimanche 04:40
         // ========================
-        // Une seule tâche pour les deux tables : `cron_runs` ne retient que le premier mot de la
-        // commande, deux `model:prune` y porteraient le même nom.
-        $schedule->command('model:prune', ['--model' => [\App\Models\BodaccSyncQueue::class, \App\Models\CronRun::class]])
+        // Un autre modèle à purger s'ajoute à cette tâche : `cron_runs` ne retient que le premier
+        // mot de la commande, deux `model:prune` y porteraient le même nom.
+        $schedule->command('model:prune', ['--model' => [\App\Models\CronRun::class]])
             ->weeklyOn(0, '04:40')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
