@@ -6,18 +6,20 @@ use App\Support\TrancheEffectif;
 
 /**
  * Le barème du score vendeur, tel que l'ADR-016 le fixe (section « Barème du score vendeur », validé le
- * 2026-12-03 d'après la mesure sur le passé) : des points par signal, additionnés, plus un bonus d'annonce
- * de mise en vente, le tout plafonné à 100. Règle pure : l'entreprise lui est donnée, déjà lue à la date.
+ * 2026-12-03 d'après la mesure sur le passé) : des points par signal, additionnés, plafonnés à 100. Règle
+ * pure : l'entreprise lui est donnée, déjà lue à la date.
  *
  * Un signal sans donnée (chiffre d'affaires, résultat, ancienneté) vaut « inconnu » : 0 point, sans être
  * compté comme l'absence du signal ; la confiance dit la part des 100 points dont le signal est connu (R55).
  * Les signaux sortis du barème (secteur, âge du dirigeant, retard de dépôt, dissolution amiable, effectif)
- * sont lus et montrés sans donner de point.
+ * sont lus et montrés sans donner de point, comme une annonce de mise en vente active : le bonus « annonce »
+ * est retiré (étude des sources d'annonces, #628, choix du 2026-12-06, #630), les annonces relevées étant
+ * anonymes et aucune annonce légale ne publiant une entreprise à vendre.
  */
 final class ScoreVendeur
 {
     /** Incrémentée à chaque changement de points, de borne ou de signal : la nuit suivante recalcule les lignes notées. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public const CAPITAL = 27;
 
@@ -42,17 +44,6 @@ final class ScoreVendeur
     /** Ancienneté, en années, à partir de laquelle elle donne ses points. */
     public const SEUIL_ANCIENNETE = 20;
 
-    public const ANNONCE_OFFICIELLE = 'officielle';
-
-    public const ANNONCE_AUTRE = 'autre';
-
-    public const BONUS_ANNONCE_OFFICIELLE = 45;
-
-    public const BONUS_ANNONCE_AUTRE = 25;
-
-    /** Sources d'annonce dont la mention est officielle (même règle que `has_official_listing`). */
-    public const SOURCES_OFFICIELLES = ['jal', 'greffe'];
-
     public const NOTE_MAX = 100;
 
     public const TRES_PROBABLE = 'tres_probable';
@@ -76,30 +67,9 @@ final class ScoreVendeur
     public const SEUIL_CONFIANCE_MOYENNE = 60;
 
     /**
-     * Le bonus d'une annonce active : l'annonce officielle si l'une des sources l'est, sinon une autre.
-     *
-     * @param  iterable<string>  $sourcesActives  la source de chaque annonce active de l'entreprise
-     * @return string|null `ANNONCE_OFFICIELLE`, `ANNONCE_AUTRE`, ou null sans annonce active
+     * @param  bool  $annonceActive  une annonce de mise en vente active ; faux à une date passée, `listings` ne gardant que les annonces présentes
      */
-    public static function annonce(iterable $sourcesActives): ?string
-    {
-        $annonce = null;
-
-        foreach ($sourcesActives as $source) {
-            if (in_array($source, self::SOURCES_OFFICIELLES, true)) {
-                return self::ANNONCE_OFFICIELLE;
-            }
-
-            $annonce = self::ANNONCE_AUTRE;
-        }
-
-        return $annonce;
-    }
-
-    /**
-     * @param  string|null  $annonce  `annonce()` ; null à une date passée, `listings` ne gardant que les annonces présentes
-     */
-    public static function noter(EntrepriseALaDate $entreprise, ?string $annonce = null): NoteVendeur
+    public static function noter(EntrepriseALaDate $entreprise, bool $annonceActive = false): NoteVendeur
     {
         $capital = $entreprise->changementDeCapital;
         $direction = $entreprise->changementsDeDirection;
@@ -125,15 +95,7 @@ final class ScoreVendeur
             'retard_de_depot' => self::critere('Retard de dépôt des comptes', 0, 0, self::valeur($entreprise->retardDeDepotEnMois, ' mois')),
             'dissolution_amiable' => self::critere('Dissolution amiable déclarée (24 mois)', 0, 0, self::ouiNon($entreprise->dissolutionAmiable)),
             'effectif' => self::critere('Effectif', 0, 0, TrancheEffectif::label($entreprise->tranche) ?? 'inconnu'),
-            'annonce' => self::critere('Annonce de mise en vente', self::BONUS_ANNONCE_OFFICIELLE, match ($annonce) {
-                self::ANNONCE_OFFICIELLE => self::BONUS_ANNONCE_OFFICIELLE,
-                self::ANNONCE_AUTRE => self::BONUS_ANNONCE_AUTRE,
-                default => 0,
-            }, match ($annonce) {
-                self::ANNONCE_OFFICIELLE => 'officielle',
-                self::ANNONCE_AUTRE => 'autre',
-                default => 'aucune',
-            }),
+            'annonce' => self::critere('Annonce de mise en vente active', 0, 0, self::ouiNon($annonceActive)),
         ];
 
         $score = min(self::NOTE_MAX, array_sum(array_column($details, 'score')));

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\MisesEnVente\Regles\SourcesAnnonces;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
 use App\Domaines\Scores\Regles\NoteVendeur;
 use App\Domaines\Scores\Regles\ScoreVendeur;
@@ -28,9 +29,9 @@ function entrepriseDuBareme(array $remplace = []): EntrepriseALaDate
 /**
  * @param  array<string, mixed>  $remplace
  */
-function noteDuBareme(array $remplace = [], ?string $annonce = null): NoteVendeur
+function noteDuBareme(array $remplace = [], bool $annonceActive = false): NoteVendeur
 {
-    return ScoreVendeur::noter(entrepriseDuBareme($remplace), $annonce);
+    return ScoreVendeur::noter(entrepriseDuBareme($remplace), $annonceActive);
 }
 
 test('chaque signal du barème donne ses points', function (array $remplace, int $points): void {
@@ -108,31 +109,16 @@ test('le changement de capital et un autre signal fort, ou trois signaux, font u
         ->and($troisSignaux->niveau)->toBe('tres_probable');
 });
 
-test('une annonce de mise en vente ajoute son bonus, la note plafonne à 100', function (): void {
-    expect(noteDuBareme([], ScoreVendeur::ANNONCE_OFFICIELLE)->score)->toBe(45)
-        ->and(noteDuBareme([], ScoreVendeur::ANNONCE_AUTRE)->score)->toBe(25)
-        ->and(noteDuBareme(['changementDeCapital' => true], ScoreVendeur::ANNONCE_OFFICIELLE)->score)->toBe(72)
-        ->and(noteDuBareme(['changementDeCapital' => true, 'changementsDeDirection' => 2, 'chiffreAffaires' => 3_000_000], ScoreVendeur::ANNONCE_OFFICIELLE)->score)->toBe(100)
-        ->and(noteDuBareme([], ScoreVendeur::ANNONCE_OFFICIELLE)->details['annonce']['details'])->toBe('officielle');
-});
+test('le bonus annonce suit la décision de l\'étude', function (): void {
+    // Étude #628, choix du 2026-12-06 (#630) : aucun bonus, ni pour une annonce légale ni pour une
+    // offre de Transentreprise ; l'annonce active est montrée sans point.
+    $avecAnnonce = noteDuBareme(['changementDeCapital' => true], true);
 
-test('l\'annonce est officielle dès qu\'une annonce active vient du JAL ou du greffe', function (array $sources, ?string $annonce): void {
-    expect(ScoreVendeur::annonce($sources))->toBe($annonce);
-})->with([
-    'aucune' => [[], null],
-    'jal' => [['jal'], 'officielle'],
-    'greffe' => [['greffe'], 'officielle'],
-    'une autre source' => [['bodacc'], 'autre'],
-    'une autre puis le greffe' => [['transentreprise', 'greffe'], 'officielle'],
-]);
-
-test('chaque source officielle est une source d\'annonce réellement collectée', function (): void {
-    // Lue chez la commande qui écrit `listings.source` : une source disparue ne lèverait rien, le bonus officiel tomberait en silence.
-    preg_match('/\$validSources\s*=\s*\[(.*?)\]/s', (string) file_get_contents(base_path('app/Console/Commands/ScrapeListingsCommand.php')), $liste);
-    preg_match_all('/\'([a-z_]+)\'/', $liste[1] ?? '', $sources);
-
-    expect($sources[1])->not->toBeEmpty()
-        ->and(array_diff(ScoreVendeur::SOURCES_OFFICIELLES, $sources[1]))->toBe([]);
+    expect($avecAnnonce->score)->toBe(noteDuBareme(['changementDeCapital' => true])->score)
+        ->and($avecAnnonce->details['annonce'])->toMatchArray(['score' => 0, 'max' => 0, 'details' => 'oui'])
+        ->and(noteDuBareme()->details['annonce']['details'])->toBe('non')
+        ->and(array_keys(SourcesAnnonces::SOURCES))->toBe([SourcesAnnonces::TRANSENTREPRISE])
+        ->and(SourcesAnnonces::OFFICIELLES)->not->toContain(...array_keys(SourcesAnnonces::SOURCES));
 });
 
 test('la note donne une recommandation par niveau', function (): void {
