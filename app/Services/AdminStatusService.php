@@ -348,7 +348,7 @@ class AdminStatusService
             ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'marches:importer',                                                           'description' => 'Téléchargement du fichier consolidé + import public_contracts — table reconstruite chaque semaine'],
             ['name' => 'Annonces légales — cleanup', 'schedule' => 'Hebdomadaire (dim. 09h)',   'command' => 'listings:cleanup --source=all --limit=500',                                  'description' => 'Vérification HTTP 404 des URLs actives → marque is_active=false si annonce retirée.'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
-            ['name' => 'Purge file BODACC et journaux des crons', 'schedule' => 'Hebdomadaire (dim. 04h40)', 'command' => 'model:prune', 'description' => 'Supprime les lignes traitées de la file de sync BODACC et les journaux des crons de plus de 3 mois'],
+            ['name' => 'Purge des journaux des crons', 'schedule' => 'Hebdomadaire (dim. 04h40)', 'command' => 'model:prune', 'description' => 'Supprime les journaux des crons de plus de 3 mois'],
             ['name' => 'Purge cache expiré', 'schedule' => 'Quotidien à 10h15', 'command' => 'cache:purge-expired --execute', 'description' => 'Supprime par lots les entrées expirées de la table cache'],
         ];
     }
