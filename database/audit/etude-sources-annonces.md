@@ -149,7 +149,7 @@ vente.
 
 | Source | Constat | Nomme l'entreprise | Preuve |
 |---|---|---|---|
-| Les Echos, édition du vendredi | Les administrateurs y publient leurs recherches de repreneurs (exemple : un jugement du tribunal de commerce de Bordeaux de 2026 cite une publication du 19/12/2025). Aucune page web qui liste ces appels n'a été trouvée. | non vu | annoncé |
+| Les Echos, édition du vendredi | Rubrique « Reprises d'entreprises », reprise en ligne : § Offres de reprise, d'où elles viennent. | papier : souvent ; site : non | lu le 2026-12-06 |
 | La Gazette France (https://www.lagazettefrance.fr/annonces-legales/) | Le filtre des annonces propose « Offres de reprise », « Plan de cession », « Cession de parts », par département, mais sans adresse propre à la catégorie. Une annonce lue (https://www.lagazettefrance.fr/annonce-legale/91514684, Nord, 02/10/2026) : activité, chiffre d'affaires, résultat, 3 salariés, date limite des offres, administrateur nommé, **société ni nommée ni située**. Le `robots.txt` interdit la recherche et la pagination (`page`, `q`). Volume non mesuré. | **non** | lu |
 | actulegales.fr (base centrale des annonces légales, loi n° 55-4 de 1955) | 403 | — | lu (403), le reste annoncé |
 | Usine Nouvelle, « cessions et reprises d'entreprises » | 403 | — | lu (403) |
@@ -159,11 +159,65 @@ vente.
 | Affiches Parisiennes, Petites Affiches, Le Moniteur, Ouest-France légales | Non lus | — | — |
 
 **Constat.** La seule mise en vente publique d'une entreprise entière est l'appel d'offres de
-reprise d'une entreprise en procédure. Il paraît sur Actify, sur les sites des administrateurs et
-dans la presse, sans le nom dans les exemples lus. Le nom se retrouve en rapprochant l'annonce
-(département, activité, date, chiffre d'affaires) de l'ouverture de procédure publiée au BODACC,
-que Cimeo lit déjà (supposé, non essayé). Les PME saines à vendre ne se publient que sur des places
+reprise d'une entreprise en procédure. Les PME saines à vendre ne se publient que sur des places
 d'annonces anonymes (étude #569).
+
+## Offres de reprise, d'où elles viennent
+
+Relevé le 2026-12-06, à la suite de pages des Echos (23, 30 et 31 octobre 2026) photographiées par
+l'utilisateur. **Cible**, redite le même jour : ces entreprises en procédure, PME surtout, sont au
+cœur de la cible ; il faut les rassembler toutes, par les journaux ou à leur source. Pages lues sans
+compte, une requête toutes les 2 s, pages gardées dans le scratchpad de la session (non versées).
+
+**Aucun point central.** La loi impose une publicité « au moyen d'un site internet et par voie de
+presse » (§ Ce que la loi fait publier), sans dire lequel. Le CNAJMJ renvoie à Actify, mais aucun
+site de cabinet lu ne renvoie à Actify (lu). France compte 175 administrateurs judiciaires au
+1er janvier 2026 (annoncé, bilan démographique AJ-MJ 2026 du ministère de la Justice, PDF non lu).
+
+**Actify en contient peu.** Cimeo lit tout Actify par son plan de site : 276 fiches, dont 186 « En
+commercialisation » (mesuré, table `offres_reprise`). Le manque ne vient donc pas de Cimeo mais des
+cabinets, qui n'y publient pas tous leurs dossiers (supposé : aucune obligation lue).
+
+### Les Echos, reprise-entreprise.lesechos.fr
+
+- 65 annonces en ligne sur 8 pages, postées du 30 juillet au 5 décembre 2026 (mesuré). `robots.txt`
+  absent (404, lu) ; conditions d'utilisation non lues.
+- Chaque annonce donne l'activité, la localisation (commune, ou seulement département ou région),
+  l'effectif, le chiffre d'affaires, la date limite des offres, l'administrateur, et souvent la date
+  du jugement d'ouverture (lu). **Le nom n'y est pas** ; le journal papier l'écrit souvent (Bugnot,
+  Breacast, Forges de Tarbes, France Aligrain, Duroment…).
+- Effectif lu de 10 à 249 salariés : une trentaine des 65, quelques doublons compris (déduit).
+- **Hors d'Actify** : environ 6 des 65 s'y retrouvent par la commune et l'activité (BUGNOT 55,
+  Plastiferm, Ovimpex, Minitrucks Robotics, un centre dentaire à Tours, des produits à base
+  d'insectes à Rethel) ; les autres n'y sont pas (mesuré sur la commune, rapprochement sans SIREN).
+- **Nom retrouvé par le BODACC** : l'annonce de Chauvency-Saint-Hubert (44 salariés, redressement
+  du 30/07/2026) donne deux ouvertures de redressement ce jour-là dans cette commune, BUGNOT 55
+  (384 564 225, PME) et sa holding (mesuré, `bodacc_announcements.date_jugement`, `sirene_entreprises`).
+  Un seul essai : le taux de rapprochement reste à mesurer.
+
+### Sites des cabinets
+
+| Cabinet | Page de liste | Dossiers | Nom écrit | Format | `robots.txt` sur la liste |
+|---|---|---|---|---|---|
+| Ajilink | ajilink.fr/offres/ ; JSON public `/wp-json/wp/v2/offer` | 228 fiches dans le JSON (mesuré, `x-wp-total`), ~18 depuis le 06/10 | oui | HTML, JSON | fichier vide |
+| AJ Associés | ajassocies.fr/biens/ ; JSON `/wp-json/aja-offres/v1/offres` | 95, dont 19 ouvertes | **non**, une activité | JSON lisible sans clé | `Disallow: /*?*`, rien sur la liste |
+| CBF Associés | aj-dataroom.fr/les-datarooms.html | ~51 sur 5 pages | oui | HTML | vide |
+| AJ UP, P2G, AJIRE, Trajectoire, Adjust, Serrano, réAJir | `/anonym/reprise/search` sur la data room de chacun (logiciel Gemweb) | 30, 6, 4, 4, 0, 0, 0 | oui, le plus souvent | HTML, même gabarit | `Disallow: /pj/ /anonym/mandat/creance/` |
+| AJRS | dataroom.aj-rs.com/entreprises-a-ceder | 10 | oui, effectif et CA exacts, date du jugement | HTML | vide |
+| Abitbol & Rousselet | abitbol-rousselet.fr/recherche-d-acquereur | 9 | parfois | HTML | rien sur la liste |
+| FHBX | dataroom.fhbx.eu/anonym/reprise/search | inconnu | inconnu | JavaScript, API à clé non appelée | — |
+| AJ Partenaires | ajpartenaires.fr/annonces/ | 0 ce jour | — | HTML | absent |
+| Thevenot Partners | data room derrière connexion | — | — | — | — |
+| Minerva AJ, Meynet, 2M & Associés, AMAJ, JPA | aucune liste ou aucun site trouvé | — | — | — | — |
+
+Preuve : lu le 2026-12-06 par un agent de la session, contrôlé ici sur Ajilink (`x-wp-total: 228`)
+et AJ UP (liste et `robots.txt`). Aucune source ne donne le SIREN : il se retrouve par le nom, la
+commune ou le département, et la date du jugement au BODACC.
+
+**Conditions.** Les pages Gemweb portent une clause qui interdit « toute reproduction, totale ou
+partielle, et toute représentation du contenu substantiel » (lu, page `/infolegale` d'AJ UP) ;
+Ajilink, une clause générale de propriété intellectuelle. Un usage personnel, comme pour Actify et
+Transentreprise, reste à confirmer par l'utilisateur.
 
 ## Sources payantes
 
@@ -201,7 +255,9 @@ couvertes par Actify et le BODACC.
 | Changement de dirigeant, capital, fusion, TUP, liquidation (AL, LL) | non | SIREN | quelques jours à semaines d'avance sur le BODACC | élevé | gratuit | — | moyen | ne pas relever (déjà lus au BODACC) |
 | Vente aux enchères, rédaction et texte libres (AL) | non mesuré | SIREN rare (enchères) | aucune mise en vente lue | faible | gratuit | — | moyen | ne pas relever |
 | Continuation malgré les pertes (AL, LL) | non, difficulté | SIREN | **absente du BODACC** ; 4 PME sur 10 (AL) | ≥ 10 par jour | gratuit | — | faible | **signal de difficulté, ticket à part** |
-| Appels d'offres de reprise (Actify, administrateurs, presse) | **oui** | anonyme ou nom sans SIREN | oui, avant la vente | ~1 900 fiches par an sur Actify (étude #569) | gratuit | usage personnel (Actify) | déjà décidé (#585) | garder ; rapprochement du nom par le BODACC à essayer |
+| Offres de reprise, Actify | **oui** | anonyme ou nom sans SIREN | oui, avant la vente | 186 en cours | gratuit | usage personnel | déjà branché (#585) | garder |
+| Offres de reprise, Les Echos (site) | **oui** | sans nom ; nom par le BODACC (1 essai réussi) | ~59 sur 65 absentes d'Actify | 65 en cours | gratuit | CGU non lues | moyen | **ajouter** |
+| Offres de reprise, sites des cabinets (Ajilink, AJ Associés, CBF, Gemweb, AJRS, Abitbol & Rousselet) | **oui** | nom le plus souvent, sans SIREN | non mesuré contre Actify et Les Echos | ~430 fiches, archives comprises | gratuit | Gemweb : reproduction interdite | moyen ; Gemweb, un gabarit pour 7 cabinets | **ajouter**, après accord sur l'usage |
 | La Gazette France, offres de reprise | oui | non | doublon d'Actify (supposé) | non mesuré | gratuit | recherche interdite aux robots | fort | ne pas relever |
 | Transentreprise (actuelle) | oui | non | oui, PME saines | 6 950 offres | gratuit | usage personnel | déjà branché | garder (décidé le 2026-12-02) |
 | CRA, Michel Simond, Fusacq, Bourse de la Transmission | oui | non | oui, PME saines | élevé | gratuit à 1 195 € HT/an | usage pro interdit ou accord | fort | jamais en relevé ; plus tard au cas par cas |
@@ -214,19 +270,23 @@ couvertes par Actify et le BODACC.
    - Garder Transentreprise : PME saines à vendre, anonymes.
    - Arrêter les ventes de fonds et les dissolutions du JAL et du Greffe : hors cible, et déjà au
      BODACC pour les dissolutions.
-   - N'ajouter aucune autre rubrique : aucune ne publie une mise en vente.
+   - N'ajouter aucune autre rubrique d'annonces légales : aucune ne publie une mise en vente.
    - Si les ventes de fonds sont gardées malgré tout : lelegaliste.fr sur sa seule première page,
      comme le veut son `robots.txt`.
-   - Les mises en vente nommées viennent d'Actify (décidé, #585) et du BODACC (décision 1 de
-     #569).
+   - **Rassembler les offres de reprise** : garder Actify ; ajouter le site de reprise des Echos,
+     puis les sites des cabinets (Ajilink et AJ Associés par leur JSON, le gabarit Gemweb, CBF,
+     AJRS, Abitbol & Rousselet) ; une offre vue à plusieurs endroits ne compte qu'une fois. Le nom
+     et le SIREN se retrouvent par l'ouverture de procédure au BODACC. Ce rassemblement dépasse
+     #630 : un ticket à part, qui mesure d'abord le taux de rapprochement.
 2. **Sources payantes.** Jamais pour les bases de données légales : elles revendent ce que Cimeo
    lit déjà gratuitement. Plus tard pour Mayday et Fusacq : à réexaminer si Cimeo montre un jour
    des mises en vente à des tiers, avec un accord commercial. Rien maintenant.
 3. **Bonus « annonce » du score vendeur (+45).** Le retirer. Il repose sur des ventes de fonds
    faites, hors cible et après la vente. METIER.md le réservait à une « annonce de mise en vente au
    greffe ou dans un journal d'annonces légales », et aucun des deux sites n'en publie.
-   - Variante : un bonus pour une offre de reprise en cours (Actify, date limite non passée), borné
-     à 180 jours. Il ne toucherait que des entreprises en procédure, déjà marquées « fragiles ».
+   - Variante : un bonus pour une offre de reprise en cours (date limite non passée, toutes
+     sources rassemblées), borné à 180 jours. Il ne toucherait que des entreprises en procédure,
+     déjà marquées « fragiles ».
    - `METIER.md` et l'ADR-016 suivent la décision (#630).
 4. **Continuation malgré les pertes.** Signal de difficulté absent du BODACC, plus fréquent chez
    les PME que les autres annonces. Proposer un ticket à part au lot des difficultés ; #630 ne le
