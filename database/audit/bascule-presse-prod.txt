@@ -1,0 +1,116 @@
+# Bascule de la veille presse en production (#629)
+# Mesures selon database/audit/METHODE.md. Une section par étape, dans l'ordre où elles se lancent.
+# Commandes de l'application : docker exec -u www-data laravel-inertia-app-prod php artisan <commande>.
+# Lectures en base : ssh <serveur> "docker exec -i laravel-inertia-db-prod sh -c 'mysql …'" < <requête>.
+
+== 1. Comparaison avant bascule — 2026-12-06, vers 16:00 UTC, commit 0cf59e4 (PR #654 déployée), lecture seule
+# Accès de la prod à la Recherche d'entreprises vérifié juste avant : curl depuis l'app, réponse 200 (#482).
+# Échantillon : articles pertinents, analysés, à cible nommée, tirés au hasard ; seul le SIREN se compare.
+# Tâche qui a pu écrire pendant la mesure : aucune de la presse (ma:watch-rss part à 06:30 Paris).
+# Règle d'arrêt (#629) : plus de 10 % de l'échantillon avec un SIREN différent, les deux étant écrits.
+
+-- Premier passage : domaines:comparer presse --echantillon=200
+| colonne | identiques | différents | absents de l'ancien | absents du nouveau |
+|---------|------------|------------|---------------------|--------------------|
+| siren   | 125        | 75         | 0                   | 0                  |
+Clés en erreur : 0
+# Les 5 exemples montrés sont tous « ancien null » : le passage ne dit pas combien des 75 sont des
+# désaccords. Second passage, nouvel échantillon, chaque écart montré.
+
+-- Second passage : domaines:comparer presse --echantillon=200 --exemples=200
+| colonne | identiques | différents | absents de l'ancien | absents du nouveau |
+|---------|------------|------------|---------------------|--------------------|
+| siren   | 125        | 75         | 0                   | 0                  |
+Clés en erreur : 0
+siren · clé 104 : ancien null, nouveau « 055800296 »
+siren · clé 142 : ancien null, nouveau « 421700568 »
+siren · clé 12194 : ancien null, nouveau « 521794610 »
+siren · clé 8793 : ancien null, nouveau « 500661806 »
+siren · clé 24887 : ancien null, nouveau « 055800296 »
+siren · clé 2162 : ancien « 483403705 », nouveau null
+siren · clé 10061 : ancien null, nouveau « 055800296 »
+siren · clé 8047 : ancien null, nouveau « 055800296 »
+siren · clé 8849 : ancien null, nouveau « 572086213 »
+siren · clé 59 : ancien null, nouveau « 901644989 »
+siren · clé 20882 : ancien null, nouveau « 413388596 »
+siren · clé 1500 : ancien null, nouveau « 808329619 »
+siren · clé 88 : ancien null, nouveau « 812163913 »
+siren · clé 5834 : ancien « 449422286 », nouveau null
+siren · clé 27685 : ancien « 481625853 », nouveau null
+siren · clé 93 : ancien null, nouveau « 401196464 »
+siren · clé 148 : ancien null, nouveau « 538846221 »
+siren · clé 18857 : ancien null, nouveau « 841324577 »
+siren · clé 24112 : ancien null, nouveau « 837473511 »
+siren · clé 7442 : ancien null, nouveau « 889663654 »
+siren · clé 25109 : ancien « 399318088 », nouveau null
+siren · clé 2062 : ancien « 383706397 », nouveau null
+siren · clé 14856 : ancien null, nouveau « 348975087 »
+siren · clé 22767 : ancien null, nouveau « 413837949 »
+siren · clé 22476 : ancien null, nouveau « 055800296 »
+siren · clé 25958 : ancien null, nouveau « 055800296 »
+siren · clé 127 : ancien null, nouveau « 812163913 »
+siren · clé 19714 : ancien null, nouveau « 801500018 »
+siren · clé 4802 : ancien null, nouveau « 511644601 »
+siren · clé 10702 : ancien null, nouveau « 802579367 »
+siren · clé 2068 : ancien « 389205147 », nouveau « 104327457 »
+siren · clé 17296 : ancien null, nouveau « 410666507 »
+siren · clé 21324 : ancien null, nouveau « 808328694 »
+siren · clé 7364 : ancien null, nouveau « 308405646 »
+siren · clé 80 : ancien null, nouveau « 055800296 »
+siren · clé 16592 : ancien null, nouveau « 802579367 »
+siren · clé 16748 : ancien null, nouveau « 822168043 »
+siren · clé 24878 : ancien null, nouveau « 055800296 »
+siren · clé 7227 : ancien null, nouveau « 341737062 »
+siren · clé 26673 : ancien null, nouveau « 562064600 »
+siren · clé 9347 : ancien null, nouveau « 423573401 »
+siren · clé 27579 : ancien « 498299114 », nouveau null
+siren · clé 77 : ancien null, nouveau « 055800296 »
+siren · clé 15538 : ancien null, nouveau « 901644989 »
+siren · clé 17682 : ancien null, nouveau « 439623174 »
+siren · clé 16585 : ancien null, nouveau « 055800296 »
+siren · clé 22315 : ancien null, nouveau « 989360615 »
+siren · clé 16528 : ancien null, nouveau « 320269715 »
+siren · clé 64 : ancien null, nouveau « 944379593 »
+siren · clé 5565 : ancien « 444786511 », nouveau null
+siren · clé 1047 : ancien null, nouveau « 490146958 »
+siren · clé 74 : ancien null, nouveau « 542010053 »
+siren · clé 29542 : ancien null, nouveau « 890216609 »
+siren · clé 16966 : ancien null, nouveau « 891511933 »
+siren · clé 631 : ancien null, nouveau « 732030259 »
+siren · clé 15713 : ancien null, nouveau « 849441522 »
+siren · clé 977 : ancien null, nouveau « 952418325 »
+siren · clé 1225 : ancien null, nouveau « 055800296 »
+siren · clé 6004 : ancien « 515275048 », nouveau null
+siren · clé 1850 : ancien null, nouveau « 414442558 »
+siren · clé 7369 : ancien null, nouveau « 812163913 »
+siren · clé 54 : ancien null, nouveau « 837902444 »
+siren · clé 2503 : ancien null, nouveau « 412186868 »
+siren · clé 8711 : ancien null, nouveau « 348541186 »
+siren · clé 18887 : ancien null, nouveau « 319755823 »
+siren · clé 113 : ancien null, nouveau « 811032267 »
+siren · clé 26475 : ancien null, nouveau « 055800296 »
+siren · clé 23954 : ancien null, nouveau « 328340732 »
+siren · clé 11033 : ancien null, nouveau « 952418325 »
+siren · clé 5039 : ancien null, nouveau « 802579367 »
+siren · clé 18537 : ancien null, nouveau « 952418325 »
+siren · clé 22317 : ancien null, nouveau « 931119150 »
+siren · clé 24901 : ancien null, nouveau « 055800296 »
+siren · clé 7265 : ancien null, nouveau « 106817497 »
+siren · clé 7717 : ancien null, nouveau « 315459016 »
+
+-- Lecture des écarts (SELECT id, cible, ville, siren, titre FROM ma_news WHERE id IN (…))
+# 66 « ancien null, nouveau trouvé » : cibles que l'ancien code n'avait pas rattachées.
+#    055800296 revient 13 fois : chaque article lu (77, 80, 104, 1225, 8047, 10061, 16585, 22476,
+#    24878, 24887, 24901, 25958, 26475) a pour cible « Fnac Darty » ou « FNAC-Darty » (OPA de
+#    Daniel Kretinsky) ; le rattachement répété est juste.
+#  8 « ancien trouvé, nouveau null » : 2062 Frans Bonhomme, 2162 Antares, 5565 GRDF (Grenoble),
+#    5834 EDF, 6004 Fonderie de Bretagne (Bretagne), 25109 Fibre Excellence (Saint-Gaudens),
+#    27579 SFH, 27685 Believe. Le nouveau code ne retrouve pas ces cibles. presse:rattacher ne revoit
+#    que les SIREN de l'ancien code à confiance au plus égale au seuil de la recherche, et retire ceux
+#    qu'il ne retrouve pas ; les autres restent tels quels.
+#  1 « deux SIREN différents » : 2068, cible « Azenn » (Exertis rachète Azenn), ancien 389205147,
+#    nouveau 104327457.
+
+-- Verdict
+# SIREN différent, les deux écrits : 1 sur 200, soit 0,5 % ≤ 10 % : la bascule continue.
+# Gain net sur l'échantillon : 66 rattachements nouveaux contre 8 retraits.

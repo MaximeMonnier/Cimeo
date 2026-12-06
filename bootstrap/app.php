@@ -213,18 +213,25 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn () => \Log::info('✅ monitor:cron-digest COMPLETED at '.now()));
 
         // ========================
-        // PRESSE M&A — 06:30 (La Tribune + Google News M&A + Google News OPA/Bourse)
-        // Extraction d'entités M&A via Claude Haiku 4.5 (~0.001€/article, ~1.50€/mois)
-        // ~130 articles/jour, 49% pertinents, 52/140 SIREN résolus (mai 2026)
+        // PRESSE ÉCONOMIQUE — 06:30, 06:45, 07:45 (ADR-017)
+        // Relève les flux, puis l'analyse relève le lot envoyé la veille et en envoie un nouveau
+        // (traitement par lots asynchrone), enfin le rattachement cherche le SIREN des cibles des
+        // articles pertinents, par le nom, au plus 200 par passage.
         // ========================
-        $schedule->command('ma:watch-rss')
-            ->when($appelsExternes)
-            ->dailyAt('06:30')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->runInBackground()
-            ->onFailure(fn () => \Log::error('🔴 ma:watch-rss FAILED at '.now()))
-            ->onSuccess(fn () => \Log::info('✅ ma:watch-rss COMPLETED at '.now()));
+        foreach ([
+            \App\Domaines\Presse\Taches\ReleverArticles::NOM => '06:30',
+            \App\Domaines\Presse\Taches\AnalyserArticles::NOM => '06:45',
+            \App\Domaines\Presse\Taches\RattacherArticles::NOM.' --limite=200' => '07:45',
+        ] as $commande => $heure) {
+            $schedule->command($commande)
+                ->when($appelsExternes)
+                ->dailyAt($heure)
+                ->timezone('Europe/Paris')
+                ->withoutOverlapping()
+                ->runInBackground()
+                ->onFailure(fn () => \Log::error("🔴 {$commande} FAILED at ".now()))
+                ->onSuccess(fn () => \Log::info("✅ {$commande} COMPLETED at ".now()));
+        }
 
         // ========================
         // ANNONCES DE CESSION — 07:00 (JAL annonces-legales.fr + Transentreprise RSS)
