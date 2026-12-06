@@ -49,7 +49,7 @@ final class ControlerAnnonces extends Tache
 
         foreach ($this->aControler($limite) as $annonce) {
             if (! SourcesAnnonces::estRelevee($annonce->source)) {
-                $this->annonces->retirerSourceArretee($annonce);
+                $this->annonces->ecrireControle($annonce, null);
                 $comptes['sources_arretees']++;
                 $this->traite();
 

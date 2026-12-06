@@ -2,8 +2,7 @@
 
 namespace App\Domaines\MisesEnVente\Ecriture;
 
-use App\Domaines\MisesEnVente\Regles\AnnonceTransentreprise;
-use App\Domaines\MisesEnVente\Regles\SourcesAnnonces;
+use App\Domaines\MisesEnVente\Regles\ControleDeLAnnonce;
 use App\Models\Listing;
 use Carbon\CarbonImmutable;
 
@@ -53,22 +52,14 @@ final class Annonces
     }
 
     /**
-     * Écrit le contrôle d'une annonce d'une source relevée : retirée du site, elle passe inactive ;
-     * dans tous les cas, ses champs se réécrivent selon les règles actuelles (SIREN vide, département
-     * lu dans l'adresse), ce qui reprend les annonces de l'ancien code.
+     * Écrit le contrôle d'une annonce selon `ControleDeLAnnonce`, daté : ce qui reprend les annonces
+     * de l'ancien code, et passe inactives celles des sources arrêtées.
+     *
+     * @param  bool|null  $enLigne  null pour une source arrêtée, qui ne se relit pas
      */
-    public function ecrireControle(Listing $annonce, bool $enLigne): void
+    public function ecrireControle(Listing $annonce, ?bool $enLigne): void
     {
-        $annonce->update([
-            'is_active' => $enLigne,
-            'siren' => null,
-            'siren_confidence' => null,
-            'siren_resolved_at' => null,
-            'departement' => $annonce->source === SourcesAnnonces::TRANSENTREPRISE && $annonce->url !== null
-                ? AnnonceTransentreprise::departement($annonce->url)
-                : $annonce->departement,
-            'controle_le' => CarbonImmutable::now('UTC'),
-        ]);
+        $annonce->update(ControleDeLAnnonce::champs($annonce->source, $annonce->url, $enLigne) + ['controle_le' => CarbonImmutable::now('UTC')]);
     }
 
     /**
@@ -78,14 +69,6 @@ final class Annonces
     public function daterControle(Listing $annonce): void
     {
         $annonce->update(['controle_le' => CarbonImmutable::now('UTC')]);
-    }
-
-    /**
-     * Retire une annonce d'une source qui n'est plus relevée : elle passe inactive, sans appel.
-     */
-    public function retirerSourceArretee(Listing $annonce): void
-    {
-        $annonce->update(['is_active' => false, 'controle_le' => CarbonImmutable::now('UTC')]);
     }
 
     /**
