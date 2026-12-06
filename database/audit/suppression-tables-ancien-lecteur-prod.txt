@@ -1,0 +1,10 @@
+# Remesure avant la suppression des tables de l'ancien lecteur du BODACC (#624)
+# Requête : database/audit/suppression-tables-ancien-lecteur.sql (commit 8f617aa), lecture seule.
+# Lancée le 2026-12-06 à 13:54 UTC (dimanche, 14:54 Paris), hors du créneau de `model:prune` (04:40 Paris).
+# Tâches qui ont pu écrire pendant la mesure : aucune ne touche ces tables.
+# Verdict : dernière écriture au 2026-11-20, avant le 2026-11-21 (décision de #347) ; aucun écrivain.
+
+table_mesuree	lignes	derniere_ecriture
+scan_histories	297	2026-11-20 10:10:59
+bodacc_scan_jobs	15	2026-11-19 20:12:43
+bodacc_sync_queue	47172	2026-11-20 10:10:59

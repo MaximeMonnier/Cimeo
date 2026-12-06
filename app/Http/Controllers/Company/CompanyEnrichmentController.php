@@ -99,23 +99,16 @@ class CompanyEnrichmentController extends Controller
                 'date_fin_estimee' => $c->date_fin_estimee?->toDateString(),
                 'objet' => $c->objet,
                 'acheteur_siret' => $c->acheteur_siret,
-                'modification_id' => $c->modification_id,
                 'is_active' => $c->date_fin_estimee === null || $c->date_fin_estimee->toDateString() >= $today,
             ]);
 
-        $contractsStatsRow = $company->publicContracts()
-            ->selectRaw(
-                'COUNT(*) as total, '.
-                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs, '.
-                'COALESCE(SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END), 0) as montant_total',
-                [$today]
-            )
-            ->first();
-
+        // Une ligne est un marché d'un titulaire, porté par sa dernière modification (#626) : chaque ligne compte.
         $contractsStats = [
-            'total' => (int) ($contractsStatsRow?->total ?? 0),
-            'actifs' => (int) ($contractsStatsRow?->actifs ?? 0),
-            'montant_total' => (float) ($contractsStatsRow?->montant_total ?? 0),
+            'total' => $company->publicContracts()->count(),
+            'actifs' => $company->publicContracts()
+                ->where(fn ($marches) => $marches->whereNull('date_fin_estimee')->orWhere('date_fin_estimee', '>=', $today))
+                ->count(),
+            'montant_total' => (float) $company->publicContracts()->sum('montant'),
         ];
 
         return $this->apiSuccess([

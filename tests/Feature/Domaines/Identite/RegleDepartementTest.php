@@ -44,3 +44,56 @@ test('un filtre reçu ne garde que les clés des cartes', function (array $deman
     'valeur qui n\'est pas un texte' => [[['75'], null, 75], ['75']],
     'rien' => [[], []],
 ]);
+
+test('un département écrit dans une annonce se lit sous les clés des cartes', function (?string $texte, ?string $attendu): void {
+    expect(Departement::duTexte($texte))->toBe($attendu);
+})->with([
+    'code' => ['75', '75'],
+    'code entre parenthèses' => ['(75)', '75'],
+    'code entouré d\'espaces' => [' ( 59 ) ', '59'],
+    'Corse-du-Sud en code' => ['2A', '20'],
+    'Haute-Corse en code, minuscule' => ['2b', '20'],
+    'code corse stocké' => ['20', '20'],
+    'Guadeloupe en code' => ['971', '971'],
+    'Nouvelle-Calédonie en code' => ['(988)', '988'],
+    'nom' => ['Nord', '59'],
+    'nom à tirets' => ['Alpes-de-Haute-Provence', '04'],
+    'nom sans accent ni casse' => ['cote d\'or', '21'],
+    'nom accentué en majuscules' => ['CÔTES-D\'ARMOR', '22'],
+    'apostrophe courbe' => ['Val-d’Oise', '95'],
+    'nom d\'adresse web, apostrophe retirée' => ['val-doise', '95'],
+    'apostrophe écrite en espace' => ['Val d Oise', '95'],
+    'nom d\'adresse web, Côte-d\'Or' => ['cote-dor', '21'],
+    'nom d\'adresse web, Réunion' => ['la-reunion', '974'],
+    'Corse-du-Sud' => ['Corse-du-Sud', '20'],
+    'Haute-Corse' => ['Haute-Corse', '20'],
+    'Corse' => ['Corse', '20'],
+    'Réunion' => ['La Réunion', '974'],
+    'code hors des cartes' => ['96', null],
+    'préfixe d\'outre-mer seul' => ['97', null],
+    'code à quatre chiffres' => ['7500', null],
+    'lettre inconnue' => ['2C', null],
+    'nom inconnu' => ['Atlantide', null],
+    'phrase' => ['Paris 75', null],
+    'vide' => ['', null],
+    'espaces' => ['  ', null],
+    'rien' => [null, null],
+]);
+
+test('les noms des départements sont ceux des cartes', function (): void {
+    $source = (string) file_get_contents(dirname(__DIR__, 4).'/resources/js/lib/departmentCoordinates.ts');
+    preg_match_all("/^\s+'(\d{2,3})':\s*\{.*?name:\s*(?:'([^']*)'|\"([^\"]*)\")/ms", $source, $cartes, PREG_SET_ORDER);
+
+    $attendu = [];
+
+    foreach ($cartes as $carte) {
+        $attendu[$carte[2] !== '' ? $carte[2] : $carte[3]] = $carte[1];
+    }
+
+    // Les cartes agrègent la Corse sous `20` : les deux départements corses s'ajoutent.
+    $attendu += ['Corse-du-Sud' => '20', 'Haute-Corse' => '20'];
+
+    expect($attendu)->toHaveCount(count(Departement::CODES) + 2)
+        ->and(Departement::NOMS)->toEqual($attendu)
+        ->and(array_values(array_unique(Departement::NOMS)))->toEqualCanonicalizing(Departement::CODES);
+});

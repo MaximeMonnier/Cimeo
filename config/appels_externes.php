@@ -83,6 +83,11 @@ return [
         // https://actify.fr/robots.txt n'interdit que les PDF (lu le 2026-12-02, #569) ; 30 par minute,
         // sous les 60 retenus quand aucun n'est publié.
         'actify' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000, 'espacement_ms' => 2100],
+        // Flux RSS de presse et d'annonces : aucun quota publié, 30 par minute, sous les 60 retenus quand aucun n'est publié.
+        'flux' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000, 'espacement_ms' => 2100],
+        // Pages des offres de Transentreprise, relues par le contrôle des annonces : aucun quota publié,
+        // 30 par minute, sous les 60 retenus quand aucun n'est publié.
+        'transentreprise' => ['par_minute' => 30, 'envois' => 3, 'pause_ms' => 2000, 'espacement_ms' => 2100],
     ],
 
     /*

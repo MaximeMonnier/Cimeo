@@ -373,9 +373,10 @@ Validée par l'utilisateur le 2026-11-04.
 
 Signaux qui classent, ceux qui ont annoncé une vente d'entreprise entière dans les deux ans sur le
 passé : changement de capital, changements de dirigeant, chiffre d'affaires de 2 M€ ou plus, perte
-au dernier exercice, changement de siège, ancienneté de 20 ans ou plus ; une annonce de mise en
-vente au greffe ou dans un journal d'annonces légales place en tête, une autre annonce aide moins. Ne classent pas : le secteur, l'âge du dirigeant, le retard de dépôt
-des comptes, la dissolution amiable, l'effectif. Points et niveaux : `DECISIONS.md`, ADR-016,
+au dernier exercice, changement de siège, ancienneté de 20 ans ou plus. Ne classent pas : le secteur, l'âge du dirigeant, le retard de dépôt
+des comptes, la dissolution amiable, l'effectif, une annonce de mise en vente : aucune annonce légale
+ne publie une entreprise à vendre, et les offres de Transentreprise sont anonymes (étude
+`database/audit/etude-sources-annonces.md`, #628 ; bonus retiré le 2026-12-06, #630). Points et niveaux : `DECISIONS.md`, ADR-016,
 « Barème du score vendeur ». Validés par l'utilisateur le 2026-12-03.
 
 ### Donnée et source
@@ -631,7 +632,8 @@ La règle est écrite une fois dans `app/Domaines/Scores/Regles/` (ADR-016) ; le
 - La presse est lue comme une vente, mais le SIREN d'un article n'est presque jamais résolu en prod
   (§ Donnée et source) — aucune réparation encore.
 - Les annonces greffe et JAL de `listings`, des ventes de fonds faites, sont lues comme des mises en
-  vente — réparation R74.
+  vente par l'ancien code — réparation R74 : le nouveau relevé ne les relève plus, le contrôle les
+  passe inactives et le score vendeur ne donne plus de point à une annonce (#630, bascule #631).
 - La vente d'une partie de l'activité ne se distingue pas de celle de toute l'activité, faute de
   source : le BODACC ne dit pas si le fonds cédé est toute l'activité — aucune source retenue
   (ADR-014 de `DECISIONS.md`).
