@@ -291,3 +291,23 @@ couvertes par Actify et le BODACC.
 4. **Continuation malgré les pertes.** Signal de difficulté absent du BODACC, plus fréquent chez
    les PME que les autres annonces. Proposer un ticket à part au lot des difficultés ; #630 ne le
    relève pas.
+
+## Décision
+
+Décidé le 2026-12-06 par l'utilisateur : les propositions telles quelles, après le relevé des
+offres de reprise du même jour. Elle remplace le point 4 de la décision de
+`etude-sources-cessions.md` pour le Greffe, le JAL et les ventes de fonds.
+1. **Sources relevées par #630** : garder Transentreprise et Actify ; arrêter les ventes de fonds
+   et les dissolutions amiables du JAL et du Greffe (R74 : hors cible, et les dissolutions sont au
+   BODACC) ; n'ajouter aucune autre rubrique d'annonces légales.
+2. **Offres de reprise** : les rassembler toutes, dans un ticket à part hors de #630 : le site de
+   reprise des Echos d'abord, puis les sites des cabinets, une offre comptée une fois. Il mesure
+   d'abord le taux de rapprochement du nom par le BODACC. Usage personnel de l'utilisateur, comme
+   Actify ; la question revient si les offres sont montrées à des tiers.
+3. **Sources payantes** : rien maintenant ; jamais les bases de données légales ; Mayday et Fusacq
+   réexaminés si Cimeo montre un jour des mises en vente à des tiers.
+4. **Bonus « annonce » du score vendeur (+45)** : retiré par #630, avec `METIER.md` et l'ADR-016. Un
+   bonus pour une offre de reprise en cours, borné à 180 jours, se rediscute une fois les offres
+   rassemblées (point 2).
+5. **Continuation malgré les pertes** : un ticket à part au lot des difficultés ; #630 ne la relève
+   pas.
