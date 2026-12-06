@@ -17,7 +17,8 @@ Niveaux de preuve, toujours dits :
   `database/audit/essais-sources-annonces.txt` (base de dev, `lu_utc` 2026-12-05 22:32:47 ; pages
   publiques lues sans compte, une requête toutes les 2 s, `robots.txt` respecté) ; requêtes sur la
   base de dev citées en ligne ;
-- **lu** : page lue le 2026-12-05, sans compte ni formulaire, adresse citée ;
+- **lu** : page lue le 2026-12-05 ou le 2026-12-06, sans compte ni formulaire, adresse citée ; un
+  compte fait sur ces pages, non versé, est « lu » ;
 - **déduit** : calculé à partir d'un chiffre mesuré ;
 - **annoncé** : chiffre ou fait donné par le site ou un tiers, non vérifié ;
 - **supposé** : hypothèse.
@@ -83,33 +84,36 @@ modification. Ont été mesurés :
 - les motifs « offres de reprise », « fonds de commerce » et « parts ou actions cédées ».
 
 Les listes d'annonces-legales.fr rendent 100 annonces distinctes sur 3 pages, jamais plus (RU1) :
-leurs volumes sont des minima. Pour sept rubriques, 40 pages lues n'ont pas atteint les 45 jours
-(`echantillon=recentes`) : la comparaison au BODACC n'y est pas mesurable, le BODACC de dev
-s'arrêtant au 2026-12-02 (`SELECT MAX(date_publication) FROM bodacc_scan`).
+leurs volumes sont des minima, et les pages 4 à 40 lues en plus n'ont rien ajouté. Sur
+lelegaliste.fr, seule la première page est lue (`robots.txt`). Treize rubriques n'ont donc que des
+annonces de moins de 45 jours (`echantillon=recentes`), dont six sur annonces-legales.fr (une
+vide) et sept sur lelegaliste.fr. Le BODACC de dev s'arrêtant au 2026-12-02
+(`SELECT MAX(date_publication) FROM bodacc_scan`), leur colonne BODACC est un minimum (« ≥ n ») ou,
+à zéro, « non mesurable ».
 
 | Site · rubrique | Volume lu (RU1) | SIREN lu | PME 10-249 salariés | Modification BODACC proche (délai médian) | Offres de reprise | Constat |
 |---|---|---|---|---|---|---|
 | AL · vente de fonds | ≥ 29 en 30 jours | 10 sur 10 | 1 sur 9 | 2 sur 10 | 0 | hors cible |
 | AL · cession de parts SNC, SCS, SCP | ≥ 6 en 30 jours | 9 sur 10 | 0 sur 9 | 5 sur 9 (22 j) | 0 | vente d'entreprise faite, très petites sociétés |
-| AL · changement de dirigeant | ≥ 100 en 5 jours | 10 sur 10 | 0 sur 10 | non mesurable | 0 | aussi au BODACC (modifications) |
+| AL · changement de dirigeant | ≥ 100 en 5 jours | 10 sur 10 | 0 sur 10 | ≥ 2 sur 10 | 0 | aussi au BODACC (modifications) |
 | AL · vente aux enchères | 99, depuis 2021 ; 2 en 30 jours | 1 sur 10 | 0 sur 1 | 0 sur 1 | 0 | immeubles et biens, rarement une entreprise |
 | AL · rédaction libre | ≥ 8 en 30 jours | 4 sur 10 | 0 sur 3 | 2 sur 4 (41 j) | 0 | divers, aucune mise en vente |
 | AL · texte libre | ≥ 3 en 30 jours | 9 sur 10 | 2 sur 8 | 4 sur 9 (15 j) | 0 | divers, aucune mise en vente |
 | AL · mise en location-gérance | ≥ 62 en 30 jours | 2 sur 5 | 0 sur 2 | 0 sur 2 | 0 | fonds, hors cible |
-| AL · dissolution anticipée | ≥ 100 en 3 jours | 10 sur 10 | 0 sur 10 | non mesurable | 0 | aussi au BODACC |
-| AL · dissolution anticipée (RL) | ≥ 22 en 30 jours | 10 sur 10 | 0 sur 7 | 5 sur 10 (9 j) | 0 | aussi au BODACC |
+| AL · dissolution anticipée (`radiation-anticipee`) | ≥ 100 en 3 jours | 10 sur 10 | 0 sur 10 | non mesurable | 0 | aussi au BODACC |
+| AL · dissolution anticipée (`rl-dissolution-anticipee`) | ≥ 22 en 30 jours | 10 sur 10 | 0 sur 7 | 5 sur 10 (9 j) | 0 | aussi au BODACC |
 | AL · dissolution par TUP | ≥ 100 en 17 jours | 10 sur 10 | 0 sur 10 | non mesurable | 0 | absorption par l'associé unique |
 | AL · fusion | ≥ 4 en 30 jours | 9 sur 10 | 0 sur 7 | 3 sur 9 (9 j) | 0 | aussi au BODACC |
 | AL · déclaration de créances | 0 | — | — | — | — | rubrique vide |
 | AL · continuation malgré les pertes | ≥ 100 en 11 jours | 10 sur 10 | **4 sur 10** | non mesurable | 0 | **absente du BODACC** (ci-dessous) |
-| AL · modification du capital | ≥ 100 en 10 jours | 9 sur 10 | 1 sur 9 | non mesurable | 0 | aussi au BODACC |
-| LL · vente de fonds | 30, 9 en 30 jours | 7 sur 7 | 0 sur 7 | non mesurable | 0 | hors cible |
+| AL · modification du capital | ≥ 100 en 10 jours | 9 sur 10 | 1 sur 9 | ≥ 2 sur 9 | 0 | aussi au BODACC |
+| LL · vente de fonds | 30, 9 en 30 jours | 7 sur 7 | 0 sur 7 | 0 sur 7 | 0 | hors cible |
 | LL · changement de gérant | 30 en 3 jours | 10 sur 10 | 1 sur 10 | non mesurable | 0 | aussi au BODACC |
 | LL · dissolution | 30 en 4 jours | 10 sur 10 | 0 sur 10 | non mesurable | 0 | aussi au BODACC |
-| LL · liquidation | 30 en 5 jours | 10 sur 10 | 1 sur 10 | 5 sur 10 | 0 | aussi au BODACC |
+| LL · liquidation | 30 en 5 jours | 10 sur 10 | 1 sur 10 | ≥ 5 sur 10 | 0 | aussi au BODACC |
 | LL · location-gérance | 30 en 26 jours | 9 sur 10 | 0 sur 9 | non mesurable | 0 | fonds, hors cible |
 | LL · continuation malgré les pertes | 30 en 17 jours | 10 sur 10 | 0 sur 10 | non mesurable | 0 | absente du BODACC |
-| LL · modification du capital | 30 en 16 jours | 10 sur 10 | 1 sur 10 | 2 sur 10 | 0 | aussi au BODACC |
+| LL · modification du capital | 30 en 16 jours | 10 sur 10 | 1 sur 10 | ≥ 2 sur 10 | 0 | aussi au BODACC |
 | LL · dissolution par TUP | 30, 11 en 30 jours | 10 sur 10 | 0 sur 10 | 10 sur 10 (11 j) | 0 | aussi au BODACC |
 | LL · modifications multiples | 30 en 5 jours | 10 sur 10 | 0 sur 9 | non mesurable | 0 | aussi au BODACC |
 
@@ -175,21 +179,22 @@ site de cabinet lu ne renvoie à Actify (lu). France compte 175 administrateurs 
 1er janvier 2026 (annoncé, bilan démographique AJ-MJ 2026 du ministère de la Justice, PDF non lu).
 
 **Actify en contient peu.** Cimeo lit tout Actify par son plan de site : 276 fiches, dont 186 « En
-commercialisation » (mesuré, table `offres_reprise`). Le manque ne vient donc pas de Cimeo mais des
+commercialisation » (mesuré, compte de la table, groupé par `statut`,
+`offres_reprise`). Le manque ne vient donc pas de Cimeo mais des
 cabinets, qui n'y publient pas tous leurs dossiers (supposé : aucune obligation lue).
 
 ### Les Echos, reprise-entreprise.lesechos.fr
 
-- 65 annonces en ligne sur 8 pages, postées du 30 juillet au 5 décembre 2026 (mesuré). `robots.txt`
+- 65 annonces en ligne sur 8 pages, postées du 30 juillet au 5 décembre 2026 (lu). `robots.txt`
   absent (404, lu) ; conditions d'utilisation non lues.
 - Chaque annonce donne l'activité, la localisation (commune, ou seulement département ou région),
   l'effectif, le chiffre d'affaires, la date limite des offres, l'administrateur, et souvent la date
   du jugement d'ouverture (lu). **Le nom n'y est pas** ; le journal papier l'écrit souvent (Bugnot,
   Breacast, Forges de Tarbes, France Aligrain, Duroment…).
 - Effectif lu de 10 à 249 salariés : une trentaine des 65, quelques doublons compris (déduit).
-- **Hors d'Actify** : environ 6 des 65 s'y retrouvent par la commune et l'activité (BUGNOT 55,
+- **Hors d'Actify** : 6 des 65 s'y retrouvent par la commune et l'activité (BUGNOT 55,
   Plastiferm, Ovimpex, Minitrucks Robotics, un centre dentaire à Tours, des produits à base
-  d'insectes à Rethel) ; les autres n'y sont pas (mesuré sur la commune, rapprochement sans SIREN).
+  d'insectes à Rethel) ; les autres n'y sont pas (mesuré sur `offres_reprise.commune`, activité comparée à la main, sans SIREN).
 - **Nom retrouvé par le BODACC** : l'annonce de Chauvency-Saint-Hubert (44 salariés, redressement
   du 30/07/2026) donne deux ouvertures de redressement ce jour-là dans cette commune, BUGNOT 55
   (384 564 225, PME) et sa holding (mesuré, `bodacc_announcements.date_jugement`, `sirene_entreprises`).
@@ -217,7 +222,7 @@ commune ou le département, et la date du jugement au BODACC.
 **Conditions.** Les pages Gemweb portent une clause qui interdit « toute reproduction, totale ou
 partielle, et toute représentation du contenu substantiel » (lu, page `/infolegale` d'AJ UP) ;
 Ajilink, une clause générale de propriété intellectuelle. Un usage personnel, comme pour Actify et
-Transentreprise, reste à confirmer par l'utilisateur.
+Transentreprise : confirmé par l'utilisateur (§ Décision, point 2).
 
 ## Sources payantes
 
@@ -242,26 +247,26 @@ familles seulement :
 - les bases de données légales (Infolegale, Société.com, Pappers), qui revendent les mêmes
   événements que le BODACC et les annonces légales, déjà lus gratuitement.
 
-Mayday est la seule à nommer souvent l'entreprise, mais sur des entreprises en procédure, déjà
-couvertes par Actify et le BODACC.
+Mayday est la seule à nommer souvent l'entreprise, sur des entreprises en procédure, dont
+le recouvrement avec Actify, Les Echos et les sites des cabinets n'est pas mesuré.
 
 ## Synthèse
 
 | Source | À vendre (avant la vente) | Identification | Apport hors BODACC | Volume | Coût | Conditions | Effort | Proposition |
 |---|---|---|---|---|---|---|---|---|
 | Ventes de fonds, AL et LL (actuelles) | non, vente faite | SIREN | aucun pour la cible : fonds | ≥ 29 en 30 j (AL), 30 par page (LL) | gratuit | LL : pages 2+ interdites | déjà branché | **arrêter** (hors cible) |
-| Dissolutions amiables, JAL (actuelles) | non | SIREN | 9 à 11 jours d'avance sur le BODACC (médianes) | ≥ 100 en 3 jours (AL) | gratuit | — | déjà branché | **arrêter** (au BODACC, hors signaux de METIER.md) |
+| Dissolutions amiables, JAL (actuelles) | non | SIREN | 9 jours d'avance sur le BODACC (médiane, `rl-dissolution-anticipee`) ; `dissolution-amiable`, lue par le relevé actuel, non mesurée sous ce nom | ≥ 100 en 3 jours (AL) | gratuit | — | déjà branché | **arrêter** (au BODACC, hors signaux de METIER.md) |
 | Cession de parts SNC, SCS, SCP (AL) | non, vente faite | SIREN | 22 jours d'avance ; aucune PME sur 9 | ≥ 6 en 30 j | gratuit | — | faible | ne pas relever |
 | Changement de dirigeant, capital, fusion, TUP, liquidation (AL, LL) | non | SIREN | quelques jours à semaines d'avance sur le BODACC | élevé | gratuit | — | moyen | ne pas relever (déjà lus au BODACC) |
 | Vente aux enchères, rédaction et texte libres (AL) | non mesuré | SIREN rare (enchères) | aucune mise en vente lue | faible | gratuit | — | moyen | ne pas relever |
 | Continuation malgré les pertes (AL, LL) | non, difficulté | SIREN | **absente du BODACC** ; 4 PME sur 10 (AL) | ≥ 10 par jour | gratuit | — | faible | **signal de difficulté, ticket à part** |
 | Offres de reprise, Actify | **oui** | anonyme ou nom sans SIREN | oui, avant la vente | 186 en cours | gratuit | usage personnel | déjà branché (#585) | garder |
-| Offres de reprise, Les Echos (site) | **oui** | sans nom ; nom par le BODACC (1 essai réussi) | ~59 sur 65 absentes d'Actify | 65 en cours | gratuit | CGU non lues | moyen | **ajouter** |
+| Offres de reprise, Les Echos (site) | **oui** | sans nom ; nom par le BODACC (1 essai réussi) | au plus 59 sur 65 absentes d'Actify | 65 en cours | gratuit | CGU non lues | moyen | **ajouter** |
 | Offres de reprise, sites des cabinets (Ajilink, AJ Associés, CBF, Gemweb, AJRS, Abitbol & Rousselet) | **oui** | nom le plus souvent, sans SIREN | non mesuré contre Actify et Les Echos | ~430 fiches, archives comprises | gratuit | Gemweb : reproduction interdite | moyen ; Gemweb, un gabarit pour 7 cabinets | **ajouter**, après accord sur l'usage |
-| La Gazette France, offres de reprise | oui | non | doublon d'Actify (supposé) | non mesuré | gratuit | recherche interdite aux robots | fort | ne pas relever |
+| La Gazette France, offres de reprise | oui | non | recouvrement avec Actify et Les Echos non mesuré | non mesuré | gratuit | recherche interdite aux robots | fort | ne pas relever |
 | Transentreprise (actuelle) | oui | non | oui, PME saines | 6 950 offres | gratuit | usage personnel | déjà branché | garder (décidé le 2026-12-02) |
 | CRA, Michel Simond, Fusacq, Bourse de la Transmission | oui | non | oui, PME saines | élevé | gratuit à 1 195 € HT/an | usage pro interdit ou accord | fort | jamais en relevé ; plus tard au cas par cas |
-| Mayday | oui | souvent le nom | doublon d'Actify et du BODACC | non mesuré | dès 600 € HT/an | extraction interdite | moyen | plus tard |
+| Mayday | oui | souvent le nom | recouvrement avec Actify, Les Echos et les cabinets non mesuré | non mesuré | dès 600 € HT/an | extraction interdite | moyen | plus tard |
 | Infolegale, Société.com, Pappers, Corporama, Altares, Ellisphere, CFNEWS | non | SIREN | aucun signal de vente | — | 240 € à 1 980 €/an et plus | usage interne | — | jamais |
 
 ## Propositions

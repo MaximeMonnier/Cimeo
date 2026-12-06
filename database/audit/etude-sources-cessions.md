@@ -216,5 +216,7 @@ par lui le même jour, après la livraison de l'étude (#582) ; la deuxième con
    strictement personnel et privé » que permettent les conditions du site. La question revient si
    les annonces sont un jour montrées à des investisseurs ou à des clients.
 4. **Greffe, JAL, presse, plans de cession, ventes de fonds** : garder, comme preuves de vente.
+   Remplacé le 2026-12-06 pour le Greffe, le JAL et les ventes de fonds : arrêtés
+   (`etude-sources-annonces.md`, § Décision).
 5. **CRA, Michel Simond, Fusacq, Bpifrance, Mayday et les autres** : reporter, jusqu'à un budget
    ou un partenariat.
