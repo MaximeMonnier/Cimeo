@@ -199,23 +199,25 @@ final class Departement
             return in_array($code, self::CODES, true) ? $code : null;
         }
 
-        self::$parNom ??= array_combine(
-            array_map(self::normaliser(...), array_keys(self::NOMS)),
-            array_values(self::NOMS),
-        );
+        // Chaque nom sous ses deux formes : apostrophe lue comme une espace (`val d oise`) ou retirée (`val doise`).
+        if (self::$parNom === null) {
+            self::$parNom = [];
+
+            foreach (self::NOMS as $nom => $code) {
+                self::$parNom[self::normaliser($nom)] = $code;
+                self::$parNom[self::normaliser(str_replace(["'", '’'], '', $nom))] = $code;
+            }
+        }
 
         return self::$parNom[$normalise] ?? null;
     }
 
     /**
-     * Minuscules sans accent ni apostrophe, mots séparés d'une espace : `Val-d'Oise` donne `val doise`,
-     * comme le nom dans une adresse web (`val-doise`, Transentreprise).
+     * Minuscules sans accent, mots séparés d'une espace : `Val-d'Oise` donne `val d oise`.
      */
     private static function normaliser(string $texte): string
     {
-        $sansApostrophe = str_replace(["'", '’'], '', $texte);
-
-        return trim((string) preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($sansApostrophe))));
+        return trim((string) preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($texte))));
     }
 
     /**
