@@ -242,3 +242,27 @@ ou avec Rexecode (lu, méthodes des PDF). Rien à prendre.
    Allianz Trade, Ellisphere, CPME, CCI (rien de chargeable).
 4. **Payant, reporter** jusqu'à un budget : FIBEN sur mesure (quartiles de ratios réutilisables,
    dès 300 € HT), Xerfi (études à lire, pas à charger).
+
+## Décision
+
+Prise avec l'utilisateur le 2026-12-06. La proposition est retenue, sauf sur un point : Cimeo est
+à **usage personnel** de l'utilisateur, qui garde aussi les sources à clause restrictive.
+1. **Page Secteur** (I3, #203) : elle lira les cinq sources gratuites, à savoir INSEE Ésane, Banque de
+   France défaillances, Urssaf établissements et salariés, indices de chiffre d'affaires INSEE et
+   créations INSEE. Leur lecture dans le code se cadre avec I3 ou un lot suivant.
+2. **Sources à clause restrictive, gardées** pour cet usage personnel :
+   - **Bpifrance**, baromètres TPE-PME : la clause « fins non commerciales » est tenue ;
+   - **Altares**, études trimestrielles des défaillances, et **fascicules d'indicateurs sectoriels**
+     de la Banque de France (ratios en quartiles par division NAF) : chargés malgré leurs
+     conditions (extraction et reproduction interdites sans accord écrit), écart assumé par
+     l'utilisateur. Toutes deux ne publient qu'en PDF : leur chargement demande une extraction de
+     tableaux, à cadrer avec la lecture.
+
+   Si Cimeo sert un jour à d'autres que l'utilisateur (vision produit : proposer des entreprises
+   à des investisseurs), ce point est à revoir avant.
+3. **Score** : rien maintenant, aucun ticket. Les deux pistes (recalibrer le critère secteur du
+   score reprise par Ésane, mesurer de nouveaux signaux sectoriels pour le score vendeur) restent
+   notées ici.
+4. **Écartés** : Ipsos, Coface, Allianz Trade, Ellisphere, la CPME et les CCI (rien de
+   chargeable).
+5. **Payantes** (FIBEN sur mesure, Xerfi) : reportées jusqu'à un budget (décision du 2026-11-25).
