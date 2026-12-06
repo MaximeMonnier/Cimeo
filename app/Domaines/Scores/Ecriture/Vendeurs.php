@@ -3,6 +3,7 @@
 namespace App\Domaines\Scores\Ecriture;
 
 use App\Domaines\Commun\Regles\Empreinte;
+use App\Domaines\MisesEnVente\Regles\SourcesAnnonces;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
 use App\Domaines\Scores\Regles\MarqueFragile;
 use App\Domaines\Scores\Regles\NoteVendeur;
@@ -153,7 +154,7 @@ final class Vendeurs
             $societe = $entreprises->get($siren);
             $unite = $stock->get($siren);
             $sources = $annonces->get($siren, collect())->pluck('source')->all();
-            $note = $entreprise->societeDeDetention ? null : ScoreVendeur::noter($entreprise, ScoreVendeur::annonce($sources));
+            $note = $entreprise->societeDeDetention ? null : ScoreVendeur::noter($entreprise, $sources !== []);
             $publies = SignauxPublies::de($entreprise->modifications, $au);
             $dirigeant = $entreprise->dirigeantPrincipal;
             $sante = MarqueFragile::sante($entreprise->procedureEtat, $entreprise->procedureType, $entreprise->dernierExercice);
@@ -191,7 +192,7 @@ final class Vendeurs
                 'vendeur_confidence' => $note?->confiance,
                 'valuation_median' => $valorisation?->valuation_median,
                 'has_active_listing' => (int) ($sources !== []),
-                'has_official_listing' => (int) (ScoreVendeur::annonce($sources) === ScoreVendeur::ANNONCE_OFFICIELLE),
+                'has_official_listing' => (int) (array_intersect($sources, SourcesAnnonces::OFFICIELLES) !== []),
                 'is_patrimonial' => (int) $entreprise->societeDeDetention,
                 'fragile' => (int) MarqueFragile::estFragile($sante),
                 'a_vendu_le' => $vente,

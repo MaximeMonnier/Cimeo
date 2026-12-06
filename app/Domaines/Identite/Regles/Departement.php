@@ -184,7 +184,8 @@ final class Departement
     /**
      * Département écrit dans une annonce ou un article, sous les clés des cartes : un code de deux
      * ou trois caractères, entouré ou non de parenthèses (`75`, `(75)`, `2A`, `2b`, `971`), ou le nom
-     * d'un département, casse et accents ignorés (`Corse-du-Sud` et `Haute-Corse` donnent `20`).
+     * d'un département, casse, accents et apostrophes ignorés, tirets ou espaces entre les mots
+     * (`Corse-du-Sud` et `Haute-Corse` donnent `20`, `val-doise` donne `95`).
      * Tout autre texte, et tout code hors des clés des cartes, est vide.
      */
     public static function duTexte(?string $texte): ?string
@@ -198,10 +199,15 @@ final class Departement
             return in_array($code, self::CODES, true) ? $code : null;
         }
 
-        self::$parNom ??= array_combine(
-            array_map(self::normaliser(...), array_keys(self::NOMS)),
-            array_values(self::NOMS),
-        );
+        // Chaque nom sous ses deux formes : apostrophe lue comme une espace (`val d oise`) ou retirée (`val doise`).
+        if (self::$parNom === null) {
+            self::$parNom = [];
+
+            foreach (self::NOMS as $nom => $code) {
+                self::$parNom[self::normaliser($nom)] = $code;
+                self::$parNom[self::normaliser(str_replace(["'", '’'], '', $nom))] = $code;
+            }
+        }
 
         return self::$parNom[$normalise] ?? null;
     }

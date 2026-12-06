@@ -13,8 +13,8 @@ use Carbon\CarbonImmutable;
  * Vérifie sur le passé que les mieux notés par le barème sont bien ceux qui ont vendu ensuite (ADR-016) : prend la
  * population vendeur au jour lu, la note avec `ScoreVendeur`, et rend, pour les 1 %, 5 % et 10 % les mieux notés et
  * pour chaque niveau, la part des vendues dans les 24 mois qui suivent, comparée à celle de la population. Un
- * résultat avec les trois preuves, un autre avec presse et tribunal seuls. Sans bonus d'annonce : `listings` ne
- * garde que les annonces présentes, aucune n'est connue à un jour passé.
+ * résultat avec les trois preuves, un autre avec presse et tribunal seuls. L'annonce de mise en vente ne donne
+ * aucun point (#630) : rien à mesurer pour elle.
  */
 final class VerifierScoreVendeur extends MesureSurLePasse
 {
@@ -38,7 +38,7 @@ final class VerifierScoreVendeur extends MesureSurLePasse
 
         $this->line("Vérification au {$au->toDateString()}, ventes publiées jusqu'au {$fin->toDateString()}, barème version ".ScoreVendeur::VERSION);
         $this->afficherLesCandidats('la population notée et les niveaux suivent.');
-        $this->line('Limites (ADR-016, « Mesure sur le passé ») : notes sans le bonus d\'annonce, non mesurable sur le passé ; mêmes limites de population que `scores:mesurer-signaux` (radiées depuis absentes, exercices datés par leur clôture, historique des tranches tenu depuis fin novembre 2026). Les mieux notés se prennent avec toute l\'égalité à la note limite : la part prise est dite à chaque ligne.');
+        $this->line('Limites (ADR-016, « Mesure sur le passé ») : l\'annonce de mise en vente ne donne aucun point (#630) ; mêmes limites de population que `scores:mesurer-signaux` (radiées depuis absentes, exercices datés par leur clôture, historique des tranches tenu depuis fin novembre 2026). Les mieux notés se prennent avec toute l\'égalité à la note limite : la part prise est dite à chaque ligne.');
         $this->afficher('toutes les preuves (presse, tribunal, fonds)', $toutes);
         $this->afficher('presse et tribunal seuls', $presseEtTribunal);
     }

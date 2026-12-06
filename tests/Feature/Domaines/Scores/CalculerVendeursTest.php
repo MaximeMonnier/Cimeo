@@ -367,11 +367,11 @@ test('la ligne porte la reprise, la valorisation, les annonces, la vente et la m
 
     expect($officielle->only(['opportunity_score', 'opportunity_level', 'has_active_listing', 'has_official_listing', 'a_vendu_le', 'fragile', 'health_status']))
         ->toBe(['opportunity_score' => 66, 'opportunity_level' => 'good', 'has_active_listing' => 1, 'has_official_listing' => 1, 'a_vendu_le' => '2024-02-01', 'fragile' => 1, 'health_status' => 'in_difficulty'])
-        // Annonce officielle (45), perte (15), chiffre d'affaires de 3 M€ (20).
-        ->and($officielle->vendeur_score)->toBe(80)
-        ->and($officielle->vendeur_level)->toBe('tres_probable')
+        // Perte (15), chiffre d'affaires de 3 M€ (20) ; l'annonce ne donne plus de point (#630).
+        ->and($officielle->vendeur_score)->toBe(35)
+        ->and($officielle->vendeur_level)->toBe('probable')
         ->and($autre->only(['has_active_listing', 'has_official_listing', 'a_vendu_le', 'fragile']))->toBe(['has_active_listing' => 1, 'has_official_listing' => 0, 'a_vendu_le' => null, 'fragile' => 0])
-        ->and($autre->vendeur_score)->toBe(25);
+        ->and($autre->vendeur_score)->toBe(0);
 });
 
 test('la ligne dit les signaux publiés : nombre, dernier, types et indicateurs', function (): void {
