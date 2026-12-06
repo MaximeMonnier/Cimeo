@@ -313,6 +313,7 @@ offres de reprise du même jour. Elle remplace le point 4 de la décision de
    réexaminés si Cimeo montre un jour des mises en vente à des tiers.
 4. **Bonus « annonce » du score vendeur (+45)** : retiré par #630, avec `METIER.md` et l'ADR-016. Un
    bonus pour une offre de reprise en cours, borné à 180 jours, se rediscute une fois les offres
-   rassemblées (point 2).
+   rassemblées (point 2). Le palier « autre annonce » (+25, `ScoreVendeur::BONUS_ANNONCE_AUTRE`) est
+   gardé : une annonce Transentreprise est une PME saine à vendre, cœur de la cible.
 5. **Continuation malgré les pertes** : un ticket à part au lot des difficultés ; #630 ne la relève
    pas.
