@@ -50,7 +50,7 @@ function communeDeLaBan(string $citycode, float $lng, float $lat): array
  * @param  list<array<string, mixed>>|int  $communes  les communes rendues, ou le statut d'une panne
  * @param  list<string>  $cherchees
  */
-function banRepond(array|int $communes, array &$cherchees = []): void
+function banDesAnnoncesRepond(array|int $communes, array &$cherchees = []): void
 {
     MockClient::destroyGlobal();
     MockClient::global([GeocoderCommune::class => function (PendingRequest $envoi) use ($communes, &$cherchees): MockResponse {
@@ -62,7 +62,7 @@ function banRepond(array|int $communes, array &$cherchees = []): void
 
 test('le point retenu est celui de la commune du département de l\'annonce', function (): void {
     $annonce = annonceAPlacer('Valence', '26');
-    banRepond([communeDeLaBan('46300', -0.37, 39.47), communeDeLaBan('26362', 4.89, 44.93)]);
+    banDesAnnoncesRepond([communeDeLaBan('46300', -0.37, 39.47), communeDeLaBan('26362', 4.89, 44.93)]);
 
     $this->artisan('annonces:geocoder')->assertSuccessful();
 
@@ -73,7 +73,7 @@ test('le point retenu est celui de la commune du département de l\'annonce', fu
 
 test('un point hors du département est rejeté : le point de l\'ancien code est effacé', function (): void {
     $annonce = annonceAPlacer('Valence', '26', ['latitude' => 39.47, 'longitude' => -0.37, 'geocoded_at' => '2026-06-01 00:00:00']);
-    banRepond([communeDeLaBan('46300', -0.37, 39.47)]);
+    banDesAnnoncesRepond([communeDeLaBan('46300', -0.37, 39.47)]);
 
     $this->artisan('annonces:geocoder')->expectsOutputToContain('annonces sans point dans leur département, point vide : 1')->assertSuccessful();
 
@@ -85,7 +85,7 @@ test('un point hors du département est rejeté : le point de l\'ancien code est
 
 test('une annonce corse se place sur une commune en 2A ou 2B', function (): void {
     $annonce = annonceAPlacer('Ajaccio', '20');
-    banRepond([communeDeLaBan('2A004', 8.73, 41.93)]);
+    banDesAnnoncesRepond([communeDeLaBan('2A004', 8.73, 41.93)]);
 
     $this->artisan('annonces:geocoder')->assertSuccessful();
 
@@ -95,7 +95,7 @@ test('une annonce corse se place sur une commune en 2A ou 2B', function (): void
 test('une annonce sans département n\'appelle pas la BAN et reste sans point', function (): void {
     $annonce = annonceAPlacer('Valence', null);
     $cherchees = [];
-    banRepond([communeDeLaBan('26362', 4.89, 44.93)], $cherchees);
+    banDesAnnoncesRepond([communeDeLaBan('26362', 4.89, 44.93)], $cherchees);
 
     $this->artisan('annonces:geocoder')->assertSuccessful();
 
@@ -108,7 +108,7 @@ test('un essai récent n\'est pas refait, un essai de plus de trente jours l\'es
     annonceAPlacer('Valence', '26', ['geocoded_at' => '2026-12-01 00:00:00']);
     annonceAPlacer('Lyon', '69', ['geocoded_at' => '2026-10-01 00:00:00']);
     $cherchees = [];
-    banRepond([], $cherchees);
+    banDesAnnoncesRepond([], $cherchees);
 
     $this->artisan('annonces:geocoder')->assertSuccessful();
 
@@ -119,7 +119,7 @@ test('une panne de la BAN arrête le passage et sort en erreur', function (): vo
     $premiere = annonceAPlacer('Valence', '26');
     annonceAPlacer('Lyon', '69');
     $cherchees = [];
-    banRepond(503, $cherchees);
+    banDesAnnoncesRepond(503, $cherchees);
 
     $this->artisan('annonces:geocoder')->assertFailed();
 
