@@ -132,5 +132,6 @@ test('un flux en panne est un échec compté, rien ne s\'écrit', function (): v
 test('seul Transentreprise est relevé', function (): void {
     expect(array_keys(SourcesAnnonces::SOURCES))->toBe(['transentreprise'])
         ->and(SourcesAnnonces::estRelevee('jal'))->toBeFalse()
-        ->and(SourcesAnnonces::estRelevee('greffe'))->toBeFalse();
+        ->and(SourcesAnnonces::estRelevee('greffe'))->toBeFalse()
+        ->and(SourcesAnnonces::OFFICIELLES)->toBe(['jal', 'greffe']);
 });

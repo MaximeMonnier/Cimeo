@@ -1,6 +1,5 @@
 <?php
 
-use App\Domaines\MisesEnVente\Regles\SourcesAnnonces;
 use App\Domaines\Scores\Regles\EntrepriseALaDate;
 use App\Domaines\Scores\Regles\NoteVendeur;
 use App\Domaines\Scores\Regles\ScoreVendeur;
@@ -116,9 +115,7 @@ test('le bonus annonce suit la décision de l\'étude', function (): void {
 
     expect($avecAnnonce->score)->toBe(noteDuBareme(['changementDeCapital' => true])->score)
         ->and($avecAnnonce->details['annonce'])->toMatchArray(['score' => 0, 'max' => 0, 'details' => 'oui'])
-        ->and(noteDuBareme()->details['annonce']['details'])->toBe('non')
-        ->and(array_keys(SourcesAnnonces::SOURCES))->toBe([SourcesAnnonces::TRANSENTREPRISE])
-        ->and(SourcesAnnonces::OFFICIELLES)->not->toContain(...array_keys(SourcesAnnonces::SOURCES));
+        ->and(noteDuBareme()->details['annonce']['details'])->toBe('non');
 });
 
 test('la note donne une recommandation par niveau', function (): void {
