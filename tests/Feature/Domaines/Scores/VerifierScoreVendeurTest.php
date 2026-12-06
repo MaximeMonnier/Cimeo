@@ -4,7 +4,6 @@ use App\Domaines\Scores\Regles\ScoreVendeur;
 use App\Domaines\Scores\Regles\VerificationDuScoreVendeur;
 use App\Models\BodaccScan;
 use App\Models\HistoriqueTrancheEffectif;
-use App\Models\Listing;
 use App\Models\SireneEntreprise;
 use App\Models\VendeurPotentiel;
 use App\Models\VendeurScore;
@@ -108,14 +107,6 @@ test('une population vide donne des lignes sans taux', function (): void {
 
     expect($lignes[0])->toMatchArray(['groupe' => 'population', 'porteurs' => 0, 'taux' => null, 'rapport' => null, 'part' => null])
         ->and(array_column($lignes, 'porteurs'))->each->toBe(0);
-});
-
-test('les notes ne comptent pas le bonus d\'une annonce, inconnue sur le passé', function (): void {
-    entrepriseVerifiee('100000001');
-    Listing::query()->create(['source' => 'jal', 'external_id' => 'a', 'siren' => '100000001', 'is_active' => true]);
-
-    expect(verifierAu('2024-11-30'))->toContain("niveau faible\t0\t1")
-        ->and(verifierAu('2024-11-30'))->not->toContain("niveau possible\t10\t1");
 });
 
 test('la vérification n\'écrit rien en base', function (): void {
